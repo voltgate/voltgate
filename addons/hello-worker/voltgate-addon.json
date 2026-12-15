@@ -1,0 +1,236 @@
+{
+  "id": "hello-worker",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "hello-worker.name",
+  "description": "hello-worker.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["function", "device", "view"],
+  "worker": "worker.mjs",
+  "permissions": {
+    "upload": {
+      "maxMb": 1
+    }
+  },
+  "devices": [
+    {
+      "type": "hello-switch",
+      "name": "hello-worker.type.hello-switch",
+      "provides": ["switch@1"],
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "hello-worker.field.host"
+          }
+        ]
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "id": "hello",
+      "name": "hello-worker.strategy.name",
+      "description": "hello-worker.strategy.description",
+      "uses": ["switch@1"],
+      "targets": ["consumer", "storage"],
+      "config": {
+        "consumer": {
+          "fields": [
+            {
+              "type": "select",
+              "key": "action",
+              "label": "hello-worker.strategy.action",
+              "default": "force-on",
+              "options": [
+                {
+                  "value": "force-on",
+                  "label": "hello-worker.action.force-on"
+                },
+                {
+                  "value": "force-off",
+                  "label": "hello-worker.action.force-off"
+                },
+                {
+                  "value": "min-power",
+                  "label": "hello-worker.action.min-power"
+                }
+              ]
+            },
+            {
+              "type": "number",
+              "key": "value",
+              "label": "hello-worker.strategy.value",
+              "unit": "W",
+              "min": 0,
+              "max": 20000,
+              "default": 1400
+            },
+            {
+              "type": "boolean",
+              "key": "stall",
+              "label": "hello-worker.strategy.stall",
+              "default": false
+            },
+            {
+              "type": "nodeRef",
+              "key": "partner",
+              "label": "hello-worker.strategy.partner",
+              "nodeType": "consumer",
+              "multiple": true,
+              "advanced": true
+            }
+          ]
+        },
+        "storage": {
+          "fields": [
+            {
+              "type": "select",
+              "key": "mode",
+              "label": "hello-worker.strategy.mode",
+              "default": "hold",
+              "options": [
+                {
+                  "value": "normal",
+                  "label": "hello-worker.battery.normal"
+                },
+                {
+                  "value": "hold",
+                  "label": "hello-worker.battery.hold"
+                },
+                {
+                  "value": "charge",
+                  "label": "hello-worker.battery.charge"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "discovery": {
+    "mdns": ["_hello._tcp"]
+  },
+  "settings": {
+    "groups": [
+      {
+        "id": "general",
+        "label": "hello-worker.group.general"
+      },
+      {
+        "id": "connection",
+        "label": "hello-worker.group.connection"
+      }
+    ],
+    "fields": [
+      {
+        "type": "string",
+        "key": "greeting",
+        "label": "hello-worker.field.greeting",
+        "group": "general",
+        "default": "Hallo",
+        "maxLength": 40
+      },
+      {
+        "type": "select",
+        "key": "mode",
+        "label": "hello-worker.field.mode",
+        "group": "general",
+        "default": "normal",
+        "options": [
+          {
+            "value": "normal",
+            "label": "hello-worker.mode.normal"
+          },
+          {
+            "value": "crash",
+            "label": "hello-worker.mode.crash"
+          }
+        ]
+      },
+      {
+        "type": "number",
+        "key": "power",
+        "label": "hello-worker.field.power",
+        "group": "general",
+        "unit": "W",
+        "min": 0,
+        "max": 10000,
+        "step": 10,
+        "default": 1800
+      },
+      {
+        "type": "boolean",
+        "key": "cloud",
+        "label": "hello-worker.field.cloud",
+        "group": "connection",
+        "default": false
+      },
+      {
+        "type": "secret",
+        "key": "token",
+        "label": "hello-worker.field.token",
+        "group": "connection",
+        "required": true,
+        "visibleIf": {
+          "field": "cloud",
+          "equals": true
+        }
+      },
+      {
+        "type": "host",
+        "key": "host",
+        "label": "hello-worker.field.host",
+        "group": "connection",
+        "help": "hello-worker.help.host",
+        "visibleIf": {
+          "field": "cloud",
+          "equals": false
+        }
+      },
+      {
+        "type": "duration",
+        "key": "interval",
+        "label": "hello-worker.field.interval",
+        "group": "connection",
+        "min": 5,
+        "max": 3600,
+        "default": 30,
+        "advanced": true
+      },
+      {
+        "type": "list",
+        "key": "tags",
+        "label": "hello-worker.field.tags",
+        "item": "string",
+        "maxItems": 5,
+        "advanced": true
+      },
+      {
+        "type": "deviceRef",
+        "key": "meter",
+        "label": "hello-worker.field.meter",
+        "capability": "meter.power@1",
+        "advanced": true
+      }
+    ]
+  },
+  "views": [
+    {
+      "slot": "dashboard.card",
+      "module": "views/card.js",
+      "element": "hello-worker-card",
+      "order": 900
+    },
+    {
+      "slot": "dashboard.card",
+      "module": "views/missing.js",
+      "element": "hello-worker-missing",
+      "requires": ["tariff.prices@1"]
+    }
+  ]
+}

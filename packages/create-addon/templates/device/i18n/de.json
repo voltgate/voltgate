@@ -1,0 +1,11 @@
+{
+  "name": "__TITLE__",
+  "description": "Schaltet und misst eine Steckdose über ihre HTTP-API.",
+  "type": { "switch": "__TITLE__ Steckdose" },
+  "typeHelp": { "switch": "Die Steckdose muss im selben Netz erreichbar sein." },
+  "field": { "host": "Adresse", "port": "Port" },
+  "test": {
+    "ok": "Verbunden, aktuelle Leistung {power} W",
+    "failed": "Keine Verbindung: {error}"
+  }
+}

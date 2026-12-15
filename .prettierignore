@@ -1,0 +1,11 @@
+dist/
+api/
+docs/
+package-lock.json
+dev/data/
+test-results/
+playwright-report/
+e2e/.data/
+# Signierte Test-Dateien (minisign): Formatierung würde die Signatur brechen
+packaging/test/fixtures/
+packages/cli/runtime/

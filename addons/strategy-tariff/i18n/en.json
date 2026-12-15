@@ -1,0 +1,34 @@
+{
+  "name": "Electricity price strategy",
+  "description": "Switches consumers on when power is cheap and places target hours on the cheapest quarter-hours",
+  "strategy": {
+    "name": "Electricity price",
+    "description": "Price limit and target hours based on the dynamic tariff"
+  },
+  "field": {
+    "priceLimit": "Price limit",
+    "dailyHours": "Target hours per day",
+    "deadline": "Done by",
+    "standbyPower": "Standby power"
+  },
+  "help": {
+    "priceLimit": "Switch on below this price (charger: charge at minimum power). Empty = off",
+    "dailyHours": "How long the device should run until “Done by”; runtime on PV counts. 0 = off",
+    "deadline": "Time (HH:MM) in the site's time zone; the target hours apply until then",
+    "standbyPower": "Above this power the device counts as running"
+  },
+  "reason": {
+    "priceBelow": "Price {price} ct/kWh below {limit} ct/kWh",
+    "cheapSlot": "Cheap hour ({price} ct/kWh)",
+    "dueSlot": "Target hours until {deadline}"
+  },
+  "summary": {
+    "off": "Not active",
+    "none": "Active, without price limit or target hours",
+    "price": "Price limit {limit} ct",
+    "hours": "Target hours {hours} h until {deadline}",
+    "progress": "Ran {done} of {required} h",
+    "next": "Next planned quarter-hour {time}",
+    "done": "Target hours reached"
+  }
+}

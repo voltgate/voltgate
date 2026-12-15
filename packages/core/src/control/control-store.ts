@@ -1,0 +1,119 @@
+// Gespeicherte Einstellungen der Regelung in der Tabelle `settings`: global, pro Verbraucher
+// (Modus und Regelparameter) und die Prioritätsliste
+import {
+  checkSettingValues,
+  HttpError,
+  resolveSettings,
+  type SettingsCheck,
+} from "@voltgate/sdk/internal";
+import {
+  CONSUMER_SETTINGS_SCHEMA,
+  CONTROL_SETTINGS_SCHEMA,
+  type ConsumerMode,
+  type ControlSettings,
+  type ManualOverride,
+  type SettingsSchema,
+  type SettingValues,
+} from "@voltgate/sdk/schema";
+import type { SettingsRepo } from "../db/settings-repo.js";
+
+const SETTINGS_KEY = "control.settings";
+const CONSUMERS_KEY = "control.consumers";
+const ORDER_KEY = "control.order";
+const SHADOW_KEY = "control.shadowSince";
+
+/** Standardmodus eines neuen Verbrauchers */
+export const DEFAULT_MODE: ConsumerMode = "smart";
+
+interface StoredConsumer {
+  mode?: ConsumerMode;
+  settings?: SettingValues;
+  /** Handschaltung am Gerät; übersteht einen Neustart */
+  manual?: ManualOverride | null;
+}
+
+export class ControlStore {
+  constructor(private readonly repo: SettingsRepo) {}
+
+  settings(): ControlSettings {
+    return resolveSettings(
+      CONTROL_SETTINGS_SCHEMA,
+      this.repo.get(SETTINGS_KEY, {}),
+    ) as unknown as ControlSettings;
+  }
+
+  /** Prüft wie bei Addon-Settings; 400 `settings-invalid` mit Fehlern pro Feld */
+  saveSettings(input: unknown): ControlSettings {
+    const stored = this.repo.get<SettingValues>(SETTINGS_KEY, {});
+    const check = validated(CONTROL_SETTINGS_SCHEMA, input, stored);
+    this.repo.set(SETTINGS_KEY, check.values);
+    return this.settings();
+  }
+
+  /** Beginn des laufenden Probelaufs [ms] */
+  shadowSince(): number | null {
+    return this.repo.get<number | null>(SHADOW_KEY, null);
+  }
+
+  setShadowSince(ts: number | null): void {
+    if (ts === null) this.repo.delete(SHADOW_KEY);
+    else this.repo.set(SHADOW_KEY, ts);
+  }
+
+  mode(id: string): ConsumerMode {
+    return this.consumers()[id]?.mode ?? DEFAULT_MODE;
+  }
+
+  /** Ein gesetzter Modus beendet eine Handschaltung */
+  setMode(id: string, mode: ConsumerMode): void {
+    this.updateConsumer(id, { mode, manual: null });
+  }
+
+  manual(id: string): ManualOverride | null {
+    return this.consumers()[id]?.manual ?? null;
+  }
+
+  setManual(id: string, manual: ManualOverride | null): void {
+    this.updateConsumer(id, { manual });
+  }
+
+  /** Regelparameter mit Defaults */
+  consumerSettings(id: string): SettingValues {
+    return resolveSettings(CONSUMER_SETTINGS_SCHEMA, this.consumers()[id]?.settings ?? {});
+  }
+
+  /** Ersetzt die Parameter (nicht gesetzte Felder fallen auf den Default zurück) */
+  saveConsumerSettings(id: string, input: unknown): SettingValues {
+    const check = validated(CONSUMER_SETTINGS_SCHEMA, input);
+    this.updateConsumer(id, { settings: check.values });
+    return this.consumerSettings(id);
+  }
+
+  order(): string[] {
+    return this.repo.get<string[]>(ORDER_KEY, []);
+  }
+
+  setOrder(order: readonly string[]): void {
+    this.repo.set(ORDER_KEY, order);
+  }
+
+  private consumers(): Record<string, StoredConsumer> {
+    return this.repo.get<Record<string, StoredConsumer>>(CONSUMERS_KEY, {});
+  }
+
+  private updateConsumer(id: string, change: StoredConsumer): void {
+    const all = this.consumers();
+    this.repo.set(CONSUMERS_KEY, { ...all, [id]: { ...all[id], ...change } });
+  }
+}
+
+function validated(schema: SettingsSchema, input: unknown, stored?: SettingValues): SettingsCheck {
+  const check = checkSettingValues(schema, input, stored);
+  const keys = Object.keys(check.errors);
+  if (keys.length > 0) {
+    throw new HttpError(400, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
+      fields: check.errors,
+    });
+  }
+  return check;
+}

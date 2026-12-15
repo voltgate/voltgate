@@ -1,0 +1,31 @@
+{
+  "name": "voltgate-addon-__ID__",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "voltgate addon __TITLE__",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "voltgate-addon build",
+    "dev": "voltgate-addon dev",
+    "test": "vitest run",
+    "lint": "eslint . && prettier --check . && tsc --noEmit",
+    "format": "prettier --write .",
+    "package": "voltgate-addon pack"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@voltgate/cli": "__CLI_SPEC__",
+    "@voltgate/sdk": "__SDK_SPEC__",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

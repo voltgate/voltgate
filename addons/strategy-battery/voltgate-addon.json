@@ -1,0 +1,98 @@
+{
+  "id": "strategy-battery",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "strategy-battery.name",
+  "description": "strategy-battery.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["function", "view"],
+  "worker": "worker.mjs",
+  "strategies": [
+    {
+      "id": "battery",
+      "name": "strategy-battery.strategy.name",
+      "description": "strategy-battery.strategy.description",
+      "uses": ["battery.control@1"],
+      "targets": ["storage", "consumer"],
+      "config": {
+        "storage": {
+          "fields": [
+            {
+              "type": "nodeRef",
+              "key": "holdWhile",
+              "label": "strategy-battery.field.holdWhile",
+              "help": "strategy-battery.help.holdWhile",
+              "nodeType": "consumer",
+              "multiple": true
+            },
+            {
+              "type": "number",
+              "key": "priceLimit",
+              "label": "strategy-battery.field.priceLimit",
+              "help": "strategy-battery.help.priceLimit",
+              "unit": "ct/kWh",
+              "min": -100,
+              "max": 1000
+            },
+            {
+              "type": "number",
+              "key": "targetSoc",
+              "label": "strategy-battery.field.targetSoc",
+              "help": "strategy-battery.help.targetSoc",
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "default": 80
+            }
+          ]
+        },
+        "consumer": {
+          "fields": [
+            {
+              "type": "number",
+              "key": "onAboveSoc",
+              "label": "strategy-battery.field.onAboveSoc",
+              "help": "strategy-battery.help.onAboveSoc",
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "default": 90
+            },
+            {
+              "type": "number",
+              "key": "offBelowSoc",
+              "label": "strategy-battery.field.offBelowSoc",
+              "help": "strategy-battery.help.offBelowSoc",
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "default": 60
+            },
+            {
+              "type": "nodeRef",
+              "key": "storage",
+              "label": "strategy-battery.field.storage",
+              "help": "strategy-battery.help.storage",
+              "nodeType": "storage",
+              "advanced": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "views": [
+    {
+      "slot": "storage.actions",
+      "module": "views/storage.js",
+      "element": "strategy-battery-storage"
+    },
+    {
+      "slot": "consumer.actions",
+      "module": "views/consumer.js",
+      "element": "strategy-battery-consumer"
+    }
+  ]
+}

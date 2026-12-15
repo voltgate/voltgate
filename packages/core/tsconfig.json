@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "../../node_modules/.tsbuild/core"
+  },
+  "include": ["src", "test", "i18n/*.json"],
+  "references": [{ "path": "../sdk" }]
+}

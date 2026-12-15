@@ -1,0 +1,52 @@
+{
+  "name": "Hello worker",
+  "description": "Test addon with settings, KV, routes, upload, hang and crash modes",
+  "group": {
+    "general": "General",
+    "connection": "Connection"
+  },
+  "field": {
+    "greeting": "Greeting",
+    "mode": "Mode",
+    "power": "Rated power",
+    "cloud": "Use cloud",
+    "token": "API token",
+    "host": "Host",
+    "interval": "Poll interval",
+    "tags": "Tags",
+    "meter": "Meter"
+  },
+  "mode": {
+    "normal": "Normal",
+    "crash": "Crash on start"
+  },
+  "help": {
+    "host": "IP address or host name in the local network"
+  },
+  "type": {
+    "hello-switch": "Hello switch"
+  },
+  "card": {
+    "title": "Hello card"
+  },
+  "strategy": {
+    "name": "Hello strategy",
+    "description": "Test directives from the config",
+    "action": "Directive",
+    "value": "Minimum power",
+    "stall": "Do not answer",
+    "partner": "Partner",
+    "mode": "Storage mode",
+    "reason": "Hello directive"
+  },
+  "action": {
+    "force-on": "Switch on",
+    "force-off": "Switch off",
+    "min-power": "Minimum power"
+  },
+  "battery": {
+    "normal": "Normal",
+    "hold": "Hold",
+    "charge": "Charge"
+  }
+}

@@ -1,0 +1,125 @@
+// Core im Speicher mit FakeClock für API-Tests über `app.inject`; Addon-Fixtures als ZIP
+import type { Clock } from "@voltgate/sdk";
+import { FakeClock } from "@voltgate/sdk/testing";
+import { strToU8, zipSync } from "fflate";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { withDefaults, type ConfigFile } from "../src/config.js";
+import { type Core, type CoreOverrides, createCore } from "../src/core.js";
+import type { AppOptions } from "../src/server/app.js";
+import type { MdnsBrowser } from "../src/devices/mdns.js";
+import type { MdnsService } from "@voltgate/sdk/schema";
+
+export interface TestCore extends Core {
+  clock: FakeClock;
+  logs: string[];
+}
+
+export interface TestCoreOptions {
+  /** Echte Uhr (z. B. mit Zeitraffer) statt FakeClock */
+  clock?: Clock;
+  /** mDNS-Quelle der Discovery (Standard: keine Treffer) */
+  mdns?: MdnsBrowser;
+  /** Datenbanken als Dateien in diesem Ordner (Neustart-Tests) statt im Speicher */
+  dataDir?: string;
+  /** Pfade des Updaters und fetch für release.json (Plattform-Tests) */
+  platform?: Pick<CoreOverrides, "platformPaths" | "fetch">;
+}
+
+/** mDNS-Quelle ohne Netz: liefert die eingespielten Dienste passend zu den gesuchten Typen */
+export class FakeMdnsBrowser implements MdnsBrowser {
+  services: MdnsService[] = [];
+
+  async search(types: string[]): Promise<MdnsService[]> {
+    return this.services.filter((service) => types.includes(service.type));
+  }
+
+  close(): void {}
+}
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+
+/** Gebautes Test-Addon (globalSetup) */
+export const HELLO_DIST = resolve(here, "../../../addons/hello-worker/dist");
+/** Mitgelieferte Addons für Tests: Simulator (inaktiv), gebaut von globalSetup */
+export const BUNDLED_DIR = resolve(here, "../../../node_modules/.cache/voltgate-test/bundled");
+/** Gebauter Sidecar (globalSetup) */
+export const SIDECAR_DIST = resolve(here, "fixtures/sidecar/dist");
+
+export async function startTestCore(
+  file: ConfigFile = {},
+  appOptions: AppOptions = {},
+  options: TestCoreOptions = {},
+): Promise<TestCore> {
+  const clock = new FakeClock();
+  const logs: string[] = [];
+  const sink = { out: (l: string) => void logs.push(l), err: (l: string) => void logs.push(l) };
+  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "voltgate-test-"));
+  const config = withDefaults(
+    { dataDir, shellDir: "/nonexistent", bundledAddonsDir: "/nonexistent", ...file },
+    "/",
+  );
+  const overrides = {
+    ...{ clock: options.clock ?? clock, logSink: sink, inMemory: options.dataDir === undefined },
+    mdns: options.mdns ?? new FakeMdnsBrowser(),
+    ...options.platform,
+  };
+  const core = await createCore(config, overrides, appOptions);
+  await core.app.ready();
+  return { ...core, clock, logs };
+}
+
+/** Wert des Cookies `voltgate_session` aus einer Antwort */
+export function sessionCookie(response: { cookies: { name: string; value: string }[] }): string {
+  const cookie = response.cookies.find((c) => c.name === "voltgate_session");
+  if (!cookie) throw new Error("Kein Sitzungs-Cookie in der Antwort");
+  return cookie.value;
+}
+
+/** Setzt das Admin-Passwort und liefert das Sitzungs-Cookie */
+export async function setupAdmin(core: Core, password = "geheim123"): Promise<string> {
+  const response = await core.app.inject({
+    method: "POST",
+    url: "/api/v1/auth/setup",
+    payload: { password },
+  });
+  if (response.statusCode !== 200) throw new Error(`Setup fehlgeschlagen: ${response.body}`);
+  return sessionCookie(response);
+}
+
+/** Dateien eines Ordners (rekursiv) mit relativen Pfaden */
+export function readTree(dir: string): Record<string, Uint8Array> {
+  const files: Record<string, Uint8Array> = {};
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    files[path.slice(dir.length + 1)] = readFileSync(path);
+  }
+  return files;
+}
+
+/** ZIP aus einem Ordner; `manifest` ändert Felder von voltgate-addon.json, `extra` ergänzt Dateien */
+export function zipAddon(
+  dir: string,
+  manifest: Record<string, unknown> = {},
+  extra: Record<string, Uint8Array> = {},
+): Uint8Array {
+  const files = readTree(dir);
+  const original = JSON.parse(Buffer.from(files["voltgate-addon.json"] ?? []).toString("utf8"));
+  files["voltgate-addon.json"] = strToU8(JSON.stringify({ ...original, ...manifest }));
+  return zipSync({ ...files, ...extra });
+}
+
+/** Wartet, bis `check` wahr ist (echte Zeit) */
+export async function waitFor(
+  check: () => boolean | Promise<boolean>,
+  timeoutMs = 5_000,
+): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  while (!(await check())) {
+    if (performance.now() > deadline) throw new Error("Bedingung nicht erfüllt");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}

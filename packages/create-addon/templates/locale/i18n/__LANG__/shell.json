@@ -1,0 +1,8 @@
+{
+  "nav": { "settings": "Settings" },
+  "settings": { "title": "Settings" },
+  "language": "Language",
+  "save": "Save",
+  "back": "Back",
+  "cancel": "Cancel"
+}

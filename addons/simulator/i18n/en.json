@@ -1,0 +1,63 @@
+{
+  "name": "Simulator",
+  "description": "Virtual site with grid, PV, battery, wallbox, smart plugs and house for trying things out and testing",
+  "field": {
+    "scenario": "Weather",
+    "interval": "Interval",
+    "kwp": "Power (kWp)",
+    "profile": "Weather",
+    "fault": "Fault mode",
+    "capacity": "Capacity",
+    "maxPower": "Maximum power",
+    "soc": "State of charge at start",
+    "maxCurrent": "Maximum current",
+    "demandKwh": "Car demand (kWh)",
+    "connected": "Car plugged in",
+    "power": "Rated power",
+    "manual": "Allow manual switching",
+    "baseLoad": "Base load",
+    "prices": "Prices per hour",
+    "timezone": "Time zone",
+    "forecastError": "Forecast error"
+  },
+  "help": {
+    "manual": "Allows switching at the device via the route POST /switch/<id> (for testing manual overrides).",
+    "prices": "24 values in ct/kWh from 00:00 (one line per hour)",
+    "forecastKwp": "0 = power of all simulated PV systems",
+    "forecastError": "Positive = forecast too high, negative = too low"
+  },
+  "scenario": {
+    "scenario": "As in the settings",
+    "sunny": "Sunny",
+    "cloudy": "Cloudy",
+    "mixed": "Changeable"
+  },
+  "fault": {
+    "none": "None",
+    "stale": "Stops reporting (stale)",
+    "timeout": "Unreachable"
+  },
+  "type": {
+    "sim-grid": "Simulated grid meter",
+    "sim-pv": "Simulated PV system",
+    "sim-battery": "Simulated battery",
+    "sim-charger": "Simulated wallbox",
+    "sim-switch": "Simulated smart plug",
+    "sim-house": "Simulated house consumption",
+    "sim-tariff": "Simulated electricity tariff",
+    "sim-forecast": "Simulated PV forecast"
+  },
+  "test": {
+    "ok": "Simulated device ready.",
+    "timeout": "The simulated device does not answer (fault mode)."
+  },
+  "error": {
+    "timeout": "Timeout (fault mode)",
+    "manualOff": "Manual switching is not allowed for this device",
+    "fault": "Unknown fault mode (none, stale, timeout)"
+  },
+  "typeHelp": {
+    "sim-tariff": "Quarter-hourly prices for today and tomorrow from a daily profile",
+    "sim-forecast": "Hourly PV forecast for today and tomorrow from the scenario (weather and PV power), with an adjustable error"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "voltgate",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Energy management for PV, home battery, wallbox and smart plugs on the Raspberry Pi",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/*",
+    "addons/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @voltgate/sdk && npm run build -w @voltgate/cli && npm run build -w @voltgate/create-addon && npm run build -w @voltgate/ui && npm run build -w @voltgate/shell && npm run build -w @voltgate/core && npm run build -w @voltgate/updater && npm run bundle-runtime -w @voltgate/cli",
+    "test": "vitest run",
+    "lint": "eslint . && prettier --check . && tsc -b && npm run api:check && npm run docs:check",
+    "format": "prettier --write .",
+    "api:check": "node scripts/api-snapshot.mjs check",
+    "api:update": "node scripts/api-snapshot.mjs update",
+    "docs": "node scripts/gen-docs.mjs",
+    "docs:check": "node scripts/gen-docs.mjs --check",
+    "e2e": "npm run build && npm run build -w @voltgate/addon-hello-worker -w @voltgate/addon-evcc-import && playwright test -c e2e",
+    "package": "node scripts/release.mjs",
+    "test:package": "vitest run -c vitest.package.config.ts",
+    "serve-release": "node scripts/serve-release.mjs",
+    "dev": "node scripts/dev-seed.mjs && node scripts/dev.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "fflate": "^0.8.4",
+    "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

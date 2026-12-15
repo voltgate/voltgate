@@ -1,0 +1,10 @@
+{
+  "name": "__TITLE__",
+  "description": "Karte mit Netz, PV und Hausverbrauch.",
+  "card": {
+    "title": "__TITLE__",
+    "grid": "Netz",
+    "pv": "PV",
+    "home": "Haus"
+  }
+}

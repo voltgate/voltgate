@@ -1,0 +1,17 @@
+{
+  "name": "@voltgate/addon-view-consumers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Consumers page and dashboard card: mode, power, reason, priority, control parameters; bundled, active",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build"
+  },
+  "devDependencies": {
+    "@voltgate/cli": "*",
+    "@voltgate/sdk": "*",
+    "@voltgate/ui": "*",
+    "lit": "^3.3.3"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@voltgate/shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "voltgate web shell (Lit)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@voltgate/sdk": "*",
+    "@voltgate/ui": "*",
+    "lit": "^3.3.3"
+  }
+}

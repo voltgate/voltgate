@@ -1,0 +1,36 @@
+{
+  "name": "Battery strategy",
+  "description": "Holds the battery while e.g. the charger runs, charges it from the grid when power is cheap and releases consumers above a state of charge",
+  "strategy": {
+    "name": "Battery",
+    "description": "Hold the battery, grid charging and release by state of charge"
+  },
+  "field": {
+    "holdWhile": "Hold while running",
+    "priceLimit": "Grid charging below",
+    "targetSoc": "Grid charging up to",
+    "onAboveSoc": "Switch on from state of charge",
+    "offBelowSoc": "Switch off below state of charge",
+    "storage": "Battery"
+  },
+  "help": {
+    "holdWhile": "While one of these consumers charges or runs, the battery does not discharge",
+    "priceLimit": "Below this price the battery charges from the grid. Empty = off",
+    "targetSoc": "Grid charging stops at this state of charge",
+    "onAboveSoc": "From this state of charge the consumer may run from the battery",
+    "offBelowSoc": "Below this state of charge the release ends",
+    "storage": "Empty = average of all batteries"
+  },
+  "reason": {
+    "hold": "Holding battery: {consumer} is running",
+    "gridCharge": "Grid charging: {price} ct/kWh, state of charge {soc} % below {target} %",
+    "socAbove": "Battery full enough ({soc} %), on until below {off} %"
+  },
+  "summary": {
+    "off": "Not active",
+    "none": "Active, without rules",
+    "hold": "Hold while {names}",
+    "charge": "Grid charging below {limit} ct up to {target} %",
+    "soc": "On from {on} %, off below {off} %"
+  }
+}

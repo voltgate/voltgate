@@ -1,0 +1,190 @@
+# Capabilities
+
+Eine Capability ist ein versionierter Vertrag zwischen einem Geräte-Addon und dem Rest von voltgate. Sie besteht aus Datenpunkten, die das Gerät meldet, und aus Befehlen, die voltgate an das Gerät schickt. Ein Gerätetyp nennt seine Capabilities in `devices[].provides` von `voltgate-addon.json`.
+
+Die Definitionen stehen in `packages/sdk/src/schema/core-capabilities.ts`. Die Prüfung der Werte steht in `packages/sdk/src/internal/capabilities.ts`.
+
+## Grundregeln
+
+- **Kennung**: `<name>@<major>`, z. B. `switch@1`. Eine inkompatible Änderung bekommt eine neue Major-Version. Die alte Version bleibt bestehen, bis kein Addon sie mehr meldet.
+- **Einheiten**: `W`, `Wh`, `A`, `V`, `%`, `ct/kWh`, `s`, `Hz`, `°C`. Leistungen werden immer in W gemeldet, nie in kW.
+- **Zeit**: Zeitstempel und die Grenzen von Zeitfenstern (`start`, `end`) sind Millisekunden seit 1970 (UTC).
+- **Teilmeldungen**: `ctx.publish(capability, values)` darf einen Teil der Datenpunkte enthalten. Ein unbekannter Schlüssel oder ein ungültiger Wert verwirft die ganze Meldung. Der Core loggt das dann als `datapoint invalid`.
+- **Optionale Datenpunkte** (unten mit `?` markiert) darf ein Gerät weglassen.
+- **Reihenfolge**: Der Core verwirft eine Meldung, wenn sie älter ist als die zuletzt gespeicherte. Zeitstempel aus der Zukunft setzt er auf die aktuelle Zeit.
+
+## Qualität
+
+Jeder Datenpunkt hat eine Qualität:
+
+| Qualität | Bedeutung |
+|---|---|
+| `good` | Der Wert ist aktuell. |
+| `stale` | Seit `staleAfter` Sekunden ist keine Meldung gekommen. Der Standard ist 3 × `pollInterval` (ohne Angabe 10 s), mindestens 30 s. Der Core prüft das jede Sekunde. |
+| `error` | Das Gerät hat `ctx.status("error", …)` gemeldet, oder sein Addon läuft nicht (Gerätezustand `offline`). |
+
+Der Gerätezustand in der API ist `ok`, `error`, `offline` oder `disabled`.
+
+## Vorzeichen
+
+| Wo | Positiv | Negativ |
+|---|---|---|
+| Netz (`meter.power@1` am Netzanschluss) | Bezug | Einspeisung |
+| Erzeuger (PV) | Erzeugung (immer ≥ 0) | – |
+| Batterie (`battery@1.power`) | Entladen | Laden |
+| Verbraucher (Schalter, Wallbox, Haus) | Verbrauch (immer ≥ 0) | – |
+
+Damit gilt für die Anlage: Netz = Verbrauch − PV − Batterie. Anders gesagt: Netz + PV + Batterie = Verbrauch.
+
+`energyImport` und `energyExport` sind Zählerstände, die nur wachsen. Am Netz ist `energyImport` der Bezug und `energyExport` die Einspeisung. Bei Erzeugern und Verbrauchern zählt `energyImport` die erzeugte bzw. verbrauchte Energie; `energyExport` fehlt dort meist.
+
+## Befehle und Bestätigung
+
+`POST /api/v1/devices/<id>/commands` mit `{capability, name, args}` braucht den Scope `control`. Alle Argumente sind Pflicht, außer sie sind `optional`.
+
+Ein Befehl mit `confirms` (Datenpunkt → Argument) bleibt offen, bis das Gerät den verlangten Zustand meldet. Das Ergebnis ist dann `{confirmed: true, ms}`. Kommt der Zustand nicht innerhalb von 15 s, antwortet der Core mit `command-unconfirmed` (504). Lehnt das Gerät den Befehl ab, kommt `command-failed` (502).
+
+Ändert sich ein bestätigter Datenpunkt, ohne dass ein Befehl offen ist, meldet der Core `state changed externally`. Das ist zum Beispiel der Fall, wenn jemand am Gerät von Hand schaltet.
+
+## Core-Capabilities
+
+### `meter.power@1` – Zähler
+
+| Datenpunkt | Typ | Einheit | Hinweis |
+|---|---|---|---|
+| `power` | number | W | Vorzeichen siehe oben |
+| `energyImport` | number | Wh | ≥ 0, Zählerstand |
+| `energyExport`? | number | Wh | ≥ 0, Zählerstand |
+| `currents`? | list of number | A | Strom pro Phase (L1, L2, L3) |
+
+### `switch@1` – Schalter
+
+| Datenpunkt | Typ | Hinweis |
+|---|---|---|
+| `on` | boolean | |
+
+Befehl `set {on: boolean}`, bestätigt durch `on`.
+
+### `charger@1` – Wallbox
+
+| Datenpunkt | Typ | Einheit | Hinweis |
+|---|---|---|---|
+| `status` | enum | | `idle`, `connected`, `charging`, `complete`, `error` |
+| `enabled` | boolean | | Laden freigegeben |
+| `current` | number | A | ≥ 0, eingestellter Ladestrom |
+| `minCurrent` | number | A | ≥ 0 |
+| `maxCurrent` | number | A | ≥ 0 |
+
+Befehle:
+
+- `enable {enabled: boolean}`, bestätigt durch `enabled`
+- `setCurrent {current: number ≥ 0}`, bestätigt durch `current`
+
+Die Ladeleistung meldet die Wallbox zusätzlich über `meter.power@1`.
+
+### `charger.phases@1` – Phasenumschaltung
+
+| Datenpunkt | Typ | Hinweis |
+|---|---|---|
+| `phases` | integer | `1` oder `3` |
+
+Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`.
+
+### `battery@1` – Batterie
+
+| Datenpunkt | Typ | Einheit | Hinweis |
+|---|---|---|---|
+| `soc` | number | % | 0 bis 100 |
+| `power` | number | W | + Entladen, − Laden |
+| `capacity`? | number | Wh | ≥ 0, nutzbare Kapazität |
+
+### `battery.control@1` – Batteriesteuerung
+
+| Datenpunkt | Typ | Hinweis |
+|---|---|---|
+| `mode` | enum | `normal` (eigene Regelung), `hold` (nicht entladen), `charge` (aus dem Netz laden) |
+
+Befehl `setMode {mode}`, bestätigt durch `mode`.
+
+### `tariff.prices@1` – Strompreise
+
+| Datenpunkt | Typ | Einheit | Hinweis |
+|---|---|---|---|
+| `slots` | slots | ct/kWh | `[{start, end, price}]`, `end > start`, höchstens 1000 |
+| `currency` | string | | z. B. `EUR` |
+
+### `forecast.pv@1` – PV-Prognose
+
+| Datenpunkt | Typ | Einheit | Hinweis |
+|---|---|---|---|
+| `slots` | slots | W | `[{start, end, power}]`, mittlere Leistung im Fenster |
+| `remainingToday` | number | Wh | ≥ 0, erwartete Erzeugung bis Mitternacht |
+
+`tariff.prices@1` und `forecast.pv@1` gelten **anlagenweit**: Sie hängen an keinem Knoten, sondern
+gelten, sobald ein aktives Gerät sie liefert (`SITE_WIDE_CAPABILITIES` in `@voltgate/sdk/schema`). Das
+zählt auch für `requires` von Views, z. B. die Preiskarte von Tibber.
+
+Im Strategie-Abbild kommt der Tarif vom ersten Gerät mit Preisen. Die PV-Prognose ist die Summe
+aller Geräte mit `forecast.pv@1` (z. B. eine Instanz `forecast-solar-plane` pro Dachfläche).
+
+## Beispiele: Geräte in der Anlage
+
+Ein Gerät darf mehrere Knoten bedienen, aber jede Capability nur an einem Knoten.
+
+**LG ESS (ein Gerät an zwei Knoten, dazu ein Netzzähler):**
+
+| Knoten | Gerät (Typ) | Capability | Wert |
+|---|---|---|---|
+| Netzanschluss | `lg-ess-grid` | `meter.power@1` | Netz, positiv = Bezug (aus `direction.is_grid_selling_`) |
+| Erzeuger „PV“ | `lg-ess-home-8-10` bzw. `lg-ess-home-15` | `meter.power@1` | PV-Leistung |
+| Speicher | dasselbe Gerät | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`) |
+
+`battery.control@1` gehört zum selben Gerät (ab Firmware-Build 7430). `lg-ess-grid` ist ein eigenes
+Gerät, weil das ESS-Gerät `meter.power@1` schon für die PV-Leistung verwendet; beide Geräte teilen
+sich im Addon Anmeldung und Abfrage. Misst ein anderer Zähler das Netz (z. B. Tibber Pulse), entfällt
+`lg-ess-grid`.
+
+**go-e Charger (ein Gerät an einem Knoten):**
+
+| Knoten | Gerät (Typ) | Capability | Wert |
+|---|---|---|---|
+| Verbraucher „Wallbox“ | `goe-charger` | `charger@1` | Status aus `car`, Freigabe `frc`, Strom `amp` (`mca`/`ama` als Grenzen) |
+
+Dasselbe Gerät liefert `charger.phases@1` (`psm`: 1 = einphasig, 2 = dreiphasig) und
+`meter.power@1` (`nrg[11]` in W, `eto` in Wh); die Regelung liest Phasen und Leistung über den
+Knoten „Wallbox“ mit.
+
+## Addon-Capabilities
+
+Ein Addon kann eigene Capabilities in `capabilities` seines Manifests definieren:
+
+```json
+{
+  "id": "modbus",
+  "capabilities": [
+    {
+      "id": "modbus.register@1",
+      "name": "modbus.capability.register",
+      "datapoints": [{ "key": "value", "type": "number", "label": "modbus.datapoint.value" }],
+      "commands": [
+        {
+          "name": "write",
+          "label": "modbus.command.write",
+          "args": [{ "key": "value", "type": "number", "label": "modbus.datapoint.value" }],
+          "confirms": { "value": "value" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Dafür gelten diese Regeln:
+
+- **Kennung**: `<addon-id>.<name>@<n>`. Ein Addon darf nur Capabilities in seinem eigenen Namensraum definieren.
+- **Labels** sind i18n-Schlüssel im Namensraum des Addons.
+- **Eindeutigkeit**: Die Schlüssel der Datenpunkte und die Namen der Befehle sind innerhalb einer Capability eindeutig.
+- **`confirms`** verweist auf einen vorhandenen Datenpunkt und ein vorhandenes Argument.
+- **Andere Gerätetypen** dürfen die Capability ebenfalls in `provides` nennen, wenn sie das definierende Addon in `dependencies` aufführen.
+
+Unbekannte Capabilities lehnt schon `voltgate-addon validate` ab, nicht erst der Core.

@@ -1,0 +1,65 @@
+// Playwright-Helfer für E2E-Tests in Addon-Repos: voltgate (Core aus @voltgate/cli) mit dem eigenen Addon
+// und dem Simulator starten, anmelden, wieder stoppen. Braucht @voltgate/cli und @playwright/test.
+import type { Page } from "@playwright/test";
+
+export interface VoltgateWithAddonOptions {
+  /** Ordner mit voltgate-addon.json (wird gebaut und als `local` installiert) */
+  addonDir: string;
+  /** Simulator mit Standardanlage, Standard true */
+  simulator?: boolean;
+  /** Standard: freier Port */
+  port?: number;
+  password?: string;
+  /** Zeilen des Core-Logs (logfmt), z. B. zum Anhängen an den Testbericht */
+  onLine?: (line: string) => void;
+}
+
+export interface StartedVoltgate {
+  url: string;
+  password: string;
+  /** Installierte Version des Addons, z. B. `1.0.0-dev.1` */
+  version: string;
+  /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/settings/addons` */
+  login(page: Page, hash?: string): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** Ausschnitt der Programmierschnittstelle von @voltgate/cli (ohne Typabhängigkeit vom Paket) */
+interface CliModule {
+  startDev(options: {
+    dir: string;
+    port?: number;
+    simulator?: boolean;
+    password?: string;
+    onLine?: (line: string) => void;
+  }): Promise<{ url: string; password: string; version: string; stop(): Promise<void> }>;
+}
+
+const CLI_PACKAGE = "@voltgate/cli";
+
+export async function startVoltgateWithAddon(
+  options: VoltgateWithAddonOptions,
+): Promise<StartedVoltgate> {
+  const cli = (await import(CLI_PACKAGE)) as CliModule;
+  const session = await cli.startDev({
+    ...options,
+    dir: options.addonDir,
+    port: options.port ?? 0,
+  });
+  return {
+    ...{ url: session.url, password: session.password, version: session.version },
+    login: (page, hash = "#/") => loginPage(page, session.url, session.password, hash),
+    stop: () => session.stop(),
+  };
+}
+
+/** Anmeldung über die API mit dem Cookie-Speicher der Seite, dann die Seite öffnen */
+export async function loginPage(page: Page, url: string, password: string, hash = "#/") {
+  const response = await page.request.post(`${url}/api/v1/auth/login`, {
+    data: { password },
+    headers: { origin: url },
+  });
+  if (!response.ok())
+    throw new Error(`Login failed: ${response.status()} ${await response.text()}`);
+  await page.goto(`${url}/${hash}`);
+}

@@ -1,0 +1,105 @@
+{
+  "id": "strategy-plan",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "strategy-plan.name",
+  "description": "strategy-plan.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["function", "view"],
+  "worker": "worker.mjs",
+  "strategies": [
+    {
+      "id": "plan",
+      "name": "strategy-plan.strategy.name",
+      "description": "strategy-plan.strategy.description",
+      "uses": ["forecast.pv@1", "tariff.prices@1"],
+      "targets": ["consumer"],
+      "config": {
+        "consumer": {
+          "fields": [
+            {
+              "type": "number",
+              "key": "energyKwh",
+              "label": "strategy-plan.field.energyKwh",
+              "help": "strategy-plan.help.energyKwh",
+              "unit": "kWh",
+              "min": 0,
+              "max": 200,
+              "step": 0.5,
+              "default": 10
+            },
+            {
+              "type": "string",
+              "key": "deadline",
+              "label": "strategy-plan.field.deadline",
+              "help": "strategy-plan.help.deadline",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "default": "07:00"
+            },
+            {
+              "type": "boolean",
+              "key": "mon",
+              "label": "strategy-plan.day.mon",
+              "default": false
+            },
+            {
+              "type": "boolean",
+              "key": "tue",
+              "label": "strategy-plan.day.tue",
+              "default": false
+            },
+            {
+              "type": "boolean",
+              "key": "wed",
+              "label": "strategy-plan.day.wed",
+              "default": false
+            },
+            {
+              "type": "boolean",
+              "key": "thu",
+              "label": "strategy-plan.day.thu",
+              "default": false
+            },
+            {
+              "type": "boolean",
+              "key": "fri",
+              "label": "strategy-plan.day.fri",
+              "default": false
+            },
+            {
+              "type": "boolean",
+              "key": "sat",
+              "label": "strategy-plan.day.sat",
+              "default": false
+            },
+            {
+              "type": "boolean",
+              "key": "sun",
+              "label": "strategy-plan.day.sun",
+              "default": false
+            },
+            {
+              "type": "number",
+              "key": "power",
+              "label": "strategy-plan.field.power",
+              "help": "strategy-plan.help.power",
+              "unit": "W",
+              "min": 100,
+              "max": 50000,
+              "advanced": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "views": [
+    {
+      "slot": "consumer.actions",
+      "module": "views/actions.js",
+      "element": "strategy-plan-actions"
+    }
+  ]
+}

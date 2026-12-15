@@ -1,0 +1,19 @@
+{
+  "id": "view-overview",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "view-overview.name",
+  "description": "view-overview.description",
+  "engines": { "voltgate": "^1.0.0-beta" },
+  "categories": ["view"],
+  "views": [
+    {
+      "slot": "page",
+      "module": "views/overview.js",
+      "element": "view-overview-page",
+      "label": "view-overview.nav",
+      "icon": "home",
+      "order": 0
+    }
+  ]
+}

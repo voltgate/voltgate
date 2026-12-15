@@ -1,0 +1,17 @@
+{
+  "name": "@voltgate/addon-view-overview",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Overview page: live energy flow of the site and dashboard cards; bundled, active",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build"
+  },
+  "devDependencies": {
+    "@voltgate/cli": "*",
+    "@voltgate/sdk": "*",
+    "@voltgate/ui": "*",
+    "lit": "^3.3.3"
+  }
+}

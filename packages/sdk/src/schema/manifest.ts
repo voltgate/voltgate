@@ -1,0 +1,201 @@
+// Manifest eines Addons (`voltgate-addon.json`); Inhalte über Pfade hinaus prüft `parseManifest`
+import Type, { type Static } from "typebox";
+import { VERSION_PATTERN } from "../internal/semver.js";
+import { CapabilityDef, CapabilityId } from "./capabilities.js";
+import { I18nKey, SettingsSchema, SETTING_KEY_PATTERN } from "./settings-schema.js";
+
+export const MANIFEST_FILE = "voltgate-addon.json";
+
+/** 2–40 Zeichen a-z, 0-9 und -, beginnend mit einem Buchstaben */
+export const ADDON_ID_PATTERN = "^[a-z][a-z0-9-]{1,39}$";
+
+export const AddonId = Type.String({ pattern: ADDON_ID_PATTERN });
+
+/** Relativer Pfad im Paket (ohne `..`; geprüft von `isSafeRelativePath`) */
+const PackagePath = Type.String({ minLength: 1, maxLength: 200 });
+
+export const AddonCategory = Type.Union([
+  Type.Literal("device"),
+  Type.Literal("function"),
+  Type.Literal("view"),
+  Type.Literal("locale"),
+]);
+export type AddonCategory = Static<typeof AddonCategory>;
+
+/** Nur zur Transparenz; `history` und `upload` verlangen eine Bestätigung beim Aktivieren */
+export const AddonPermissions = Type.Object(
+  {
+    network: Type.Optional(Type.Array(Type.String({ maxLength: 100 }), { maxItems: 20 })),
+    history: Type.Optional(Type.Literal("write")),
+    upload: Type.Optional(
+      Type.Object(
+        { maxMb: Type.Integer({ minimum: 1, maximum: 2048 }) },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type AddonPermissions = Static<typeof AddonPermissions>;
+
+export const AddonRuntime = Type.Union([Type.Literal("worker"), Type.Literal("process")]);
+export type AddonRuntime = Static<typeof AddonRuntime>;
+
+/** Plattform eines Sidecars im Format `<os>-<arch>` wie `process.platform`/`process.arch` */
+export const PLATFORM_PATTERN = "^(linux|darwin)-(arm64|x64)$";
+
+export const ProcessDef = Type.Object(
+  { bin: Type.Record(Type.String({ pattern: PLATFORM_PATTERN }), PackagePath) },
+  { additionalProperties: false },
+);
+
+/** Gerätetyp: Kleinbuchstaben, Ziffern und `-`, z. B. `tapo-plug` */
+export const DEVICE_TYPE_PATTERN = "^[a-z][a-z0-9-]{0,39}$";
+
+/**
+ * Gerätetyp eines Addons. `provides` nennt Core-Capabilities, eigene (`<id>.<name>@<n>` unter
+ * `capabilities`) oder die einer Abhängigkeit. Datenpunkte gelten nach `staleAfter` Sekunden als
+ * veraltet (Standard 3 × `pollInterval`, mindestens 30 s).
+ */
+export const DeviceTypeDef = Type.Object(
+  {
+    type: Type.String({ pattern: DEVICE_TYPE_PATTERN }),
+    name: I18nKey,
+    /** Hinweis im Dialog „Gerät hinzufügen“ (z. B. was im Gerät vorher freizuschalten ist) */
+    description: Type.Optional(I18nKey),
+    /** Im Dialog als „empfohlen“ markiert */
+    recommended: Type.Optional(Type.Boolean()),
+    provides: Type.Array(CapabilityId, { maxItems: 20, uniqueItems: true }),
+    config: Type.Optional(SettingsSchema),
+    pollInterval: Type.Optional(Type.Number({ minimum: 0.1, maximum: 86400 })),
+    staleAfter: Type.Optional(Type.Number({ minimum: 30, maximum: 86400 })),
+  },
+  { additionalProperties: false },
+);
+export type DeviceTypeDef = Static<typeof DeviceTypeDef>;
+
+/** Zielknoten einer Strategie: Verbraucher bzw. Speicher */
+export const StrategyTargetType = Type.Union([Type.Literal("consumer"), Type.Literal("storage")]);
+export type StrategyTargetType = Static<typeof StrategyTargetType>;
+
+/**
+ * Strategie eines Addons: liest `uses` (Capabilities), wirkt auf Knoten der Arten `targets` und hat
+ * pro Zielknoten eine Config nach `config.<art>` (bearbeitet in `consumer.actions` bzw.
+ * `storage.actions`). Secrets gehören in die Settings des Addons, nicht in die Config.
+ */
+export const StrategyDef = Type.Object(
+  {
+    id: Type.String({ pattern: SETTING_KEY_PATTERN }),
+    name: I18nKey,
+    description: Type.Optional(I18nKey),
+    uses: Type.Array(CapabilityId, { maxItems: 10, uniqueItems: true }),
+    targets: Type.Array(StrategyTargetType, { minItems: 1, maxItems: 2, uniqueItems: true }),
+    config: Type.Optional(
+      Type.Object(
+        { consumer: Type.Optional(SettingsSchema), storage: Type.Optional(SettingsSchema) },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type StrategyDef = Static<typeof StrategyDef>;
+
+export const ViewSlot = Type.Union([
+  Type.Literal("page"),
+  Type.Literal("dashboard.card"),
+  Type.Literal("consumer.actions"),
+  Type.Literal("storage.actions"),
+  Type.Literal("device.detail"),
+  Type.Literal("settings.section"),
+]);
+
+export type ViewSlot = Static<typeof ViewSlot>;
+
+/** Symbole der Navigation für Seiten (`page`) */
+export const ViewIcon = Type.Union([
+  Type.Literal("home"),
+  Type.Literal("list"),
+  Type.Literal("chart"),
+  Type.Literal("tree"),
+  Type.Literal("bolt"),
+  Type.Literal("star"),
+]);
+export type ViewIcon = Static<typeof ViewIcon>;
+
+/**
+ * Web Component für einen Slot. Seiten (`page`) brauchen `label` und erscheinen in der Navigation
+ * unter `#/a/<addon-id>/<path>`; `order` sortiert Seiten und Karten. Fehlt eine Capability aus
+ * `requires` in der Anlage, blendet die Shell die View aus.
+ */
+export const ViewDef = Type.Object(
+  {
+    slot: ViewSlot,
+    module: PackagePath,
+    element: Type.String({ pattern: "^[a-z][a-z0-9]*-[a-z0-9-]+$" }),
+    label: Type.Optional(I18nKey),
+    icon: Type.Optional(ViewIcon),
+    path: Type.Optional(Type.String({ pattern: "^[a-z0-9-]{1,40}$" })),
+    requires: Type.Optional(Type.Array(CapabilityId, { maxItems: 10, uniqueItems: true })),
+    order: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000 })),
+  },
+  { additionalProperties: false },
+);
+export type ViewDef = Static<typeof ViewDef>;
+
+/** mDNS-Service-Typ, z. B. `_shelly._tcp` */
+export const MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
+
+export const AddonManifest = Type.Object(
+  {
+    id: AddonId,
+    version: Type.String({ pattern: VERSION_PATTERN.source }),
+    license: Type.String({ minLength: 1, maxLength: 100 }),
+    name: I18nKey,
+    description: I18nKey,
+    engines: Type.Object(
+      {
+        voltgate: Type.String({
+          minLength: 1,
+          maxLength: 100,
+          description: "Range of the platform API",
+        }),
+      },
+      { additionalProperties: false },
+    ),
+    categories: Type.Array(AddonCategory, { minItems: 1, maxItems: 4, uniqueItems: true }),
+    dependencies: Type.Optional(
+      Type.Record(AddonId, Type.String({ minLength: 1, maxLength: 100 })),
+    ),
+    permissions: Type.Optional(AddonPermissions),
+    runtime: Type.Optional(AddonRuntime),
+    worker: Type.Optional(PackagePath),
+    process: Type.Optional(ProcessDef),
+    devices: Type.Optional(Type.Array(DeviceTypeDef, { maxItems: 50 })),
+    capabilities: Type.Optional(Type.Array(CapabilityDef, { maxItems: 20 })),
+    strategies: Type.Optional(Type.Array(StrategyDef, { maxItems: 20 })),
+    views: Type.Optional(Type.Array(ViewDef, { maxItems: 50 })),
+    discovery: Type.Optional(
+      Type.Object(
+        {
+          /** Service-Typen wie `_shelly._tcp`; Treffer gehen an `discover.identify` */
+          mdns: Type.Optional(
+            Type.Array(Type.String({ pattern: MDNS_TYPE_PATTERN }), { maxItems: 20 }),
+          ),
+          /** Das Addon sucht selbst (`discover.scan`) */
+          scan: Type.Optional(Type.Boolean()),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    settings: Type.Optional(SettingsSchema),
+    locales: Type.Optional(
+      Type.Array(Type.String({ pattern: "^[a-z]{2,3}(-[A-Z]{2})?$" }), {
+        maxItems: 50,
+        uniqueItems: true,
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type AddonManifest = Static<typeof AddonManifest>;

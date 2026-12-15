@@ -1,0 +1,73 @@
+{
+  "id": "strategy-tariff",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "strategy-tariff.name",
+  "description": "strategy-tariff.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["function", "view"],
+  "worker": "worker.mjs",
+  "strategies": [
+    {
+      "id": "tariff",
+      "name": "strategy-tariff.strategy.name",
+      "description": "strategy-tariff.strategy.description",
+      "uses": ["tariff.prices@1"],
+      "targets": ["consumer"],
+      "config": {
+        "consumer": {
+          "fields": [
+            {
+              "type": "number",
+              "key": "priceLimit",
+              "label": "strategy-tariff.field.priceLimit",
+              "help": "strategy-tariff.help.priceLimit",
+              "unit": "ct/kWh",
+              "min": -100,
+              "max": 1000
+            },
+            {
+              "type": "number",
+              "key": "dailyHours",
+              "label": "strategy-tariff.field.dailyHours",
+              "help": "strategy-tariff.help.dailyHours",
+              "unit": "h",
+              "min": 0,
+              "max": 24,
+              "step": 0.25,
+              "default": 0
+            },
+            {
+              "type": "string",
+              "key": "deadline",
+              "label": "strategy-tariff.field.deadline",
+              "help": "strategy-tariff.help.deadline",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "default": "18:00"
+            },
+            {
+              "type": "number",
+              "key": "standbyPower",
+              "label": "strategy-tariff.field.standbyPower",
+              "help": "strategy-tariff.help.standbyPower",
+              "unit": "W",
+              "min": 0,
+              "max": 10000,
+              "default": 50,
+              "advanced": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "views": [
+    {
+      "slot": "consumer.actions",
+      "module": "views/actions.js",
+      "element": "strategy-tariff-actions"
+    }
+  ]
+}

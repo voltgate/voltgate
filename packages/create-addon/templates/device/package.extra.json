@@ -1,0 +1,6 @@
+{
+  "description": "voltgate addon __TITLE__: smart plug via HTTP",
+  "scripts": {
+    "fake": "node test/fake-device.ts 8099"
+  }
+}

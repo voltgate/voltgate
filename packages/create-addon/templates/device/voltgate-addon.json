@@ -1,0 +1,40 @@
+{
+  "id": "__ID__",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "name": "__ID__.name",
+  "description": "__ID__.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device"],
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "__ID__-switch",
+      "name": "__ID__.type.switch",
+      "description": "__ID__.typeHelp.switch",
+      "provides": ["switch@1", "meter.power@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "__ID__.field.host",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "__ID__.field.port",
+            "default": 80,
+            "min": 1,
+            "max": 65535,
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ]
+}

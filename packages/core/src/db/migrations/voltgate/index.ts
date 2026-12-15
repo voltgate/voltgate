@@ -1,0 +1,17 @@
+// Migrationen von voltgate.db in Reihenfolge; neue Dateien hier anhängen
+import type { Migration } from "../../migrate.js";
+import init from "./001_init.sql?raw";
+import addons from "./002_addons.sql?raw";
+import devices from "./003_devices.sql?raw";
+import site from "./004_site.sql?raw";
+import strategies from "./005_strategies.sql?raw";
+import catalogs from "./006_catalogs.sql?raw";
+
+export const VOLTGATE_MIGRATIONS: Migration[] = [
+  { version: 1, name: "001_init", sql: init },
+  { version: 2, name: "002_addons", sql: addons },
+  { version: 3, name: "003_devices", sql: devices },
+  { version: 4, name: "004_site", sql: site },
+  { version: 5, name: "005_strategies", sql: strategies },
+  { version: 6, name: "006_catalogs", sql: catalogs },
+];

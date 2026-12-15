@@ -1,0 +1,254 @@
+{
+  "appName": "voltgate",
+  "nav": {
+    "settings": "Settings"
+  },
+  "loading": "Loading …",
+  "loadFailed": "Loading failed: {message}",
+  "setup": {
+    "title": "Welcome to voltgate",
+    "intro": "Set the admin password. You will use it to sign in and change settings.",
+    "password": "Password (at least {min} characters)",
+    "confirm": "Repeat password",
+    "mismatch": "The passwords do not match.",
+    "tooShort": "The password is too short.",
+    "submit": "Set password"
+  },
+  "login": {
+    "title": "Sign in",
+    "password": "Password",
+    "submit": "Sign in",
+    "logout": "Sign out"
+  },
+  "settings": {
+    "title": "Settings",
+    "tabs": {
+      "security": "Security",
+      "devices": "Devices",
+      "addons": "Addons",
+      "system": "System",
+      "control": "Control",
+      "marketplace": "Marketplace"
+    }
+  },
+  "security": {
+    "password": "Change password",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "Repeat new password",
+    "changed": "The password was changed. Other sessions were signed out.",
+    "change": "Change password",
+    "publicRead": "Read without signing in",
+    "publicReadHint": "Overview and values are visible in the home network without a password. Changes always require signing in.",
+    "tokens": "API tokens",
+    "tokensHint": "For Home Assistant, scripts and other programs (header “Authorization: Bearer …”).",
+    "tokenName": "Name",
+    "tokenScope": "Permission",
+    "create": "Create token",
+    "created": "New token – shown only now:",
+    "revoke": "Revoke",
+    "noTokens": "No tokens created.",
+    "lastUsed": "last used {time}",
+    "neverUsed": "never used"
+  },
+  "system": {
+    "info": "Information",
+    "version": "Version",
+    "api": "API",
+    "uptime": "Uptime",
+    "logs": "Logs",
+    "refresh": "Refresh",
+    "noLogs": "No entries.",
+    "general": "General",
+    "saved": "Saved."
+  },
+  "theme": {
+    "label": "Appearance",
+    "auto": "Automatic",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "language": "Language",
+  "save": "Save",
+  "back": "Back",
+  "cancel": "Cancel",
+  "addons": {
+    "title": "Installed addons",
+    "empty": "No addons installed yet.",
+    "enabled": "Active",
+    "enable": "Enable",
+    "settings": "Settings",
+    "settingsOf": "Settings: {name}",
+    "saved": "Saved.",
+    "remove": "Delete",
+    "removeTitle": "Delete {name}?",
+    "removeIntro": "The addon and its settings will be removed.",
+    "confirmTitle": "Enable {name}?",
+    "confirmIntro": "The addon gets these permissions:",
+    "upload": "Upload addon",
+    "localWarning": "Uploaded addons have the tier “Local”: nobody has reviewed or signed them. They run with access to your devices and your network. Only install addons from a source you trust.",
+    "file": "ZIP file",
+    "acceptLocal": "I understand that this addon is not reviewed.",
+    "install": "Install",
+    "installed": "{name} {version} is installed and still inactive.",
+    "updated": "{name} was updated from {previous} to {version}.",
+    "update": "Update to {version}",
+    "updateTitle": "Update {name}?",
+    "channel": "Channel"
+  },
+  "devices": {
+    "title": "Devices",
+    "empty": "No devices yet.",
+    "noTypes": "No installed addon offers device types.",
+    "add": "Add device",
+    "editTitle": "Edit {name}",
+    "type": "Device type",
+    "chooseType": "Please choose …",
+    "name": "Name",
+    "test": "Test connection",
+    "noValues": "No values yet.",
+    "on": "On",
+    "off": "Off",
+    "slots": "{count} time slots",
+    "confirmed": "Confirmed after {ms} ms.",
+    "enabled": "Enabled",
+    "edit": "Edit",
+    "remove": "Delete",
+    "removeTitle": "Delete {name}?",
+    "removeIntro": "The device and its configuration will be removed.",
+    "recommended": "recommended"
+  },
+  "discovery": {
+    "title": "Found on the network ({count})",
+    "scan": "Search",
+    "scanning": "Searching …",
+    "empty": "No new devices found.",
+    "add": "Add",
+    "ignore": "Ignore"
+  },
+  "views": {
+    "failed": "The view of {addon} could not be loaded: {message}"
+  },
+  "dashboard": {
+    "arrange": "Arrange",
+    "done": "Done",
+    "move": "Move"
+  },
+  "control": {
+    "title": "Control",
+    "saved": "Saved.",
+    "decisions": "Decision log",
+    "noDecisions": "No decisions yet.",
+    "dryRunActive": "Dry run active: control decides and logs, but sends no commands.",
+    "cycle": "Cycles: {count} · last duration {duration} ms · skipped {skipped}",
+    "filter": "Consumer",
+    "allConsumers": "All",
+    "refresh": "Refresh",
+    "repeats": "{count}× unchanged",
+    "input": {
+      "grid": "Grid {value}",
+      "pv": "PV {value}",
+      "available": "available {value}",
+      "battery": "Battery {value} ({soc} %)"
+    },
+    "strategies": "Strategies",
+    "noStrategies": "No strategy active. Strategies come from function add-ons, e.g. “Electricity price strategy”.",
+    "strategiesHint": "If directives for the same device conflict, the strategy higher up wins. A consumer's on/off mode always takes precedence.",
+    "moveStrategy": "Change strategy priority",
+    "strategyTargets": "{count} targets active",
+    "strategyStopped": "Add-on not running",
+    "directive": {
+      "text": "Directive {strategy} for {target}: {action} until {time}",
+      "force-on": "Switch on",
+      "force-off": "Switch off",
+      "min-power": "At least",
+      "mode": {
+        "normal": "Battery normal",
+        "hold": "Hold battery",
+        "charge": "Charge battery from grid"
+      }
+    }
+  },
+  "backup": {
+    "title": "Backup",
+    "hint": "The configuration contains the site, devices, add-ons and settings. Secrets stay encrypted and can only be opened with the key of this installation (secret.key).",
+    "export": "Export configuration",
+    "history": "Download history",
+    "import": "Import configuration",
+    "preview": "The backup contains {nodes} nodes and {devices} devices. Importing replaces site, devices and settings.",
+    "missing": "Missing add-ons (their devices are skipped): {addons}",
+    "secrets": "The secrets cannot be opened with the key of this installation. Credentials must be entered again.",
+    "apply": "Import now",
+    "restart": "Imported. Restart voltgate to apply the configuration.",
+    "invalidFile": "The file is not valid JSON."
+  },
+  "update": {
+    "title": "Update",
+    "installed": "Installed",
+    "available": "Available",
+    "upToDate": "up to date",
+    "checkFailed": "Check failed: {message}",
+    "notes": "Release notes",
+    "install": "Update to {version}",
+    "check": "Check for updates",
+    "manualOnly": "Updates from the UI are only available in the Debian package (/opt/voltgate).",
+    "rolledBack": "The update to {version} was rolled back: {message}",
+    "failed": "Update to {version} failed: {message}",
+    "state": {
+      "downloading": "Downloading and verifying {version} …",
+      "installing": "Installing {version} …",
+      "verifying": "{version} is starting, waiting for it to report healthy …",
+      "done": "Updated to {version}."
+    }
+  },
+  "marketplace": {
+    "title": "Find addons",
+    "catalogs": "Catalogs",
+    "refresh": "Reload catalogs",
+    "state": {
+      "ok": "Signature valid · {entries} entries",
+      "error": "Rejected",
+      "unknown": "Not loaded yet"
+    },
+    "keyId": "Key ID: {keyId}",
+    "removeCatalog": "Remove",
+    "addCatalog": "Add a third-party catalog",
+    "catalogWarning": "The voltgate project has not reviewed addons from third-party catalogs. The public key only ensures the catalog comes from its publisher. Only add catalogs whose publisher you trust.",
+    "catalogUrl": "Index URL (index.json)",
+    "publicKey": "minisign public key",
+    "acceptCatalog": "I trust the publisher of this catalog.",
+    "add": "Add",
+    "search": "Search",
+    "category": "Category",
+    "allCategories": "All categories",
+    "categories": {
+      "device": "Devices",
+      "function": "Functions",
+      "view": "Views",
+      "locale": "Language packs"
+    },
+    "channel": "Channel",
+    "channels": {
+      "stable": "Stable",
+      "beta": "Beta"
+    },
+    "empty": "No matching addons found.",
+    "thirdParty": "Third party: this addon does not come from the voltgate project. It runs with access to your devices and your network.",
+    "dependencies": "Requires {list}; missing addons are installed as well.",
+    "incompatible": "Not compatible: {reason}",
+    "status": {
+      "installed": "Installed ({version})",
+      "newer-installed": "Newer version installed ({version})"
+    },
+    "install": "Install",
+    "update": "Update",
+    "planTitle": "Install {name}",
+    "step": {
+      "install": "{id} {version} will be installed ({tier})",
+      "update": "{id} will be updated from {previous} to {version} ({tier})",
+      "enable": "{id} {version} will be enabled",
+      "requiredBy": "– installed for {requiredBy}"
+    },
+    "done": "{name} is installed and enabled."
+  }
+}

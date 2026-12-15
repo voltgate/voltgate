@@ -1,0 +1,17 @@
+{
+  "name": "@voltgate/addon-strategy-battery",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Strategy: battery hold while consumers run, grid charging below a price, SoC thresholds for consumers (battery.control@1); bundled, inactive",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build"
+  },
+  "devDependencies": {
+    "@voltgate/cli": "*",
+    "@voltgate/sdk": "*",
+    "@voltgate/ui": "*",
+    "lit": "^3.3.3"
+  }
+}

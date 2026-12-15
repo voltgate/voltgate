@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "../../node_modules/.tsbuild/addon-hello-worker"
+  },
+  "include": ["src"],
+  "references": [{ "path": "../../packages/sdk" }]
+}

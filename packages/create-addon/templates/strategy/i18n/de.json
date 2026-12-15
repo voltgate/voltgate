@@ -1,0 +1,10 @@
+{
+  "name": "__TITLE__",
+  "description": "Schaltet Verbraucher täglich in einem Zeitfenster ein.",
+  "strategy": {
+    "name": "Zeitfenster",
+    "description": "Ein zwischen „Von“ und „Bis“ (Ortszeit), auch über Mitternacht."
+  },
+  "field": { "from": "Von (HH:MM)", "to": "Bis (HH:MM)" },
+  "reason": { "window": "Zeitfenster bis {until}" }
+}

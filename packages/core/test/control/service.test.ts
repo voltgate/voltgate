@@ -1,0 +1,348 @@
+import type { DatapointEntry, Quality, Site, SiteNode } from "@voltgate/sdk/schema";
+import { FakeClock } from "@voltgate/sdk/testing";
+import { describe, expect, it, vi } from "vitest";
+import { ControlService } from "../../src/control/service.js";
+import type { ExternalChange } from "../../src/devices/commands.js";
+import { openDatabase } from "../../src/db/database.js";
+import { migrate } from "../../src/db/migrate.js";
+import { VOLTGATE_MIGRATIONS } from "../../src/db/migrations/voltgate/index.js";
+import { SettingsRepo } from "../../src/db/settings-repo.js";
+import { createLogger } from "../../src/logger.js";
+import { EventHub } from "../../src/server/events.js";
+
+const node = (id: string, type: SiteNode["type"], extra: Partial<SiteNode> = {}): SiteNode => ({
+  id,
+  type,
+  name: id,
+  parent: type === "grid" ? null : "netz",
+  settings: {},
+  ...extra,
+});
+
+const NODES: SiteNode[] = [
+  node("netz", "grid", { device: "zaehler", capability: "meter.power@1" }),
+  node("trockner", "consumer", { device: "steckdose", capability: "switch@1" }),
+  node("pumpe", "consumer", { device: "pumpe", capability: "switch@1" }),
+];
+
+/** Datenpunkte zum Ändern; `grid` liefert eine Funktion, damit ein Test den Wert mitten im Zyklus ändert */
+class Datapoints {
+  grid: () => number = () => -2000;
+  readonly switches = new Map([
+    ["steckdose", false],
+    ["pumpe", false],
+  ]);
+  /** Qualität und Zeitstempel pro Gerät (Standard: `good`, jetzt) */
+  readonly quality = new Map<string, Quality>();
+  readonly ts = new Map<string, number>();
+
+  constructor(private readonly clock: FakeClock) {}
+
+  entries = ({
+    device,
+    capability,
+  }: {
+    device?: string;
+    capability?: string;
+  }): DatapointEntry[] => {
+    const entry = (key: string, value: unknown) => ({
+      device: device ?? "",
+      capability: capability ?? "",
+      key,
+      value,
+      ts: this.ts.get(device ?? "") ?? this.clock.now(),
+      quality: this.quality.get(device ?? "") ?? "good",
+    });
+    if (device === "zaehler" && capability === "meter.power@1")
+      return [entry("power", this.grid())];
+    const on = this.switches.get(device ?? "");
+    if (on === undefined) return [];
+    if (capability === "switch@1") return [entry("on", on)];
+    return capability === "meter.power@1" ? [entry("power", on ? 1000 : 0)] : [];
+  };
+}
+
+function setup() {
+  const clock = new FakeClock();
+  const db = openDatabase(":memory:");
+  migrate(db, VOLTGATE_MIGRATIONS);
+  const settings = new SettingsRepo(db);
+  const datapoints = new Datapoints(clock);
+  const command = vi.fn(() => Promise.resolve({ confirmed: true, ms: 10 }));
+  const site: Site = { version: 1, nodes: NODES };
+  const devices = {
+    datapoints,
+    command,
+    list: () => [{ id: "zaehler", name: "Zähler" }],
+    onExternalChange: () => () => undefined,
+  };
+  const logger = createLogger({
+    level: "info",
+    now: () => clock.now(),
+    sink: { out: () => undefined, err: () => undefined },
+  });
+  const events = new EventHub();
+  const service = new ControlService({
+    settings,
+    site: { get: () => site } as never,
+    devices: devices as never,
+    events,
+    clock,
+    logger,
+  });
+  service.saveConsumerSettings("trockner", { nominalPower: 1000, onDelay: 0 });
+  service.saveConsumerSettings("pumpe", { nominalPower: 1000, onDelay: 0 });
+  /** Startphase: 2 Zyklen mit gutem Netzwert, in denen nichts geschaltet wird */
+  const warmUp = async () => {
+    for (let i = 0; i < 2; i++) await cycle();
+  };
+  const cycle = async (ms = 10_000) => {
+    await service.runCycle();
+    clock.advance(ms);
+  };
+  /** Handschaltung am Gerät (sonst aus commands.ts) */
+  const manual = (device: string, to: boolean) => {
+    datapoints.switches.set(device, to);
+    const change: ExternalChange = {
+      ...{ device, capability: "switch@1", key: "on" },
+      ...{ from: !to, to, ts: clock.now() },
+    };
+    service["manual"].onChange(change);
+  };
+  return { clock, service, datapoints, command, events, warmUp, cycle, manual };
+}
+
+describe("ControlService", () => {
+  it("liest im Zyklus nur aus dem Prozessabbild", async () => {
+    const { service, datapoints, warmUp } = setup();
+    await warmUp();
+    let reads = 0;
+    // Der erste Lesezugriff liefert Überschuss, jeder weitere Bezug
+    datapoints.grid = () => (reads++ === 0 ? -1200 : 5000);
+    await service.runCycle();
+    const [entry] = service.decisions({});
+    expect(entry?.inputs.grid).toBe(-1200);
+    expect(entry?.decisions.find((d) => d.consumer === "trockner")).toMatchObject({ action: "on" });
+    expect(reads).toBe(1);
+  });
+
+  it("sendet im dry-run keine Befehle und führt den Zustand virtuell", async () => {
+    const { service, command, warmUp } = setup();
+    expect(service.settings().dryRun).toBe(true);
+    await warmUp();
+    await service.runCycle();
+    expect(command).not.toHaveBeenCalled();
+    expect(service.consumers().consumers[0]).toMatchObject({ id: "trockner", on: true });
+    // 1900 W Überschuss reichen nur für Priorität 1
+    expect(service.consumers().consumers[1]).toMatchObject({ id: "pumpe", on: false });
+  });
+
+  it("schaltet ohne dry-run über die Befehle der Geräte", async () => {
+    const { service, command, datapoints, clock, warmUp } = setup();
+    service.saveSettings({ dryRun: false });
+    datapoints.grid = () => -1500;
+    await warmUp();
+    await service.runCycle();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledWith("steckdose", {
+      capability: "switch@1",
+      name: "set",
+      args: { on: true },
+    });
+    datapoints.switches.set("steckdose", true);
+    datapoints.grid = () => -500;
+    clock.advance(10_000);
+    await service.runCycle();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(service.consumers().consumers[0]).toMatchObject({ on: true, power: 1000 });
+  });
+
+  it("Modus und Priorität wirken im nächsten Zyklus", async () => {
+    const { service, command, warmUp } = setup();
+    service.saveSettings({ dryRun: false });
+    await warmUp();
+    service.setOrder(["pumpe", "trockner"]);
+    service.setMode("trockner", "off");
+    await service.runCycle();
+    expect(command).toHaveBeenCalledWith("pumpe", expect.objectContaining({ args: { on: true } }));
+    expect(service.consumers().consumers.map((c) => [c.id, c.priority, c.reason?.key])).toEqual([
+      ["pumpe", 1, "core.reason.surplus"],
+      ["trockner", 2, "core.reason.modeOff"],
+    ]);
+    expect(() => service.setOrder(["gibtsnicht"])).toThrow(/not found/);
+  });
+
+  it("fasst gleiche Zyklen im Log zusammen und meldet sie über WS", async () => {
+    const { service, events, warmUp, cycle } = setup();
+    const summaries: unknown[] = [];
+    events.subscribe("control", (payload) => summaries.push(payload));
+    await warmUp();
+    for (let i = 0; i < 4; i++) await cycle();
+    // Startphase und der Zyklus mit der Einschaltung bleiben, die gleichen Folgezyklen zählen dazu
+    const entries = service.decisions({});
+    expect(entries).toHaveLength(2);
+    expect(entries[1]).toMatchObject({ repeats: 1, cycle: 1 });
+    expect(entries[1]?.decisions[0]?.reason.key).toBe("core.reason.startup");
+    expect(entries[0]).toMatchObject({ repeats: 3, cycle: 3 });
+    expect(entries[0]?.decisions[0]).toMatchObject({ consumer: "trockner", changed: true });
+    expect(service.decisions({ consumer: "pumpe" })[0]?.decisions).toHaveLength(1);
+    expect(summaries).toHaveLength(7); // Snapshot + 6 Zyklen
+    expect(service.health().cycle.count).toBe(0); // runCycle direkt, nicht über den Takt
+  });
+
+  it("wartet ohne Netzwert", async () => {
+    const { service } = setup();
+    service.saveSettings({ dryRun: false });
+    const noGrid = { version: 1, nodes: NODES.slice(1) };
+    // Netzknoten ohne Gerät: keine Verteilung
+    (service as unknown as { opts: { site: { get: () => Site } } }).opts.site.get = () => noGrid;
+    await service.runCycle();
+    expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.noGrid");
+  });
+
+  it("prüft Settings und Takt", () => {
+    const { service } = setup();
+    expect(() => service.saveSettings({ cycleInterval: 1 })).toThrow(/Invalid settings/);
+    expect(service.saveSettings({ cycleInterval: 5, reserve: 0 })).toMatchObject({
+      cycleInterval: 5,
+      reserve: 0,
+      dryRun: true,
+    });
+    expect(() => service.saveConsumerSettings("trockner", { sunShare: 0 })).toThrow(/sunShare/);
+    expect(() => service.setMode("gibtsnicht", "on")).toThrow(/not found/);
+  });
+
+  it("schaltet in den ersten 2 Zyklen nach dem Start nicht", async () => {
+    const { service, command, cycle } = setup();
+    service.saveSettings({ dryRun: false });
+    await cycle();
+    await cycle();
+    expect(command).not.toHaveBeenCalled();
+    expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.startup");
+    await cycle();
+    expect(command).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ControlService: Sicherheit", () => {
+  /** Trockner (smart) und Pumpe (Modus on) laufen; danach fällt der Netzzähler aus */
+  async function running() {
+    const ctx = setup();
+    const { service, datapoints, warmUp, cycle } = ctx;
+    service.saveSettings({ dryRun: false });
+    service.setMode("pumpe", "on");
+    datapoints.switches.set("pumpe", true);
+    await warmUp();
+    await cycle();
+    datapoints.switches.set("steckdose", true);
+    ctx.command.mockClear();
+    datapoints.quality.set("zaehler", "stale");
+    datapoints.ts.set("zaehler", ctx.clock.now() - 10_000);
+    return ctx;
+  }
+
+  it("hält bis 60 s nach dem letzten guten Netzwert, danach sicherer Zustand; Modus on bleibt", async () => {
+    const { service, command, clock, cycle } = await running();
+    clock.advance(49_000); // letzter guter Wert vor 59 s
+    await cycle(0);
+    expect(command).not.toHaveBeenCalled();
+    const held = service.consumers().consumers[0]?.reason;
+    expect(held).toEqual({ key: "core.reason.gridStale", params: { device: "Zähler", age: 59 } });
+    expect(service["summary"]?.pause?.key).toBe("core.reason.gridStale");
+    clock.advance(2000); // vor 61 s
+    await cycle();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledWith(
+      "steckdose",
+      expect.objectContaining({ args: { on: false } }),
+    );
+    expect(service.consumers().consumers[1]?.reason?.key).toBe("core.reason.modeOn");
+  });
+
+  it("safeState on und hold wirken", async () => {
+    const { service, command, clock, cycle } = await running();
+    service.saveConsumerSettings("trockner", { nominalPower: 1000, safeState: "hold" });
+    service.setMode("pumpe", "smart");
+    service.saveConsumerSettings("pumpe", { nominalPower: 1000, safeState: "on" });
+    clock.advance(70_000);
+    await cycle();
+    expect(command).not.toHaveBeenCalled();
+    expect(service.consumers().consumers.map((c) => c.reason?.key)).toEqual([
+      "core.reason.safeState",
+      "core.reason.safeState",
+    ]);
+  });
+
+  it("sendet einem nicht erreichbaren Verbraucher keine Befehle", async () => {
+    const { service, command, datapoints, warmUp } = setup();
+    service.saveSettings({ dryRun: false });
+    datapoints.quality.set("steckdose", "stale");
+    await warmUp();
+    await service.runCycle();
+    expect(command).not.toHaveBeenCalledWith("steckdose", expect.anything());
+    expect(service.consumers().consumers[0]).toMatchObject({
+      reachable: false,
+      reason: { key: "core.reason.unreachable" },
+    });
+  });
+});
+
+describe("ControlService: Handschaltung", () => {
+  async function ready(settings: Record<string, unknown> = {}) {
+    const ctx = setup();
+    ctx.service.saveSettings({ dryRun: false });
+    ctx.service.saveConsumerSettings("trockner", { nominalPower: 1000, ...settings });
+    ctx.datapoints.grid = () => 0; // kein Überschuss: Smart bliebe aus
+    await ctx.warmUp();
+    return ctx;
+  }
+
+  it("expire: Modus bis expireAt, endet beim Gegenzustand", async () => {
+    const { service, command, clock, cycle, manual } = await ready({ expireAt: "06:00" });
+    manual("steckdose", true);
+    const status = service.consumers().consumers[0];
+    expect(status?.mode).toBe("smart");
+    expect(status?.manual).toMatchObject({ mode: "on" });
+    expect(status?.manual?.until).toBeGreaterThan(clock.now());
+    await cycle();
+    expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.manual");
+    expect(command).not.toHaveBeenCalled();
+    manual("steckdose", false);
+    expect(service.consumers().consumers[0]?.manual).toBeNull();
+    manual("steckdose", true);
+    clock.advance((service.consumers().consumers[0]?.manual?.until ?? 0) - clock.now());
+    await cycle();
+    expect(service.consumers().consumers[0]?.manual).toBeNull();
+    expect(
+      service.decisions({ consumer: "trockner" }).map((e) => e.decisions[0]?.reason.key),
+    ).toContain("core.reason.manualExpire");
+  });
+
+  it("keep bleibt, ignore wird nach 2 s zurückgeschaltet", async () => {
+    const keep = await ready({ onManual: "keep" });
+    keep.manual("steckdose", true);
+    keep.clock.advance(48 * 3_600_000);
+    await keep.cycle();
+    expect(keep.service.consumers().consumers[0]?.manual).toMatchObject({ until: null });
+    expect(keep.command).not.toHaveBeenCalled();
+
+    const ignore = await ready({ onManual: "ignore" });
+    ignore.manual("steckdose", true);
+    await ignore.cycle(3000); // innerhalb von 2 s: gesperrt
+    expect(ignore.command).not.toHaveBeenCalled();
+    await ignore.cycle();
+    expect(ignore.command).toHaveBeenCalledWith(
+      "steckdose",
+      expect.objectContaining({ args: { on: false } }),
+    );
+  });
+
+  it("protokolliert im dry-run nur", async () => {
+    const { service, command, manual } = await ready();
+    service.saveSettings({ dryRun: true });
+    manual("steckdose", true);
+    expect(service.consumers().consumers[0]?.manual).toBeNull();
+    expect(service.decisions({})[0]?.decisions[0]?.reason.key).toBe("core.reason.manualDryRun");
+    expect(command).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,16 @@
+{
+  "name": "@voltgate/addon-hello-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test fixture: worker with settings, KV, routes, upload, device type, dashboard cards, hang and crash modes (not shipped)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build"
+  },
+  "devDependencies": {
+    "@voltgate/cli": "*",
+    "@voltgate/sdk": "*",
+    "lit": "^3.3.3"
+  }
+}

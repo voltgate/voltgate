@@ -1,0 +1,418 @@
+import { FakeClock } from "@voltgate/sdk/testing";
+import { describe, expect, it } from "vitest";
+import {
+  allocate,
+  type AllocConsumer,
+  type BatteryInput,
+  type ChargerInput,
+  type ConsumerParams,
+} from "../../src/control/allocator.js";
+import type { Headrooms } from "../../src/control/circuits.js";
+
+const PARAMS: ConsumerParams = {
+  nominalPower: null,
+  sunShare: 100,
+  gridTolerance: 0,
+  onDelay: 60,
+  offDelay: 180,
+  minRuntime: 0,
+  minOffTime: 0,
+  minPower: null,
+  maxPower: null,
+  safeState: "off",
+  onManual: "expire",
+  expireAt: "00:00",
+  phaseSwitch: "auto",
+  phaseSwitchDelay: 300,
+};
+
+const TIMERS = {
+  since: null,
+  lastOff: null,
+  pendingOnSince: null,
+  pendingOffSince: null,
+  phasePendingSince: null,
+  lastPhaseSwitch: null,
+};
+
+function plug(
+  id: string,
+  nominalPower: number,
+  params: Partial<ConsumerParams> = {},
+): AllocConsumer {
+  return {
+    id,
+    kind: "switch",
+    mode: "smart",
+    params: { ...PARAMS, nominalPower, ...params },
+    on: false,
+    power: 0,
+    learnedPower: null,
+    reachable: true,
+    path: [],
+    timers: TIMERS,
+  };
+}
+
+function wallbox(
+  params: Partial<ConsumerParams> = {},
+  charger: Partial<ChargerInput> = {},
+  id = "auto",
+): AllocConsumer {
+  const base = { status: "connected", current: 6, minCurrent: 6, maxCurrent: 16, phases: 3 };
+  return {
+    ...plug(id, 0, params),
+    kind: "charger",
+    charger: { ...base, switchable: false, ...charger },
+  };
+}
+
+/**
+ * Kleine Anlage: `surplus` ist der Überschuss ohne geregelte Verbraucher; das Netz ergibt sich aus
+ * dem Überschuss und der Leistung der laufenden Verbraucher. Ein Zyklus dauert 10 s.
+ */
+class Plant {
+  readonly clock = new FakeClock();
+  surplus = 0;
+  batteries: BatteryInput[] = [];
+  reserve = 0;
+  /** Spielraum der Grenzen ohne die geregelten Verbraucher */
+  headrooms: Headrooms = new Map();
+
+  constructor(readonly consumers: AllocConsumer[]) {}
+
+  cycle() {
+    const grid = -this.surplus + this.consumers.reduce((sum, c) => sum + c.power, 0);
+    const now = this.clock.now();
+    const input = { now, grid, batteries: this.batteries, reserve: this.reserve };
+    const result = allocate({ ...input, headrooms: this.headrooms, consumers: this.consumers });
+    for (const decision of result.decisions) this.apply(decision, result.timers, now);
+    this.clock.advance(10_000);
+    return result;
+  }
+
+  /** `n` Zyklen; liefert das letzte Ergebnis */
+  run(n: number) {
+    let last = this.cycle();
+    for (let i = 1; i < n; i++) last = this.cycle();
+    return last;
+  }
+
+  get(id: string): AllocConsumer {
+    const consumer = this.consumers.find((c) => c.id === id);
+    if (!consumer) throw new Error(id);
+    return consumer;
+  }
+
+  private apply(
+    decision: ReturnType<typeof allocate>["decisions"][number],
+    timers: Map<string, AllocConsumer["timers"]>,
+    now: number,
+  ) {
+    const consumer = this.get(decision.consumer);
+    consumer.timers = timers.get(consumer.id) ?? consumer.timers;
+    const on = decision.action === "on";
+    if (on !== consumer.on)
+      consumer.timers = { ...consumer.timers, ...(on ? { since: now } : { lastOff: now }) };
+    consumer.on = on;
+    if (consumer.charger && decision.value !== undefined) consumer.charger.current = decision.value;
+    if (consumer.charger && decision.phases !== undefined)
+      consumer.charger.phases = decision.phases;
+    consumer.power = !on
+      ? 0
+      : consumer.charger
+        ? consumer.charger.current * 230 * consumer.charger.phases
+        : (consumer.params.nominalPower ?? 0);
+  }
+}
+
+const reasonOf = (result: ReturnType<typeof allocate>, id: string) =>
+  result.decisions.find((d) => d.consumer === id)?.reason.key;
+
+describe("allocate", () => {
+  it("schaltet erst nach onDelay ein", () => {
+    const plant = new Plant([plug("trockner", 1800)]);
+    plant.surplus = 2000;
+    const first = plant.cycle();
+    expect(reasonOf(first, "trockner")).toBe("core.reason.onDelay");
+    expect(plant.get("trockner").on).toBe(false);
+    plant.run(5); // 50 s
+    expect(plant.get("trockner").on).toBe(false);
+    const switched = plant.run(2); // 70 s
+    expect(plant.get("trockner").on).toBe(true);
+    expect(switched.decisions[0]).toMatchObject({
+      changed: false,
+      reason: { key: "core.reason.surplus" },
+    });
+  });
+
+  it("schaltet erst nach offDelay aus", () => {
+    const plant = new Plant([plug("trockner", 1800)]);
+    plant.surplus = 2000;
+    plant.run(8);
+    expect(plant.get("trockner").on).toBe(true);
+    plant.surplus = 1000;
+    expect(reasonOf(plant.cycle(), "trockner")).toBe("core.reason.offDelay");
+    plant.run(16); // 170 s
+    expect(plant.get("trockner").on).toBe(true);
+    plant.run(2);
+    expect(plant.get("trockner").on).toBe(false);
+  });
+
+  it("schaltet ein Gerät aus, das überwiegend aus dem Netz liefe", () => {
+    const plant = new Plant([plug("trockner", 1800)]);
+    plant.surplus = 2000;
+    plant.run(8);
+    plant.surplus = 400;
+    const result = plant.run(20);
+    expect(plant.get("trockner").on).toBe(false);
+    expect(result.decisions[0]?.reason).toEqual({
+      key: "core.reason.waitingSurplus",
+      params: { available: 400, need: 1800 },
+    });
+  });
+
+  it("zieht Entladung ab; Ladung zählt erst ab priorityUntilSoc", () => {
+    const plant = new Plant([plug("trockner", 1000, { onDelay: 0 })]);
+    plant.surplus = 1500;
+    plant.batteries = [{ power: 800, soc: 80, priorityUntilSoc: 50 }];
+    expect(plant.cycle().available).toBe(700);
+    expect(plant.get("trockner").on).toBe(false);
+
+    const charging = new Plant([plug("trockner", 1000, { onDelay: 0 })]);
+    charging.surplus = 0;
+    charging.batteries = [{ power: -1500, soc: 40, priorityUntilSoc: 50 }];
+    const below = charging.cycle();
+    expect(below.available).toBe(0);
+    expect(reasonOf(below, "trockner")).toBe("core.reason.batteryPriority");
+    charging.batteries = [{ power: -1500, soc: 60, priorityUntilSoc: 50 }];
+    expect(charging.cycle().available).toBe(1500);
+    expect(charging.get("trockner").on).toBe(true);
+  });
+
+  it("minRuntime verhindert das Ausschalten, minOffTime das Wiedereinschalten", () => {
+    const plant = new Plant([
+      plug("pumpe", 500, { onDelay: 0, offDelay: 0, minRuntime: 600, minOffTime: 300 }),
+    ]);
+    plant.surplus = 1000;
+    plant.cycle();
+    plant.surplus = 0;
+    expect(reasonOf(plant.run(30), "pumpe")).toBe("core.reason.minRuntime");
+    expect(plant.get("pumpe").on).toBe(true);
+    plant.run(31);
+    expect(plant.get("pumpe").on).toBe(false);
+    plant.surplus = 1000;
+    expect(reasonOf(plant.run(5), "pumpe")).toBe("core.reason.minOffTime");
+    expect(plant.get("pumpe").on).toBe(false);
+    plant.run(30);
+    expect(plant.get("pumpe").on).toBe(true);
+  });
+
+  it("sunShare 50 % schaltet bei der Hälfte der Nennleistung ein", () => {
+    const plant = new Plant([plug("heizstab", 2000, { sunShare: 50, onDelay: 0 })]);
+    plant.surplus = 999;
+    plant.cycle();
+    expect(plant.get("heizstab").on).toBe(false);
+    plant.surplus = 1000;
+    plant.cycle();
+    expect(plant.get("heizstab").on).toBe(true);
+  });
+
+  it("gibt einen Überschuss, der nur für einen reicht, an Priorität 1", () => {
+    const plant = new Plant([plug("eins", 1000), plug("zwei", 1000)]);
+    plant.surplus = 1500;
+    const result = plant.run(8);
+    expect(plant.get("eins").on).toBe(true);
+    expect(plant.get("zwei").on).toBe(false);
+    expect(reasonOf(result, "zwei")).toBe("core.reason.waitingSurplus");
+  });
+
+  it("begrenzt den Strom der Wallbox auf minCurrent und maxCurrent", () => {
+    const plant = new Plant([wallbox({ onDelay: 0, offDelay: 600 })]);
+    plant.surplus = 5000;
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", value: 7 });
+    plant.surplus = 20_000;
+    expect(plant.cycle().decisions[0]).toMatchObject({ value: 16, changed: true });
+    plant.surplus = 4000;
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", value: 6 });
+    const limited = new Plant([wallbox({ onDelay: 0, maxPower: 6900 })]);
+    limited.surplus = 20_000;
+    expect(limited.cycle().decisions[0]?.value).toBe(10);
+  });
+
+  it("setzt die Modi on und off durch", () => {
+    const on = { ...plug("an", 1000), mode: "on" as const };
+    const off = { ...plug("aus", 1000), mode: "off" as const, on: true };
+    const plant = new Plant([on, off]);
+    const result = plant.cycle();
+    expect(result.decisions).toEqual([
+      { consumer: "an", action: "on", changed: true, reason: { key: "core.reason.modeOn" } },
+      { consumer: "aus", action: "off", changed: true, reason: { key: "core.reason.modeOff" } },
+    ]);
+  });
+
+  it("schaltet ohne bekannte Leistung nicht und nutzt die gelernte", () => {
+    const plant = new Plant([plug("unbekannt", 0, { nominalPower: null, onDelay: 0 })]);
+    plant.surplus = 5000;
+    expect(reasonOf(plant.cycle(), "unbekannt")).toBe("core.reason.noPower");
+    plant.get("unbekannt").learnedPower = 1200;
+    plant.cycle();
+    expect(plant.get("unbekannt").on).toBe(true);
+  });
+
+  it("hält nicht erreichbare Verbraucher an: keine Änderung, Leistung bleibt belegt", () => {
+    const stale = { ...plug("stale", 1000), on: true, power: 1000, reachable: false };
+    const plant = new Plant([stale, plug("zwei", 1000, { onDelay: 0 })]);
+    plant.surplus = 1500;
+    const result = plant.cycle();
+    expect(result.decisions[0]).toMatchObject({
+      action: "on",
+      changed: false,
+      reason: { key: "core.reason.unreachable" },
+    });
+    expect(plant.get("zwei").on).toBe(false);
+  });
+
+  it("Stromkreis mit 16 A: zwei Wallboxen bekommen zusammen nie mehr als 16 A", () => {
+    const boxes = ["eins", "zwei"].map((id) =>
+      wallbox({ onDelay: 0, offDelay: 0 }, { maxCurrent: 10 }, id),
+    );
+    for (const box of boxes) box.path = ["kreis"];
+    const plant = new Plant(boxes);
+    plant.headrooms = new Map([["kreis", { name: "Garage", w: Infinity, a: 16 }]]);
+    for (const surplus of [5000, 9000, 20_000, 30_000]) {
+      plant.surplus = surplus;
+      const result = plant.cycle();
+      const total = result.decisions
+        .filter((d) => d.action === "on")
+        .reduce((sum, d) => sum + (d.value ?? 0), 0);
+      expect(total).toBeLessThanOrEqual(16);
+    }
+    expect(plant.get("eins").charger?.current).toBe(10);
+    expect(plant.get("zwei").charger?.current).toBe(6);
+  });
+
+  it("Stromkreis: zu wenig Spielraum hält einen Verbraucher aus, Modus on wird zurückgeregelt", () => {
+    const heater = { ...plug("heizer", 4000), path: ["kreis"] };
+    const forced = { ...plug("ofen", 4000), mode: "on" as const, path: ["kreis"] };
+    const plant = new Plant([heater]);
+    plant.headrooms = new Map([["kreis", { name: "Keller", w: Infinity, a: 16 }]]);
+    plant.surplus = 10_000;
+    expect(plant.cycle().decisions[0]?.reason).toEqual({
+      key: "core.reason.circuitLimit",
+      params: { circuit: "Keller" },
+    });
+    const over = new Plant([forced]);
+    over.headrooms = plant.headrooms;
+    const result = over.cycle();
+    expect(result.decisions[0]).toMatchObject({ action: "off" });
+    expect(result.violations).toEqual([{ consumer: "ofen", node: "kreis" }]);
+  });
+
+  it("schaltet die Phasen erst nach phaseSwitchDelay um", () => {
+    const box = wallbox({ onDelay: 0, phaseSwitchDelay: 300 }, { switchable: true });
+    const plant = new Plant([box]);
+    plant.surplus = 3000;
+    plant.run(30); // 290 s
+    expect(plant.get("auto").charger?.phases).toBe(3);
+    expect(plant.get("auto").on).toBe(false);
+    const switched = plant.run(2);
+    expect(plant.get("auto").charger?.phases).toBe(1);
+    expect(switched.decisions[0]).toMatchObject({ action: "on", value: 13 });
+    plant.surplus = 10_000;
+    plant.run(29);
+    expect(plant.get("auto").charger?.phases).toBe(1);
+    plant.run(2);
+    expect(plant.get("auto").charger?.phases).toBe(3);
+  });
+});
+
+describe("allocate mit Vorgaben der Strategien", () => {
+  const cheap = { key: "strategy-tariff.reason.cheapSlot", params: { price: 12 } };
+
+  it("force-on schaltet ohne Überschuss ein und übernimmt die Begründung", () => {
+    const heater = {
+      ...plug("heizstab", 2000),
+      directive: { kind: "force-on" as const, reason: cheap },
+    };
+    const plant = new Plant([heater]);
+    plant.surplus = -500;
+    const result = plant.cycle();
+    expect(result.decisions[0]).toMatchObject({ action: "on", changed: true, reason: cheap });
+  });
+
+  it("force-off schaltet trotz Überschuss aus", () => {
+    const heater = {
+      ...plug("heizstab", 2000),
+      on: true,
+      power: 2000,
+      directive: { kind: "force-off" as const, reason: cheap },
+    };
+    const plant = new Plant([heater]);
+    plant.surplus = 5000;
+    expect(plant.cycle().decisions[0]).toMatchObject({
+      action: "off",
+      changed: true,
+      reason: cheap,
+    });
+  });
+
+  it("Modus on/off des Nutzers schlägt jede Vorgabe", () => {
+    const off = { ...plug("eins", 1000), mode: "off" as const };
+    const on = { ...plug("zwei", 1000), mode: "on" as const };
+    off.directive = { kind: "force-on", reason: cheap };
+    on.directive = { kind: "force-off", reason: cheap };
+    const result = new Plant([off, on]).cycle();
+    expect(result.decisions[0]).toMatchObject({
+      action: "off",
+      reason: { key: "core.reason.modeOff" },
+    });
+    expect(result.decisions[1]).toMatchObject({
+      action: "on",
+      reason: { key: "core.reason.modeOn" },
+    });
+  });
+
+  it("force-on respektiert die Grenzen der Stromkreise", () => {
+    const heater = { ...plug("heizstab", 4000), path: ["kreis"] };
+    heater.directive = { kind: "force-on", reason: cheap };
+    const plant = new Plant([heater]);
+    plant.headrooms = new Map([["kreis", { name: "Keller", w: Infinity, a: 10 }]]);
+    const result = plant.cycle();
+    expect(result.decisions[0]).toMatchObject({
+      action: "off",
+      reason: { key: "core.reason.circuitLimit", params: { circuit: "Keller" } },
+    });
+    expect(result.violations).toEqual([]);
+  });
+
+  it("force-on einer Wallbox lädt mit dem höchsten Strom unter der Grenze", () => {
+    const box = { ...wallbox(), path: ["kreis"] };
+    box.directive = { kind: "force-on", reason: cheap };
+    const plant = new Plant([box]);
+    plant.headrooms = new Map([["kreis", { name: "Garage", w: Infinity, a: 13 }]]);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", value: 13 });
+  });
+
+  it("min-power lädt die Wallbox mit mindestens der Vorgabe, bei Überschuss mehr", () => {
+    const box = wallbox();
+    box.directive = { kind: "min-power", value: 6900, reason: cheap };
+    const plant = new Plant([box]);
+    plant.surplus = 0;
+    // 6900 W / (230 V × 3) = 10 A
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", value: 10, reason: cheap });
+    // Überschuss für 16 A (11040 W = 16 A × 230 V × 3)
+    plant.surplus = 11_040;
+    expect(plant.cycle().decisions[0]).toMatchObject({ value: 16 });
+  });
+
+  it("die Wallbox ohne Auto bleibt trotz Vorgabe aus", () => {
+    const box = wallbox({}, { status: "idle" });
+    box.directive = { kind: "min-power", value: 4140, reason: cheap };
+    const result = new Plant([box]).cycle();
+    expect(result.decisions[0]).toMatchObject({
+      action: "off",
+      reason: { key: "core.reason.noVehicle" },
+    });
+  });
+});

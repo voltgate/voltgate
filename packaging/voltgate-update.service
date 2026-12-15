@@ -1,0 +1,29 @@
+# Root-Updater: installiert eine vom Dienst angeforderte Version und rollt zurück, wenn sie nicht gesund
+# startet (gestartet von voltgate-update.path)
+[Unit]
+Description=voltgate self-update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/voltgate/node/bin/node /opt/voltgate/updater/updater.mjs --config /etc/voltgate/config.json
+StateDirectory=voltgate-update
+StateDirectoryMode=0755
+TimeoutStartSec=15min
+Environment=NODE_ENV=production
+# Teilweise Sandbox wie evcc-addons-update.service. Bewusst nicht: ProtectSystem (apt/dpkg schreiben /opt,
+# /usr, /etc), NoNewPrivileges und ProtectControlGroups (Maintainer-Skripte rufen systemctl auf).
+# Snapshot und Restore der Datenbanken laufen als Unterprozess mit uid/gid von voltgate.
+PrivateTmp=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native

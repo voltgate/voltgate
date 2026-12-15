@@ -1,0 +1,44 @@
+{
+  "name": "Strategy charging plan",
+  "description": "Delivers a set amount of energy by a deadline – from PV surplus, the rest in cheap grid periods",
+  "strategy": {
+    "name": "Charging plan",
+    "description": "Energy by a time of day, once or on weekdays"
+  },
+  "field": {
+    "energyKwh": "Energy",
+    "deadline": "Done by",
+    "power": "Charging power"
+  },
+  "help": {
+    "energyKwh": "Energy the consumer should take by “Done by”; 0 = off",
+    "deadline": "Time (HH:MM) in the site time zone. Without a weekday the plan applies once, the next time",
+    "power": "Empty = maximum power of the charger or measured power of the device"
+  },
+  "day": {
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat",
+    "sun": "Sun"
+  },
+  "reason": {
+    "gridSlot": "Charging plan: {energy} kWh by {deadline}"
+  },
+  "event": {
+    "missed": "Charging plan for {consumer} missed: {delivered} of {energy} kWh"
+  },
+  "summary": {
+    "off": "Not active",
+    "plan": "{energy} kWh by {deadline}",
+    "waiting": "Starts 24 h before the deadline",
+    "expected": "expected {pv} kWh PV, {grid} kWh grid",
+    "gridFrom": "from {time}",
+    "done": "Target reached",
+    "progress": "Delivered {delivered} of {energy} kWh",
+    "noPower": "Charging power unknown – please set it",
+    "closed": "Deadline passed"
+  }
+}

@@ -1,0 +1,10 @@
+# Startet den Root-Updater, sobald der Dienst eine Anforderung ablegt (Verzeichnis root:voltgate 1730)
+[Unit]
+Description=voltgate self-update request
+
+[Path]
+PathExists=/var/lib/voltgate-update/request/request.json
+Unit=voltgate-update.service
+
+[Install]
+WantedBy=multi-user.target

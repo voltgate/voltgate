@@ -1,0 +1,231 @@
+// Worker-Seite der Addon-API: `defineAddon` startet die Laufzeit, sobald der Core das Addon lädt
+import type { Clock } from "./clock.js";
+import { HttpError } from "./internal/errors.js";
+import type { Logger } from "./logger.js";
+import type { Scope } from "./schema/api/auth.js";
+import type { DiscoveredDevice, MdnsService } from "./schema/discovery.js";
+import type { Directive, Reason } from "./schema/control.js";
+import type { VoltgateEvent } from "./schema/events.js";
+import type {
+  AddonHistoryQuery,
+  HistoryImport,
+  HistoryImportResult,
+  HistorySeries,
+} from "./schema/history.js";
+import type { Location } from "./schema/system-settings.js";
+import type { RouteMethod } from "./schema/rpc.js";
+import type { SettingValue, SettingValues } from "./schema/settings-schema.js";
+import type { StrategyImage, StrategyTargetInput } from "./schema/strategy.js";
+import { connectToCore } from "./worker/transport.js";
+import { startRuntime } from "./worker/runtime.js";
+
+export type { Clock, TimerHandle } from "./clock.js";
+export type { LogFields, Logger } from "./logger.js";
+export type { SettingValue, SettingValues } from "./schema/settings-schema.js";
+export type { DiscoveredDevice, MdnsService } from "./schema/discovery.js";
+export { HttpError };
+export type { BatteryMode, Directive, DirectiveKind, Reason } from "./schema/control.js";
+export type { CoreEventName, VoltgateEvent } from "./schema/events.js";
+export type {
+  AddonHistoryQuery,
+  HistoryImport,
+  HistoryImportResult,
+  HistorySeries,
+  ImportDay,
+  ImportQuarter,
+  ImportSession,
+  SeriesPoint,
+} from "./schema/history.js";
+export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
+export type { Location } from "./schema/system-settings.js";
+export type {
+  ImageConsumer,
+  ImageNode,
+  ImageReading,
+  ImageSlot,
+  StrategyImage,
+  StrategyTargetInput,
+} from "./schema/strategy.js";
+export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
+export {
+  chargerMaxPower,
+  chargerMinPower,
+  consumerOf,
+  nodeOf,
+  readingOf,
+  slotAt,
+  valueOf,
+} from "./worker/image.js";
+export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
+export {
+  addDays,
+  atLocalTime,
+  dayOf,
+  endOfDay,
+  parseTimeOfDay,
+  startOfDay,
+  timeOfDay,
+  weekday,
+} from "./time.js";
+
+export interface AddonSettings {
+  get<T extends SettingValue = SettingValue>(key: string): T | undefined;
+  all(): SettingValues;
+  /** Ruft `listener` nach jeder Änderung auf; liefert die Abmeldung */
+  onChange(listener: (values: SettingValues) => void): () => void;
+}
+
+/** Schlüssel-Wert-Speicher des Addons im Core (JSON, max. 1 MB pro Addon) */
+export interface AddonKv {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export interface UploadedFile {
+  /** Absoluter Pfad unter `<dataDir>/uploads/` */
+  path: string;
+  name: string;
+  size: number;
+}
+
+export interface AddonContext {
+  id: string;
+  version: string;
+  logger: Logger;
+  /** Core-Uhr inkl. Zeitraffer (`timeScale`) */
+  clock: Clock;
+  settings: AddonSettings;
+  kv: AddonKv;
+  /** Eigener Datenordner `<dataDir>/addon-data/<id>/` */
+  dataDir: string;
+  /** Hochgeladene Dateien (nur mit `permissions.upload`) */
+  onUpload(listener: (file: UploadedFile) => void): () => void;
+  /** Standort und Zeitzone aus den Systemeinstellungen */
+  location(): Promise<Location>;
+  /** Aggregierte Historie (15 min oder Tag, höchstens 31 Tage), nur lesend */
+  history: AddonHistory;
+  /** Ereignisse des Cores und anderer Addons empfangen, eigene senden */
+  events: AddonEvents;
+  /** Texte aller Namensräume (Core und Addons) in eine Sprache übersetzen */
+  translate(lang: string, texts: Reason[]): Promise<string[]>;
+}
+
+export interface AddonHistory {
+  query(query: AddonHistoryQuery): Promise<HistorySeries>;
+  /**
+   * Fremde Historie übernehmen (braucht `permissions.history: "write"`): ein Block mit höchstens
+   * `HISTORY_IMPORT_MAX_ROWS` Zeilen pro Art in einer Transaktion; Vorhandenes wird übersprungen
+   */
+  import(batch: HistoryImport): Promise<HistoryImportResult>;
+}
+
+export interface AddonEvents {
+  /** Muster: Name (`session.ended`), Präfix (`strategy-plan.*`) oder `*`; liefert die Abmeldung */
+  on(pattern: string, listener: (event: VoltgateEvent) => void | Promise<void>): () => void;
+  /** Eigenes Ereignis; der Core setzt `<addon-id>.` vor den Namen */
+  emit(name: string, text: Reason, data?: Record<string, unknown>): Promise<void>;
+}
+
+export interface RouteRequest {
+  method: RouteMethod;
+  path: string;
+  params: Record<string, string>;
+  query: Record<string, string>;
+  body?: unknown;
+}
+
+/** Antwort mit eigenem Status; ein anderer Rückgabewert ist der Body mit Status 200 */
+export interface RouteReply {
+  readonly reply: true;
+  status: number;
+  body?: unknown;
+}
+
+export interface RouteDef {
+  /** Nötige Stufe des Aufrufers */
+  scope: Scope;
+  handler(request: RouteRequest, ctx: AddonContext): unknown;
+}
+
+/** Schlüssel `"<METHODE> <pfad>"`, z. B. `"GET /items/:id"` */
+export type RouteTable = Record<`${RouteMethod} /${string}`, RouteDef>;
+
+/** Zugang eines Geräts zum Core; `publish` meldet Werte mit der aktuellen Zeit */
+export interface DeviceContext {
+  id: string;
+  type: string;
+  /** Logger mit `device=<id>` */
+  logger: Logger;
+  clock: Clock;
+  addon: AddonContext;
+  /** Neue Werte einer Capability (alle oder einige Datenpunkte) */
+  publish(capability: string, values: Record<string, unknown>): void;
+  /** Erreichbarkeit; bei `error` gelten alle Datenpunkte des Geräts als `error` */
+  status(state: "ok" | "error", message?: string): void;
+}
+
+/** Ergebnis von „Verbindung testen“; `message` ist ein i18n-Schlüssel mit Parametern */
+export interface TestResult {
+  ok: boolean;
+  message: { key: string; params?: Record<string, string | number> };
+  details?: Record<string, unknown>;
+}
+
+export interface DeviceHandle {
+  start?(): void | Promise<void>;
+  stop?(): void | Promise<void>;
+  /** Befehl einer Capability; bestätigt ist er, wenn das Gerät den neuen Zustand meldet */
+  command?(capability: string, name: string, args: Record<string, unknown>): void | Promise<void>;
+  /** Prüft die Verbindung (ohne `start`) */
+  test?(): TestResult | Promise<TestResult>;
+}
+
+/** Gerätetyp; der Schlüssel in `devices` ist `type` aus dem Manifest */
+export interface DeviceType<C extends SettingValues = SettingValues> {
+  create(ctx: DeviceContext, config: C): DeviceHandle | Promise<DeviceHandle>;
+}
+
+type MaybePromise<T> = T | Promise<T>;
+
+/** Discovery des Addons; die Service-Typen und `scan` nennt das Manifest unter `discovery` */
+export interface DiscoverDef {
+  /** Erkennt einen mDNS-Treffer; `null`, wenn er kein unterstütztes Gerät ist */
+  identify?(service: MdnsService, ctx: AddonContext): MaybePromise<DiscoveredDevice | null>;
+  /** Eigene Suche (z. B. Broadcast); liefert alle gefundenen Geräte */
+  scan?(ctx: AddonContext): MaybePromise<DiscoveredDevice[]>;
+}
+
+/**
+ * Strategie; der Schlüssel in `strategies` ist `id` aus dem Manifest. `evaluate` läuft in jedem
+ * Regelzyklus für die aktiven Ziele und liefert Vorgaben mit Begründung; nach 2 s verfallen sie.
+ */
+export interface Strategy {
+  evaluate(
+    image: StrategyImage,
+    targets: StrategyTargetInput[],
+    now: number,
+    ctx: AddonContext,
+  ): MaybePromise<Directive[]>;
+}
+
+export interface AddonDefinition {
+  start?(ctx: AddonContext): void | Promise<void>;
+  stop?(): void | Promise<void>;
+  routes?: RouteTable;
+  devices?: Record<string, DeviceType<never>>;
+  strategies?: Record<string, Strategy>;
+  discover?: DiscoverDef;
+}
+
+export function reply(status: number, body?: unknown): RouteReply {
+  return { reply: true, status, body };
+}
+
+/** Definiert das Addon; im Worker bzw. Sidecar verbindet es sich mit dem Core */
+export function defineAddon(definition: AddonDefinition): AddonDefinition {
+  const transport = connectToCore();
+  if (transport) startRuntime(definition, transport);
+  return definition;
+}

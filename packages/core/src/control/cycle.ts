@@ -1,0 +1,245 @@
+// Schritte des Regelzyklus: readInputs → buildImage → collectDirectives (`strategies.ts`) → allocate
+// → applySafety (`safety.ts`) → write. Jeder Schritt liest nur aus dem Prozessabbild; dazu der
+// Taktgeber mit Überlappungsschutz.
+import type { Clock, TimerHandle } from "@voltgate/sdk";
+import {
+  PRIORITY_UNTIL_SOC_DEFAULT,
+  type AppliedDirective,
+  type ControlSettings,
+  type CycleHealth,
+  type CycleInputs,
+  type SiteNode,
+} from "@voltgate/sdk/schema";
+import type { CoreLogger } from "../logger.js";
+import type {
+  AllocConsumer,
+  AllocInput,
+  BatteryInput,
+  ChargerInput,
+  ConsumerTimers,
+} from "./allocator.js";
+import { consumerLoad, headroomsOf, limitPath, type Load } from "./circuits.js";
+import type { ConsumerState, DeviceObservation } from "./consumer-state.js";
+import type { ControlConsumer } from "./consumers.js";
+import { numberOf, readingOf, type ProcessImage, type Reading } from "./process-image.js";
+
+/** So lange zählt die Leistung eines nicht erreichbaren Verbrauchers noch als letzter Wert */
+export const LAST_POWER_MS = 60_000;
+
+export interface CycleState {
+  nodes: readonly SiteNode[];
+  consumers: readonly ControlConsumer[];
+  settings: ControlSettings;
+  image: ProcessImage;
+}
+
+/** Datenpunkt des Zustands: Schalter `on`, Wallbox `enabled` */
+export function stateReading(consumer: ControlConsumer, image: ProcessImage): Reading | undefined {
+  const id = consumer.node.id;
+  return consumer.kind === "charger"
+    ? readingOf(image, id, "charger@1", "enabled")
+    : readingOf(image, id, "switch@1", "on");
+}
+
+/** Zustand am Gerät; Leistung aus `meter.power@1` */
+export function observationOf(consumer: ControlConsumer, image: ProcessImage): DeviceObservation {
+  const on = stateReading(consumer, image)?.value;
+  return {
+    on: typeof on === "boolean" ? on : null,
+    power: numberOf(image, consumer.node.id, "meter.power@1", "power"),
+  };
+}
+
+/** Erreichbar: Zustand am Gerät mit Qualität `good` */
+export function isReachable(consumer: ControlConsumer, image: ProcessImage): boolean {
+  return stateReading(consumer, image)?.quality === "good";
+}
+
+/** Leistung; ohne guten Wert 60 s lang der letzte, danach 0 */
+function powerOf(consumer: ControlConsumer, image: ProcessImage): number {
+  const reading = readingOf(image, consumer.node.id, "meter.power@1", "power");
+  if (typeof reading?.value !== "number") return 0;
+  const fresh = reading.quality === "good" || image.ts - reading.ts <= LAST_POWER_MS;
+  return fresh ? reading.value : 0;
+}
+
+/** Geregelte Verbraucher mit Zustand und Vorgabe in Prioritätsreihenfolge */
+export function allocationConsumers(
+  cycle: CycleState,
+  states: ReadonlyMap<string, ConsumerState>,
+  directives: readonly AppliedDirective[] = [],
+): AllocConsumer[] {
+  return cycle.consumers
+    .map((consumer) => allocConsumer(cycle, consumer, states.get(consumer.node.id)))
+    .filter((consumer) => consumer !== null)
+    .map((consumer) => withDirective(consumer, directives));
+}
+
+/** Vorgabe zum Schalten des Verbrauchers (Speichermodi gehen an die Batterie) */
+function withDirective(
+  consumer: AllocConsumer,
+  directives: readonly AppliedDirective[],
+): AllocConsumer {
+  const found = directives.find((d) => d.target === consumer.id && d.kind !== "battery-mode");
+  if (!found || found.kind === "battery-mode") return consumer;
+  const value = typeof found.value === "number" ? found.value : undefined;
+  return { ...consumer, directive: { kind: found.kind, value, reason: found.reason } };
+}
+
+/** Eingaben des Allocators mit gutem Netzwert */
+export function allocationInput(
+  cycle: CycleState,
+  consumers: readonly AllocConsumer[],
+  grid: number,
+): AllocInput {
+  const reclaimed = new Map<string, Load>();
+  for (const consumer of cycle.consumers.filter((c) => c.kind !== "meter")) {
+    reclaimed.set(consumer.node.id, consumerLoad(consumer.node, cycle.image));
+  }
+  const headrooms = headroomsOf(cycle.nodes, cycle.image, reclaimed);
+  const { reserve } = cycle.settings;
+  return {
+    now: cycle.image.ts,
+    grid,
+    batteries: batteriesOf(cycle),
+    reserve,
+    consumers,
+    headrooms,
+  };
+}
+
+function allocConsumer(
+  cycle: CycleState,
+  consumer: ControlConsumer,
+  state: ConsumerState | undefined,
+): AllocConsumer | null {
+  if (consumer.kind === "meter" || !consumer.node.device || !state) return null;
+  const { id } = consumer.node;
+  const base = {
+    ...{ id, mode: consumer.mode, params: consumer.params, on: state.on },
+    ...{ learnedPower: state.learnedPower, timers: timersOf(state) },
+    ...{ power: powerOf(consumer, cycle.image), reachable: isReachable(consumer, cycle.image) },
+    ...{ path: limitPath(cycle.nodes, id), manual: consumer.manual !== null },
+  };
+  if (consumer.kind === "switch") return { ...base, kind: "switch" };
+  return { ...base, kind: "charger", charger: chargerInput(cycle.image, id) };
+}
+
+function timersOf(state: ConsumerState): ConsumerTimers {
+  const { since, lastOff, pendingOnSince, pendingOffSince } = state;
+  const { phasePendingSince, lastPhaseSwitch } = state;
+  return { since, lastOff, pendingOnSince, pendingOffSince, phasePendingSince, lastPhaseSwitch };
+}
+
+/** Werte der Wallbox; ohne Angabe 6–16 A und 3 Phasen */
+export function chargerInput(image: ProcessImage, id: string): ChargerInput {
+  const read = (key: string) => numberOf(image, id, "charger@1", key);
+  const status = readingOf(image, id, "charger@1", "status")?.value;
+  return {
+    status: typeof status === "string" ? status : null,
+    current: read("current") ?? 0,
+    minCurrent: read("minCurrent") ?? 6,
+    maxCurrent: read("maxCurrent") ?? 16,
+    phases: numberOf(image, id, "charger.phases@1", "phases") ?? 3,
+    switchable: readingOf(image, id, "charger.phases@1", "phases") !== undefined,
+  };
+}
+
+/** Netzanschluss (Wurzel) des Baums */
+export function gridNode(cycle: Pick<CycleState, "nodes">): SiteNode | undefined {
+  return cycle.nodes.find((node) => node.type === "grid");
+}
+
+export function gridReading(cycle: CycleState): Reading | undefined {
+  const grid = gridNode(cycle);
+  return grid ? readingOf(cycle.image, grid.id, "meter.power@1", "power") : undefined;
+}
+
+function gridPower(cycle: CycleState): number | null {
+  const grid = gridNode(cycle);
+  return grid ? numberOf(cycle.image, grid.id, "meter.power@1", "power") : null;
+}
+
+function batteriesOf(cycle: CycleState): BatteryInput[] {
+  return cycle.nodes
+    .filter((node) => node.type === "storage")
+    .map((node) => batteryOf(node, cycle.image))
+    .filter((battery) => battery !== null);
+}
+
+function batteryOf(node: SiteNode, image: ProcessImage): BatteryInput | null {
+  const power = numberOf(image, node.id, "battery@1", "power");
+  const soc = numberOf(image, node.id, "battery@1", "soc");
+  if (power === null || soc === null) return null;
+  const limit = node.settings.priorityUntilSoc;
+  const priorityUntilSoc = typeof limit === "number" ? limit : PRIORITY_UNTIL_SOC_DEFAULT;
+  return { power, soc, priorityUntilSoc };
+}
+
+/** Eingangswerte für Log und WS: Netz, PV, Batterie (Summe), Reserve, verfügbarer Überschuss */
+export function cycleInputs(cycle: CycleState, available: number | null): CycleInputs {
+  const producers = cycle.nodes.filter((node) => node.type === "producer");
+  const pv = producers.map((node) => numberOf(cycle.image, node.id, "meter.power@1", "power"));
+  const batteries = batteriesOf(cycle);
+  const battery = batteries[0]
+    ? { ...batteries[0], power: batteries.reduce((sum, b) => sum + b.power, 0) }
+    : null;
+  const pvSum = pv.some((value) => value !== null)
+    ? pv.reduce<number>((s, v) => s + (v ?? 0), 0)
+    : null;
+  return { grid: gridPower(cycle), pv: pvSum, battery, reserve: cycle.settings.reserve, available };
+}
+
+/** Taktgeber: misst die Dauer, überspringt überlappende Zyklen mit Warnung */
+export class CycleTimer {
+  private timer: TimerHandle | null = null;
+  private running = false;
+  private readonly stats: CycleHealth = { lastAt: null, durationMs: null, skipped: 0, count: 0 };
+
+  constructor(
+    private readonly clock: Clock,
+    private readonly logger: CoreLogger,
+    private readonly run: () => Promise<void>,
+  ) {}
+
+  start(intervalMs: number): void {
+    this.stop();
+    this.timer = this.clock.setInterval(() => void this.tick(), intervalMs);
+  }
+
+  stop(): void {
+    this.timer?.cancel();
+    this.timer = null;
+  }
+
+  health(): CycleHealth {
+    return { ...this.stats };
+  }
+
+  /** Fehlergrenze des Zyklus: Fehler werden geloggt, der nächste Zyklus läuft normal */
+  async tick(): Promise<void> {
+    if (this.running) {
+      this.stats.skipped++;
+      this.logger.warn("control cycle skipped", { reason: "overlap", skipped: this.stats.skipped });
+      return;
+    }
+    this.running = true;
+    const started = this.clock.now();
+    try {
+      await this.run();
+    } catch (err) {
+      this.logger.error("control cycle failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      this.finish(started);
+    }
+  }
+
+  private finish(started: number): void {
+    this.running = false;
+    this.stats.count++;
+    this.stats.lastAt = started;
+    this.stats.durationMs = Math.round((this.clock.now() - started) / this.clock.timeScale);
+  }
+}

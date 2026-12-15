@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "../../node_modules/.tsbuild/create-addon"
+  },
+  "include": ["src", "test"],
+  "references": [
+    {
+      "path": "../sdk"
+    },
+    {
+      "path": "../cli"
+    }
+  ]
+}

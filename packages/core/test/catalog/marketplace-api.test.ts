@@ -1,0 +1,169 @@
+// Marketplace über die API: Kataloge, Installation samt Abhängigkeiten, alles oder nichts,
+// Updates und Kanäle, fremde Kataloge, Sprachpakete
+import { afterEach, describe, expect, it } from "vitest";
+import { setupAdmin, startTestCore, type TestCore } from "../helpers.js";
+import {
+  CATALOG_PUB,
+  FakeCatalog,
+  OTHER_KEY,
+  OTHER_PUB,
+  catalogFetch,
+  type FixtureRelease,
+} from "./fixture.js";
+
+let core: TestCore | undefined;
+
+afterEach(async () => {
+  await core?.stop();
+  core = undefined;
+});
+
+const APP: FixtureRelease = { id: "app", version: "1.0.0", dependencies: { lib: "^1.0.0" } };
+const LIB: FixtureRelease = { id: "lib", version: "1.0.0", title: "Bibliothek" };
+
+async function marketplaceCore(releases: FixtureRelease[]) {
+  const catalog = new FakeCatalog("http://catalog.test");
+  const third = new FakeCatalog("http://third.test", OTHER_KEY);
+  catalog.publish(releases);
+  const fetch = catalogFetch(catalog, third);
+  const config = { catalogUrl: catalog.url, catalogKey: CATALOG_PUB };
+  core = await startTestCore(config, {}, { platform: { fetch } });
+  const cookie = await setupAdmin(core);
+  const headers = {
+    cookie: `voltgate_session=${cookie}`,
+    origin: "http://localhost:80",
+    host: "localhost:80",
+  };
+  const call = async (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: object) => {
+    const res = await core!.app.inject({ method, url, headers, payload });
+    return { status: res.statusCode, body: res.json() };
+  };
+  return { catalog, third, call };
+}
+
+type Ctx = Awaited<ReturnType<typeof marketplaceCore>>;
+
+async function addon({ call }: Ctx, id: string) {
+  return (await call("GET", `/api/v1/addons/${id}`)).body;
+}
+
+describe("Marketplace-API", () => {
+  it("installiert ein Addon samt Abhängigkeit und aktiviert beide", async () => {
+    const ctx = await marketplaceCore([APP, LIB]);
+    const list = await ctx.call("GET", "/api/v1/marketplace?q=app");
+    expect(list.body.entries.map((e: { id: string; status: string }) => [e.id, e.status])).toEqual([
+      ["app", "available"],
+    ]);
+    const plan = await ctx.call("POST", "/api/v1/marketplace/plan", { id: "app" });
+    expect(plan.body.steps.map((s: { id: string }) => s.id)).toEqual(["lib", "app"]);
+    const res = await ctx.call("POST", "/api/v1/marketplace/install", { id: "app" });
+    expect(res.status).toBe(200);
+    for (const id of ["lib", "app"]) {
+      expect(await addon(ctx, id)).toMatchObject({
+        ...{ enabled: true, source: "catalog", tier: "official", channel: "stable" },
+        update: null,
+      });
+    }
+  });
+
+  it("installiert nichts, wenn das zweite Paket die Prüfsumme verfehlt", async () => {
+    const ctx = await marketplaceCore([APP, LIB]);
+    ctx.catalog.files.set(ctx.catalog.zipUrl(APP), new Uint8Array([1, 2, 3]));
+    const res = await ctx.call("POST", "/api/v1/marketplace/install", { id: "app" });
+    expect(res).toMatchObject({ status: 502, body: { code: "checksum-mismatch" } });
+    const addons = (await ctx.call("GET", "/api/v1/addons")).body.addons as { id: string }[];
+    expect(addons.map((a) => a.id)).not.toContain("lib");
+  });
+
+  it("zeigt Updates, aktualisiert und wechselt auf beta", async () => {
+    const ctx = await marketplaceCore([APP, LIB]);
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "app" });
+    const beta = { ...APP, version: "1.2.0-beta.1", channel: "beta" as const };
+    ctx.catalog.publish([APP, { ...APP, version: "1.1.0" }, beta, LIB]);
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    expect(await addon(ctx, "app")).toMatchObject({ version: "1.0.0", update: "1.1.0" });
+    const update = await ctx.call("POST", "/api/v1/addons/app/update", {});
+    expect(update.status).toBe(200);
+    expect(await addon(ctx, "app")).toMatchObject({
+      version: "1.1.0",
+      enabled: true,
+      update: null,
+    });
+    await ctx.call("PUT", "/api/v1/addons/app/channel", { channel: "beta" });
+    expect(await addon(ctx, "app")).toMatchObject({ channel: "beta", update: "1.2.0-beta.1" });
+    await ctx.call("POST", "/api/v1/addons/app/update", {});
+    expect(await addon(ctx, "app")).toMatchObject({ version: "1.2.0-beta.1", channel: "beta" });
+  });
+
+  it("verweigert ein Downgrade über den Katalog", async () => {
+    const ctx = await marketplaceCore([{ id: "lib", version: "1.1.0" }]);
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "lib" });
+    ctx.catalog.publish([LIB]);
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    const res = await ctx.call("POST", "/api/v1/marketplace/install", { id: "lib" });
+    expect(res).toMatchObject({ status: 409, body: { code: "downgrade" } });
+    const list = await ctx.call("GET", "/api/v1/marketplace");
+    expect(list.body.entries[0]).toMatchObject({ status: "newer-installed" });
+  });
+
+  it("zeigt einen manipulierten Index als Fehler am Katalog", async () => {
+    const ctx = await marketplaceCore([LIB]);
+    ctx.catalog.tamper();
+    const res = await ctx.call("POST", "/api/v1/catalogs/refresh");
+    expect(res.body.catalogs[0]).toMatchObject({ id: "voltgate", state: "error", entries: 0 });
+    expect(res.body.catalogs[0].error).toContain("rejected");
+    expect((await ctx.call("GET", "/api/v1/marketplace")).body.entries).toEqual([]);
+  });
+
+  it("fügt einen fremden Katalog nur mit Bestätigung und passendem Key hinzu", async () => {
+    const ctx = await marketplaceCore([LIB]);
+    ctx.third.publish([{ id: "extra", version: "0.1.0", tier: "official" }]);
+    const body = { url: ctx.third.url, publicKey: OTHER_PUB };
+    expect((await ctx.call("POST", "/api/v1/catalogs", body)).body.code).toBe("confirm-required");
+    const wrongKey = { ...body, publicKey: CATALOG_PUB, confirm: true };
+    const rejected = await ctx.call("POST", "/api/v1/catalogs", wrongKey);
+    expect(rejected).toMatchObject({ status: 502, body: { code: "catalog-invalid" } });
+    const badKey = await ctx.call("POST", "/api/v1/catalogs", {
+      ...body,
+      publicKey: "x",
+      confirm: true,
+    });
+    expect(badKey.body.code).toBe("catalog-key-invalid");
+    const added = await ctx.call("POST", "/api/v1/catalogs", { ...body, confirm: true });
+    expect(added).toMatchObject({
+      status: 201,
+      body: { id: "third-test", tier: "third-party", state: "ok" },
+    });
+    const list = await ctx.call("GET", "/api/v1/marketplace?q=extra");
+    expect(list.body.entries[0]).toMatchObject({ catalog: "third-test", tier: "third-party" });
+    const install = await ctx.call("POST", "/api/v1/marketplace/install", { id: "extra" });
+    expect(install.body.code).toBe("confirm-required");
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "extra", confirm: true });
+    expect(await addon(ctx, "extra")).toMatchObject({ tier: "third-party", enabled: true });
+    expect((await ctx.call("DELETE", "/api/v1/catalogs/voltgate")).body.code).toBe(
+      "catalog-official",
+    );
+    expect((await ctx.call("DELETE", "/api/v1/catalogs/third-test")).status).toBe(200);
+  });
+
+  it("Sprachpaket ergänzt fehlende Texte, ersetzt aber keine eigenen", async () => {
+    const pack: FixtureRelease = {
+      ...{ id: "locale-fr", version: "1.0.0", categories: ["locale"], locales: ["fr", "de"] },
+      files: {
+        "i18n/fr/core.json": { error: { validation: "Saisie invalide." } },
+        "i18n/de/core.json": { error: { validation: "Überschrieben?", extra: "Nur im Paket" } },
+        "i18n/fr/lib.json": { name: "lib FR" },
+      },
+    };
+    const ctx = await marketplaceCore([LIB, pack]);
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "lib" });
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "locale-fr" });
+    expect((await ctx.call("GET", "/api/v1/i18n")).body.locales).toContain("fr");
+    const fr = (await ctx.call("GET", "/api/v1/i18n/fr")).body;
+    expect(fr).toMatchObject({ "core.error.validation": "Saisie invalide.", "lib.name": "lib FR" });
+    const de = (await ctx.call("GET", "/api/v1/i18n/de")).body;
+    expect(de["core.error.validation"]).toBe("Ungültige Eingabe.");
+    expect(de["core.error.extra"]).toBe("Nur im Paket");
+    expect(de["lib.name"]).toBe("Bibliothek");
+  });
+});

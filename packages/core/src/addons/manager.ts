@@ -1,0 +1,218 @@
+// Addon-Verwaltung für API und Start: Installation, Aktivierung, Settings, Entfernen, Status
+import type {
+  AddonInfo,
+  AddonManifest,
+  AddonSettings,
+  AddonStatus,
+  AddonStatusEntry,
+} from "@voltgate/sdk/schema";
+import type { CoreLogger } from "../logger.js";
+import type { SecretBox } from "../secrets/secret-box.js";
+import type { EventHub } from "../server/events.js";
+import { assertDependenciesActive, assertEngine, assertNotInUse } from "./dependencies.js";
+import { AddonError } from "./errors.js";
+import type { AddonI18n } from "./i18n-registry.js";
+import type { AddonPackage } from "./package.js";
+import { applySettingsInput, maskSettings, schemaOf } from "./settings.js";
+import type { AddonStore, InstalledAddon, InstallOptions } from "./store.js";
+import { hasRuntime, type AddonHost } from "./worker-host.js";
+
+export const ADDONS_TOPIC = "addons";
+
+export interface AddonManagerParts {
+  store: AddonStore;
+  host: AddonHost;
+  i18n: AddonI18n;
+  box: SecretBox;
+  events: EventHub;
+  logger: CoreLogger;
+}
+
+export class AddonManager {
+  private readonly removeChecks: ((id: string) => void)[] = [];
+  private updateLookup: (addon: InstalledAddon) => string | null = () => null;
+
+  constructor(private readonly parts: AddonManagerParts) {}
+
+  /** Prüfung vor dem Löschen (z. B. „hat noch Geräte“); wirft, um das Löschen zu verhindern */
+  addRemoveCheck(check: (id: string) => void): void {
+    this.removeChecks.push(check);
+  }
+
+  /** Liefert die Version eines verfügbaren Updates (Marketplace, aus dem Cache der Kataloge) */
+  setUpdateLookup(lookup: (addon: InstalledAddon) => string | null): void {
+    this.updateLookup = lookup;
+  }
+
+  /** Aktiviert ein inaktives Addon (ohne Bestätigung) und wartet, bis es läuft */
+  async ensureRunning(id: string): Promise<void> {
+    if (!this.parts.store.get(id).enabled) await this.setEnabled(id, true);
+    await this.parts.host.whenRunning(id);
+  }
+
+  get store(): AddonStore {
+    return this.parts.store;
+  }
+
+  get host(): AddonHost {
+    return this.parts.host;
+  }
+
+  /** Lädt die Texte aller Addons und startet die aktiven */
+  async start(): Promise<void> {
+    for (const addon of this.parts.store.list()) await this.parts.i18n.load(addon);
+    await this.parts.host.startAll();
+  }
+
+  stop(): Promise<void> {
+    return this.parts.host.stopAll();
+  }
+
+  list(): AddonInfo[] {
+    return this.parts.store.list().map((addon) => this.toInfo(addon));
+  }
+
+  info(id: string): AddonInfo {
+    return this.toInfo(this.parts.store.get(id));
+  }
+
+  async install(pkg: AddonPackage, options: InstallOptions) {
+    assertEngine(pkg.manifest);
+    const { addon, previousVersion } = await this.parts.store.install(pkg, options);
+    await this.changed(addon);
+    const { id, version } = addon.manifest;
+    this.parts.logger.info("addon installed", {
+      addon: id,
+      version,
+      previous: previousVersion,
+      source: options.source,
+    });
+    return { addon: this.toInfo(addon), previousVersion };
+  }
+
+  /** Aktivieren prüft API, Abhängigkeiten und Bestätigung; Deaktivieren prüft abhängige Addons */
+  async setEnabled(id: string, enabled: boolean, confirm = false): Promise<AddonInfo> {
+    const addon = this.parts.store.get(id);
+    if (enabled) this.assertCanEnable(addon, confirm);
+    else assertNotInUse(id, this.parts.store.list());
+    const updated = this.parts.store.setEnabled(id, enabled);
+    await this.changed(updated);
+    this.parts.logger.info(enabled ? "addon enabled" : "addon disabled", { addon: id });
+    return this.toInfo(updated);
+  }
+
+  settings(id: string): AddonSettings {
+    const addon = this.parts.store.get(id);
+    const schema = schemaOf(addon.manifest.settings);
+    return { schema, values: maskSettings(schema, addon.settings) };
+  }
+
+  /** Speichert eine Teilmenge; das laufende Addon erhält `settings.changed` */
+  updateSettings(id: string, input: unknown): AddonSettings {
+    const addon = this.parts.store.get(id);
+    const schema = schemaOf(addon.manifest.settings);
+    const values = applySettingsInput(schema, input, addon.settings, this.parts.box);
+    const updated = this.parts.store.setSettings(id, values);
+    this.parts.host.settingsChanged(updated);
+    this.parts.logger.info("addon settings changed", {
+      addon: id,
+      keys: Object.keys(values).join(","),
+    });
+    return { schema, values: maskSettings(schema, updated.settings) };
+  }
+
+  async remove(id: string): Promise<void> {
+    this.parts.store.get(id);
+    assertNotInUse(id, this.parts.store.list());
+    this.removeChecks.forEach((check) => check(id));
+    await this.parts.host.stop(id);
+    await this.parts.store.remove(id);
+    this.parts.i18n.unload(id);
+    this.publish();
+    this.parts.logger.info("addon removed", { addon: id });
+  }
+
+  /** Statuseinträge für das WS-Thema `addons` */
+  statusEntries(): AddonStatusEntry[] {
+    return this.parts.store.list().map((addon) => ({
+      id: addon.manifest.id,
+      enabled: addon.enabled,
+      status: this.statusOf(addon),
+    }));
+  }
+
+  publish(): void {
+    this.parts.events.publish(ADDONS_TOPIC, { addons: this.statusEntries() });
+  }
+
+  private assertCanEnable(addon: InstalledAddon, confirm: boolean): void {
+    assertEngine(addon.manifest);
+    assertDependenciesActive(addon.manifest, this.parts.store.list());
+    const permissions = addon.manifest.permissions ?? {};
+    if (needsConfirm(addon) && !confirm) {
+      throw new AddonError(
+        "confirm-required",
+        `${addon.manifest.id} needs confirmation of its permissions`,
+        {
+          id: addon.manifest.id,
+          permissions,
+        },
+      );
+    }
+  }
+
+  /** Texte neu laden, Laufzeit abgleichen, Status melden */
+  private async changed(addon: InstalledAddon): Promise<void> {
+    await this.parts.i18n.load(addon);
+    await this.parts.host.sync(addon.manifest.id);
+    this.publish();
+  }
+
+  private statusOf(addon: InstalledAddon): AddonStatus {
+    const idle = { error: null, restarts: 0, nextRetryAt: null };
+    if (!addon.enabled) return { state: "disabled", ...idle };
+    if (!hasRuntime(addon)) return { state: "running", ...idle };
+    return this.parts.host.status(addon.manifest.id) ?? { state: "stopped", ...idle };
+  }
+
+  private toInfo(addon: InstalledAddon): AddonInfo {
+    return {
+      ...manifestInfo(addon.manifest),
+      tier: addon.tier,
+      source: addon.source,
+      channel: addon.channel,
+      update: this.updateLookup(addon),
+      enabled: addon.enabled,
+      installedAt: addon.installedAt,
+      confirmRequired: needsConfirm(addon),
+      status: this.statusOf(addon),
+    };
+  }
+}
+
+/** Felder der Addon-Info, die nur aus dem Manifest folgen */
+function manifestInfo(manifest: AddonManifest) {
+  return {
+    id: manifest.id,
+    version: manifest.version,
+    name: manifest.name,
+    description: manifest.description,
+    license: manifest.license,
+    categories: manifest.categories,
+    runtime: manifest.process
+      ? ("process" as const)
+      : manifest.worker
+        ? ("worker" as const)
+        : ("none" as const),
+    engines: manifest.engines,
+    dependencies: manifest.dependencies ?? {},
+    permissions: manifest.permissions ?? {},
+    hasSettings: (manifest.settings?.fields.length ?? 0) > 0,
+  };
+}
+
+/** `history: "write"` und `upload` verlangen eine Bestätigung beim Aktivieren */
+function needsConfirm(addon: InstalledAddon): boolean {
+  const permissions = addon.manifest.permissions;
+  return permissions?.history === "write" || permissions?.upload !== undefined;
+}

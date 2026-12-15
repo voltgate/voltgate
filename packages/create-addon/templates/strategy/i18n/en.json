@@ -1,0 +1,10 @@
+{
+  "name": "__TITLE__",
+  "description": "Switches consumers on daily within a time window.",
+  "strategy": {
+    "name": "Time window",
+    "description": "On between “From” and “To” (local time), also across midnight."
+  },
+  "field": { "from": "From (HH:MM)", "to": "To (HH:MM)" },
+  "reason": { "window": "Time window until {until}" }
+}

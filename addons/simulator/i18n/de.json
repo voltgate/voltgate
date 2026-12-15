@@ -1,0 +1,63 @@
+{
+  "name": "Simulator",
+  "description": "Virtuelle Anlage aus Netz, PV, Batterie, Wallbox, Steckdosen und Haus zum Ausprobieren und Testen",
+  "field": {
+    "scenario": "Wetter",
+    "interval": "Takt",
+    "kwp": "Leistung (kWp)",
+    "profile": "Wetter",
+    "fault": "Fehlermodus",
+    "capacity": "Kapazität",
+    "maxPower": "Maximale Leistung",
+    "soc": "Ladestand beim Start",
+    "maxCurrent": "Maximaler Strom",
+    "demandKwh": "Bedarf des Autos (kWh)",
+    "connected": "Auto angesteckt",
+    "power": "Nennleistung",
+    "manual": "Handschaltung erlauben",
+    "baseLoad": "Grundlast",
+    "prices": "Preise je Stunde",
+    "timezone": "Zeitzone",
+    "forecastError": "Abweichung der Prognose"
+  },
+  "help": {
+    "manual": "Erlaubt das Schalten am Gerät über die Route POST /switch/<id> (für Tests der Handschaltung).",
+    "prices": "24 Werte in ct/kWh, ab 00:00 (eine Zeile pro Stunde)",
+    "forecastKwp": "0 = Leistung aller simulierten PV-Anlagen",
+    "forecastError": "Positiv = Prognose zu hoch, negativ = zu niedrig"
+  },
+  "scenario": {
+    "scenario": "Wie in den Einstellungen",
+    "sunny": "Sonnig",
+    "cloudy": "Bewölkt",
+    "mixed": "Wechselhaft"
+  },
+  "fault": {
+    "none": "Keiner",
+    "stale": "Meldet nichts mehr (veraltet)",
+    "timeout": "Nicht erreichbar"
+  },
+  "type": {
+    "sim-grid": "Simulierter Netzzähler",
+    "sim-pv": "Simulierte PV-Anlage",
+    "sim-battery": "Simulierte Batterie",
+    "sim-charger": "Simulierte Wallbox",
+    "sim-switch": "Simulierte Steckdose",
+    "sim-house": "Simulierter Hausverbrauch",
+    "sim-tariff": "Simulierter Stromtarif",
+    "sim-forecast": "Simulierte PV-Prognose"
+  },
+  "test": {
+    "ok": "Simuliertes Gerät bereit.",
+    "timeout": "Das simulierte Gerät antwortet nicht (Fehlermodus)."
+  },
+  "error": {
+    "timeout": "Zeitüberschreitung (Fehlermodus)",
+    "manualOff": "Handschaltung ist für dieses Gerät nicht erlaubt",
+    "fault": "Unbekannter Fehlermodus (none, stale, timeout)"
+  },
+  "typeHelp": {
+    "sim-tariff": "Viertelstundenpreise für heute und morgen aus einem Tagesprofil",
+    "sim-forecast": "Stündliche PV-Prognose für heute und morgen aus dem Szenario (Wetter und PV-Leistung), mit einstellbarem Fehler"
+  }
+}

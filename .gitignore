@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dev/data/
+dev/config.json
+secret.key
+!**/test/fixtures/**/secret.key
+*.tsbuildinfo
+test-results/
+playwright-report/
+e2e/.data/
+.DS_Store
+packages/cli/runtime/

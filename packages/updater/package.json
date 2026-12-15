@@ -1,0 +1,17 @@
+{
+  "name": "@voltgate/updater",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Root updater of the voltgate Debian package: signed release, apt install, health check, rollback",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@voltgate/sdk": "*"
+  }
+}

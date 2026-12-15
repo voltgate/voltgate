@@ -1,0 +1,312 @@
+{
+  "error": {
+    "unauthorized": "Please sign in.",
+    "forbidden": "Permission denied.",
+    "invalid-credentials": "The password is wrong.",
+    "login-locked": "Too many failed attempts. Please try again in {retryAfter} s.",
+    "setup-done": "The admin password is already set.",
+    "setup-required": "Please set an admin password first.",
+    "origin-mismatch": "Request from a foreign origin rejected.",
+    "validation": "Invalid input.",
+    "not-found": "Not found.",
+    "internal": "Internal error.",
+    "zip-invalid": "The package is damaged or not a ZIP file.",
+    "zip-slip": "The package contains a path that is not allowed.",
+    "too-large": "The file is too large.",
+    "too-many-files": "The package contains too many files.",
+    "manifest-missing": "voltgate-addon.json is missing from the package.",
+    "manifest-invalid": "voltgate-addon.json is invalid: {field}",
+    "entry-missing": "The package is missing the file {path}.",
+    "engine-incompatible": "The addon needs voltgate {required}, this is {api}.",
+    "downgrade": "An older version cannot replace a newer one.",
+    "dependency-missing": "The addon needs {dependency} {range}, installed and active.",
+    "dependency-in-use": "Other active addons depend on this addon.",
+    "confirm-required": "The addon's permissions must be confirmed.",
+    "settings-invalid": "Please check the highlighted fields.",
+    "upload-not-permitted": "This addon does not accept files.",
+    "unsupported-media-type": "This file format is not accepted.",
+    "addon-not-running": "The addon is not running.",
+    "addon-error": "The addon reported an error.",
+    "platform-unsupported": "The addon does not run on this platform ({platform}).",
+    "method-not-allowed": "This method is not allowed here.",
+    "rpc-timeout": "The addon did not answer in time.",
+    "rpc-closed": "The connection to the addon was closed.",
+    "rpc-too-large": "The message to the addon is too large.",
+    "unknown-method": "The addon does not know this request.",
+    "device-not-found": "The device does not exist.",
+    "device-type-unknown": "The device type is unknown or its addon is missing.",
+    "capability-unknown": "The device does not provide this capability.",
+    "command-unknown": "This command does not exist.",
+    "command-invalid": "The command arguments are invalid.",
+    "command-failed": "The device rejected the command.",
+    "command-unconfirmed": "The device did not report the new state in time.",
+    "device-disabled": "The device is disabled.",
+    "addon-has-devices": "The addon is still used by devices: {devices}",
+    "site-invalid": "Please check the marked nodes.",
+    "site-conflict": "The site was changed meanwhile. Please reload.",
+    "consumer-not-found": "The consumer does not exist.",
+    "range-invalid": "The range is invalid or too long.",
+    "backup-version": "This backup comes from a newer version and cannot be imported.",
+    "strategy-not-found": "Strategy not found or addon not active.",
+    "node-not-found": "Node not found.",
+    "strategy-target-invalid": "This strategy cannot control the node.",
+    "invalid-params": "Invalid parameters.",
+    "invalid-range": "Invalid time range.",
+    "event-invalid": "Invalid event.",
+    "catalog-not-found": "The catalog does not exist.",
+    "catalog-exists": "This catalog has already been added.",
+    "catalog-official": "The official catalog cannot be removed.",
+    "catalog-key-invalid": "The public key is not a valid minisign key.",
+    "catalog-invalid": "The catalog was rejected: {reason}",
+    "not-in-catalog": "The addon is not in any catalog.",
+    "plan-conflict": "The installation is not possible like this: {reason}",
+    "up-to-date": "The addon is already up to date.",
+    "checksum-mismatch": "The downloaded package does not match the checksum in the catalog.",
+    "package-mismatch": "The downloaded package does not match the catalog entry.",
+    "download-failed": "The download failed."
+  },
+  "scope": {
+    "read": "Read",
+    "control": "Control",
+    "admin": "Manage"
+  },
+  "settings": {
+    "error": {
+      "unknown": "Unknown field.",
+      "required": "Required.",
+      "type": "Invalid value.",
+      "min": "At least {min}.",
+      "max": "At most {max}.",
+      "step": "Only in steps of {step}.",
+      "length": "Length {min} to {max} characters.",
+      "pattern": "The format does not match.",
+      "option": "Please choose one of the options.",
+      "host": "Please enter an IP address or host name.",
+      "items": "At most {max} entries."
+    }
+  },
+  "form": {
+    "advanced": "Advanced",
+    "secretSet": "Saved. Leave empty to keep the value.",
+    "secretClear": "Remove",
+    "secretCleared": "Will be removed on save.",
+    "listHint": "One entry per line.",
+    "seconds": "s",
+    "noDevices": "No matching devices yet.",
+    "noNodes": "No matching nodes in the site yet.",
+    "none": "– none –"
+  },
+  "addon": {
+    "state": {
+      "disabled": "Inactive",
+      "starting": "Starting",
+      "running": "Running",
+      "restarting": "Restarting",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "tier": {
+      "official": "Official",
+      "community": "Community",
+      "local": "Local",
+      "third-party": "Third party"
+    },
+    "permission": {
+      "network": "Network access to {hosts}",
+      "history": "Writes to the history",
+      "upload": "Accepts files up to {maxMb} MB"
+    }
+  },
+  "capability": {
+    "meter.power@1": "Meter",
+    "switch@1": "Switch",
+    "charger@1": "Charger",
+    "charger.phases@1": "Phase switching",
+    "battery@1": "Battery",
+    "battery.control@1": "Battery control",
+    "tariff.prices@1": "Electricity prices",
+    "forecast.pv@1": "PV forecast"
+  },
+  "datapoint": {
+    "power": "Power",
+    "energyImport": "Total import",
+    "energyExport": "Total export",
+    "currents": "Currents",
+    "on": "On",
+    "status": "Status",
+    "enabled": "Enabled",
+    "current": "Charge current",
+    "minCurrent": "Minimum current",
+    "maxCurrent": "Maximum current",
+    "phases": "Phases",
+    "soc": "State of charge",
+    "capacity": "Capacity",
+    "mode": "Mode",
+    "slots": "Time slots",
+    "currency": "Currency",
+    "remainingToday": "Remaining today"
+  },
+  "command": {
+    "set": "Switch",
+    "enable": "Enable",
+    "setCurrent": "Set current",
+    "setPhases": "Set phases",
+    "setMode": "Set mode"
+  },
+  "value": {
+    "status": {
+      "idle": "Idle",
+      "connected": "Connected",
+      "charging": "Charging",
+      "complete": "Complete",
+      "error": "Error"
+    },
+    "mode": {
+      "normal": "Normal",
+      "hold": "Hold",
+      "charge": "Charge"
+    }
+  },
+  "quality": {
+    "good": "Current",
+    "stale": "Stale",
+    "error": "Error"
+  },
+  "device": {
+    "state": {
+      "ok": "OK",
+      "error": "Error",
+      "disabled": "Disabled",
+      "offline": "Offline"
+    },
+    "typeMissing": "The device type is no longer available."
+  },
+  "test": {
+    "ok": "Connection successful.",
+    "failed": "Connection failed: {error}"
+  },
+  "reason": {
+    "surplus": "PV surplus is enough: {available} W for {need} W (solar share {sunShare} %)",
+    "waitingSurplus": "Waiting for surplus: {available} W < {need} W",
+    "onDelay": "Surplus is enough, switching on in {seconds} s",
+    "offDelay": "Surplus is no longer enough, switching off in {seconds} s",
+    "minRuntime": "Minimum runtime, {seconds} s left",
+    "minOffTime": "Restart lock, {seconds} s left",
+    "modeOn": "Mode “On”",
+    "modeOff": "Mode “Off”",
+    "batteryPriority": "Battery has priority up to {limit} % (now {soc} %)",
+    "dryRun": "Dry run: no command sent",
+    "noPower": "Rated power unknown – please enter it",
+    "noVehicle": "No vehicle connected",
+    "complete": "Charging complete",
+    "noGrid": "No value from the grid connection – control is waiting",
+    "unreachable": "Device unreachable – no commands",
+    "circuitLimit": "Limited by {circuit}",
+    "phaseSwitch": "Switching to {phases} phase(s)",
+    "gridStale": "Control paused: no data from {device} for {age} s",
+    "safeState": "Safe state: grid value missing for {age} s",
+    "startup": "Starting: control is reading values first",
+    "manual": "Switched manually at the device",
+    "manualExpire": "Switched manually, back at {time}",
+    "manualKeep": "Switched manually, kept until the next change",
+    "manualEnded": "Manual switching ended",
+    "manualIgnored": "Manual switching is reverted",
+    "manualDryRun": "Switched manually (dry run: logged only)",
+    "batteryNormal": "No directive: storage in normal mode"
+  },
+  "control": {
+    "field": {
+      "nominalPower": "Rated power",
+      "nominalPowerHelp": "Power while running; without a value the learned one applies",
+      "sunShare": "Solar share",
+      "sunShareHelp": "Switch on once this share of the rated power is available as surplus",
+      "gridTolerance": "Additional grid import",
+      "gridToleranceHelp": "How much may additionally come from the grid before switching off",
+      "onDelay": "Switch on after",
+      "offDelay": "Switch off after",
+      "minRuntime": "Minimum runtime",
+      "minOffTime": "Restart delay",
+      "minPower": "Minimum power",
+      "minPowerHelp": "Charger: enable only from this power",
+      "maxPower": "Maximum power",
+      "maxPowerHelp": "Charger: limits the charging current",
+      "cycleInterval": "Control interval",
+      "dryRun": "Dry run",
+      "dryRunHelp": "Control decides and logs, but sends no commands to devices",
+      "reserve": "Reserve",
+      "reserveHelp": "Margin to grid import that is not distributed",
+      "safeState": "Safe state",
+      "safeStateHelp": "State when the grid value is missing for too long",
+      "onManual": "On manual switching",
+      "onManualHelp": "What happens when someone switches at the device",
+      "expireAt": "Back to Smart at",
+      "expireAtHelp": "Time of day (HH:MM) when manual switching ends",
+      "phaseSwitch": "Phases",
+      "phaseSwitchHelp": "Charger: automatic by surplus or fixed",
+      "phaseSwitchDelay": "Switch phases after",
+      "holdAfterStale": "Hold last decision",
+      "holdAfterStaleHelp": "Everything stays this long after the last good grid value, then the safe state applies"
+    },
+    "group": {
+      "surplus": "PV surplus",
+      "timing": "Timing",
+      "safety": "Safety and manual switching",
+      "phases": "Phases (charger)"
+    },
+    "mode": {
+      "off": "Off",
+      "smart": "Smart",
+      "on": "On"
+    },
+    "kind": {
+      "switch": "Switch",
+      "charger": "Charger",
+      "meter": "Measurement only"
+    },
+    "option": {
+      "safeState": {
+        "off": "Off",
+        "on": "On",
+        "hold": "Keep state"
+      },
+      "onManual": {
+        "expire": "Until the time",
+        "keep": "Keep",
+        "ignore": "Switch back"
+      },
+      "phaseSwitch": {
+        "auto": "Automatic",
+        "1": "1 phase",
+        "3": "3 phases"
+      }
+    }
+  },
+  "system": {
+    "group": {
+      "location": "Location",
+      "history": "History"
+    },
+    "field": {
+      "timezone": "Time zone",
+      "timezoneHelp": "IANA name, e.g. Europe/Berlin. Empty: time zone of the system. Defines the day boundaries of history and sessions.",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "historyFlushInterval": "History write interval",
+      "historyFlushIntervalHelp": "Values are collected and written at this interval (protects the SD card).",
+      "retention1m": "Keep minute values"
+    }
+  },
+  "strategy": {
+    "enabled": "Active",
+    "save": "Save",
+    "saved": "Saved."
+  },
+  "event": {
+    "sessionStarted": "{consumer} started",
+    "sessionEnded": "{consumer} finished: {energy} kWh",
+    "deviceUnreachable": "{device} unreachable for {minutes} min",
+    "controlPaused": "Control paused: no data from {device} for {age} s",
+    "updateAvailable": "voltgate {version} is available",
+    "addonFailed": "Add-on {addon} has failed"
+  }
+}

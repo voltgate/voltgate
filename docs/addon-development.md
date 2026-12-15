@@ -1,0 +1,459 @@
+# Addons für voltgate entwickeln
+
+Diese Anleitung richtet sich an alle, die ein Addon für voltgate schreiben: einen Gerätetreiber, eine Strategie, eine Ansicht oder ein Sprachpaket. Sie setzt Grundkenntnisse in TypeScript und npm voraus. Ein laufendes voltgate oder echte Geräte brauchst du nicht; `voltgate-addon dev` bringt Core und Simulator mit.
+
+Die Referenzabschnitte zu Manifest, Settings-Schema und RPC erzeugt `scripts/gen-docs.mjs` aus den Schemas des SDK. Ändere sie nicht von Hand, sondern führe `npm run docs` aus.
+
+## Schnellstart
+
+```sh
+npx @voltgate/create-addon my-plug --template device
+cd my-plug
+npm install
+npm test        # Tests ohne Hardware
+npm run dev     # voltgate mit Simulator unter http://127.0.0.1:7070
+```
+
+`npm run dev` gibt die URL und ein Passwort aus. Jede Änderung in `src/`, `i18n/` oder `voltgate-addon.json` baut das Addon neu, installiert es im laufenden Core und lädt die Shell neu.
+
+Vorlagen (`--template`):
+
+| Vorlage    | Inhalt                                                           |
+| ---------- | ---------------------------------------------------------------- |
+| `device`   | Gerätetyp für eine Steckdose mit HTTP-API, Fake-Gerät und Tests  |
+| `strategy` | Strategie „Zeitfenster“: schaltet einen Verbraucher nach Uhrzeit |
+| `view`     | Karte für die Übersicht mit Lit                                  |
+| `locale`   | Sprachpaket für eine weitere Sprache (`--lang fr`)               |
+
+Jedes Projekt enthält `voltgate-addon.json`, `src/`, `i18n/{de,en}.json`, `test/`, `LICENSE` (Apache-2.0, änderbar), `.github/workflows/ci.yml`, ESLint, Prettier und eine README. Solange die Pakete nicht auf npm liegen, gibst du mit `--packages <ordner>` einen Ordner mit lokalen Tarballs an (`node scripts/pack-packages.mjs` im voltgate-Repository erzeugt sie unter `dist/npm/`).
+
+## Konzepte
+
+### Teile eines Addons
+
+Ein Addon ist ein Ordner mit einem Manifest `voltgate-addon.json`. Es kann aus diesen Teilen bestehen, einzeln oder zusammen:
+
+- **Worker** (`src/worker.ts`, gebaut nach `dist/worker.mjs`): Code, der im Core läuft. Er exportiert `defineAddon({...})` mit Gerätetypen (`devices`), Strategien (`strategies`), HTTP-Routen (`routes`) und Discovery (`discover`).
+- **Views** (`src/views/*.ts`): Web Components (Lit), die die Shell in Slots einhängt.
+- **Texte** (`i18n/<lang>.json`): alle sichtbaren Texte als Schlüssel im Namensraum der Addon-ID.
+- **Settings**: Formular, das voltgate aus dem Settings-Schema im Manifest erzeugt.
+
+Jedes aktive Addon läuft in einem eigenen Worker-Thread. Hängt oder stürzt es ab, startet der Core es mit wachsender Wartezeit neu; der Rest von voltgate läuft weiter.
+
+### Capabilities
+
+Eine Capability ist ein versionierter Vertrag aus Datenpunkten und Befehlen, z. B. `switch@1` (Datenpunkt `on`, Befehl `set`) oder `meter.power@1` (Leistung und Zählerstände). Ein Gerätetyp nennt in `provides`, welche Capabilities er liefert. Die Regelung und die Views verlassen sich nur auf Capabilities, nie auf den Gerätetyp. Alle Core-Capabilities mit Einheiten und Regeln stehen in [capabilities.md](capabilities.md). Eigene Capabilities heißen `<addon-id>.<name>@<n>` und stehen unter `capabilities` im Manifest.
+
+### Qualität und Vorzeichen
+
+Jeder Datenpunkt hat eine Qualität: `good`, `stale` (seit `staleAfter` Sekunden keine Meldung) oder `error` (das Gerät hat `ctx.status("error", …)` gemeldet). Melde Fehler deshalb über den Status und nicht über erfundene Werte.
+
+Leistungen werden immer in W gemeldet. Am Netz bedeutet positiv Bezug, an der Batterie positiv Entladen, Erzeuger und Verbraucher melden Werte ≥ 0. Details in [capabilities.md](capabilities.md#vorzeichen).
+
+### Anlagenbaum und Regelzyklus
+
+Der Nutzer ordnet Geräte im Anlagenbaum Knoten zu: Netz, Erzeuger, Speicher, Verbraucher und Stromkreise. Der Core regelt in einem Zyklus (Standard alle 10 s, in `voltgate-addon dev` alle 2 s):
+
+1. Datenpunkte lesen und das Prozessabbild bauen
+2. Strategien befragen (`strategy.evaluate`, parallel, Timeout 2 s)
+3. Überschuss nach Priorität verteilen, unter den Grenzen der Stromkreise und Phasen
+4. Sicherheitsregeln anwenden, dann schalten
+
+Mehr dazu in [architecture.md](architecture.md#regelzyklus).
+
+### Vorgaben
+
+Eine Strategie verändert nichts direkt. Sie liefert in jedem Zyklus Vorgaben (`Directive`) für Knoten, die der Nutzer ihr zugewiesen hat:
+
+| `kind`         | Wirkung                                                        |
+| -------------- | -------------------------------------------------------------- |
+| `force-on`     | Verbraucher einschalten                                        |
+| `force-off`    | Verbraucher ausschalten                                        |
+| `min-power`    | Wallbox mit mindestens `value` W laden                         |
+| `battery-mode` | Speicher mit `battery.control@1` in den Modus `value` schalten |
+
+Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18n-Schlüssel mit Parametern. Die Begründung sieht der Nutzer am Verbraucher. Vorgaben gelten nur im Modus „Smart“; „An“ und „Aus“ des Nutzers gehen immer vor. Liefern mehrere Strategien Vorgaben für denselben Knoten, entscheidet die Reihenfolge, die der Nutzer festlegt.
+
+### Slots
+
+| Slot               | Ort in der Shell                     | Properties am Element |
+| ------------------ | ------------------------------------ | --------------------- |
+| `page`             | eigene Seite unter `#/a/<id>/<path>` | `ctx`                 |
+| `dashboard.card`   | Karte in der Übersicht               | `ctx`                 |
+| `consumer.actions` | Aktionen eines Verbrauchers          | `ctx`, `consumer`     |
+| `storage.actions`  | Aktionen eines Speichers             | `ctx`, `storage`      |
+| `device.detail`    | Detailseite eines Geräts             | `ctx`, `device`       |
+| `settings.section` | Abschnitt in den Einstellungen       | `ctx`                 |
+
+Elemente heißen `<addon-id>-…`. lit, `@voltgate/ui` und `@voltgate/sdk/view` stellt die Shell über eine Import Map bereit; die CLI bündelt sie nicht mit.
+
+### Texte (i18n)
+
+Sichtbare Texte stehen nie im Code, sondern als Schlüssel in `i18n/de.json` und `i18n/en.json`, z. B. `"my-plug.settings.host": "Adresse"`. Im Manifest, in Begründungen und Testergebnissen gibst du den Schlüssel an (`{key, params}`), in Views übersetzt `ctx.t(key, params)`. Fehlt ein Text, gilt Englisch, danach der Schlüssel selbst. Sprachpakete (`locale`) ergänzen weitere Sprachen für alle Namensräume.
+
+### Zeit
+
+Verwende nie `Date.now()` oder globale Timer, sondern `ctx.clock.now()`, `ctx.clock.setTimeout()` und `ctx.clock.setInterval()`. Nur so funktionieren der Zeitraffer im Simulator und die `FakeClock` im Harness. Die ESLint-Konfiguration der Vorlagen prüft das.
+
+## Referenz: Manifest
+
+`voltgate-addon.json` liegt im Wurzelordner. `voltgate-addon validate` prüft es samt Dateien und Texten.
+
+<!-- gen-docs:manifest -->
+
+| Feld                                   | Typ                                                                                                  | Pflicht | Bedeutung                                                                                |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `id`                                   | Addon-ID                                                                                             | ja      | Eindeutige ID, auch Namensraum der i18n-Schlüssel und Präfix der Elemente und Ereignisse |
+| `version`                              | Text, Muster `^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`                                                     | ja      | Version nach SemVer, Vorabversionen wie `1.2.0-beta.1` für den Kanal `beta`              |
+| `license`                              | Text (1–100 Zeichen)                                                                                 | ja      | SPDX-Ausdruck, z. B. `Apache-2.0`; der Katalog verlangt eine OSI-Lizenz                  |
+| `name`                                 | i18n-Schlüssel                                                                                       | ja      | Anzeigename                                                                              |
+| `description`                          | i18n-Schlüssel                                                                                       | ja      | Kurzbeschreibung für Liste und Marketplace                                               |
+| `engines`                              | Objekt                                                                                               | ja      | Kompatibilität                                                                           |
+| `engines.voltgate`                     | Text (1–100 Zeichen)                                                                                 | ja      | Bereich der Plattform-API, z. B. `^1.0.0-beta.14`; sonst `incompatible`                  |
+| `categories`                           | Liste (1–4) von `device`, `function`, `view`, `locale`                                               | ja      | Art des Addons, bestimmt Filter und erlaubte Berechtigungen im Katalog                   |
+| `dependencies`                         | Zuordnung Addon-ID → Text (1–100 Zeichen)                                                            |         | Andere Addons mit Versionsbereich; werden mitinstalliert und zuerst gestartet            |
+| `permissions`                          | Objekt                                                                                               |         | Zur Transparenz angezeigt; keine Sandbox (siehe Vertrauensmodell)                        |
+| `permissions.network`                  | Liste (≤ 20) von Text (≤ 100 Zeichen)                                                                |         | Ziele im Netz, z. B. `lan` oder `api.forecast.solar`                                     |
+| `permissions.history`                  | `write`                                                                                              |         | Schreibt in die Historie; Bestätigung beim Aktivieren                                    |
+| `permissions.upload`                   | Objekt                                                                                               |         | Nimmt Dateien über `POST /api/v1/addons/<id>/uploads` an                                 |
+| `permissions.upload.maxMb`             | Ganzzahl (1–2048)                                                                                    | ja      | Größte Datei in MB                                                                       |
+| `runtime`                              | `worker`, `process`                                                                                  |         | `worker` (Standard) oder `process` für einen Sidecar                                     |
+| `worker`                               | Text (1–200 Zeichen)                                                                                 |         | Gebauter Einstieg, z. B. `dist/worker.mjs`; `voltgate-addon build` setzt ihn             |
+| `process`                              | Objekt                                                                                               |         | Sidecar-Programm für `runtime: process`                                                  |
+| `process.bin`                          | Zuordnung Schlüssel → Text (1–200 Zeichen)                                                           | ja      | Programm je Plattform (`linux-arm64`, `linux-x64`, `darwin-arm64`, `darwin-x64`)         |
+| `devices`                              | Liste (≤ 50) von Objekt                                                                              |         | Gerätetypen, die Nutzer im Dialog „Gerät hinzufügen“ anlegen                             |
+| `devices[].type`                       | Text, Muster `^[a-z][a-z0-9-]{0,39}$`                                                                | ja      | Typ, eindeutig im Addon, z. B. `tapo-plug`                                               |
+| `devices[].name`                       | i18n-Schlüssel                                                                                       | ja      | Anzeigename des Typs                                                                     |
+| `devices[].description`                | i18n-Schlüssel                                                                                       |         | Hinweis im Dialog, etwa was im Gerät vorher freizuschalten ist                           |
+| `devices[].recommended`                | ja/nein                                                                                              |         | Im Dialog als „empfohlen“ markiert                                                       |
+| `devices[].provides`                   | Liste (≤ 20) von Capability-ID                                                                       | ja      | Capabilities, die das Gerät liefert (Core, eigene oder einer Abhängigkeit)               |
+| `devices[].config`                     | [Settings-Schema](#referenz-settings-schema)                                                         |         | Formular für die Gerätekonfiguration                                                     |
+| `devices[].pollInterval`               | Zahl (0.1–86400)                                                                                     |         | Abfrageintervall in Sekunden (Hinweis für Alterung und `polledDevice`)                   |
+| `devices[].staleAfter`                 | Zahl (30–86400)                                                                                      |         | Sekunden, nach denen Werte als `stale` gelten (Standard 3 × `pollInterval`, ≥ 30)        |
+| `capabilities`                         | Liste (≤ 20) von Objekt                                                                              |         | Eigene Capabilities `<addon-id>.<name>@<n>`                                              |
+| `capabilities[].id`                    | Capability-ID                                                                                        | ja      | ID mit Version, z. B. `tapo.energy@1`                                                    |
+| `capabilities[].name`                  | i18n-Schlüssel                                                                                       | ja      | Anzeigename                                                                              |
+| `capabilities[].datapoints`            | Liste (1–30) von Objekt                                                                              | ja      | Datenpunkte                                                                              |
+| `capabilities[].datapoints[].key`      | Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$`                                                          | ja      | Schlüssel des Datenpunkts bzw. Arguments                                                 |
+| `capabilities[].datapoints[].type`     | `number`, `integer`, `boolean`, `string`, `enum`, `list`, `slots`                                    | ja      | Werttyp                                                                                  |
+| `capabilities[].datapoints[].label`    | i18n-Schlüssel                                                                                       | ja      | Anzeigename                                                                              |
+| `capabilities[].datapoints[].unit`     | `W`, `Wh`, `A`, `V`, `%`, `ct/kWh`, `s`, `Hz`, `°C`                                                  |         | Einheit; Leistung immer in W, Energie in Wh                                              |
+| `capabilities[].datapoints[].optional` | ja/nein                                                                                              |         | Darf fehlen                                                                              |
+| `capabilities[].datapoints[].min`      | Zahl                                                                                                 |         | Kleinster Wert                                                                           |
+| `capabilities[].datapoints[].max`      | Zahl                                                                                                 |         | Größter Wert                                                                             |
+| `capabilities[].datapoints[].values`   | Liste (1–20) von Text (≤ 40 Zeichen) oder Zahl                                                       |         | Erlaubte Werte für `enum` und `integer`                                                  |
+| `capabilities[].datapoints[].item`     | `number`, `integer`                                                                                  |         | Elementtyp für `list`                                                                    |
+| `capabilities[].datapoints[].slotKey`  | Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$`                                                          |         | Schlüssel des Werts je Zeitfenster für `slots`                                           |
+| `capabilities[].commands`              | Liste (≤ 10) von Objekt                                                                              |         | Befehle                                                                                  |
+| `capabilities[].commands[].name`       | Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$`                                                          | ja      | Name des Befehls, z. B. `set`                                                            |
+| `capabilities[].commands[].label`      | i18n-Schlüssel                                                                                       | ja      | Anzeigename                                                                              |
+| `capabilities[].commands[].args`       | Liste (≤ 5) von wie `capabilities[].datapoints[]`                                                    | ja      | Argumente, aufgebaut wie Datenpunkte                                                     |
+| `capabilities[].commands[].confirms`   | Zuordnung Schlüssel → Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$`                                    |         | Datenpunkt → Argument: der Core wartet, bis das Gerät diesen Wert meldet                 |
+| `strategies`                           | Liste (≤ 20) von Objekt                                                                              |         | Strategien, die im Regelzyklus Vorgaben liefern                                          |
+| `strategies[].id`                      | Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$`                                                          | ja      | ID, eindeutig im Addon                                                                   |
+| `strategies[].name`                    | i18n-Schlüssel                                                                                       | ja      | Anzeigename                                                                              |
+| `strategies[].description`             | i18n-Schlüssel                                                                                       |         | Kurzinfo im Slot `consumer.actions` bzw. `storage.actions`                               |
+| `strategies[].uses`                    | Liste (≤ 10) von Capability-ID                                                                       | ja      | Capabilities, die die Strategie im Abbild braucht (z. B. `tariff.price@1`)               |
+| `strategies[].targets`                 | Liste (1–2) von `consumer`, `storage`                                                                | ja      | Knotenarten, auf die sie wirkt                                                           |
+| `strategies[].config`                  | Objekt                                                                                               |         | Formular je Zielknoten                                                                   |
+| `strategies[].config.consumer`         | [Settings-Schema](#referenz-settings-schema)                                                         |         | Formular für Verbraucher                                                                 |
+| `strategies[].config.storage`          | [Settings-Schema](#referenz-settings-schema)                                                         |         | Formular für Speicher                                                                    |
+| `views`                                | Liste (≤ 50) von Objekt                                                                              |         | Web Components für Slots der Shell                                                       |
+| `views[].slot`                         | `page`, `dashboard.card`, `consumer.actions`, `storage.actions`, `device.detail`, `settings.section` | ja      | Ort in der Shell                                                                         |
+| `views[].module`                       | Text (1–200 Zeichen)                                                                                 | ja      | Gebautes Modul, z. B. `dist/views/card.js`                                               |
+| `views[].element`                      | Text, Muster `^[a-z][a-z0-9]*-[a-z0-9-]+$`                                                           | ja      | Name des Elements, beginnt mit `<addon-id>-`                                             |
+| `views[].label`                        | i18n-Schlüssel                                                                                       |         | Titel; Pflicht für `page`                                                                |
+| `views[].icon`                         | `home`, `list`, `chart`, `tree`, `bolt`, `star`                                                      |         | Symbol in der Navigation (`page`)                                                        |
+| `views[].path`                         | Text, Muster `^[a-z0-9-]{1,40}$`                                                                     |         | Pfad der Seite unter `#/a/<addon-id>/<path>`                                             |
+| `views[].requires`                     | Liste (≤ 10) von Capability-ID                                                                       |         | Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet                       |
+| `views[].order`                        | Ganzzahl (0–1000)                                                                                    |         | Reihenfolge von Seiten und Karten                                                        |
+| `discovery`                            | Objekt                                                                                               |         | Geräte finden für die Inbox                                                              |
+| `discovery.mdns`                       | Liste (≤ 20) von Text, Muster `^_[a-z0-9-]{1,40}\._(tcp\|udp)$`                                      |         | mDNS-Service-Typen; Treffer gehen an `discover.identify`                                 |
+| `discovery.scan`                       | ja/nein                                                                                              |         | Das Addon sucht selbst (`discover.scan`)                                                 |
+| `settings`                             | [Settings-Schema](#referenz-settings-schema)                                                         |         | Formular für die Settings des Addons                                                     |
+| `locales`                              | Liste (≤ 50) von Text, Muster `^[a-z]{2,3}(-[A-Z]{2})?$`                                             |         | Sprachen, die ein Sprachpaket (`locale`) unter `i18n/<lang>/` liefert                    |
+
+<!-- /gen-docs:manifest -->
+
+## Referenz: Settings-Schema
+
+Das Settings-Schema beschreibt ein Formular: die Settings des Addons (`settings`), die Config eines Gerätetyps (`devices[].config`) und die Config je Strategie-Ziel (`strategies[].config`). Es besteht aus `fields` und optional `groups` (`{id, label}`). Der Core prüft Werte gegen das Schema, setzt Defaults und speichert `secret`-Felder verschlüsselt.
+
+```json
+{
+  "fields": [
+    { "type": "host", "key": "host", "label": "my-plug.config.host", "required": true },
+    {
+      "type": "number",
+      "key": "port",
+      "label": "my-plug.config.port",
+      "default": 80,
+      "min": 1,
+      "max": 65535
+    },
+    { "type": "secret", "key": "password", "label": "my-plug.config.password", "advanced": true }
+  ]
+}
+```
+
+<!-- gen-docs:settings -->
+
+Gemeinsame Eigenschaften aller Felder:
+
+| Eigenschaft | Typ                                         | Pflicht | Bedeutung                                                                                |
+| ----------- | ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `key`       | Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$` | ja      | Schlüssel des Werts in den Settings bzw. der Config                                      |
+| `label`     | i18n-Schlüssel                              | ja      | Beschriftung                                                                             |
+| `help`      | i18n-Schlüssel                              |         | Hilfetext unter dem Feld                                                                 |
+| `group`     | Text, Muster `^[a-zA-Z][a-zA-Z0-9_]{0,39}$` |         | ID einer Gruppe aus `groups`                                                             |
+| `advanced`  | ja/nein                                     |         | Eingeklappt unter „Erweitert“                                                            |
+| `required`  | ja/nein                                     |         | Muss gesetzt sein                                                                        |
+| `visibleIf` | Objekt                                      |         | Nur sichtbar, wenn `field` gleich `equals` ist bzw. in `in` liegt (ohne beides: gesetzt) |
+
+Feldtypen:
+
+| `type`      | Weitere Eigenschaften (`?` = optional)                                                                                   | Wert und Darstellung                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `string`    | `default`?: Text<br>`minLength`?: Ganzzahl (≥ 0)<br>`maxLength`?: Ganzzahl (1–10000)<br>`pattern`?: Text (≤ 200 Zeichen) | Text                                                                                |
+| `number`    | `default`?: Zahl<br>`unit`?: Text (≤ 16 Zeichen)<br>`min`?: Zahl<br>`max`?: Zahl<br>`step`?: Zahl (> 0)                  | Zahl mit Einheit und Grenzen                                                        |
+| `boolean`   | `default`?: ja/nein                                                                                                      | Schalter                                                                            |
+| `select`    | `options`: Liste (1–50) von Objekt<br>`default`?: Text                                                                   | Auswahl; Wert ist `value` der Option                                                |
+| `secret`    | –                                                                                                                        | Verschlüsselt gespeichert, in API-Antworten als `{"set": true}` maskiert            |
+| `host`      | `default`?: Text                                                                                                         | Hostname, IPv4 oder IPv6 ohne Schema und Port                                       |
+| `duration`  | `default`?: Zahl<br>`min`?: Zahl<br>`max`?: Zahl                                                                         | Dauer in Sekunden                                                                   |
+| `list`      | `item`: `string`, `number`, `host`<br>`default`?: Liste von Text oder Zahl<br>`maxItems`?: Ganzzahl (1–100)              | Liste von Texten, Zahlen oder Hosts                                                 |
+| `deviceRef` | `capability`: Text, Muster `^[a-z][a-z0-9.-]*@[0-9]+$`                                                                   | Geräte-ID eines Geräts mit der Capability                                           |
+| `nodeRef`   | `nodeType`: `consumer`, `storage`, `producer`, `circuit`<br>`multiple`?: ja/nein                                         | Knoten-ID im Anlagenbaum (mit `multiple` eine Liste); der Core prüft beim Speichern |
+
+<!-- /gen-docs:settings -->
+
+## Referenz: Worker-API
+
+```ts
+import { defineAddon } from "@voltgate/sdk/worker";
+
+export default defineAddon({
+  async start(ctx) {}, // nach dem Start, vor dem ersten Gerät
+  stop() {}, // vor dem Beenden
+  devices: { "my-plug-switch": plugSwitch },
+  strategies: { window: timeWindow },
+  routes: {
+    "GET /status": { scope: "read", handler: (request, ctx) => ({ ok: true }) },
+  },
+  discover: { identify: (service, ctx) => null },
+});
+```
+
+Der Kontext `ctx` (`AddonContext`) bietet:
+
+| Eigenschaft                                  | Zweck                                                      |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| `id`, `version`, `dataDir`                   | eigenes Addon und Ordner für Dateien                       |
+| `logger`                                     | Log (`debug`, `info`, `warn`, `error`), nie Secrets loggen |
+| `clock`                                      | Uhr des Core (`now`, `setTimeout`, `setInterval`)          |
+| `settings.get(key)`, `.all()`, `.onChange()` | Settings mit Defaults                                      |
+| `kv.get/set/delete`                          | kleiner JSON-Speicher, bleibt über Neustarts erhalten      |
+| `location()`                                 | Standort und Zeitzone                                      |
+| `history.query({...})`                       | Historie (15 min oder Tage)                                |
+| `history.import({...})`                      | Historie schreiben (mit `permissions.history: "write"`)    |
+| `events.on(pattern, fn)`, `events.emit(...)` | Ereignisse des Core und anderer Addons, eigene Ereignisse  |
+| `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                    |
+| `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)            |
+
+Ein Gerätetyp bekommt in `create(ctx, config)` einen `DeviceContext` mit `publish(capability, values)` und `status("ok" | "error", message?)` und liefert ein Objekt mit `start`, `stop`, `command(capability, name, args)` und `test()`. Für abgefragte Geräte gibt es `polledDevice` bzw. `startPolling`, für Strategien die Lesehilfen aus `@voltgate/sdk/worker` (`quarters`, `cheapestSlots`, Funktionen fürs Abbild und für Ortszeiten).
+
+Routen sind unter `/api/v1/addons/<id>/routes/<pfad>` erreichbar und brauchen einen Scope (`public`, `read`, `control`, `admin`). Ein Fehler als `HttpError` wird zur Antwort `{code, message, details}`.
+
+### RPC
+
+Worker und Core sprechen über RPC (JSON-Nachrichten). Das SDK kapselt die Methoden; die Tabelle hilft beim Lesen von Logs und beim Schreiben eines Sidecars (`runtime: "process"`, Nachrichten zeilenweise über stdio).
+
+<!-- gen-docs:rpc -->
+
+Anfragen des Addons an den Core (`ctx.*`):
+
+| Name               | Parameter                         | Ergebnis                 | Bedeutung                                                                                                                                   |
+| ------------------ | --------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kv.get`           | `key`                             | `value?`                 | Wert aus dem KV-Speicher des Addons lesen (`ctx.kv.get`)                                                                                    |
+| `kv.set`           | `key`, `value`                    | –                        | Wert schreiben, JSON, höchstens 1 MB je Addon (`ctx.kv.set`)                                                                                |
+| `kv.delete`        | `key`                             | –                        | Wert löschen (`ctx.kv.delete`)                                                                                                              |
+| `core.location`    | –                                 | `lat`, `lon`, `timezone` | Standort und Zeitzone aus den Systemeinstellungen (`ctx.location()`)                                                                        |
+| `history.query`    | `key`, `from`, `to`, `resolution` | `resolution`, `series`   | Historie lesen, 15 min oder Tage, höchstens 31 Tage (`ctx.history.query`)                                                                   |
+| `history.import`   | `quarters?`, `days?`, `sessions?` | `written`, `skipped`     | 15-Minuten-Energie, Tagesenergie und Sitzungen schreiben (`permissions.history: "write"`); vorhandene Zeilen bleiben (`ctx.history.import`) |
+| `events.subscribe` | `patterns`                        | –                        | Abo ersetzen: Namen, `präfix.*` oder `*` (`ctx.events.on`)                                                                                  |
+| `events.emit`      | `name`, `text`, `data?`           | –                        | Eigenes Ereignis senden; der Core setzt `<addon-id>.` davor (`ctx.events.emit`)                                                             |
+| `i18n.translate`   | `lang`, `texts`                   | `texts`                  | Texte aller Namensräume in einer Sprache (`ctx.translate`)                                                                                  |
+
+Anfragen des Core an das Addon (von `defineAddon` beantwortet):
+
+| Name                | Parameter                                             | Ergebnis                    | Bedeutung                                                             |
+| ------------------- | ----------------------------------------------------- | --------------------------- | --------------------------------------------------------------------- |
+| `http.request`      | `method`, `route`, `path`, `params`, `query`, `body?` | `status`, `body?`           | Anfrage an eine Route aus `routes`                                    |
+| `stop`              | –                                                     | –                           | Geordnet beenden, bevor der Worker endet                              |
+| `device.configure`  | `id`, `type`, `config`                                | –                           | Gerät anlegen bzw. neu anlegen und starten (auch nach einem Neustart) |
+| `device.remove`     | `id`                                                  | –                           | Gerät stoppen und vergessen (gelöscht oder deaktiviert)               |
+| `device.command`    | `id`, `capability`, `name`, `args`                    | –                           | Befehl ausführen; der Core wartet auf den gemeldeten Zustand          |
+| `device.test`       | `type`, `config`                                      | `ok`, `message`, `details?` | Konfiguration testen, ohne sie zu speichern                           |
+| `discover.identify` | `name`, `type`, `host`, `addresses`, `port`, `txt`    | `device`                    | mDNS-Treffer prüfen (`null`: kein passendes Gerät)                    |
+| `discover.scan`     | –                                                     | `devices`                   | Selbst im Netz suchen                                                 |
+| `strategy.evaluate` | `strategy`, `image`, `targets`, `now`                 | `directives`                | Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s        |
+
+Ereignisse vom Addon an den Core:
+
+| Name                 | Parameter                              | Bedeutung                                                                     |
+| -------------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
+| `ready`              | `routes`                               | Addon gestartet, Routen gemeldet                                              |
+| `log`                | `level`, `msg`, `fields?`              | Logzeile (`ctx.logger`), im Core mit `addon=<id>`                             |
+| `fatal`              | `message`                              | Start gescheitert; das Addon endet                                            |
+| `datapoints.publish` | `device`, `capability`, `values`, `ts` | Neue Werte einer Capability mit Zeitpunkt der Messung (`device.publish`)      |
+| `device.status`      | `device`, `state`, `message`           | Gerät erreichbar (`ok`) oder nicht (`error`, Werte bekommen Qualität `error`) |
+
+Ereignisse vom Core an das Addon:
+
+| Name               | Parameter                                                   | Bedeutung                                                             |
+| ------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| `init`             | `id`, `version`, `dataDir`, `settings`, `logLevel`, `clock` | Erste Nachricht nach dem Start: ID, Version, `dataDir`, Settings, Uhr |
+| `settings.changed` | `values`                                                    | Settings wurden gespeichert                                           |
+| `upload.received`  | `path`, `name`, `size`                                      | Datei liegt unter `dataDir/uploads`                                   |
+| `clock.sync`       | `now`, `timeScale`                                          | Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)                       |
+| `event`            | `event`, `source`, `ts`, `text`, `data`                     | Ereignis passend zum Abo                                              |
+
+<!-- /gen-docs:rpc -->
+
+## Referenz: ViewContext
+
+Jede View bekommt die Property `ctx` (`ViewContext` aus `@voltgate/sdk/view`):
+
+| Eigenschaft                          | Zweck                                                                                                                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `addon`                              | `{id, settings}` des eigenen Addons, ohne Secrets                                                                                                                             |
+| `subscribe(topic, filter, callback)` | WebSocket-Thema abonnieren (`site.live`, `datapoints`, …); zuerst kommt der Snapshot. Liefert die Abmeldung                                                                   |
+| `api(path, init?)`                   | `/api/v1/…` direkt, sonst eine eigene Route (`status` → `/api/v1/addons/<id>/routes/status`); `init.upload` sendet eine Datei (z. B. an `/api/v1/addons/<id>/uploads?name=…`) |
+| `navigate(path)`                     | Navigation der Shell, z. B. `/a/view-site`                                                                                                                                    |
+| `t(key, params?)`                    | Übersetzung in die Sprache der Shell                                                                                                                                          |
+| `locale()`, `theme()`                | Sprache und Darstellung (`light`, `dark`)                                                                                                                                     |
+| `onEnvChange(callback)`              | Sprache oder Darstellung haben sich geändert                                                                                                                                  |
+
+`LiveController` abonniert ein Thema, solange das Element eingehängt ist, und rendert bei jedem Ereignis neu. `apiErrorText(ctx, err)` macht aus einem API-Fehler einen lesbaren Text. Für Formulare, Diagramme und Schalter gibt es Komponenten in `@voltgate/ui` (`voltgate-form`, `voltgate-chart`, `voltgate-mode-switch`, `voltgate-banner`), die nur die Theme-Tokens verwenden.
+
+## Tutorial: Gerät (`device`)
+
+Ziel: Eine Steckdose mit HTTP-API meldet ihren Zustand und ihre Leistung und lässt sich schalten.
+
+1. Projekt anlegen: `npx @voltgate/create-addon my-plug --template device`.
+2. `voltgate-addon.json`: Der Gerätetyp `my-plug-switch` liefert `switch@1` und `meter.power@1` und hat die Config-Felder `host` und `port`.
+3. `src/client.ts`: Passe `status()` und `switch(on)` an die API deines Geräts an. Setze Timeouts (`AbortSignal.timeout`), damit ein hängendes Gerät den Worker nicht blockiert.
+4. `src/device.ts`: `polledDevice` fragt alle 5 s ab und meldet Fehler automatisch über `ctx.status("error", …)`. Der Befehl `set` schaltet und fragt sofort neu ab, denn der Core wartet auf den gemeldeten Zustand (`confirms` in `switch@1`).
+5. `test/fake-device.ts` ist ein HTTP-Fake des Geräts. `test/device.test.ts` startet das Addon im Worker-Harness gegen den Fake: Werte, Befehl, Ausfall und Verbindungstest.
+6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Lege unter Einstellungen → Geräte ein Gerät „my-plug“ mit dieser Adresse an, ordne es im Anlagenbaum als Verbraucher zu und schalte es in der Verbraucher-Ansicht.
+
+Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es in der Inbox.
+
+## Tutorial: Strategie (`strategy`)
+
+Ziel: Ein Verbraucher läuft jeden Tag zwischen zwei Uhrzeiten, z. B. ein Boiler nachts.
+
+1. Projekt anlegen: `npx @voltgate/create-addon my-window --template strategy`.
+2. `voltgate-addon.json`: Die Strategie `window` wirkt auf `consumer` und hat je Ziel die Config `from` und `to` (Standard 22:00–06:00).
+3. `src/window.ts`: `evaluate(image, targets, now)` läuft in jedem Zyklus. `image` ist das schreibgeschützte Abbild (Zeitzone, Knoten, Leistungen, Preise, Prognose), `targets` sind die Knoten, für die der Nutzer die Strategie aktiviert hat, mit ihrer Config. Die Funktion liefert eine `force-on`-Vorgabe bis zum Ende des Fensters.
+4. Halte `evaluate` schnell und ohne Netzwerkzugriff: Daten von außen holst du vorher (Timer in `start`) und legst sie im KV ab.
+5. `test/window.test.ts` prüft mit `testStrategyImage` und dem Harness Uhrzeiten über Mitternacht und die Config.
+6. In `npm run dev` aktivierst du das Addon, öffnest einen Verbraucher (z. B. „steckdose“) und schaltest die Strategie im Abschnitt „Strategien“ ein. Die Begründung erscheint am Verbraucher.
+
+## Tutorial: Ansicht (`view`)
+
+Ziel: Eine Karte in der Übersicht zeigt Netz, PV und Hausverbrauch.
+
+1. Projekt anlegen: `npx @voltgate/create-addon my-card --template view`.
+2. `voltgate-addon.json`: `views` enthält die Karte im Slot `dashboard.card` mit `requires: ["meter.power@1"]`. `module` nennt die gebaute Datei; `src/views/card.ts` wird zu `views/card.js`.
+3. `src/views/card.ts`: Ein Lit-Element `my-card-card` abonniert mit `LiveController` das Thema `site.live` und rendert die Werte. Texte kommen aus `ctx.t`, Farben und Abstände aus den Tokens (`var(--voltgate-…)`).
+4. `test/card.view.test.ts` rendert die Karte mit `renderView` in happy-dom, mit einem Snapshot für `site.live` und den Texten aus `i18n/`.
+5. In `npm run dev` erscheint die Karte in der Übersicht. Jede Änderung lädt die Seite neu.
+
+## Tutorial: Sprachpaket (`locale`)
+
+Ziel: voltgate auf Französisch.
+
+1. Projekt anlegen: `npx @voltgate/create-addon voltgate-fr --template locale --lang fr`.
+2. `i18n/fr/<namensraum>.json` enthält die Texte je Namensraum: `shell.json`, `core.json` und je Addon `<addon-id>.json`. Als Vorlage dienen die englischen Texte (`GET /api/v1/i18n/en` im laufenden Core).
+3. `test/texts.test.ts` prüft, dass alle Dateien gültiges JSON mit Texten sind.
+4. In `npm run dev` erscheint „fr“ in der Sprachauswahl. Eigene Texte eines Addons gehen einem Sprachpaket immer vor.
+
+## Testen
+
+### Worker-Harness
+
+`createWorkerHarness(addonDir)` aus `@voltgate/sdk/testing` startet den Worker eines Addons gegen einen Fake-Core, ohne Thread und ohne Netzwerk. Der Fake-Core prüft alles, was das Addon sendet, gegen dieselben Schemas wie der echte Core; Verstöße landen in `harness.problems`.
+
+```ts
+const harness = await createWorkerHarness(ADDON, { settings: { token: "x" } });
+const device = await harness.device("my-plug-switch", { host: "127.0.0.1", port: 8099 });
+await waitFor(() => device.status);
+expect(device.values("switch@1")).toEqual({ on: false });
+await device.command("switch@1", "set", { on: true });
+await harness.clock.advanceAsync(5000); // FakeClock
+const directives = await harness.strategy("window").evaluate(image, [{ node: "boiler" }]);
+const response = await harness.request("GET", "/status");
+expect(harness.problems).toEqual([]);
+await harness.stop();
+```
+
+Weitere Methoden: `test(type, config)`, `removeDevice(id)`, `setSettings(values)`, `deliver(event)`, `upload(file, name?)` (wie ein Upload über die API, braucht `permissions.upload`), `identify(service)`, `scan()`, dazu `kv`, `logs`, `emitted` und `imported` (was das Addon mit `history.import` geschrieben hat; ohne `permissions.history: "write"` lehnt der Fake-Core wie der echte ab). Für Tests ohne Harness gibt es `createTestAddonContext`, `createTestDeviceContext` und `testStrategyImage`.
+
+`defineAddonTestConfig` aus `@voltgate/sdk/vitest` ist die Vitest-Konfiguration der Vorlagen. Sie sorgt unter anderem dafür, dass der Harness die TypeScript-Quellen des Addons direkt laden kann.
+
+### View-Harness
+
+`renderView(tag, props, options)` hängt eine View mit einem Fake-`ViewContext` ein (happy-dom). `options.api` beantwortet `ctx.api` (Funktion oder Tabelle `"GET /api/v1/…"`), `options.live` liefert Snapshots für `subscribe`, `loadViewMessages` lädt die Texte. `view.ctx.publish(topic, payload)` schickt neue Ereignisse, `view.ctx.calls` zeigt die API-Aufrufe.
+
+### End-to-End mit Playwright
+
+`startVoltgateWithAddon({ addonDir })` aus `@voltgate/sdk/testing/playwright` startet wie `voltgate-addon dev` einen Core mit Simulator und deinem Addon (freier Port) und liefert `url`, `login(page, hash)` und `stop()`. Dafür braucht das Projekt `@voltgate/cli` und `@playwright/test`.
+
+### `voltgate-addon dev`
+
+`npm run dev` startet den Core aus `@voltgate/cli` mit einem temporären Datenordner, dem Simulator (Netz, PV mit 8 kWp, Batterie, Wallbox, Steckdose, Haus, Tarif und Prognose), `dryRun` aus und einem Zyklus von 2 s. Dein Addon wird als `local` installiert und aktiviert. Bei jeder Änderung baut die CLI neu und installiert eine Version `<version>-dev.<n>`; der Core startet den Worker neu, die Shell lädt die Seite neu. Optionen: `--port <n>` (Standard 7070) und `--no-simulator`. Log-Zeilen deines Addons und Fehler erscheinen im Terminal.
+
+## Paketieren und Einreichen
+
+`npm run package` (`voltgate-addon pack`) prüft das Manifest, baut, legt `LICENSE` und `THIRD_PARTY_NOTICES.md` (Lizenzen aller mitgebündelten Pakete) in die ZIP und schreibt:
+
+- `release/<id>-<version>.zip`
+- `release/<id>.yaml`: den Katalog-Eintrag mit Download-URL und `sha256`
+
+Die URL ist ohne `--url` `<homepage>/releases/download/v<version>/<datei>`, mit `homepage` bzw. `repository` aus `package.json`. Vorabversionen (`1.1.0-beta.1`) landen im Kanal `beta`.
+
+Einreichen:
+
+1. Lade die ZIP als Asset eines Releases hoch (z. B. GitHub Release `v<version>`).
+2. Öffne einen Pull Request im Katalog-Repo `voltgate-catalog` mit `addons/<id>.yaml`. Bei einem Update ergänzt du die neue Version im bestehenden Eintrag.
+3. Der Check im Katalog lädt die ZIP, prüft `sha256`, Manifest, Lizenz (OSI), `engines.voltgate`, Abhängigkeiten und Berechtigungen und kommentiert das Ergebnis. Nach dem Review signiert der Katalog den neuen Index.
+
+Zum Ausprobieren ohne Katalog lädt ein Admin die ZIP unter Einstellungen → Marketplace hoch (Stufe `local`).
+
+## Vertrauensmodell
+
+voltgate hat keine Sandbox. Ein Addon läuft mit den Rechten des Core-Prozesses: Es kann Dateien lesen, ins Netz gehen und Geräte schalten. Ressourcenlimits und der Watchdog schützen nur vor Abstürzen und Endlosschleifen, nicht vor Absicht.
+
+Darum gibt es Stufen:
+
+| Stufe         | Herkunft                                         |
+| ------------- | ------------------------------------------------ |
+| `official`    | vom voltgate-Projekt, im offiziellen Katalog     |
+| `community`   | von Dritten, nach Review im offiziellen Katalog  |
+| `third-party` | aus einem Katalog, den der Admin hinzugefügt hat |
+| `local`       | als ZIP hochgeladen                              |
+
+`permissions` im Manifest sind eine Angabe zur Transparenz, die der Katalog-Check prüft und der Marketplace anzeigt. Erzwungen werden nur `history: "write"` und `upload`: Beides muss der Nutzer beim Aktivieren bestätigen. Daraus folgt für dich:
+
+- Secrets nur in `secret`-Feldern, nie im KV, im Log oder in Antworten von Routen.
+- Netzziele vollständig unter `permissions.network` angeben.
+- Routen mit dem kleinsten nötigen Scope; schaltende Routen mindestens `control`.
+
+## Versionierung
+
+- Das Addon folgt SemVer. Eine neue Major-Version, wenn sich Settings oder gespeicherte Daten inkompatibel ändern; dann migriert das Addon in `start` seine KV-Daten.
+- `engines.voltgate` ist ein Bereich der Plattform-API (`PLATFORM_API_VERSION`), nicht der App-Version. Passt der Bereich nicht, zeigt der Marketplace `incompatible`.
+- Während der Beta-Phase (`1.0.0-beta.N`) kann sich die API mit jedem `beta.N` ändern. Gib einen Bereich wie `^1.0.0-beta.15` an und teste gegen neue Betas. Ab `1.0.0` gelten inkompatible Änderungen nur noch mit einer neuen Major-Version.
+- Capabilities sind einzeln versioniert (`@1`, `@2`). Eine alte Version bleibt bestehen, bis kein Addon sie mehr meldet.
+- Die Snapshots der API liegen im voltgate-Repository unter `api/` (`rpc.json`, `sdk.d.ts`, `openapi.json`); dort sieht man jede Änderung.

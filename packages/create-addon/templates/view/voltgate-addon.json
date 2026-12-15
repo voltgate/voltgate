@@ -1,0 +1,19 @@
+{
+  "id": "__ID__",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "name": "__ID__.name",
+  "description": "__ID__.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["view"],
+  "views": [
+    {
+      "slot": "dashboard.card",
+      "module": "views/card.js",
+      "element": "__ID__-card",
+      "requires": ["meter.power@1"]
+    }
+  ]
+}

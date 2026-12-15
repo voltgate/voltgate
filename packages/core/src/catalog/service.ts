@@ -1,0 +1,159 @@
+// Marketplace: Kataloge verwalten, Einträge suchen, Plan berechnen, installieren und aktualisieren.
+// Die Indizes werden beim Start und stündlich im Hintergrund geladen, damit die Addon-Liste
+// verfügbare Updates ohne Netzabruf zeigt.
+import type { Clock, TimerHandle } from "@voltgate/sdk";
+import { errorMessage } from "@voltgate/sdk/internal";
+import type {
+  AddonInfo,
+  CatalogAddBody,
+  CatalogChannel,
+  CatalogInfo,
+  MarketplaceEntry,
+  MarketplaceQuery,
+  PlanStep,
+} from "@voltgate/sdk/schema";
+import { AddonError } from "../addons/errors.js";
+import type { AddonManager } from "../addons/manager.js";
+import type { InstalledAddon } from "../addons/store.js";
+import type { CoreLogger } from "../logger.js";
+import { API_VERSION } from "../version.js";
+import type { CatalogsRepo } from "./catalogs-repo.js";
+import { PlanInstaller } from "./install.js";
+import { resolvePlan, type ResolvedStep } from "./resolve.js";
+import type { CatalogSource } from "./source.js";
+import { marketplaceEntries, updateOf } from "./status.js";
+import { channelOf, type LoadedCatalog } from "./view.js";
+
+const REFRESH_MS = 3_600_000;
+
+export interface MarketplaceOptions {
+  repo: CatalogsRepo;
+  source: CatalogSource;
+  manager: AddonManager;
+  clock: Clock;
+  logger: CoreLogger;
+  fetch?: typeof fetch;
+  /** Plattform-API für `engines.voltgate` (Tests) */
+  api?: string;
+}
+
+export class MarketplaceService {
+  private readonly installer: PlanInstaller;
+  private timer: TimerHandle | null = null;
+
+  constructor(private readonly opts: MarketplaceOptions) {
+    const { manager, logger, fetch } = opts;
+    this.installer = new PlanInstaller({ manager, logger, fetch });
+    manager.setUpdateLookup((addon) => this.updateOf(addon));
+  }
+
+  private get api(): string {
+    return this.opts.api ?? API_VERSION;
+  }
+
+  /** Lädt alle Indizes jetzt und danach stündlich */
+  start(): void {
+    const refresh = () => void this.refresh();
+    refresh();
+    this.timer ??= this.opts.clock.setInterval(refresh, REFRESH_MS);
+  }
+
+  stop(): void {
+    this.timer?.cancel();
+    this.timer = null;
+  }
+
+  catalogs(): CatalogInfo[] {
+    return this.opts.repo.list().map((catalog) => this.opts.source.info(catalog));
+  }
+
+  /** Lädt alle Kataloge neu (Fehler stehen danach am jeweiligen Katalog) */
+  async refresh(): Promise<CatalogInfo[]> {
+    try {
+      await this.loadAll(true);
+    } catch (err) {
+      this.opts.logger.error("catalog refresh failed", { error: errorMessage(err) });
+    }
+    return this.catalogs();
+  }
+
+  /** Fremder Katalog nach Bestätigung; der Index muss sofort laden und gültig signiert sein */
+  async addCatalog(body: CatalogAddBody): Promise<CatalogInfo> {
+    if (body.confirm !== true) {
+      throw new AddonError("confirm-required", "Adding a third-party catalog needs confirmation", {
+        url: body.url,
+      });
+    }
+    const catalog = this.opts.repo.add(body.url, body.publicKey);
+    try {
+      await this.opts.source.verify(catalog);
+    } catch (err) {
+      this.removeCatalog(catalog.id);
+      throw err;
+    }
+    this.opts.logger.info("catalog added", { catalog: catalog.id, url: catalog.url });
+    return this.opts.source.info(catalog);
+  }
+
+  /** Installierte Addons aus dem Katalog bleiben, bekommen aber keine Updates mehr */
+  removeCatalog(id: string): void {
+    this.opts.repo.remove(id);
+    this.opts.source.forget(id);
+    this.opts.logger.info("catalog removed", { catalog: id });
+  }
+
+  async entries(query: MarketplaceQuery): Promise<MarketplaceEntry[]> {
+    const loaded = await this.loadAll(false);
+    return marketplaceEntries(loaded, this.opts.manager.store.list(), query, this.api);
+  }
+
+  async plan(id: string, channel: CatalogChannel = "stable"): Promise<PlanStep[]> {
+    return (await this.resolve(id, channel)).map(withoutRelease);
+  }
+
+  /** Installiert bzw. aktualisiert das Addon samt Abhängigkeiten; der Kanal wird gemerkt */
+  async install(id: string, channel: CatalogChannel = "stable", confirm = false) {
+    const plan = await this.resolve(id, channel);
+    return this.installer.run(plan, confirm);
+  }
+
+  /** Update im gewählten Kanal des Addons */
+  async update(id: string, confirm = false): Promise<AddonInfo[]> {
+    const addon = this.opts.manager.store.get(id);
+    return this.install(id, channelOf(addon.channel), confirm);
+  }
+
+  setChannel(id: string, channel: CatalogChannel): AddonInfo {
+    this.opts.manager.store.setChannel(id, channel);
+    this.opts.logger.info("addon channel changed", { addon: id, channel });
+    return this.opts.manager.info(id);
+  }
+
+  private async resolve(id: string, channel: CatalogChannel): Promise<ResolvedStep[]> {
+    const loaded = await this.loadAll(false);
+    const installed = this.opts.manager.store.list();
+    return resolvePlan({ loaded, installed, api: this.api }, id, channel);
+  }
+
+  /** Kataloge mit gültigem Index; abgelehnte fehlen (der Fehler steht am Katalog) */
+  private async loadAll(refresh: boolean): Promise<LoadedCatalog[]> {
+    const catalogs = this.opts.repo.list();
+    const indexes = await Promise.all(catalogs.map((c) => this.opts.source.index(c, refresh)));
+    return catalogs.flatMap((catalog, i) => {
+      const index = indexes[i];
+      return index ? [{ catalog, index }] : [];
+    });
+  }
+
+  private updateOf(addon: InstalledAddon): string | null {
+    const loaded = this.opts.repo.list().flatMap((catalog) => {
+      const index = this.opts.source.cachedIndex(catalog);
+      return index ? [{ catalog, index }] : [];
+    });
+    return updateOf(loaded, addon, this.api);
+  }
+}
+
+function withoutRelease({ release: _release, ...step }: ResolvedStep): PlanStep {
+  return step;
+}

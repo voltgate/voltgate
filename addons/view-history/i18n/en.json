@@ -1,0 +1,57 @@
+{
+  "name": "History",
+  "description": "History of PV, grid, battery, home and consumers, energy per day, week, month and year with autarky, and consumer sessions with CSV export",
+  "nav": "History",
+  "periodLabel": "Period",
+  "period": {
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "year": "Year"
+  },
+  "previous": "Previous",
+  "next": "Next",
+  "hour": "{hour}",
+  "noData": "No values for this period.",
+  "series": {
+    "pv": "PV",
+    "grid": "Grid",
+    "battery": "Battery",
+    "home": "Home"
+  },
+  "day": {
+    "title": "Power",
+    "series": "Shown values",
+    "windowLabel": "Window",
+    "window": {
+      "all": "Whole day",
+      "hours": "{from}–{to} h"
+    }
+  },
+  "energy": {
+    "title": "Energy",
+    "pv": "PV production",
+    "consumption": "Consumption",
+    "gridImport": "Grid import",
+    "gridExport": "Feed-in",
+    "self": "Self-supply",
+    "autarky": "Autarky",
+    "selfConsumption": "Self-consumption",
+    "cost": "Cost"
+  },
+  "sessions": {
+    "title": "Sessions",
+    "filter": "Consumer",
+    "all": "All",
+    "csv": "Download as CSV",
+    "empty": "No sessions in this period.",
+    "running": "running",
+    "consumer": "Consumer",
+    "start": "Start",
+    "duration": "Duration",
+    "energy": "Energy",
+    "solar": "Solar",
+    "cost": "Cost",
+    "price": "Price"
+  }
+}

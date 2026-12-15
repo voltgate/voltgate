@@ -1,0 +1,285 @@
+// Aufbau und Abbau des Cores: Uhr, Logger, Datenbank, Dienste, HTTP-Server
+import type { Clock } from "@voltgate/sdk";
+import { join } from "node:path";
+import { createAddons } from "./addons/create.js";
+import { installBundled } from "./addons/bundled.js";
+import { AuthService } from "./auth/service.js";
+import { createClock, effectiveStartTime, effectiveTimeScale } from "./clock.js";
+import { appDir, type CoreConfig } from "./config.js";
+import type { CoreContext } from "./context.js";
+import { openDatabase } from "./db/database.js";
+import { createDevices } from "./devices/create.js";
+import { migrate } from "./db/migrate.js";
+import { VOLTGATE_MIGRATIONS } from "./db/migrations/voltgate/index.js";
+import { SettingsRepo } from "./db/settings-repo.js";
+import { I18nRegistry } from "./i18n/registry.js";
+import { type CoreLogger, createLogger, LogRing, type LogSink } from "./logger.js";
+import { type AppOptions, createApp } from "./server/app.js";
+import { EventHub } from "./server/events.js";
+import type { App } from "./server/types.js";
+import { SiteRepo } from "./site/site-repo.js";
+import { SiteService } from "./site/service.js";
+import { ControlService } from "./control/service.js";
+import { StrategyRepo } from "./control/strategy-repo.js";
+import { StrategyService } from "./control/strategies.js";
+import { HISTORY_MIGRATIONS } from "./db/migrations/history/index.js";
+import { HistoryService } from "./history/service.js";
+import { SystemSettingsService } from "./settings/system-settings.js";
+import { DiscoveryService } from "./devices/discovery.js";
+import { BonjourBrowser, FileMdnsBrowser, type MdnsBrowser } from "./devices/mdns.js";
+import { ReleaseChecker } from "./platform/release.js";
+import {
+  defaultPlatformPaths,
+  PlatformService,
+  type PlatformPaths,
+} from "./platform/update-request.js";
+import { VERSION } from "./version.js";
+import { registerCoreMethods } from "./addons/core-methods.js";
+import { AddonEventRouter } from "./events/addon-events.js";
+import { EventBus } from "./events/bus.js";
+import { CoreEventSources, emitSession } from "./events/sources.js";
+import type { SessionRecord } from "./history/sessions.js";
+import { CatalogsRepo } from "./catalog/catalogs-repo.js";
+import { MarketplaceService } from "./catalog/service.js";
+import { CatalogSource } from "./catalog/source.js";
+import { CATALOG_URL, OFFICIAL_CATALOG_KEY } from "@voltgate/sdk/internal";
+
+export interface CoreOverrides {
+  clock?: Clock;
+  logSink?: LogSink;
+  /** `:memory:` statt `<dataDir>/voltgate.db` und `history.db` (Tests, API-Snapshot) */
+  inMemory?: boolean;
+  /** mDNS-Quelle der Discovery (Tests) */
+  mdns?: MdnsBrowser;
+  /** Pfade von Updater, Path-Unit, Status und Anforderung (Tests) */
+  platformPaths?: PlatformPaths;
+  /** fetch für release.json, Katalog-Indizes und Addon-Pakete (Tests) */
+  fetch?: typeof fetch;
+}
+
+export interface Core {
+  ctx: CoreContext;
+  app: App;
+  /** Hört auf `host:port`; liefert die tatsächliche Adresse */
+  listen(): Promise<string>;
+  stop(): Promise<void>;
+}
+
+/** Öffnet Datenbank und Dienste (ohne HTTP) */
+export function createContext(config: CoreConfig, overrides: CoreOverrides = {}): CoreContext {
+  const { clock, logRing, logger } = createLogging(config, overrides);
+  const { db, historyDb } = openDatabases(config, overrides);
+  const settings = new SettingsRepo(db);
+  const base = { config, clock, logger, logRing, db, historyDb, settings, startedAt: clock.now() };
+  const mdns = overrides.mdns ?? createMdnsBrowser(config, clock, logger);
+  const platform = createPlatform(config, overrides, clock, logger);
+  const services = createServices({ ...base, mdns });
+  const marketplace = createMarketplace(base, services.addons, overrides.fetch);
+  return {
+    ...base,
+    platform,
+    marketplace,
+    ...services,
+    eventSources: createEvents({ ...base, ...services, platform, marketplace }),
+  };
+}
+
+/** Uhr (mit Zeitraffer und Startzeit) und Logger mit Ringpuffer für die Log-Ansicht */
+function createLogging(config: CoreConfig, overrides: CoreOverrides) {
+  const clock =
+    overrides.clock ??
+    createClock(effectiveTimeScale(config.timeScale), effectiveStartTime(config.startTime));
+  const logRing = new LogRing();
+  const logger = createLogger({
+    level: config.logLevel,
+    now: () => clock.now(),
+    sink: overrides.logSink,
+    ring: logRing,
+  });
+  return { clock, logRing, logger };
+}
+
+/** Ereignisse: an Addons weiterleiten, Methoden für Addons, Quellen der Core-Ereignisse */
+function createEvents(
+  ctx: Omit<CoreContext, "eventSources" | "logRing" | "startedAt">,
+): CoreEventSources {
+  const { bus, addons, logger } = ctx;
+  const router = new AddonEventRouter({ bus, host: addons.host, logger });
+  registerCoreMethods({ ...ctx, host: addons.host, router });
+  return new CoreEventSources({ ...ctx, host: addons.host });
+}
+
+function createPlatform(
+  config: CoreConfig,
+  overrides: CoreOverrides,
+  clock: Clock,
+  logger: CoreLogger,
+): PlatformService {
+  const { releaseUrl, releaseKey } = config;
+  const releases = new ReleaseChecker({
+    releaseUrl,
+    releaseKey,
+    clock,
+    logger,
+    fetch: overrides.fetch,
+  });
+  const paths = overrides.platformPaths ?? defaultPlatformPaths(appDir("."));
+  return new PlatformService({ currentVersion: VERSION, releases, paths, clock, logger });
+}
+
+/** Offizieller Katalog aus config.json bzw. Projekt, fremde aus voltgate.db */
+function createMarketplace(
+  base: Pick<CoreContext, "config" | "db" | "clock" | "logger">,
+  manager: CoreContext["addons"],
+  fetch?: typeof globalThis.fetch,
+): MarketplaceService {
+  const { config, db, clock, logger } = base;
+  const official = {
+    url: config.catalogUrl ?? CATALOG_URL,
+    publicKey: config.catalogKey ?? (OFFICIAL_CATALOG_KEY || null),
+  };
+  const repo = new CatalogsRepo(db, official, clock);
+  const source = new CatalogSource({ clock, logger, fetch });
+  return new MarketplaceService({ repo, source, manager, clock, logger, fetch });
+}
+
+/** voltgate.db und history.db auf dem neuesten Schema (bricht bei einem neueren Schema ab) */
+function openDatabases(config: CoreConfig, overrides: CoreOverrides) {
+  const db = openDb(config, overrides, "voltgate.db");
+  migrate(db, VOLTGATE_MIGRATIONS);
+  const historyDb = openDb(config, overrides, "history.db");
+  migrate(historyDb, HISTORY_MIGRATIONS);
+  return { db, historyDb };
+}
+
+function openDb(config: CoreConfig, overrides: CoreOverrides, file: string) {
+  return openDatabase(overrides.inMemory ? ":memory:" : join(config.dataDir, file));
+}
+
+type ServiceBase = Pick<
+  CoreContext,
+  "config" | "db" | "historyDb" | "clock" | "logger" | "settings"
+> & { mdns: MdnsBrowser };
+
+/** Dienste, die von Datenbank, Uhr, Logger und Einstellungen abhängen */
+function createServices(base: ServiceBase) {
+  const events = new EventHub();
+  const i18n = new I18nRegistry();
+  const addons = createAddons({ ...base, events, i18n });
+  const devices = createDevices({ ...base, events, addons });
+  const { clock, logger, settings } = base;
+  const site = new SiteService({ repo: new SiteRepo(base.db), devices, events, clock, logger });
+  const system = new SystemSettingsService(settings);
+  const strategies = createStrategies(base, addons, devices, system);
+  const control = new ControlService({
+    ...{ settings, site, devices, events, clock, logger, strategies },
+  });
+  const auth = new AuthService(base.db, clock, settings);
+  const bus = new EventBus({ clock, logger });
+  const history = createHistory(base, { site, control, devices, system }, bus);
+  const discovery = createDiscovery({ ...base, addons, devices, events });
+  const services = { auth, events, i18n, addons, devices, site, control, strategies, system };
+  return { ...services, history, discovery, bus };
+}
+
+/** Historie; Beginn und Ende von Sitzungen gehen als Ereignisse auf den Bus */
+function createHistory(
+  base: ServiceBase,
+  deps: Pick<CoreContext, "site" | "control" | "devices" | "system">,
+  bus: EventBus,
+): HistoryService {
+  const onSession = (kind: "started" | "ended", record: SessionRecord) =>
+    emitSession(bus, kind, record);
+  const { clock, logger } = base;
+  return new HistoryService({ ...deps, db: base.historyDb, clock, logger, onSession });
+}
+
+/** Strategien der aktiven Addons; Zeitzone aus den Systemeinstellungen, Tarif und Prognose anlagenweit */
+function createStrategies(
+  base: ServiceBase,
+  addons: CoreContext["addons"],
+  devices: CoreContext["devices"],
+  system: SystemSettingsService,
+): StrategyService {
+  const { clock, logger, settings } = base;
+  return new StrategyService({
+    ...{ addons, repo: new StrategyRepo(base.db, settings), clock, logger },
+    timezone: () => system.timezone(),
+    siteWide: (capability) => devices.datapoints.entries({ capability }),
+  });
+}
+
+function createDiscovery(
+  deps: Pick<CoreContext, "addons" | "devices" | "events" | "settings" | "clock" | "logger"> & {
+    mdns: MdnsBrowser;
+  },
+): DiscoveryService {
+  const { addons, devices, events, settings, clock, logger } = deps;
+  return new DiscoveryService({
+    ...{ addons, browser: deps.mdns, settings, events, clock, logger },
+    knownAddresses: () => devices.knownAddresses(),
+  });
+}
+
+/** Datei-Quelle nur außerhalb von Produktion (wie `startTime`) */
+function createMdnsBrowser(config: CoreConfig, clock: Clock, logger: CoreLogger): MdnsBrowser {
+  if (config.mdnsFile && process.env.NODE_ENV !== "production")
+    return new FileMdnsBrowser(config.mdnsFile);
+  return new BonjourBrowser(clock, logger);
+}
+
+export async function createCore(
+  config: CoreConfig,
+  overrides: CoreOverrides = {},
+  appOptions: AppOptions = {},
+): Promise<Core> {
+  const ctx = createContext(config, overrides);
+  try {
+    const app = await createApp(ctx, appOptions);
+    await startAddons(ctx);
+    return {
+      ctx,
+      app,
+      listen: () => app.listen({ host: config.host, port: config.port }),
+      stop: () => stopCore(ctx, app),
+    };
+  } catch (err) {
+    closeDatabases(ctx);
+    throw err;
+  }
+}
+
+/** Mitgelieferte Addons installieren bzw. aktualisieren, dann aktive Addons starten */
+async function startAddons(ctx: CoreContext): Promise<void> {
+  await installBundled(ctx.addons, ctx.config.bundledAddonsDir, ctx.logger);
+  ctx.devices.start();
+  ctx.site.start();
+  await ctx.addons.start();
+  ctx.marketplace.start();
+  ctx.control.start();
+  ctx.history.start();
+  ctx.discovery.start();
+  ctx.eventSources.start();
+  ctx.logger.info("control started", { dryRun: ctx.control.settings().dryRun });
+}
+
+async function stopCore(ctx: CoreContext, app: App): Promise<void> {
+  try {
+    await app.close();
+    ctx.eventSources.stop();
+    ctx.marketplace.stop();
+    ctx.discovery.stop();
+    ctx.control.stop();
+    ctx.history.stop();
+    ctx.site.stop();
+    await ctx.addons.stop();
+    ctx.devices.stop();
+  } finally {
+    closeDatabases(ctx);
+  }
+}
+
+export function closeDatabases(ctx: CoreContext): void {
+  ctx.historyDb.close();
+  ctx.db.close();
+}

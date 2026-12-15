@@ -1,0 +1,77 @@
+// Startet den gebauten Core (packages/core/dist/main.mjs) mit eigenem dataDir auf einem freien Port
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const MAIN = join(ROOT, "packages/core/dist/main.mjs");
+
+export interface StartedCore {
+  url: string;
+  dataDir: string;
+  logs: string[];
+  stop(): Promise<void>;
+}
+
+export interface StartOptions {
+  /** Zusätzliche CLI-Argumente, z. B. `["--time-scale", "60"]` */
+  args?: string[];
+}
+
+export async function startCore(options: StartOptions = {}): Promise<StartedCore> {
+  const dataDir = mkdtempSync(join(tmpdir(), "voltgate-e2e-"));
+  const port = await freePort();
+  const args = [
+    MAIN,
+    "--data-dir",
+    dataDir,
+    "--port",
+    String(port),
+    "--host",
+    "127.0.0.1",
+    ...(options.args ?? []),
+  ];
+  const child = spawn(process.execPath, args, { env: { ...process.env, NODE_ENV: "test" } });
+  const logs: string[] = [];
+  child.stdout.on("data", (chunk: Buffer) => logs.push(chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => logs.push(chunk.toString()));
+  const url = `http://127.0.0.1:${port}`;
+  await waitForHealth(url, child, logs);
+  return { url, dataDir, logs, stop: () => stop(child, dataDir) };
+}
+
+async function waitForHealth(url: string, child: ChildProcess, logs: string[]): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null)
+      throw new Error(`Core beendet (${child.exitCode}):\n${logs.join("")}`);
+    const ok = await fetch(`${url}/api/v1/system/health`).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (ok) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`Core antwortet nicht:\n${logs.join("")}`);
+}
+
+async function stop(child: ChildProcess, dataDir: string): Promise<void> {
+  if (child.exitCode === null) {
+    const exited = new Promise((r) => child.once("exit", r));
+    child.kill("SIGTERM");
+    await exited;
+  }
+  rmSync(dataDir, { recursive: true, force: true });
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolvePort(port));
+    });
+  });
+}

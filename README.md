@@ -1,0 +1,37 @@
+# voltgate
+
+Energiemanagement für den Raspberry Pi: PV-Anlage, Hausbatterie, Wallbox und schaltbare Steckdosen.
+voltgate verteilt den PV-Überschuss über eine gemeinsame Prioritätsliste und lässt sich über Addons
+erweitern (Geräte, Funktionen, Ansichten, Sprachen).
+
+> Status: in Entwicklung (Plattform-API `1.0.0-beta`). Noch nicht für den Einsatz gedacht.
+
+## Entwickeln
+
+Voraussetzung: Node.js 26.
+
+```sh
+npm install
+npm run dev        # Core auf Port 7090, Shell unter http://localhost:5173
+npm test           # Unit-Tests
+npm run lint       # ESLint, Prettier, TypeScript, API-Snapshots
+npm run e2e        # Playwright gegen den gebauten Core
+```
+
+## Installieren (Debian-Paket)
+
+`npm run package` baut `dist/releases/v<version>/voltgate_<version>_{arm64,amd64}.deb` mit eigener
+Node-Laufzeit (braucht Docker). Auf dem Raspberry Pi (Raspberry Pi OS Trixie):
+
+```sh
+sudo apt install ./voltgate_<version>_arm64.deb
+systemctl status voltgate            # Dienst; ist Port 80 belegt, läuft voltgate auf 8080
+sudo voltgate reset-password         # Admin-Passwort zurücksetzen
+```
+
+Updates installiert voltgate aus der Oberfläche (Einstellungen → System → Update), geprüft per
+Signatur und mit automatischem Rollback. Ablauf und Aufbau: [docs/architecture.md](docs/architecture.md).
+
+## Lizenz
+
+Apache-2.0, siehe [LICENSE](LICENSE). Fremdkomponenten: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

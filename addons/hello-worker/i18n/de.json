@@ -1,0 +1,52 @@
+{
+  "name": "Hallo Worker",
+  "description": "Testaddon mit Settings, KV, Routen, Upload sowie Hänge- und Absturzmodus",
+  "group": {
+    "general": "Allgemein",
+    "connection": "Verbindung"
+  },
+  "field": {
+    "greeting": "Gruß",
+    "mode": "Modus",
+    "power": "Nennleistung",
+    "cloud": "Cloud verwenden",
+    "token": "API-Token",
+    "host": "Host",
+    "interval": "Abfrageintervall",
+    "tags": "Schlagwörter",
+    "meter": "Zähler"
+  },
+  "mode": {
+    "normal": "Normal",
+    "crash": "Absturz beim Start"
+  },
+  "help": {
+    "host": "IP-Adresse oder Hostname im lokalen Netz"
+  },
+  "type": {
+    "hello-switch": "Hallo-Schalter"
+  },
+  "card": {
+    "title": "Hallo-Karte"
+  },
+  "strategy": {
+    "name": "Hallo-Strategie",
+    "description": "Testvorgaben nach der Config",
+    "action": "Vorgabe",
+    "value": "Mindestleistung",
+    "stall": "Nicht antworten",
+    "partner": "Partner",
+    "mode": "Speichermodus",
+    "reason": "Hallo-Vorgabe"
+  },
+  "action": {
+    "force-on": "Einschalten",
+    "force-off": "Ausschalten",
+    "min-power": "Mindestleistung"
+  },
+  "battery": {
+    "normal": "Normal",
+    "hold": "Halten",
+    "charge": "Laden"
+  }
+}

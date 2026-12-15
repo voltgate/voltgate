@@ -1,0 +1,1889 @@
+{
+  "info": {
+    "title": "voltgate addon RPC",
+    "version": "1.0.0-beta.16"
+  },
+  "core": {
+    "kv.get": {
+      "params": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "value": {}
+        }
+      },
+      "description": "Read a value of the addon KV store"
+    },
+    "kv.set": {
+      "params": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "value": {}
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Write a value (max. 1 MB per addon)"
+    },
+    "kv.delete": {
+      "params": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Delete a value"
+    },
+    "core.location": {
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "lat",
+          "lon",
+          "timezone"
+        ],
+        "properties": {
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Location and time zone from the system settings"
+    },
+    "history.query": {
+      "params": {
+        "type": "object",
+        "required": [
+          "key",
+          "from",
+          "to",
+          "resolution"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Schlüssel, kommagetrennt"
+          },
+          "from": {
+            "type": "number",
+            "description": "Beginn [ms]"
+          },
+          "to": {
+            "type": "number",
+            "description": "Ende (exklusiv) [ms]"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "15m"
+              },
+              {
+                "type": "string",
+                "const": "1d"
+              }
+            ]
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "resolution",
+          "series"
+        ],
+        "properties": {
+          "resolution": {
+            "type": "string"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "points"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "ts",
+                      "avg",
+                      "min",
+                      "max",
+                      "energy"
+                    ],
+                    "properties": {
+                      "ts": {
+                        "type": "number",
+                        "description": "Beginn des Intervalls [ms]"
+                      },
+                      "avg": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "min": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "max": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "energy": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "[Wh]"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Aggregated history series (15m or 1d, at most 31 days), read only"
+    },
+    "history.import": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "quarters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "ts",
+                "energy"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^(grid|pv|battery|home|consumer:[a-z0-9][a-z0-9-]{0,62})\\.power$"
+                },
+                "ts": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "multipleOf": 900000,
+                  "description": "Beginn [ms]"
+                },
+                "energy": {
+                  "type": "number",
+                  "description": "Netto-Energie [Wh], z. B. Netz: Bezug − Einspeisung"
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 5000
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "day",
+                "importWh",
+                "exportWh"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^(grid|pv|battery|home|consumer:[a-z0-9][a-z0-9-]{0,62})\\.power$"
+                },
+                "day": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                },
+                "importWh": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Positive Richtung (Bezug, Erzeugung, Entladen, Verbrauch) [Wh]"
+                },
+                "exportWh": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Negative Richtung (Einspeisung, Laden) [Wh]"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 5000
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "consumer",
+                "start",
+                "end",
+                "energy",
+                "solar",
+                "cost"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+                },
+                "consumer": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "energy": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Energie [Wh]"
+                },
+                "solar": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Anteil, der nicht aus dem Netz kam [Wh]"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 5000
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "written",
+          "skipped"
+        ],
+        "properties": {
+          "written": {
+            "type": "object",
+            "required": [
+              "quarters",
+              "days",
+              "sessions"
+            ],
+            "properties": {
+              "quarters": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sessions": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "skipped": {
+            "type": "object",
+            "required": [
+              "quarters",
+              "days",
+              "sessions"
+            ],
+            "properties": {
+              "quarters": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sessions": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "description": "Write 15m energy, daily energy and sessions (permissions.history: write); existing rows are skipped"
+    },
+    "events.subscribe": {
+      "params": {
+        "type": "object",
+        "required": [
+          "patterns"
+        ],
+        "properties": {
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(\\*|[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-zA-Z0-9-]*)*(\\.\\*)?)$",
+              "maxLength": 120
+            },
+            "maxItems": 50
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Replace the event subscription (names, prefix.* or *); events arrive as event"
+    },
+    "events.emit": {
+      "params": {
+        "type": "object",
+        "required": [
+          "name",
+          "text"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-zA-Z0-9-]*(\\.[a-z0-9][a-zA-Z0-9-]*)*$",
+            "maxLength": 80
+          },
+          "text": {
+            "type": "object",
+            "required": [
+              "key"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "params": {
+                "type": "object",
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "data": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {}
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Send an own event; the core prefixes the name with <addon-id>."
+    },
+    "i18n.translate": {
+      "params": {
+        "type": "object",
+        "required": [
+          "lang",
+          "texts"
+        ],
+        "properties": {
+          "lang": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "params": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^.*$": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "maxItems": 50
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "texts"
+        ],
+        "properties": {
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "description": "Translate texts of all namespaces (core and addons) into a language"
+    }
+  },
+  "addon": {
+    "http.request": {
+      "params": {
+        "type": "object",
+        "required": [
+          "method",
+          "route",
+          "path",
+          "params",
+          "query"
+        ],
+        "properties": {
+          "method": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "GET"
+              },
+              {
+                "type": "string",
+                "const": "POST"
+              },
+              {
+                "type": "string",
+                "const": "PUT"
+              },
+              {
+                "type": "string",
+                "const": "PATCH"
+              },
+              {
+                "type": "string",
+                "const": "DELETE"
+              }
+            ]
+          },
+          "route": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "type": "string"
+              }
+            }
+          },
+          "query": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "type": "string"
+              }
+            }
+          },
+          "body": {}
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 599
+          },
+          "body": {}
+        }
+      },
+      "description": "Request to a declared route"
+    },
+    "stop": {
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Stop gracefully before the worker is terminated"
+    },
+    "device.configure": {
+      "params": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "config"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "type": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Create or recreate a device and start it (also after a restart)"
+    },
+    "device.remove": {
+      "params": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Stop and forget a device (deleted or disabled)"
+    },
+    "device.command": {
+      "params": {
+        "type": "object",
+        "required": [
+          "id",
+          "capability",
+          "name",
+          "args"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "capability": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string"
+          },
+          "args": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {}
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "Execute a command; the core waits for the reported state"
+    },
+    "device.test": {
+      "params": {
+        "type": "object",
+        "required": [
+          "type",
+          "config"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "message"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "object",
+            "required": [
+              "key"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "params": {
+                "type": "object",
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "details": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {}
+            }
+          }
+        }
+      },
+      "description": "Test a config without saving it"
+    },
+    "discover.identify": {
+      "params": {
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "host",
+          "addresses",
+          "port",
+          "txt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 20
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "txt": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "name",
+                  "host",
+                  "config"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "host": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "mac": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "config": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {}
+                    }
+                  },
+                  "details": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "description": "Identify an mDNS service of a type from discovery.mdns (null: not a device)"
+    },
+    "discover.scan": {
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "name",
+                "host",
+                "config"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "host": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "mac": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "config": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^.*$": {}
+                  }
+                },
+                "details": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^.*$": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "maxItems": 200
+          }
+        }
+      },
+      "description": "Search the network by own means (discovery.scan)"
+    },
+    "strategy.evaluate": {
+      "params": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "image",
+          "targets",
+          "now"
+        ],
+        "properties": {
+          "strategy": {
+            "type": "string"
+          },
+          "image": {
+            "type": "object",
+            "required": [
+              "ts",
+              "timezone",
+              "dryRun",
+              "nodes",
+              "consumers",
+              "tariff",
+              "forecast"
+            ],
+            "properties": {
+              "ts": {
+                "type": "number"
+              },
+              "timezone": {
+                "type": "string",
+                "description": "IANA time zone of the site"
+              },
+              "dryRun": {
+                "type": "boolean"
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "type",
+                    "name",
+                    "parent",
+                    "capability",
+                    "readings"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "type": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "grid"
+                        },
+                        {
+                          "type": "string",
+                          "const": "producer"
+                        },
+                        {
+                          "type": "string",
+                          "const": "storage"
+                        },
+                        {
+                          "type": "string",
+                          "const": "consumer"
+                        },
+                        {
+                          "type": "string",
+                          "const": "measurement"
+                        },
+                        {
+                          "type": "string",
+                          "const": "circuit"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "capability": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "readings": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^.*$": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "quality",
+                            "ts"
+                          ],
+                          "properties": {
+                            "value": {},
+                            "quality": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": "good"
+                                },
+                                {
+                                  "type": "string",
+                                  "const": "stale"
+                                },
+                                {
+                                  "type": "string",
+                                  "const": "error"
+                                }
+                              ]
+                            },
+                            "ts": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "consumers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "priority",
+                    "mode",
+                    "on",
+                    "power",
+                    "reachable"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "switch"
+                        },
+                        {
+                          "type": "string",
+                          "const": "charger"
+                        },
+                        {
+                          "type": "string",
+                          "const": "meter"
+                        }
+                      ]
+                    },
+                    "priority": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "mode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "off"
+                        },
+                        {
+                          "type": "string",
+                          "const": "smart"
+                        },
+                        {
+                          "type": "string",
+                          "const": "on"
+                        }
+                      ]
+                    },
+                    "on": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Zustand der Regelung (im dry-run virtuell)"
+                    },
+                    "power": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reachable": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "tariff": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "slots",
+                      "currency"
+                    ],
+                    "properties": {
+                      "slots": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "start",
+                            "end",
+                            "value"
+                          ],
+                          "properties": {
+                            "start": {
+                              "type": "number"
+                            },
+                            "end": {
+                              "type": "number"
+                            },
+                            "value": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      },
+                      "currency": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "forecast": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "slots",
+                      "remainingToday"
+                    ],
+                    "properties": {
+                      "slots": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "start",
+                            "end",
+                            "value"
+                          ],
+                          "properties": {
+                            "start": {
+                              "type": "number"
+                            },
+                            "end": {
+                              "type": "number"
+                            },
+                            "value": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      },
+                      "remainingToday": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "node",
+                "type",
+                "config"
+              ],
+              "properties": {
+                "node": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "type": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "consumer"
+                    },
+                    {
+                      "type": "string",
+                      "const": "storage"
+                    }
+                  ]
+                },
+                "config": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^.*$": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "now": {
+            "type": "number"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "directives"
+        ],
+        "properties": {
+          "directives": {
+            "type": "array",
+            "items": {},
+            "maxItems": 500
+          }
+        }
+      },
+      "description": "Directives of a strategy for its enabled targets (every cycle, timeout 2 s)"
+    }
+  },
+  "coreEvents": {
+    "ready": {
+      "params": {
+        "type": "object",
+        "required": [
+          "routes"
+        ],
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "method",
+                "path",
+                "scope"
+              ],
+              "properties": {
+                "method": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "GET"
+                    },
+                    {
+                      "type": "string",
+                      "const": "POST"
+                    },
+                    {
+                      "type": "string",
+                      "const": "PUT"
+                    },
+                    {
+                      "type": "string",
+                      "const": "PATCH"
+                    },
+                    {
+                      "type": "string",
+                      "const": "DELETE"
+                    }
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^(/[A-Za-z0-9._~:-]*)+$",
+                  "maxLength": 200
+                },
+                "scope": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "read"
+                    },
+                    {
+                      "type": "string",
+                      "const": "control"
+                    },
+                    {
+                      "type": "string",
+                      "const": "admin"
+                    }
+                  ]
+                }
+              }
+            },
+            "maxItems": 100
+          }
+        }
+      },
+      "description": "Addon started; routes are declared"
+    },
+    "log": {
+      "params": {
+        "type": "object",
+        "required": [
+          "level",
+          "msg"
+        ],
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "debug"
+              },
+              {
+                "type": "string",
+                "const": "info"
+              },
+              {
+                "type": "string",
+                "const": "warn"
+              },
+              {
+                "type": "string",
+                "const": "error"
+              }
+            ]
+          },
+          "msg": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "fields": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {}
+            }
+          }
+        }
+      },
+      "description": "Log line with addon=<id>"
+    },
+    "fatal": {
+      "params": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "description": "Start failed; the addon exits"
+    },
+    "datapoints.publish": {
+      "params": {
+        "type": "object",
+        "required": [
+          "device",
+          "capability",
+          "values",
+          "ts"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "capability": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+            "maxLength": 80
+          },
+          "values": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {}
+            }
+          },
+          "ts": {
+            "type": "number"
+          }
+        }
+      },
+      "description": "New values (all or some datapoints of a capability), time of the reading"
+    },
+    "device.status": {
+      "params": {
+        "type": "object",
+        "required": [
+          "device",
+          "state",
+          "message"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ok"
+              },
+              {
+                "type": "string",
+                "const": "error"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "description": "Device reachable (ok) or not (error, datapoints get quality error)"
+    }
+  },
+  "addonEvents": {
+    "init": {
+      "params": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "dataDir",
+          "settings",
+          "logLevel",
+          "clock"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "dataDir": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "logLevel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "info"
+              },
+              {
+                "type": "string",
+                "const": "debug"
+              }
+            ]
+          },
+          "clock": {
+            "type": "object",
+            "required": [
+              "now",
+              "timeScale"
+            ],
+            "properties": {
+              "now": {
+                "type": "number"
+              },
+              "timeScale": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "description": "First message after start"
+    },
+    "settings.changed": {
+      "params": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "description": "Settings were saved"
+    },
+    "upload.received": {
+      "params": {
+        "type": "object",
+        "required": [
+          "path",
+          "name",
+          "size"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
+        }
+      },
+      "description": "File uploaded to dataDir/uploads"
+    },
+    "clock.sync": {
+      "params": {
+        "type": "object",
+        "required": [
+          "now",
+          "timeScale"
+        ],
+        "properties": {
+          "now": {
+            "type": "number"
+          },
+          "timeScale": {
+            "type": "number"
+          }
+        }
+      },
+      "description": "Current core time"
+    },
+    "event": {
+      "params": {
+        "type": "object",
+        "required": [
+          "event",
+          "source",
+          "ts",
+          "text",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-zA-Z0-9-]*)+$",
+            "maxLength": 120
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "ts": {
+            "type": "number"
+          },
+          "text": {
+            "type": "object",
+            "required": [
+              "key"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "params": {
+                "type": "object",
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "data": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {}
+            }
+          }
+        }
+      },
+      "description": "Event matching the subscription (events.subscribe)"
+    }
+  }
+}

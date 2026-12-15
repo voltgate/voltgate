@@ -1,0 +1,312 @@
+{
+  "error": {
+    "unauthorized": "Bitte anmelden.",
+    "forbidden": "Keine Berechtigung.",
+    "invalid-credentials": "Das Passwort ist falsch.",
+    "login-locked": "Zu viele Fehlversuche. Bitte in {retryAfter} s erneut versuchen.",
+    "setup-done": "Das Admin-Passwort ist bereits gesetzt.",
+    "setup-required": "Bitte zuerst ein Admin-Passwort setzen.",
+    "origin-mismatch": "Anfrage von fremder Herkunft abgelehnt.",
+    "validation": "Ungültige Eingabe.",
+    "not-found": "Nicht gefunden.",
+    "internal": "Interner Fehler.",
+    "zip-invalid": "Das Paket ist beschädigt oder kein ZIP.",
+    "zip-slip": "Das Paket enthält einen unzulässigen Pfad.",
+    "too-large": "Die Datei ist zu groß.",
+    "too-many-files": "Das Paket enthält zu viele Dateien.",
+    "manifest-missing": "Im Paket fehlt voltgate-addon.json.",
+    "manifest-invalid": "voltgate-addon.json ist ungültig: {field}",
+    "entry-missing": "Im Paket fehlt die Datei {path}.",
+    "engine-incompatible": "Das Addon braucht voltgate {required}, installiert ist {api}.",
+    "downgrade": "Eine ältere Version kann nicht über eine neuere installiert werden.",
+    "dependency-missing": "Das Addon braucht {dependency} {range}, installiert und aktiv.",
+    "dependency-in-use": "Andere aktive Addons bauen auf diesem Addon auf.",
+    "confirm-required": "Die Berechtigungen des Addons müssen bestätigt werden.",
+    "settings-invalid": "Bitte die markierten Felder prüfen.",
+    "upload-not-permitted": "Dieses Addon nimmt keine Dateien an.",
+    "unsupported-media-type": "Dieses Dateiformat wird nicht angenommen.",
+    "addon-not-running": "Das Addon läuft nicht.",
+    "addon-error": "Das Addon hat einen Fehler gemeldet.",
+    "platform-unsupported": "Das Addon läuft nicht auf dieser Plattform ({platform}).",
+    "method-not-allowed": "Diese Methode ist hier nicht erlaubt.",
+    "rpc-timeout": "Das Addon hat nicht rechtzeitig geantwortet.",
+    "rpc-closed": "Die Verbindung zum Addon wurde beendet.",
+    "rpc-too-large": "Die Nachricht an das Addon ist zu groß.",
+    "unknown-method": "Das Addon kennt diese Anfrage nicht.",
+    "device-not-found": "Das Gerät gibt es nicht.",
+    "device-type-unknown": "Der Gerätetyp ist unbekannt oder sein Addon fehlt.",
+    "capability-unknown": "Das Gerät bietet diese Fähigkeit nicht.",
+    "command-unknown": "Diesen Befehl gibt es nicht.",
+    "command-invalid": "Die Angaben zum Befehl sind ungültig.",
+    "command-failed": "Das Gerät hat den Befehl abgelehnt.",
+    "command-unconfirmed": "Das Gerät hat den neuen Zustand nicht rechtzeitig gemeldet.",
+    "device-disabled": "Das Gerät ist deaktiviert.",
+    "addon-has-devices": "Das Addon wird noch von Geräten verwendet: {devices}",
+    "site-invalid": "Bitte die markierten Knoten prüfen.",
+    "site-conflict": "Die Anlage wurde inzwischen geändert. Bitte neu laden.",
+    "consumer-not-found": "Den Verbraucher gibt es nicht.",
+    "range-invalid": "Der Zeitraum ist ungültig oder zu lang.",
+    "backup-version": "Dieses Backup stammt von einer neueren Version und kann nicht importiert werden.",
+    "strategy-not-found": "Strategie nicht gefunden oder Addon nicht aktiv.",
+    "node-not-found": "Knoten nicht gefunden.",
+    "strategy-target-invalid": "Diese Strategie kann den Knoten nicht steuern.",
+    "invalid-params": "Ungültige Parameter.",
+    "invalid-range": "Ungültiger Zeitraum.",
+    "event-invalid": "Ungültiges Ereignis.",
+    "catalog-not-found": "Den Katalog gibt es nicht.",
+    "catalog-exists": "Dieser Katalog ist bereits eingetragen.",
+    "catalog-official": "Der offizielle Katalog kann nicht entfernt werden.",
+    "catalog-key-invalid": "Der Public Key ist kein gültiger minisign-Schlüssel.",
+    "catalog-invalid": "Der Katalog wurde abgelehnt: {reason}",
+    "not-in-catalog": "Das Addon steht in keinem Katalog.",
+    "plan-conflict": "Die Installation ist so nicht möglich: {reason}",
+    "up-to-date": "Das Addon ist bereits aktuell.",
+    "checksum-mismatch": "Das heruntergeladene Paket passt nicht zur Prüfsumme im Katalog.",
+    "package-mismatch": "Das heruntergeladene Paket passt nicht zum Eintrag im Katalog.",
+    "download-failed": "Der Download ist fehlgeschlagen."
+  },
+  "scope": {
+    "read": "Lesen",
+    "control": "Steuern",
+    "admin": "Verwalten"
+  },
+  "settings": {
+    "error": {
+      "unknown": "Unbekanntes Feld.",
+      "required": "Pflichtfeld.",
+      "type": "Ungültiger Wert.",
+      "min": "Mindestens {min}.",
+      "max": "Höchstens {max}.",
+      "step": "Nur in Schritten von {step}.",
+      "length": "Länge {min} bis {max} Zeichen.",
+      "pattern": "Das Format passt nicht.",
+      "option": "Bitte eine der Optionen wählen.",
+      "host": "Bitte eine IP-Adresse oder einen Hostnamen angeben.",
+      "items": "Höchstens {max} Einträge."
+    }
+  },
+  "form": {
+    "advanced": "Erweitert",
+    "secretSet": "Gespeichert. Leer lassen, um den Wert zu behalten.",
+    "secretClear": "Entfernen",
+    "secretCleared": "Wird beim Speichern entfernt.",
+    "listHint": "Ein Eintrag pro Zeile.",
+    "seconds": "s",
+    "noDevices": "Noch keine passenden Geräte.",
+    "noNodes": "Noch keine passenden Knoten in der Anlage.",
+    "none": "– keine Auswahl –"
+  },
+  "addon": {
+    "state": {
+      "disabled": "Inaktiv",
+      "starting": "Startet",
+      "running": "Läuft",
+      "restarting": "Neustart",
+      "failed": "Fehler",
+      "stopped": "Gestoppt"
+    },
+    "tier": {
+      "official": "Offiziell",
+      "community": "Community",
+      "local": "Lokal",
+      "third-party": "Von Dritten"
+    },
+    "permission": {
+      "network": "Netzwerkzugriff auf {hosts}",
+      "history": "Schreibt in die Historie",
+      "upload": "Nimmt Dateien bis {maxMb} MB an"
+    }
+  },
+  "capability": {
+    "meter.power@1": "Zähler",
+    "switch@1": "Schalter",
+    "charger@1": "Wallbox",
+    "charger.phases@1": "Phasenumschaltung",
+    "battery@1": "Batterie",
+    "battery.control@1": "Batteriesteuerung",
+    "tariff.prices@1": "Strompreise",
+    "forecast.pv@1": "PV-Prognose"
+  },
+  "datapoint": {
+    "power": "Leistung",
+    "energyImport": "Bezug gesamt",
+    "energyExport": "Einspeisung gesamt",
+    "currents": "Ströme",
+    "on": "Eingeschaltet",
+    "status": "Status",
+    "enabled": "Freigegeben",
+    "current": "Ladestrom",
+    "minCurrent": "Minimaler Strom",
+    "maxCurrent": "Maximaler Strom",
+    "phases": "Phasen",
+    "soc": "Ladestand",
+    "capacity": "Kapazität",
+    "mode": "Modus",
+    "slots": "Zeitfenster",
+    "currency": "Währung",
+    "remainingToday": "Rest heute"
+  },
+  "command": {
+    "set": "Schalten",
+    "enable": "Freigeben",
+    "setCurrent": "Ladestrom setzen",
+    "setPhases": "Phasen setzen",
+    "setMode": "Modus setzen"
+  },
+  "value": {
+    "status": {
+      "idle": "Frei",
+      "connected": "Verbunden",
+      "charging": "Lädt",
+      "complete": "Fertig",
+      "error": "Fehler"
+    },
+    "mode": {
+      "normal": "Normal",
+      "hold": "Halten",
+      "charge": "Laden"
+    }
+  },
+  "quality": {
+    "good": "Aktuell",
+    "stale": "Veraltet",
+    "error": "Fehler"
+  },
+  "device": {
+    "state": {
+      "ok": "OK",
+      "error": "Fehler",
+      "disabled": "Deaktiviert",
+      "offline": "Offline"
+    },
+    "typeMissing": "Der Gerätetyp ist nicht mehr verfügbar."
+  },
+  "test": {
+    "ok": "Verbindung erfolgreich.",
+    "failed": "Verbindung fehlgeschlagen: {error}"
+  },
+  "reason": {
+    "surplus": "PV-Überschuss reicht: {available} W für {need} W (Sonnenanteil {sunShare} %)",
+    "waitingSurplus": "Wartet auf Überschuss: {available} W < {need} W",
+    "onDelay": "Überschuss reicht, Einschalten in {seconds} s",
+    "offDelay": "Überschuss reicht nicht mehr, Ausschalten in {seconds} s",
+    "minRuntime": "Mindestlaufzeit, noch {seconds} s",
+    "minOffTime": "Wiedereinschaltsperre, noch {seconds} s",
+    "modeOn": "Modus „An“",
+    "modeOff": "Modus „Aus“",
+    "batteryPriority": "Batterie hat Vorrang bis {limit} % (jetzt {soc} %)",
+    "dryRun": "Probelauf: kein Befehl gesendet",
+    "noPower": "Nennleistung unbekannt – bitte eintragen",
+    "noVehicle": "Kein Fahrzeug angesteckt",
+    "complete": "Ladung abgeschlossen",
+    "noGrid": "Kein Wert vom Netzanschluss – die Regelung wartet",
+    "unreachable": "Gerät nicht erreichbar – keine Befehle",
+    "circuitLimit": "Begrenzt durch {circuit}",
+    "phaseSwitch": "Umschalten auf {phases} Phase(n)",
+    "gridStale": "Regelung pausiert: {device} seit {age} s ohne Daten",
+    "safeState": "Sicherer Zustand: Netzwert fehlt seit {age} s",
+    "startup": "Start: Die Regelung liest erst Werte ein",
+    "manual": "Handschaltung am Gerät",
+    "manualExpire": "Handschaltung, zurück um {time}",
+    "manualKeep": "Handschaltung, bleibt bis zur nächsten Änderung",
+    "manualEnded": "Handschaltung beendet",
+    "manualIgnored": "Handschaltung wird zurückgeschaltet",
+    "manualDryRun": "Handschaltung (Probelauf: nur protokolliert)",
+    "batteryNormal": "Keine Vorgabe: Speicher im Normalbetrieb"
+  },
+  "control": {
+    "field": {
+      "nominalPower": "Nennleistung",
+      "nominalPowerHelp": "Leistung im Betrieb; ohne Angabe gilt der gelernte Wert",
+      "sunShare": "Sonnenanteil",
+      "sunShareHelp": "Einschalten, sobald dieser Anteil der Nennleistung als Überschuss da ist",
+      "gridTolerance": "Zusätzlicher Netzbezug",
+      "gridToleranceHelp": "So viel darf zusätzlich aus dem Netz kommen, bevor ausgeschaltet wird",
+      "onDelay": "Einschalten nach",
+      "offDelay": "Ausschalten nach",
+      "minRuntime": "Mindestlaufzeit",
+      "minOffTime": "Wiedereinschaltverzögerung",
+      "minPower": "Mindestleistung",
+      "minPowerHelp": "Wallbox: Freigabe erst ab dieser Leistung",
+      "maxPower": "Höchstleistung",
+      "maxPowerHelp": "Wallbox: begrenzt den Ladestrom",
+      "cycleInterval": "Takt der Regelung",
+      "dryRun": "Probelauf (dry-run)",
+      "dryRunHelp": "Die Regelung entscheidet und protokolliert, sendet aber keine Befehle an die Geräte",
+      "reserve": "Reserve",
+      "reserveHelp": "Abstand zum Netzbezug, der nicht verteilt wird",
+      "safeState": "Sicherer Zustand",
+      "safeStateHelp": "Zustand, wenn der Netzwert länger fehlt",
+      "onManual": "Bei Handschaltung",
+      "onManualHelp": "Was passiert, wenn jemand am Gerät schaltet",
+      "expireAt": "Zurück zu Smart um",
+      "expireAtHelp": "Uhrzeit (HH:MM), zu der eine Handschaltung endet",
+      "phaseSwitch": "Phasen",
+      "phaseSwitchHelp": "Wallbox: automatisch nach Überschuss oder fest",
+      "phaseSwitchDelay": "Phasenwechsel nach",
+      "holdAfterStale": "Letzte Entscheidung halten",
+      "holdAfterStaleHelp": "So lange nach dem letzten guten Netzwert bleibt alles, danach gilt der sichere Zustand"
+    },
+    "group": {
+      "surplus": "PV-Überschuss",
+      "timing": "Zeiten",
+      "safety": "Sicherheit und Handschaltung",
+      "phases": "Phasen (Wallbox)"
+    },
+    "mode": {
+      "off": "Aus",
+      "smart": "Smart",
+      "on": "An"
+    },
+    "kind": {
+      "switch": "Schaltgerät",
+      "charger": "Wallbox",
+      "meter": "Nur Messung"
+    },
+    "option": {
+      "safeState": {
+        "off": "Aus",
+        "on": "An",
+        "hold": "Zustand halten"
+      },
+      "onManual": {
+        "expire": "Bis zur Uhrzeit",
+        "keep": "Behalten",
+        "ignore": "Zurückschalten"
+      },
+      "phaseSwitch": {
+        "auto": "Automatisch",
+        "1": "1 Phase",
+        "3": "3 Phasen"
+      }
+    }
+  },
+  "system": {
+    "group": {
+      "location": "Standort",
+      "history": "Historie"
+    },
+    "field": {
+      "timezone": "Zeitzone",
+      "timezoneHelp": "IANA-Name, z. B. Europe/Berlin. Leer: Zeitzone des Systems. Bestimmt die Tagesgrenzen von Historie und Sitzungen.",
+      "latitude": "Breitengrad",
+      "longitude": "Längengrad",
+      "historyFlushInterval": "Schreibintervall der Historie",
+      "historyFlushIntervalHelp": "Die Messwerte werden gesammelt und in diesem Abstand geschrieben (schont die SD-Karte).",
+      "retention1m": "Aufbewahrung der Minutenwerte"
+    }
+  },
+  "strategy": {
+    "enabled": "Aktiv",
+    "save": "Speichern",
+    "saved": "Gespeichert."
+  },
+  "event": {
+    "sessionStarted": "{consumer} gestartet",
+    "sessionEnded": "{consumer} beendet: {energy} kWh",
+    "deviceUnreachable": "{device} seit {minutes} min nicht erreichbar",
+    "controlPaused": "Regelung pausiert: {device} seit {age} s ohne Daten",
+    "updateAvailable": "voltgate {version} ist verfügbar",
+    "addonFailed": "Addon {addon} ist ausgefallen"
+  }
+}

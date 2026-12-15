@@ -1,0 +1,34 @@
+{
+  "name": "Strategie Strompreis",
+  "description": "Schaltet Verbraucher bei günstigem Strom ein und legt Sollzeiten auf die günstigsten Viertelstunden",
+  "strategy": {
+    "name": "Strompreis",
+    "description": "Preisgrenze und Sollzeiten nach dem dynamischen Tarif"
+  },
+  "field": {
+    "priceLimit": "Preisgrenze",
+    "dailyHours": "Sollzeit pro Tag",
+    "deadline": "Fertig bis",
+    "standbyPower": "Standby-Leistung"
+  },
+  "help": {
+    "priceLimit": "Unter diesem Preis einschalten (Wallbox: mit Mindestleistung laden). Leer = aus",
+    "dailyHours": "So lange soll das Gerät bis „Fertig bis“ laufen; Laufzeit mit PV zählt mit. 0 = aus",
+    "deadline": "Uhrzeit (HH:MM) in der Zeitzone der Anlage; die Sollzeit gilt jeweils bis dahin",
+    "standbyPower": "Darüber zählt das Gerät als laufend"
+  },
+  "reason": {
+    "priceBelow": "Strompreis {price} ct/kWh unter {limit} ct/kWh",
+    "cheapSlot": "Günstige Stunde ({price} ct/kWh)",
+    "dueSlot": "Sollzeit bis {deadline}"
+  },
+  "summary": {
+    "off": "Nicht aktiv",
+    "none": "Aktiv, ohne Preisgrenze und Sollzeit",
+    "price": "Preisgrenze {limit} ct",
+    "hours": "Sollzeiten {hours} h bis {deadline}",
+    "progress": "Gelaufen {done} von {required} h",
+    "next": "Nächste geplante Viertelstunde {time}",
+    "done": "Sollzeit erreicht"
+  }
+}

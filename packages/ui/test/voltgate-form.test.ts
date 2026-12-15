@@ -1,0 +1,161 @@
+import type { SettingsSchema } from "@voltgate/sdk/schema";
+import { afterEach, describe, expect, it } from "vitest";
+import "../src/index.js";
+import type { VoltgateForm } from "../src/voltgate-form.js";
+
+const SCHEMA: SettingsSchema = {
+  groups: [{ id: "connection", label: "demo.group.connection" }],
+  fields: [
+    { type: "string", key: "name", label: "demo.name", required: true },
+    { type: "number", key: "power", label: "demo.power", unit: "W", min: 0, max: 100, step: 10 },
+    {
+      type: "select",
+      key: "mode",
+      label: "demo.mode",
+      default: "a",
+      options: [
+        { value: "a", label: "demo.mode.a" },
+        { value: "b", label: "demo.mode.b" },
+      ],
+    },
+    { type: "boolean", key: "cloud", label: "demo.cloud", group: "connection", default: false },
+    {
+      type: "secret",
+      key: "token",
+      label: "demo.token",
+      group: "connection",
+      required: true,
+      visibleIf: { field: "cloud", equals: true },
+    },
+    {
+      type: "host",
+      key: "host",
+      label: "demo.host",
+      group: "connection",
+      visibleIf: { field: "cloud", equals: false },
+    },
+    { type: "duration", key: "interval", label: "demo.interval", min: 5, advanced: true },
+    { type: "list", key: "tags", label: "demo.tags", item: "number", advanced: true },
+    { type: "deviceRef", key: "meter", label: "demo.meter", capability: "meter.power@1" },
+  ],
+};
+
+async function mount(values: Record<string, unknown> = {}): Promise<VoltgateForm> {
+  const form = document.createElement("voltgate-form") as VoltgateForm;
+  form.schema = SCHEMA;
+  form.values = { mode: "a", cloud: false, token: { set: false }, ...values };
+  form.t = (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key);
+  document.body.append(form);
+  await form.updateComplete;
+  return form;
+}
+
+function field(form: VoltgateForm, key: string): HTMLElement | null {
+  return form.shadowRoot?.querySelector(`[data-key="${key}"]`) ?? null;
+}
+
+function control<T extends HTMLElement>(form: VoltgateForm, key: string): T {
+  const element = form.shadowRoot?.querySelector<T>(`#field-${key}`);
+  if (!element) throw new Error(`control ${key} missing`);
+  return element;
+}
+
+async function type(form: VoltgateForm, key: string, text: string, event = "input"): Promise<void> {
+  const element = control<HTMLInputElement>(form, key);
+  element.value = text;
+  element.dispatchEvent(new Event(event));
+  await form.updateComplete;
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe("voltgate-form", () => {
+  it("rendert Gruppen, Einheit und „Erweitert“ eingeklappt", async () => {
+    const form = await mount();
+    const root = form.shadowRoot;
+    expect(root?.querySelector("fieldset legend")?.textContent).toBe("demo.group.connection");
+    expect(field(form, "power")?.querySelector(".unit")?.textContent).toBe("W");
+    const details = root?.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('[data-key="interval"]')).not.toBeNull();
+    expect(field(form, "meter")?.textContent).toContain("core.form.noDevices");
+  });
+
+  it("blendet Felder nach visibleIf ein und aus", async () => {
+    const form = await mount();
+    expect(field(form, "host")).not.toBeNull();
+    expect(field(form, "token")).toBeNull();
+    const cloud = control<HTMLInputElement>(form, "cloud");
+    cloud.checked = true;
+    cloud.dispatchEvent(new Event("change"));
+    await form.updateComplete;
+    expect(field(form, "token")).not.toBeNull();
+    expect(field(form, "host")).toBeNull();
+  });
+
+  it("wandelt Eingaben in Werte des Schemas", async () => {
+    const form = await mount();
+    await type(form, "name", "Garage");
+    await type(form, "power", "40");
+    await type(form, "tags", "1\n\n 2 ", "change");
+    const select = control<HTMLSelectElement>(form, "mode");
+    select.value = "b";
+    select.dispatchEvent(new Event("change"));
+    expect(form.value).toMatchObject({ name: "Garage", power: 40, tags: [1, 2], mode: "b" });
+    expect(form.value).not.toHaveProperty("token");
+  });
+
+  it("prüft wie der Core und zeigt übersetzte Fehler pro Feld", async () => {
+    const form = await mount({ cloud: true });
+    await type(form, "power", "45");
+    expect(form.validate()).toBe(false);
+    await form.updateComplete;
+    expect(field(form, "name")?.querySelector(".error")?.textContent).toBe(
+      "core.settings.error.required",
+    );
+    expect(field(form, "token")?.querySelector(".error")).not.toBeNull();
+    expect(field(form, "power")?.querySelector(".error")?.textContent).toBe(
+      'core.settings.error.step:{"step":10}',
+    );
+    await type(form, "name", "x");
+    expect(field(form, "name")?.querySelector(".error")).toBeNull();
+  });
+
+  it("öffnet „Erweitert“, wenn dort ein Fehler steht", async () => {
+    const form = await mount();
+    form.errors = { interval: { code: "min", params: { min: 5 } } };
+    await form.updateComplete;
+    expect(form.shadowRoot?.querySelector("details")?.open).toBe(true);
+  });
+
+  it("Secret: gespeichert bleibt unverändert, Eingabe ersetzt, Entfernen löscht", async () => {
+    const form = await mount({ cloud: true, token: { set: true } });
+    expect(form.value.token).toEqual({ set: true });
+    expect(field(form, "token")?.textContent).toContain("core.form.secretSet");
+    expect(form.validate()).toBe(false);
+    expect(Object.keys(form.errors)).toEqual(["name"]);
+    await type(form, "token", "neu");
+    expect(form.value.token).toBe("neu");
+    await type(form, "token", "");
+    expect(form.value.token).toEqual({ set: true });
+    field(form, "token")?.querySelector<HTMLButtonElement>("button.link")?.click();
+    await form.updateComplete;
+    expect(form.value.token).toBeNull();
+    expect(field(form, "token")?.textContent).toContain("core.form.secretCleared");
+  });
+
+  it("bietet für deviceRef nur Geräte mit der Capability an", async () => {
+    const form = await mount();
+    form.devices = [
+      { value: "meter-1", label: "Zähler 1", provides: ["meter.power@1"] },
+      { value: "plug-1", label: "Steckdose", provides: ["switch@1"] },
+    ];
+    await form.updateComplete;
+    const select = control<HTMLSelectElement>(form, "meter");
+    const offered = [...select.options].map((option) => option.value);
+    expect(offered).toEqual(["", "meter-1"]);
+    select.value = "meter-1";
+    select.dispatchEvent(new Event("change"));
+    expect(form.value.meter).toBe("meter-1");
+  });
+});

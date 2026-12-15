@@ -1,0 +1,217 @@
+// Eingabeelemente pro Feldtyp des Settings-Schemas; Werte gehen über `ctx.set` zurück ans Formular
+import type { SettingField, SettingValue } from "@voltgate/sdk/schema";
+import { html, nothing, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
+
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** Wert eines Felds im Formular; Secrets kommen vom Core maskiert als `{set}` */
+export type FormValue = SettingValue | { set: boolean };
+
+/** Auswahlliste; Geräte für `deviceRef` nennen ihre Capabilities in `provides` */
+export interface DeviceOption {
+  value: string;
+  label: string;
+  provides?: readonly string[];
+}
+
+/** Knoten des Anlagenbaums für `nodeRef` */
+export interface NodeOption {
+  value: string;
+  label: string;
+  type: string;
+}
+
+export interface ControlContext {
+  id: string;
+  value: FormValue | undefined;
+  /** Wert beim Laden; bei Secrets entscheidet er über „unverändert“ */
+  initial: FormValue | undefined;
+  invalid: boolean;
+  devices: DeviceOption[];
+  nodes: NodeOption[];
+  t: Translate;
+  set: (value: FormValue) => void;
+}
+
+type FieldOf<T extends SettingField["type"]> = Extract<SettingField, { type: T }>;
+type Control<F> = (field: F, ctx: ControlContext) => TemplateResult;
+
+const CONTROLS: { [T in SettingField["type"]]: Control<FieldOf<T>> } = {
+  string: (field, ctx) => textInput(ctx, { maxLength: field.maxLength }),
+  number: (field, ctx) => numberInput(ctx, field, field.unit),
+  boolean: (field, ctx) => checkbox(field, ctx),
+  select: (field, ctx) => selectInput(field, ctx),
+  secret: (_field, ctx) => secretInput(ctx),
+  host: (_field, ctx) => textInput(ctx, { inputMode: "url" }),
+  duration: (field, ctx) =>
+    numberInput(ctx, { min: field.min ?? 0, max: field.max, step: 1 }, ctx.t("core.form.seconds")),
+  list: (field, ctx) => listInput(field, ctx),
+  deviceRef: (field, ctx) => deviceInput(field, ctx),
+  nodeRef: (field, ctx) => nodeInput(field, ctx),
+};
+
+export function renderControl(field: SettingField, ctx: ControlContext): TemplateResult {
+  return CONTROLS[field.type](field as never, ctx);
+}
+
+export function isMasked(value: FormValue | undefined): value is { set: boolean } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function inputValue(event: Event): string {
+  return (event.target as HTMLInputElement).value;
+}
+
+function textInput(ctx: ControlContext, options: { maxLength?: number; inputMode?: string }) {
+  return html`<input
+    id=${ctx.id}
+    type="text"
+    autocomplete="off"
+    spellcheck="false"
+    inputmode=${ifDefined(options.inputMode)}
+    maxlength=${ifDefined(options.maxLength)}
+    aria-invalid=${ctx.invalid}
+    .value=${typeof ctx.value === "string" ? ctx.value : ""}
+    @input=${(event: Event) => ctx.set(inputValue(event) || null)}
+  />`;
+}
+
+function numberInput(
+  ctx: ControlContext,
+  limits: { min?: number; max?: number; step?: number },
+  unit?: string,
+) {
+  return html`<span class="with-unit">
+    <input
+      id=${ctx.id}
+      type="number"
+      inputmode="decimal"
+      min=${ifDefined(limits.min)}
+      max=${ifDefined(limits.max)}
+      step=${limits.step ?? "any"}
+      aria-invalid=${ctx.invalid}
+      .value=${typeof ctx.value === "number" ? String(ctx.value) : ""}
+      @input=${(event: Event) => ctx.set(numberOf(event))}
+    />${unit ? html`<span class="unit">${unit}</span>` : nothing}
+  </span>`;
+}
+
+/** Leeres oder ungültiges Zahlenfeld ergibt `null` */
+function numberOf(event: Event): number | null {
+  const number = (event.target as HTMLInputElement).valueAsNumber;
+  return Number.isNaN(number) ? null : number;
+}
+
+function checkbox(field: FieldOf<"boolean">, ctx: ControlContext) {
+  return html`<label class="check">
+    <input
+      id=${ctx.id}
+      type="checkbox"
+      .checked=${ctx.value === true}
+      @change=${(event: Event) => ctx.set((event.target as HTMLInputElement).checked)}
+    />
+    <span>${ctx.t(field.label)}</span>
+  </label>`;
+}
+
+function selectInput(field: FieldOf<"select">, ctx: ControlContext) {
+  const options = field.options.map((option) => ({ ...option, label: ctx.t(option.label) }));
+  return choice(ctx, options, !field.required || ctx.value === null || ctx.value === undefined);
+}
+
+/** Auswahlliste; mit `empty` gibt es „keine Auswahl“ (Wert `null`) */
+function choice(ctx: ControlContext, options: DeviceOption[], empty: boolean) {
+  const onChange = (event: Event) => ctx.set(inputValue(event) || null);
+  return html`<select id=${ctx.id} aria-invalid=${ctx.invalid} @change=${onChange}>
+    ${empty ? html`<option value="">${ctx.t("core.form.none")}</option>` : nothing}
+    ${options.map(
+      (option) =>
+        html`<option value=${option.value} ?selected=${option.value === ctx.value}>
+          ${option.label}
+        </option>`,
+    )}
+  </select>`;
+}
+
+/** Leeres Feld heißt „unverändert“; „Entfernen“ löscht einen gespeicherten Wert */
+function secretInput(ctx: ControlContext) {
+  const stored = isMasked(ctx.initial) && ctx.initial.set;
+  const onInput = (event: Event) => ctx.set(inputValue(event) || (ctx.initial ?? null));
+  return html`<span class="secret">
+      <input
+        id=${ctx.id}
+        type="password"
+        autocomplete="new-password"
+        aria-invalid=${ctx.invalid}
+        .value=${typeof ctx.value === "string" ? ctx.value : ""}
+        @input=${onInput}
+      />${stored ? secretClear(ctx) : nothing}
+    </span>
+    ${secretHint(ctx, stored)}`;
+}
+
+function secretClear(ctx: ControlContext) {
+  return html`<button type="button" class="link" @click=${() => ctx.set(null)}>
+    ${ctx.t("core.form.secretClear")}
+  </button>`;
+}
+
+function secretHint(ctx: ControlContext, stored: boolean) {
+  if (stored && ctx.value === null)
+    return html`<small class="hint">${ctx.t("core.form.secretCleared")}</small>`;
+  if (isMasked(ctx.value) && ctx.value.set)
+    return html`<small class="hint">${ctx.t("core.form.secretSet")}</small>`;
+  return nothing;
+}
+
+/** Eine Zeile pro Eintrag; leere Zeilen fallen weg */
+function listInput(field: FieldOf<"list">, ctx: ControlContext) {
+  const items = Array.isArray(ctx.value) ? ctx.value : [];
+  const onInput = (event: Event) => {
+    const lines = (event.target as HTMLTextAreaElement).value.split("\n");
+    const texts = lines.map((line) => line.trim()).filter((line) => line !== "");
+    ctx.set(field.item === "number" ? texts.map(Number) : texts);
+  };
+  return html`<textarea
+      id=${ctx.id}
+      rows="3"
+      aria-invalid=${ctx.invalid}
+      .value=${items.join("\n")}
+      @change=${onInput}
+    ></textarea>
+    <small class="hint">${ctx.t("core.form.listHint")}</small>`;
+}
+
+/** Nur Geräte mit der geforderten Capability */
+function deviceInput(field: FieldOf<"deviceRef">, ctx: ControlContext) {
+  const devices = ctx.devices.filter((device) => device.provides?.includes(field.capability));
+  if (devices.length === 0)
+    return html`<small class="hint">${ctx.t("core.form.noDevices")}</small>`;
+  return choice(ctx, devices, true);
+}
+
+/** Knoten des geforderten Typs: Auswahl bzw. mit `multiple` eine Liste von Häkchen */
+function nodeInput(field: FieldOf<"nodeRef">, ctx: ControlContext) {
+  const nodes = ctx.nodes.filter((node) => node.type === field.nodeType);
+  if (nodes.length === 0) return html`<small class="hint">${ctx.t("core.form.noNodes")}</small>`;
+  if (!field.multiple) return choice(ctx, nodes, true);
+  const selected = Array.isArray(ctx.value) ? ctx.value.map(String) : [];
+  const toggle = (value: string, checked: boolean) =>
+    ctx.set(checked ? [...selected, value] : selected.filter((each) => each !== value));
+  return html`<div class="checks" id=${ctx.id} role="group">
+    ${nodes.map((node) => nodeCheck(node, selected.includes(node.value), toggle))}
+  </div>`;
+}
+
+function nodeCheck(
+  node: NodeOption,
+  checked: boolean,
+  toggle: (value: string, checked: boolean) => void,
+) {
+  const onChange = (event: Event) => toggle(node.value, (event.target as HTMLInputElement).checked);
+  return html`<label class="check">
+    <input type="checkbox" value=${node.value} .checked=${checked} @change=${onChange} />
+    <span>${node.label}</span>
+  </label>`;
+}

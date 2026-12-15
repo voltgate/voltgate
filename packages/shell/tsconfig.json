@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "rootDir": ".",
+    "outDir": "../../node_modules/.tsbuild/shell"
+  },
+  "include": ["src", "test", "i18n/*.json"],
+  "references": [{ "path": "../sdk" }, { "path": "../ui" }]
+}

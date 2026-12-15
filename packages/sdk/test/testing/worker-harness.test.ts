@@ -1,0 +1,104 @@
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createWorkerHarness,
+  testStrategyImage,
+  type WorkerHarness,
+} from "../../src/testing/index.js";
+
+const HELLO = resolve(import.meta.dirname, "../../../../addons/hello-worker");
+let harness: WorkerHarness | undefined;
+
+afterEach(async () => {
+  await harness?.stop();
+  harness = undefined;
+});
+
+describe("createWorkerHarness", () => {
+  it("startet das Addon mit Settings-Defaults und beantwortet Routen", async () => {
+    harness = await createWorkerHarness(HELLO, { settings: { greeting: "Moin" } });
+    expect(harness.logs.some((line) => line.includes('msg="hello worker started"'))).toBe(true);
+    expect(await harness.request("GET", "/greeting")).toEqual({
+      status: 200,
+      body: { greeting: "Moin" },
+    });
+    expect(await harness.request("POST", "/counter")).toEqual({
+      status: 201,
+      body: { counter: 1 },
+    });
+    expect(harness.kv.get("counter")).toBe(1);
+    expect(await harness.request("GET", "/items/a%20b?x=1")).toMatchObject({
+      body: { id: "a b", query: { x: "1" } },
+    });
+    expect(await harness.request("GET", "/nope")).toMatchObject({ status: 404 });
+  });
+
+  it("legt Geräte an, liefert die gemeldeten Werte und sendet Befehle", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const device = await harness.device("hello-switch", { host: "192.168.1.5" });
+    expect(device.values("switch@1")).toEqual({ on: false });
+    await device.command("switch@1", "set", { on: true });
+    expect(device.values("switch@1")).toEqual({ on: true });
+    await harness.clock.advanceAsync(5000);
+    expect(device.published).toHaveLength(3);
+    await expect(device.command("switch@1", "set", {})).rejects.toMatchObject({
+      code: "args-invalid",
+    });
+    await expect(harness.device("hello-switch", { host: "not a host!" })).rejects.toMatchObject({
+      code: "settings-invalid",
+    });
+    expect(harness.problems).toEqual([]);
+  });
+
+  it("wertet Strategien mit Config-Defaults aus", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const directives = await harness
+      .strategy("hello")
+      .evaluate(testStrategyImage({ ts: 0 }), [
+        { node: "pumpe" },
+        { node: "speicher", type: "storage", config: { mode: "hold" } },
+      ]);
+    expect(directives.map((d) => [d.target, d.kind])).toEqual([
+      ["pumpe", "force-on"],
+      ["speicher", "battery-mode"],
+    ]);
+    expect(() => harness?.strategy("unknown")).toThrow(/no strategy unknown/);
+  });
+
+  it("stellt abonnierte Ereignisse zu und meldet Settings-Änderungen", async () => {
+    harness = await createWorkerHarness(HELLO);
+    await harness.request("POST", "/events/subscribe", { pattern: "session.*" });
+    const event = { event: "session.ended", source: "core", ts: 0, text: { key: "k" }, data: {} };
+    expect(await harness.deliver(event)).toBe(true);
+    expect(await harness.deliver({ ...event, event: "addon.failed" })).toBe(false);
+    expect((await harness.request("GET", "/events")).body).toMatchObject({ events: [event] });
+    await harness.setSettings({ greeting: "Hallo" });
+    expect(harness.logs.at(-1)).toContain("greeting=Hallo");
+  });
+
+  it("verweigert history.import ohne Berechtigung wie der Core", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const batch = { days: [{ key: "grid.power", day: "2026-01-01", importWh: 1, exportWh: 0 }] };
+    expect(await harness.request("POST", "/history/import", batch)).toMatchObject({
+      status: 403,
+      body: { code: "permission-denied" },
+    });
+    expect(harness.imported.days.size).toBe(0);
+  });
+
+  it("legt Uploads unter dataDir/uploads ab und meldet sie", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const uploaded = await harness.upload(resolve(HELLO, "voltgate-addon.json"), "manifest.json");
+    expect(uploaded).toMatchObject({
+      name: "manifest.json",
+      path: expect.stringMatching(/uploads/),
+    });
+    expect(harness.kv.get("lastUpload")).toEqual({ name: "manifest.json", size: uploaded.size });
+  });
+
+  it("lehnt einen fehlgeschlagenen Start mit der Meldung ab", async () => {
+    await expect(createWorkerHarness(HELLO, { settings: { mode: "crash" } })).rejects.toThrow(
+      /crash requested/,
+    );
+  });
+});

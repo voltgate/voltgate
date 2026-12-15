@@ -1,0 +1,60 @@
+# Debian-Paket mit eigener Node-Runtime unter /opt/voltgate/node (arm64 für den Pi 5, amd64)
+# Vorlage für scripts/release.mjs, das ${ARCH} (Debian-Architektur) und ${VERSION} (Debian-Schreibweise)
+# ersetzt und dist/nfpm-<arch>.yaml an nfpm übergibt
+name: voltgate
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: none
+section: net
+priority: optional
+maintainer: voltgate maintainers <voltgate@invalid>
+homepage: https://github.com/voltgate-pi/voltgate
+description: |
+  Energy management for PV, home battery, wallbox and smart plugs with an
+  addon platform (devices, views, strategies). Runs as systemd service voltgate.
+license: Apache-2.0
+
+# Laufzeit-Bibliotheken der offiziellen Node-Binaries (ldd), kein Paket nodejs
+depends:
+  - libc6
+  - libstdc++6
+  - libgcc-s1
+  - libatomic1
+
+deb:
+  compression: xz
+
+contents:
+  - src: dist/package-${ARCH}/opt/voltgate/
+    dst: /opt/voltgate/
+    type: tree
+  - src: packaging/voltgate
+    dst: /usr/bin/voltgate
+    file_info:
+      mode: 0755
+  - src: packaging/voltgate.service
+    dst: /usr/lib/systemd/system/voltgate.service
+  # Root-Updater für Updates aus der Oberfläche (Path-Unit überwacht die Anforderung des Dienstes)
+  - src: packaging/voltgate-update.service
+    dst: /usr/lib/systemd/system/voltgate-update.service
+  - src: packaging/voltgate-update.path
+    dst: /usr/lib/systemd/system/voltgate-update.path
+  - src: packaging/config.json
+    dst: /etc/voltgate/config.json
+    type: config|noreplace
+  # Lizenz und Fremdlizenzen wie bei Debian üblich unter /usr/share/doc
+  - src: LICENSE
+    dst: /usr/share/doc/voltgate/LICENSE
+  - src: NOTICE
+    dst: /usr/share/doc/voltgate/NOTICE
+  - src: THIRD_PARTY_NOTICES.md
+    dst: /usr/share/doc/voltgate/THIRD_PARTY_NOTICES.md
+  - src: dist/node/${ARCH}/LICENSE
+    dst: /usr/share/doc/voltgate/node-LICENSE
+
+scripts:
+  preinstall: packaging/scripts/preinstall.sh
+  postinstall: packaging/scripts/postinstall.sh
+  preremove: packaging/scripts/preremove.sh
+  postremove: packaging/scripts/postremove.sh

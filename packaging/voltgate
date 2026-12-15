@@ -1,0 +1,23 @@
+#!/bin/sh
+# CLI des Pakets, z. B. `sudo voltgate reset-password`. Läuft als Dienst-User voltgate, damit die Dateien unter
+# /var/lib/voltgate weiter voltgate gehören.
+set -e
+
+NODE=/opt/voltgate/node/bin/node
+MAIN=/opt/voltgate/app/main.mjs
+CONFIG=/etc/voltgate/config.json
+
+case "$1" in
+  reset-password) ;;
+  *)
+    echo "Aufruf: voltgate reset-password" >&2
+    echo "Der Dienst selbst läuft über systemd: systemctl status voltgate" >&2
+    exit 2
+    ;;
+esac
+
+export NODE_ENV=production
+if [ "$(id -u)" = "0" ]; then
+  exec runuser -u voltgate -- "$NODE" "$MAIN" "$@" --config "$CONFIG"
+fi
+exec "$NODE" "$MAIN" "$@" --config "$CONFIG"

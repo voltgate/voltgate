@@ -1,0 +1,44 @@
+{
+  "name": "Strategie Ladeplan",
+  "description": "Lädt bis zu einer Uhrzeit eine bestimmte Energiemenge – mit PV-Überschuss und dem Rest in günstigen Netz-Zeiten",
+  "strategy": {
+    "name": "Ladeplan",
+    "description": "Energie bis zu einer Uhrzeit, einmalig oder an Wochentagen"
+  },
+  "field": {
+    "energyKwh": "Energie",
+    "deadline": "Fertig bis",
+    "power": "Ladeleistung"
+  },
+  "help": {
+    "energyKwh": "So viel soll der Verbraucher bis „Fertig bis“ aufnehmen; 0 = aus",
+    "deadline": "Uhrzeit (HH:MM) in der Zeitzone der Anlage. Ohne Wochentag gilt der Plan einmalig für das nächste Mal",
+    "power": "Leer = Höchstleistung der Wallbox bzw. gemessene Leistung des Geräts"
+  },
+  "day": {
+    "mon": "Mo",
+    "tue": "Di",
+    "wed": "Mi",
+    "thu": "Do",
+    "fri": "Fr",
+    "sat": "Sa",
+    "sun": "So"
+  },
+  "reason": {
+    "gridSlot": "Ladeplan: {energy} kWh bis {deadline}"
+  },
+  "event": {
+    "missed": "Ladeplan für {consumer} verfehlt: {delivered} von {energy} kWh"
+  },
+  "summary": {
+    "off": "Nicht aktiv",
+    "plan": "{energy} kWh bis {deadline}",
+    "waiting": "Beginnt 24 h vor der Deadline",
+    "expected": "voraussichtlich {pv} kWh PV, {grid} kWh Netz",
+    "gridFrom": "ab {time}",
+    "done": "Ziel erreicht",
+    "progress": "Geladen {delivered} von {energy} kWh",
+    "noPower": "Ladeleistung unbekannt – bitte angeben",
+    "closed": "Deadline vorbei"
+  }
+}

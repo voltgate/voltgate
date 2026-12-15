@@ -1,0 +1,116 @@
+import type { Page } from "@playwright/test";
+import type { SiteNode } from "@voltgate/sdk/schema";
+import { expect, test } from "../helpers/fixtures.js";
+import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import type { StartedCore } from "../helpers/start-core.js";
+
+/** Winternacht 01:45 Ortszeit (Berlin); 1 s echte Zeit = 1 min Core-Zeit */
+test.use({ coreArgs: ["--time-scale", "60", "--start-time", "2026-01-10T01:45:00+01:00"] });
+
+function apiOf(page: Page, core: StartedCore) {
+  const url = (path: string) => `${core.url}${path}`;
+  return {
+    put: async (path: string, data: object) => {
+      const response = await page.request.put(url(path), sameOrigin(core, data));
+      expect(response.ok(), await response.text()).toBe(true);
+      return response.json() as Promise<unknown>;
+    },
+    get: async <T>(path: string) => (await (await page.request.get(url(path))).json()) as T,
+  };
+}
+
+type Api = ReturnType<typeof apiOf>;
+
+const node = (id: string, type: SiteNode["type"], device: string, capability: string) => ({
+  ...{ id, type, name: id, parent: type === "grid" ? null : "netz" },
+  ...{ device, capability, settings: {} },
+});
+
+/** Wert eines Datenpunkts des Geräts */
+async function datapoint(api: Api, device: string, capability: string, key: string) {
+  const detail = await api.get<{
+    datapoints: { capability: string; key: string; value: unknown }[];
+  }>(`/api/v1/devices/${device}`);
+  return detail.datapoints.find((d) => d.capability === capability && d.key === key)?.value;
+}
+
+/** Netz, Haus, Heizstab, Speicher, Wallbox und Tarif mit günstiger Stunde 02:00–03:00 */
+async function plant(page: Page, core: StartedCore) {
+  const api = apiOf(page, core);
+  await api.put("/api/v1/settings/system", { timezone: "Europe/Berlin" });
+  for (const addon of ["strategy-tariff", "strategy-battery"]) {
+    await api.put(`/api/v1/addons/${addon}/enabled`, { enabled: true, confirm: true });
+  }
+  const prices = Array.from({ length: 24 }, (_, hour) => (hour === 2 ? 5 : 30));
+  await createDevice(page, core, "sim-tariff", "Tarif", { prices });
+  const ids = {
+    grid: await createDevice(page, core, "sim-grid", "Netzzähler"),
+    house: await createDevice(page, core, "sim-house", "Hauslast"),
+    heater: await createDevice(page, core, "sim-switch", "Heizstab", { power: 2000 }),
+    battery: await createDevice(page, core, "sim-battery", "Speicher", { soc: 60 }),
+    wallbox: await createDevice(page, core, "sim-charger", "Wallbox"),
+  };
+  const nodes = [
+    node("netz", "grid", ids.grid, "meter.power@1"),
+    node("haus", "consumer", ids.house, "meter.power@1"),
+    node("heizstab", "consumer", ids.heater, "switch@1"),
+    node("speicher", "storage", ids.battery, "battery@1"),
+    node("wallbox", "consumer", ids.wallbox, "charger@1"),
+  ];
+  await api.put("/api/v1/site", { version: 0, nodes });
+  await api.put("/api/v1/control/settings", { dryRun: false });
+  return { api, ids };
+}
+
+test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wallbox-Ladung", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  const { api, ids } = await plant(page, core);
+  const target = (strategy: string, nodeId: string) =>
+    `/api/v1/strategies/${strategy}/targets/${nodeId}`;
+  await api.put(target("strategy-tariff/tariff", "heizstab"), {
+    enabled: true,
+    config: { dailyHours: 1, deadline: "06:00" },
+  });
+  await api.put(target("strategy-battery/battery", "speicher"), {
+    enabled: true,
+    config: { holdWhile: ["wallbox"] },
+  });
+
+  // Vor 02:00 bleibt der Heizstab aus, in der günstigen Stunde geht er an
+  expect(await datapoint(api, ids.heater, "switch@1", "on")).toBe(false);
+  await expect
+    .poll(() => datapoint(api, ids.heater, "switch@1", "on"), { timeout: 45_000 })
+    .toBe(true);
+  await page.getByRole("navigation").getByRole("link", { name: "Verbraucher" }).click();
+  const heater = page.locator("[data-consumer=heizstab]");
+  await expect(heater.getByTestId("reason")).toContainText("Günstige Stunde (5 ct/kWh)");
+  await expect(heater.getByTestId("directive")).toContainText("Vorgabe: Strompreis");
+
+  // Kurzinfo der Strategie im Detail des Verbrauchers
+  await heater.getByRole("button", { name: "heizstab" }).click();
+  await expect(page.getByTestId("tariff-summary")).toHaveText("Sollzeiten 1 h bis 06:00");
+
+  // Speicher: normal, bis die Wallbox lädt; dann halten
+  expect(await datapoint(api, ids.battery, "battery.control@1", "mode")).toBe("normal");
+  await api.put("/api/v1/consumers/wallbox/mode", { mode: "on" });
+  await expect
+    .poll(() => datapoint(api, ids.wallbox, "charger@1", "status"), { timeout: 15_000 })
+    .toBe("charging");
+  await expect
+    .poll(() => datapoint(api, ids.battery, "battery.control@1", "mode"), { timeout: 15_000 })
+    .toBe("hold");
+  await api.put("/api/v1/consumers/wallbox/mode", { mode: "off" });
+  await expect
+    .poll(() => datapoint(api, ids.battery, "battery.control@1", "mode"), { timeout: 15_000 })
+    .toBe("normal");
+
+  // Reihenfolge der Strategien in Einstellungen → Regelung, Vorgaben im Entscheidungs-Log
+  await page.goto(`${core.url}/#/settings/control`);
+  const strategies = page.getByTestId("strategies");
+  await expect(strategies.locator("[data-strategy]")).toHaveCount(2);
+  await page.goto(`${core.url}/#/settings/control/decisions`);
+  await expect(page.getByTestId("decisions")).toContainText("Vorgabe Strompreis für heizstab");
+});

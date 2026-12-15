@@ -1,0 +1,13 @@
+{
+  "name": "Übersicht",
+  "description": "Startseite mit dem Energiefluss der Anlage und den Karten anderer Addons",
+  "nav": "Übersicht",
+  "flow": "Energiefluss",
+  "home": "Haus",
+  "noSite": "Noch keine Anlage eingerichtet. Ohne Netzanschluss im Anlagenbaum gibt es keinen Energiefluss.",
+  "setupSite": "Anlage einrichten",
+  "soc": "{soc} %",
+  "dryRun": "Probelauf (dry-run): Die Regelung sendet keine Befehle.",
+  "shadow": "Schattenbetrieb seit {days} Tagen · Entscheidungen (24 h): {decisions}",
+  "guide": "Checkliste für den Umstieg"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "__TITLE__",
+  "description": "Switches and measures a smart plug via its HTTP API.",
+  "type": { "switch": "__TITLE__ plug" },
+  "typeHelp": { "switch": "The plug must be reachable in the same network." },
+  "field": { "host": "Address", "port": "Port" },
+  "test": {
+    "ok": "Connected, current power {power} W",
+    "failed": "No connection: {error}"
+  }
+}

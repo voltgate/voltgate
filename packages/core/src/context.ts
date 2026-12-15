@@ -1,0 +1,54 @@
+// Dienste des Cores, die Server, Regelung und Addon-Host gemeinsam nutzen
+import type { Clock } from "@voltgate/sdk";
+import type { AddonManager } from "./addons/manager.js";
+import type { AuthService } from "./auth/service.js";
+import type { CoreConfig } from "./config.js";
+import type { Database } from "./db/database.js";
+import type { DeviceManager } from "./devices/device-registry.js";
+import type { SettingsRepo } from "./db/settings-repo.js";
+import type { I18nRegistry } from "./i18n/registry.js";
+import type { CoreLogger, LogRing } from "./logger.js";
+import type { EventHub } from "./server/events.js";
+import type { SiteService } from "./site/service.js";
+import type { ControlService } from "./control/service.js";
+import type { StrategyService } from "./control/strategies.js";
+import type { HistoryService } from "./history/service.js";
+import type { SystemSettingsService } from "./settings/system-settings.js";
+import type { DiscoveryService } from "./devices/discovery.js";
+import type { PlatformService } from "./platform/update-request.js";
+import type { EventBus } from "./events/bus.js";
+import type { CoreEventSources } from "./events/sources.js";
+import type { MarketplaceService } from "./catalog/service.js";
+
+export interface CoreContext {
+  config: CoreConfig;
+  clock: Clock;
+  logger: CoreLogger;
+  logRing: LogRing;
+  db: Database;
+  /** Messreihen und Sitzungen (`history.db`) */
+  historyDb: Database;
+  settings: SettingsRepo;
+  auth: AuthService;
+  events: EventHub;
+  i18n: I18nRegistry;
+  addons: AddonManager;
+  devices: DeviceManager;
+  site: SiteService;
+  control: ControlService;
+  /** Strategien aktiver Addons, Reihenfolge und Config pro Ziel */
+  strategies: StrategyService;
+  system: SystemSettingsService;
+  history: HistoryService;
+  discovery: DiscoveryService;
+  /** Ereignisse für Addons (Benachrichtigungen) */
+  bus: EventBus;
+  /** Core-Ereignisse: Gerät nicht erreichbar, Regelung pausiert, Update, Addon-Fehler */
+  eventSources: CoreEventSources;
+  /** Kataloge, Marketplace, Addon-Updates */
+  marketplace: MarketplaceService;
+  /** Plattform-Update (Release, Anforderung an den Root-Updater) */
+  platform: PlatformService;
+  /** Startzeit laut Core-Uhr */
+  startedAt: number;
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Overview",
+  "description": "Start page with the energy flow of the site and the cards of other addons",
+  "nav": "Overview",
+  "flow": "Energy flow",
+  "home": "Home",
+  "noSite": "No site set up yet. Without a grid connection in the site tree there is no energy flow.",
+  "setupSite": "Set up site",
+  "soc": "{soc} %",
+  "dryRun": "Dry run: control sends no commands.",
+  "shadow": "Shadow operation for {days} days · decisions (24 h): {decisions}",
+  "guide": "Migration checklist"
+}

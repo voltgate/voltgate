@@ -1,0 +1,1746 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "voltgate WebSocket API",
+    "version": "1.0.0-beta.16"
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "ws": {
+      "address": "/api/v1/ws",
+      "messages": [
+        {
+          "$ref": "#/components/messages/subscribe"
+        },
+        {
+          "$ref": "#/components/messages/unsubscribe"
+        },
+        {
+          "$ref": "#/components/messages/hello"
+        },
+        {
+          "$ref": "#/components/messages/systemEvent"
+        },
+        {
+          "$ref": "#/components/messages/addonsEvent"
+        },
+        {
+          "$ref": "#/components/messages/datapointsEvent"
+        },
+        {
+          "$ref": "#/components/messages/siteEvent"
+        },
+        {
+          "$ref": "#/components/messages/siteLiveEvent"
+        },
+        {
+          "$ref": "#/components/messages/controlEvent"
+        },
+        {
+          "$ref": "#/components/messages/consumersEvent"
+        },
+        {
+          "$ref": "#/components/messages/discoveryEvent"
+        },
+        {
+          "$ref": "#/components/messages/error"
+        }
+      ]
+    }
+  },
+  "operations": {
+    "send": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ws"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ws/messages/subscribe"
+        },
+        {
+          "$ref": "#/channels/ws/messages/unsubscribe"
+        }
+      ]
+    },
+    "receive": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ws"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ws/messages/hello"
+        },
+        {
+          "$ref": "#/channels/ws/messages/systemEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/addonsEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/datapointsEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/siteEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/siteLiveEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/controlEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/consumersEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/discoveryEvent"
+        },
+        {
+          "$ref": "#/channels/ws/messages/error"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "subscribe": {
+        "name": "subscribe",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "subscribe"
+            },
+            "topic": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "system"
+                },
+                {
+                  "type": "string",
+                  "const": "addons"
+                },
+                {
+                  "type": "string",
+                  "const": "datapoints"
+                },
+                {
+                  "type": "string",
+                  "const": "site"
+                },
+                {
+                  "type": "string",
+                  "const": "site.live"
+                },
+                {
+                  "type": "string",
+                  "const": "control"
+                },
+                {
+                  "type": "string",
+                  "const": "consumers"
+                },
+                {
+                  "type": "string",
+                  "const": "discovery"
+                }
+              ]
+            },
+            "filter": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "string",
+                  "maxLength": 63
+                },
+                "capability": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "unsubscribe": {
+        "name": "unsubscribe",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsubscribe"
+            },
+            "topic": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "system"
+                },
+                {
+                  "type": "string",
+                  "const": "addons"
+                },
+                {
+                  "type": "string",
+                  "const": "datapoints"
+                },
+                {
+                  "type": "string",
+                  "const": "site"
+                },
+                {
+                  "type": "string",
+                  "const": "site.live"
+                },
+                {
+                  "type": "string",
+                  "const": "control"
+                },
+                {
+                  "type": "string",
+                  "const": "consumers"
+                },
+                {
+                  "type": "string",
+                  "const": "discovery"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "hello": {
+        "name": "hello",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "api",
+            "version"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "api": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "systemEvent": {
+        "name": "systemEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "system"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "status",
+                "version",
+                "api",
+                "uptime",
+                "cycle",
+                "dryRun"
+              ],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "ok"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "api": {
+                  "type": "string"
+                },
+                "uptime": {
+                  "type": "integer",
+                  "description": "Sekunden seit dem Start"
+                },
+                "cycle": {
+                  "type": "object",
+                  "required": [
+                    "lastAt",
+                    "durationMs",
+                    "skipped",
+                    "count"
+                  ],
+                  "properties": {
+                    "lastAt": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "durationMs": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "dryRun": {
+                  "type": "boolean",
+                  "description": "Regelung sendet keine Befehle"
+                }
+              }
+            }
+          }
+        }
+      },
+      "addonsEvent": {
+        "name": "addonsEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "addons"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "addons"
+              ],
+              "properties": {
+                "addons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "enabled",
+                      "status"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "status": {
+                        "type": "object",
+                        "required": [
+                          "state",
+                          "error",
+                          "restarts",
+                          "nextRetryAt"
+                        ],
+                        "properties": {
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "disabled"
+                              },
+                              {
+                                "type": "string",
+                                "const": "starting"
+                              },
+                              {
+                                "type": "string",
+                                "const": "running"
+                              },
+                              {
+                                "type": "string",
+                                "const": "restarting"
+                              },
+                              {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              {
+                                "type": "string",
+                                "const": "stopped"
+                              }
+                            ]
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "restarts": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "nextRetryAt": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "datapointsEvent": {
+        "name": "datapointsEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "datapoints"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "datapoints"
+              ],
+              "properties": {
+                "datapoints": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "device",
+                      "capability",
+                      "key",
+                      "value",
+                      "ts",
+                      "quality"
+                    ],
+                    "properties": {
+                      "device": {
+                        "type": "string"
+                      },
+                      "capability": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                        "maxLength": 80
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {},
+                      "unit": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "W"
+                          },
+                          {
+                            "type": "string",
+                            "const": "Wh"
+                          },
+                          {
+                            "type": "string",
+                            "const": "A"
+                          },
+                          {
+                            "type": "string",
+                            "const": "V"
+                          },
+                          {
+                            "type": "string",
+                            "const": "%"
+                          },
+                          {
+                            "type": "string",
+                            "const": "ct/kWh"
+                          },
+                          {
+                            "type": "string",
+                            "const": "s"
+                          },
+                          {
+                            "type": "string",
+                            "const": "Hz"
+                          },
+                          {
+                            "type": "string",
+                            "const": "°C"
+                          }
+                        ]
+                      },
+                      "ts": {
+                        "type": "number"
+                      },
+                      "quality": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "good"
+                          },
+                          {
+                            "type": "string",
+                            "const": "stale"
+                          },
+                          {
+                            "type": "string",
+                            "const": "error"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "siteEvent": {
+        "name": "siteEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "site"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "version",
+                "nodes"
+              ],
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "type",
+                      "name",
+                      "parent",
+                      "settings"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "type": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "grid"
+                          },
+                          {
+                            "type": "string",
+                            "const": "producer"
+                          },
+                          {
+                            "type": "string",
+                            "const": "storage"
+                          },
+                          {
+                            "type": "string",
+                            "const": "consumer"
+                          },
+                          {
+                            "type": "string",
+                            "const": "measurement"
+                          },
+                          {
+                            "type": "string",
+                            "const": "circuit"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "parent": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "device": {
+                        "type": "string",
+                        "maxLength": 63
+                      },
+                      "capability": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                        "maxLength": 80
+                      },
+                      "settings": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^.*$": {}
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "maxItems": 200
+                }
+              }
+            }
+          }
+        }
+      },
+      "siteLiveEvent": {
+        "name": "siteLiveEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "site.live"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "ts",
+                "home",
+                "nodes"
+              ],
+              "properties": {
+                "ts": {
+                  "type": "number"
+                },
+                "home": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "type",
+                      "name",
+                      "parent",
+                      "power",
+                      "quality"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "type": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "grid"
+                          },
+                          {
+                            "type": "string",
+                            "const": "producer"
+                          },
+                          {
+                            "type": "string",
+                            "const": "storage"
+                          },
+                          {
+                            "type": "string",
+                            "const": "consumer"
+                          },
+                          {
+                            "type": "string",
+                            "const": "measurement"
+                          },
+                          {
+                            "type": "string",
+                            "const": "circuit"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "parent": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "power": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "soc": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "quality": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "good"
+                              },
+                              {
+                                "type": "string",
+                                "const": "stale"
+                              },
+                              {
+                                "type": "string",
+                                "const": "error"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "controlEvent": {
+        "name": "controlEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "control"
+            },
+            "payload": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "cycle",
+                    "ts",
+                    "dryRun",
+                    "inputs",
+                    "decisions",
+                    "directives",
+                    "batteries",
+                    "pause"
+                  ],
+                  "properties": {
+                    "cycle": {
+                      "type": "integer"
+                    },
+                    "ts": {
+                      "type": "number"
+                    },
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "inputs": {
+                      "type": "object",
+                      "required": [
+                        "grid",
+                        "pv",
+                        "battery",
+                        "reserve",
+                        "available"
+                      ],
+                      "properties": {
+                        "grid": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pv": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "battery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "power",
+                                "soc",
+                                "priorityUntilSoc"
+                              ],
+                              "properties": {
+                                "power": {
+                                  "type": "number"
+                                },
+                                "soc": {
+                                  "type": "number"
+                                },
+                                "priorityUntilSoc": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reserve": {
+                          "type": "number"
+                        },
+                        "available": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "consumer",
+                          "action",
+                          "changed",
+                          "reason"
+                        ],
+                        "properties": {
+                          "consumer": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          "action": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "on"
+                              },
+                              {
+                                "type": "string",
+                                "const": "off"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "type": "number"
+                          },
+                          "phases": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "const": 1
+                              },
+                              {
+                                "type": "number",
+                                "const": 3
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean",
+                            "description": "Weicht vom bisherigen Zustand ab (Befehl nötig)"
+                          },
+                          "reason": {
+                            "type": "object",
+                            "required": [
+                              "key"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "params": {
+                                "type": "object",
+                                "patternProperties": {
+                                  "^.*$": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "directives": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "target",
+                          "kind",
+                          "until",
+                          "reason",
+                          "addon",
+                          "strategy",
+                          "name"
+                        ],
+                        "properties": {
+                          "target": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "force-on"
+                              },
+                              {
+                                "type": "string",
+                                "const": "force-off"
+                              },
+                              {
+                                "type": "string",
+                                "const": "min-power"
+                              },
+                              {
+                                "type": "string",
+                                "const": "battery-mode"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": "normal"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "hold"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "charge"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "until": {
+                            "type": "number"
+                          },
+                          "reason": {
+                            "type": "object",
+                            "required": [
+                              "key"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "params": {
+                                "type": "object",
+                                "patternProperties": {
+                                  "^.*$": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "addon": {
+                            "type": "string"
+                          },
+                          "strategy": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "i18n key of the strategy name"
+                          }
+                        }
+                      }
+                    },
+                    "batteries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "storage",
+                          "mode",
+                          "changed",
+                          "reason"
+                        ],
+                        "properties": {
+                          "storage": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          "mode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "normal"
+                              },
+                              {
+                                "type": "string",
+                                "const": "hold"
+                              },
+                              {
+                                "type": "string",
+                                "const": "charge"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "object",
+                            "required": [
+                              "key"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "params": {
+                                "type": "object",
+                                "patternProperties": {
+                                  "^.*$": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "pause": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "key"
+                          ],
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            "params": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Grund, warum die Regelung nicht verteilt (z. B. Netzwert fehlt), sonst null"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "consumersEvent": {
+        "name": "consumersEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "consumers"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "dryRun",
+                "consumers"
+              ],
+              "properties": {
+                "dryRun": {
+                  "type": "boolean"
+                },
+                "consumers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "kind",
+                      "device",
+                      "priority",
+                      "mode",
+                      "on",
+                      "power",
+                      "quality",
+                      "current",
+                      "learnedPower",
+                      "sessionEnergy",
+                      "reason",
+                      "reachable",
+                      "manual",
+                      "circuits",
+                      "directive"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "switch"
+                          },
+                          {
+                            "type": "string",
+                            "const": "charger"
+                          },
+                          {
+                            "type": "string",
+                            "const": "meter"
+                          }
+                        ]
+                      },
+                      "device": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "priority": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "mode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "off"
+                          },
+                          {
+                            "type": "string",
+                            "const": "smart"
+                          },
+                          {
+                            "type": "string",
+                            "const": "on"
+                          }
+                        ]
+                      },
+                      "on": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "power": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "quality": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "good"
+                              },
+                              {
+                                "type": "string",
+                                "const": "stale"
+                              },
+                              {
+                                "type": "string",
+                                "const": "error"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "current": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Ladestrom [A] der Wallbox"
+                      },
+                      "learnedPower": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sessionEnergy": {
+                        "type": "number",
+                        "description": "Energie seit dem Einschalten [Wh]"
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "key"
+                            ],
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "params": {
+                                "type": "object",
+                                "patternProperties": {
+                                  "^.*$": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reachable": {
+                        "type": "boolean",
+                        "description": "Zustand des Geräts ist aktuell (Qualität `good`)"
+                      },
+                      "manual": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "mode",
+                              "since",
+                              "until"
+                            ],
+                            "properties": {
+                              "mode": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": "on"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "off"
+                                  }
+                                ]
+                              },
+                              "since": {
+                                "type": "number"
+                              },
+                              "until": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "circuits": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Namen der Stromkreise und des Netzanschlusses mit Grenzen auf dem Pfad"
+                      },
+                      "directive": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "target",
+                              "kind",
+                              "until",
+                              "reason",
+                              "addon",
+                              "strategy",
+                              "name"
+                            ],
+                            "properties": {
+                              "target": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": "force-on"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "force-off"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "min-power"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "battery-mode"
+                                  }
+                                ]
+                              },
+                              "value": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": "normal"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "hold"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "charge"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              "until": {
+                                "type": "number"
+                              },
+                              "reason": {
+                                "type": "object",
+                                "required": [
+                                  "key"
+                                ],
+                                "properties": {
+                                  "key": {
+                                    "type": "string",
+                                    "maxLength": 120
+                                  },
+                                  "params": {
+                                    "type": "object",
+                                    "patternProperties": {
+                                      "^.*$": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "addon": {
+                                "type": "string"
+                              },
+                              "strategy": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "i18n key of the strategy name"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Wirksame Vorgabe einer Strategie im letzten Zyklus"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "discoveryEvent": {
+        "name": "discoveryEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "discovery"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "entries",
+                "scanning",
+                "lastScan"
+              ],
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "addon",
+                      "found",
+                      "type",
+                      "name",
+                      "host",
+                      "config",
+                      "details"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "addon": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                      },
+                      "found": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "host": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "mac": {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "config": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^.*$": {}
+                        }
+                      },
+                      "details": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^.*$": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "scanning": {
+                  "type": "boolean"
+                },
+                "lastScan": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "name": "error",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "code",
+            "message"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "error"
+            },
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

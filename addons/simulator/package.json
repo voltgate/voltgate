@@ -1,0 +1,15 @@
+{
+  "name": "@voltgate/addon-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Virtual site (grid, PV, battery, wallbox, smart plugs, house) for development and tests; bundled, inactive",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build"
+  },
+  "devDependencies": {
+    "@voltgate/cli": "*",
+    "@voltgate/sdk": "*"
+  }
+}

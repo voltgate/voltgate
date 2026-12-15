@@ -1,0 +1,13 @@
+{
+  "info": {
+    "title": "voltgate import map",
+    "lit": "3"
+  },
+  "imports": {
+    "lit": "/vendor/<core-version>/lit/index.js",
+    "lit/": "/vendor/<core-version>/lit/",
+    "@voltgate/ui": "/vendor/<core-version>/voltgate-ui.js",
+    "@voltgate/sdk/view": "/vendor/<core-version>/voltgate-sdk-view.js",
+    "addon:<addon-id>/": "/addons/<addon-id>/<version>/"
+  }
+}

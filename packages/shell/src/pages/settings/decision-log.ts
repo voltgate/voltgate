@@ -1,0 +1,212 @@
+// Entscheidungs-Log: pro Zyklus Eingangswerte, Vorgaben und Entscheidungen mit übersetzter Begründung
+import type {
+  AppliedDirective,
+  BatteryDecision,
+  Decision,
+  DecisionEntry,
+  DecisionList,
+  Site,
+} from "@voltgate/sdk/schema";
+import { formatValue } from "@voltgate/ui";
+import { css, html, LitElement, nothing } from "lit";
+import { api } from "../../api.js";
+import { errorText } from "../../errors.js";
+import { store, StoreController, t } from "../../store.js";
+import { pageStyles } from "../../styles.js";
+
+/** Höchstens so viele Einträge anzeigen (neueste zuerst) */
+const MAX_ROWS = 200;
+
+export class DecisionLogPage extends LitElement {
+  static override properties = {
+    entries: { state: true },
+    names: { state: true },
+    consumers: { state: true },
+    consumer: { state: true },
+    error: { state: true },
+  };
+  static override styles = [
+    pageStyles,
+    css`
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--voltgate-space-3);
+      }
+      ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: var(--voltgate-space-3);
+      }
+      li.entry {
+        border-top: 1px solid var(--voltgate-color-border);
+        padding-top: var(--voltgate-space-2);
+      }
+      .inputs {
+        color: var(--voltgate-color-muted);
+        font-size: var(--voltgate-font-size-sm);
+      }
+      ul {
+        margin: var(--voltgate-space-1) 0 0;
+        padding-left: var(--voltgate-space-4);
+      }
+    `,
+  ];
+  declare entries: DecisionEntry[];
+  /** Namen aller Knoten; die Filterliste zeigt nur Verbraucher */
+  declare names: Map<string, string>;
+  declare consumers: string[];
+  declare consumer: string;
+  declare error: string;
+
+  constructor() {
+    super();
+    new StoreController(this);
+    this.entries = [];
+    this.names = new Map();
+    this.consumers = [];
+    this.consumer = "";
+    this.error = "";
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    void this.load();
+  }
+
+  override render() {
+    return html`<voltgate-card heading=${t("shell.control.decisions")}>
+      <div class="stack">
+        ${this.renderToolbar()}
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${
+          this.entries.length === 0
+            ? html`<p class="hint">${t("shell.control.noDecisions")}</p>`
+            : html`<ol data-testid="decisions">
+                ${this.entries.slice(0, MAX_ROWS).map((e) => this.renderEntry(e))}
+              </ol>`
+        }
+      </div>
+    </voltgate-card>`;
+  }
+
+  private renderToolbar() {
+    const onFilter = (event: Event) => {
+      this.consumer = (event.target as HTMLSelectElement).value;
+      void this.load();
+    };
+    return html`<div class="toolbar">
+      <a href="#/settings/control">${t("shell.back")}</a>
+      <label>
+        ${t("shell.control.filter")}
+        <select @change=${onFilter}>
+          <option value="">${t("shell.control.allConsumers")}</option>
+          ${this.consumers.map((id) => html`<option value=${id} ?selected=${id === this.consumer}>${this.nameOf(id)}</option>`)}
+        </select>
+      </label>
+      <voltgate-button @click=${() => void this.load()}
+        >${t("shell.control.refresh")}</voltgate-button
+      >
+    </div>`;
+  }
+
+  private renderEntry(entry: DecisionEntry) {
+    const time = new Date(entry.ts).toLocaleTimeString(store.i18n.locale);
+    const repeats =
+      entry.repeats > 0 ? ` · ${t("shell.control.repeats", { count: entry.repeats })}` : "";
+    return html`<li class="entry" data-cycle=${entry.cycle}>
+      <strong>${time}</strong
+      >${repeats}${entry.dryRun ? html` · <voltgate-badge variant="warning">dry-run</voltgate-badge>` : nothing}
+      <div class="inputs">${this.inputsText(entry)}</div>
+      <ul>
+        ${entry.directives.map((directive) => this.renderDirective(directive))}
+        ${entry.decisions.map((decision) => this.renderDecision(decision))}
+        ${entry.batteries.map((battery) => this.renderBattery(battery))}
+      </ul>
+    </li>`;
+  }
+
+  /** „Vorgabe Strompreis für Heizstab: Einschalten bis 13:15 – Günstige Stunde …“ */
+  private renderDirective(directive: AppliedDirective) {
+    const value = typeof directive.value === "number" ? ` ${directive.value} W` : "";
+    const kind =
+      directive.kind === "battery-mode" ? `mode.${String(directive.value)}` : directive.kind;
+    const params = {
+      strategy: t(directive.name),
+      target: this.nameOf(directive.target),
+      action: `${t(`shell.control.directive.${kind}`)}${value}`,
+      time: new Date(directive.until).toLocaleTimeString(store.i18n.locale),
+    };
+    return html`<li class="hint" data-directive=${directive.target}>
+      ${t("shell.control.directive.text", params)} –
+      ${t(directive.reason.key, directive.reason.params)}
+    </li>`;
+  }
+
+  private renderBattery(battery: BatteryDecision) {
+    const marker = battery.changed ? "▶ " : "";
+    const mode = t(`shell.control.directive.mode.${battery.mode}`);
+    return html`<li data-storage=${battery.storage}>
+      ${marker}<strong>${this.nameOf(battery.storage)}</strong>: ${mode} –
+      ${t(battery.reason.key, battery.reason.params)}
+    </li>`;
+  }
+
+  private nameOf(id: string): string {
+    return this.names.get(id) ?? id;
+  }
+
+  private renderDecision(decision: Decision) {
+    const name = this.nameOf(decision.consumer);
+    const action = t(`core.control.mode.${decision.action}`);
+    const value = decision.value === undefined ? "" : ` ${decision.value} A`;
+    const marker = decision.changed ? "▶ " : "";
+    return html`<li data-consumer=${decision.consumer}>
+      ${marker}<strong>${name}</strong>: ${action}${value} –
+      ${t(decision.reason.key, decision.reason.params)}
+    </li>`;
+  }
+
+  private inputsText(entry: DecisionEntry): string {
+    const watts = (value: number | null) => {
+      const formatted = formatValue(value, "W", store.i18n.locale);
+      return `${formatted.number} ${formatted.unit}`;
+    };
+    const { grid, pv, battery, available } = entry.inputs;
+    const parts = [
+      t("shell.control.input.grid", { value: watts(grid) }),
+      t("shell.control.input.pv", { value: watts(pv) }),
+      t("shell.control.input.available", { value: watts(available) }),
+    ];
+    if (battery)
+      parts.push(
+        t("shell.control.input.battery", {
+          value: watts(battery.power),
+          soc: Math.round(battery.soc),
+        }),
+      );
+    return parts.join(" · ");
+  }
+
+  /** Fehlergrenze: Log und Namen der Knoten laden */
+  private async load(): Promise<void> {
+    try {
+      const query = this.consumer ? `?consumer=${encodeURIComponent(this.consumer)}` : "";
+      const [log, site] = await Promise.all([
+        api<DecisionList>(`/api/v1/control/decisions${query}`),
+        api<Site>("/api/v1/site"),
+      ]);
+      this.entries = log.entries;
+      this.names = new Map(site.nodes.map((node) => [node.id, node.name]));
+      this.consumers = site.nodes.filter((n) => n.type === "consumer").map((n) => n.id);
+      this.error = "";
+    } catch (err) {
+      this.error = errorText(err);
+    }
+  }
+}
+
+customElements.define("voltgate-decision-log", DecisionLogPage);

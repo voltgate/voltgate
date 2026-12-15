@@ -1,0 +1,10 @@
+{
+  "name": "__TITLE__",
+  "description": "Card with grid, PV and home consumption.",
+  "card": {
+    "title": "__TITLE__",
+    "grid": "Grid",
+    "pv": "PV",
+    "home": "Home"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "@voltgate/create-addon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Create a voltgate addon project from a template (device, strategy, view, locale)",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "bin": {
+    "create-addon": "./dist/create-addon.mjs"
+  },
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "templates",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs && tsc -p tsconfig.build.json"
+  }
+}

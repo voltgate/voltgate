@@ -1,0 +1,83 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/sdk"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/cli"
+    },
+    {
+      "path": "packages/create-addon"
+    },
+    {
+      "path": "packages/updater"
+    },
+    {
+      "path": "addons/hello-worker"
+    },
+    {
+      "path": "addons/simulator"
+    },
+    {
+      "path": "addons/view-overview"
+    },
+    {
+      "path": "addons/view-site"
+    },
+    {
+      "path": "addons/view-consumers"
+    },
+    {
+      "path": "addons/view-history"
+    },
+    {
+      "path": "addons/shelly"
+    },
+    {
+      "path": "addons/tapo"
+    },
+    {
+      "path": "addons/tibber"
+    },
+    {
+      "path": "addons/lg-ess"
+    },
+    {
+      "path": "addons/goe"
+    },
+    {
+      "path": "addons/strategy-tariff"
+    },
+    {
+      "path": "addons/strategy-battery"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/shell"
+    },
+    {
+      "path": "e2e"
+    },
+    {
+      "path": "packaging"
+    },
+    {
+      "path": "addons/forecast-solar"
+    },
+    {
+      "path": "addons/strategy-plan"
+    },
+    {
+      "path": "addons/evcc-import"
+    },
+    {
+      "path": "addons/notify"
+    }
+  ]
+}

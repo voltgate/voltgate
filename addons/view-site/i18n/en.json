@@ -1,0 +1,58 @@
+{
+  "name": "Site",
+  "description": "Editor for the site tree: grid connection, producers, storage, consumers, measurement points and circuits",
+  "nav": "Site",
+  "title": "Site tree",
+  "loading": "Loading …",
+  "empty": "No grid connection yet. The grid connection is the root of the site; everything else hangs below it.",
+  "createGrid": "Create grid connection",
+  "add": "Add node",
+  "edit": "Edit",
+  "remove": "Delete",
+  "apply": "Apply",
+  "cancel": "Cancel",
+  "save": "Save",
+  "discard": "Discard",
+  "reload": "Reload",
+  "saved": "Saved (version {version}).",
+  "unsaved": "Unsaved changes",
+  "move": "Move",
+  "field": {
+    "name": "Name",
+    "type": "Kind",
+    "parent": "Attached to",
+    "capability": "Binding",
+    "device": "Device",
+    "maxCurrent": "Maximum current per phase",
+    "maxPower": "Maximum power",
+    "priorityUntilSoc": "Battery priority up to"
+  },
+  "type": {
+    "grid": "Grid connection",
+    "producer": "Producer",
+    "storage": "Storage",
+    "consumer": "Consumer",
+    "measurement": "Measurement point",
+    "circuit": "Circuit"
+  },
+  "issue": {
+    "grid-missing": "The grid connection is missing.",
+    "grid-duplicate": "There can only be one grid connection.",
+    "duplicate": "This id exists twice.",
+    "grid-parent": "The grid connection is not attached to another node.",
+    "parent-missing": "The node must be attached to another node.",
+    "parent-unknown": "The parent node is missing.",
+    "parent-invalid": "Nodes can only be attached to the grid connection, a circuit or a measurement point.",
+    "cycle": "The node is attached in a cycle.",
+    "device-missing": "Please choose a device.",
+    "capability-missing": "Please choose a binding.",
+    "capability-invalid": "This binding does not fit the kind of node.",
+    "device-unknown": "The device no longer exists.",
+    "capability-not-provided": "The device does not offer this binding.",
+    "settings-invalid": "The limits of the circuit are invalid.",
+    "device-duplicate": "This device is already attached to another node with the same binding."
+  },
+  "help": {
+    "priorityUntilSoc": "Below this state of charge the charging power belongs to the battery (default 50 %)"
+  }
+}

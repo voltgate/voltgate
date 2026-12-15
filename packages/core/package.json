@@ -1,0 +1,30 @@
+{
+  "name": "@voltgate/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "voltgate backend: API, control loop, addon runtime",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^11.0.0",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/type-provider-typebox": "^6.3.1",
+    "@fastify/websocket": "^11.3.8",
+    "@voltgate/sdk": "*",
+    "@voltgate/ui": "*",
+    "ajv-formats": "^3.0.1",
+    "bonjour-service": "^1.4.4",
+    "fastify": "^5.12.9",
+    "fflate": "^0.8.4",
+    "lit": "^3.3.3",
+    "typebox": "^1.4.9"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1",
+    "ws": "^8.23.2"
+  }
+}

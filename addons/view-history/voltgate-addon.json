@@ -1,0 +1,19 @@
+{
+  "id": "view-history",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "view-history.name",
+  "description": "view-history.description",
+  "engines": { "voltgate": "^1.0.0-beta" },
+  "categories": ["view"],
+  "views": [
+    {
+      "slot": "page",
+      "module": "views/history.js",
+      "element": "view-history-page",
+      "label": "view-history.nav",
+      "icon": "chart",
+      "order": 20
+    }
+  ]
+}

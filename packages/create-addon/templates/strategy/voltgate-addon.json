@@ -1,0 +1,41 @@
+{
+  "id": "__ID__",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "name": "__ID__.name",
+  "description": "__ID__.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["function"],
+  "worker": "worker.mjs",
+  "strategies": [
+    {
+      "id": "window",
+      "name": "__ID__.strategy.name",
+      "description": "__ID__.strategy.description",
+      "uses": [],
+      "targets": ["consumer"],
+      "config": {
+        "consumer": {
+          "fields": [
+            {
+              "type": "string",
+              "key": "from",
+              "label": "__ID__.field.from",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "default": "22:00"
+            },
+            {
+              "type": "string",
+              "key": "to",
+              "label": "__ID__.field.to",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "default": "06:00"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

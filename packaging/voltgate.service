@@ -1,0 +1,49 @@
+[Unit]
+Description=voltgate energy management
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# READY=1 und WATCHDOG=1 kommen über systemd-notify (Unterprozess), daher NotifyAccess=all
+Type=notify
+NotifyAccess=all
+WatchdogSec=60
+TimeoutAbortSec=10s
+User=voltgate
+Group=voltgate
+ExecStart=/opt/voltgate/node/bin/node /opt/voltgate/app/main.mjs --config /etc/voltgate/config.json
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
+StateDirectory=voltgate
+StateDirectoryMode=0750
+# Sandbox wie evcc-addons.service; geprüft von packaging/test (systemd-analyze security).
+# Bewusst nicht: MemoryDenyWriteExecute (bricht den JIT von V8), PrivateUsers (bricht Port < 1024).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0027
+# Anforderung an den Root-Updater; "-": fehlt das Verzeichnis, startet der Dienst trotzdem (ohne Updates)
+ReadWritePaths=/var/lib/voltgate -/var/lib/voltgate-update/request
+
+[Install]
+WantedBy=multi-user.target

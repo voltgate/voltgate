@@ -1,0 +1,12 @@
+{
+  "id": "__ID__",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "name": "__ID__.name",
+  "description": "__ID__.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["locale"],
+  "locales": ["__LANG__"]
+}

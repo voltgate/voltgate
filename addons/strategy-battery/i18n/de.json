@@ -1,0 +1,36 @@
+{
+  "name": "Strategie Batterie",
+  "description": "Hält den Speicher, solange z. B. die Wallbox lädt, lädt ihn bei günstigem Strom aus dem Netz und gibt Verbraucher ab einem Ladestand frei",
+  "strategy": {
+    "name": "Batterie",
+    "description": "Speicher halten, Netzladen und Freigabe nach Ladestand"
+  },
+  "field": {
+    "holdWhile": "Halten, solange läuft",
+    "priceLimit": "Netzladen unter",
+    "targetSoc": "Netzladen bis",
+    "onAboveSoc": "Einschalten ab Ladestand",
+    "offBelowSoc": "Ausschalten unter Ladestand",
+    "storage": "Speicher"
+  },
+  "help": {
+    "holdWhile": "Solange einer dieser Verbraucher lädt bzw. läuft, entlädt der Speicher nicht",
+    "priceLimit": "Unter diesem Strompreis wird aus dem Netz geladen. Leer = aus",
+    "targetSoc": "Bis zu diesem Ladestand wird aus dem Netz geladen",
+    "onAboveSoc": "Ab diesem Ladestand darf der Verbraucher aus dem Speicher laufen",
+    "offBelowSoc": "Unter diesem Ladestand endet die Freigabe",
+    "storage": "Leer = Mittelwert aller Speicher"
+  },
+  "reason": {
+    "hold": "Speicher halten: {consumer} läuft",
+    "gridCharge": "Netzladen: {price} ct/kWh, Ladestand {soc} % unter {target} %",
+    "socAbove": "Speicher voll genug ({soc} %), an bis unter {off} %"
+  },
+  "summary": {
+    "off": "Nicht aktiv",
+    "none": "Aktiv, ohne Regeln",
+    "hold": "Halten bei {names}",
+    "charge": "Netzladen unter {limit} ct bis {target} %",
+    "soc": "An ab {on} %, aus unter {off} %"
+  }
+}

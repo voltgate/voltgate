@@ -1,0 +1,183 @@
+# Umstieg von evcc auf voltgate
+
+Diese Anleitung beschreibt den Wechsel von evcc (und evcc-addons) zu voltgate auf demselben
+Raspberry Pi. Beide laufen zuerst nebeneinander: evcc regelt weiter, voltgate entscheidet nur und
+protokolliert (Probelauf, `dryRun`). Erst wenn die Entscheidungen von voltgate passen, übernimmt voltgate
+die Regelung. Ein Rückweg zu evcc ist bis zum Schluss möglich.
+
+## Checkliste
+
+1. **voltgate installieren und einrichten.** Ist Port 80 belegt (evcc-addons), läuft voltgate automatisch
+   auf Port 8080. Geräte und Anlage einrichten, der Probelauf (`dryRun=true`) ist Standard.
+2. **Zähler für den Schattenbetrieb:** `tibber-pulse-local` statt `tibber-pulse-cloud` verwenden.
+3. **Mindestens 7 Tage beobachten** und das Entscheidungs-Log von voltgate mit evcc vergleichen.
+   Abweichungen begründen oder beheben.
+4. **Optional die Historie importieren** mit dem Addon `evcc-import`.
+5. **evcc und evcc-addons stoppen.** Vorher die evcc-Konfiguration (YAML) und die `evcc.db`
+   sichern.
+6. **voltgate auf Port 80 umstellen** und neu starten.
+7. **Probelauf beenden** (`dryRun=false`).
+8. **Die ersten 24 Stunden aktiv beobachten**, mit eingeschalteten Benachrichtigungen.
+9. **Rückweg bei Problemen:** voltgate in den Probelauf, Port 8080, evcc wieder starten.
+10. **evcc-Pakete erst nach 4 Wochen deinstallieren.**
+
+Die Schritte im Einzelnen:
+
+## 1. voltgate installieren und einrichten
+
+```sh
+sudo apt install ./voltgate_<version>_arm64.deb
+systemctl status voltgate
+```
+
+Bei der Erstinstallation prüft das Paket, ob Port 80 belegt ist. Läuft dort evcc-addons, setzt es
+`"port": 8080` in `/etc/voltgate/config.json`, und voltgate ist unter `http://<pi>:8080` erreichbar. evcc
+selbst bleibt auf Port 7070.
+
+Danach in voltgate:
+
+- Admin-Passwort festlegen.
+- Unter **Einstellungen → Addons** die Geräte-Addons aktivieren, z. B. `goe`, `lg-ess`, `shelly`,
+  `tapo` und `tibber`. Geräte unter **Einstellungen → Geräte** anlegen; Shellys und das LG ESS
+  erscheinen unter „Gefunden im Netzwerk“.
+- In der Ansicht **Anlage** den Baum aufbauen: Netzanschluss, PV, Speicher, Wallbox, Steckdosen
+  und Haus. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der
+  Import später die richtige Zuordnung vor.
+- Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery`,
+  `strategy-plan`) und `notify` für Benachrichtigungen.
+- Unter **Einstellungen → Regelung** bleibt „Probelauf (dry-run)“ eingeschaltet. voltgate liest dann
+  alle Werte, entscheidet und protokolliert, sendet aber keine Befehle. Die Übersicht zeigt
+  solange die Karte „Schattenbetrieb“ mit der Zahl der Tage und Entscheidungen.
+
+## 2. Zähler für den Schattenbetrieb
+
+Die Tibber-Pulse-Cloud erlaubt je Token nur eine begrenzte Zahl gleichzeitiger Verbindungen, und
+evcc ist bereits verbunden. Für den Schattenbetrieb darum den Gerätetyp `tibber-pulse-local`
+verwenden: Er liest die Pulse-Bridge direkt im lokalen Netz. Nach der Umstellung kann er bleiben.
+
+## 3. Mindestens 7 Tage beobachten
+
+Unter **Einstellungen → Regelung → Entscheidungs-Log** steht für jeden Verbraucher, was voltgate tun
+würde und warum. Mit evcc vergleichen:
+
+- Lade-Start und -Stopp der Wallbox bei PV-Überschuss, Phasenwechsel, Mindeststrom
+- Steckdosen (Reihenfolge nach Priorität, Ein- und Ausschalten)
+- Batterie (Halten während des Ladens, Netzladen bei günstigem Strompreis)
+
+Weicht voltgate ab, die Ursache klären: Priorität, Regelparameter des Verbrauchers, Grenzen der
+Anlage oder Strategie. Abweichungen, die gewollt sind (z. B. eine andere Priorität), notieren.
+
+## 4. Historie importieren (optional)
+
+Das Addon `evcc-import` übernimmt den Verlauf aus der `evcc.db`. Es ist nicht mitgeliefert:
+unter **Einstellungen → Marketplace** installieren oder als ZIP (`dist/addons/evcc-import-<version>.zip`,
+erzeugt mit `node scripts/release-addons.mjs`) unter **Einstellungen → Addons** hochladen. Beim
+Aktivieren fragt voltgate nach zwei Berechtigungen: Historie schreiben und Dateien hochladen.
+
+1. Die Datenbank vom Pi auf den eigenen Rechner kopieren, evcc darf dabei weiterlaufen:
+
+   ```sh
+   scp pi:/var/lib/evcc/evcc.db .
+   ```
+
+   Bei Docker liegt die Datei im Datenverzeichnis des Containers.
+
+2. In voltgate die Seite **evcc-Import** öffnen und die `evcc.db` hochladen (bis 2 GB).
+3. Die Zuordnung prüfen. Netz, PV, Speicher und Haus gehen auf die Messreihen der Anlage; mehrere
+   PV-Anlagen fließen zusammen in „PV“. Ladepunkte und Verbraucher aus evcc werden nach Namen
+   einem Verbraucher der Anlage zugeordnet. „Nicht übernehmen“ lässt eine Quelle weg.
+4. **Vorschau**: Zeitraum, je Messreihe die Zahl der Viertelstunden und Tage und die Energie sowie
+   die Zahl der Ladevorgänge.
+5. **Importieren**. Der Fortschritt steht auf der Seite, am Ende ein Bericht. Danach zeigt die
+   Ansicht **Historie** die übernommenen Tage und Ladevorgänge.
+
+Was übernommen wird:
+
+| evcc | voltgate |
+|---|---|
+| `meters` (Viertelstunden je Zähler) | 15-Minuten-Energie der Messreihen (`grid`, `pv`, `battery`, `home`, Verbraucher) |
+| `meters_daily` | Tagesenergie (Bezug und Abgabe; Kosten nur beim Netz) |
+| `sessions` | Ladevorgänge des zugeordneten Verbrauchers (Energie, Solaranteil, Kosten) |
+
+Hinweise:
+
+- Werte, die voltgate schon hat, bleiben unverändert; doppelte Zeilen werden übersprungen. Der Import
+  lässt sich darum gefahrlos wiederholen, z. B. kurz vor der Umstellung mit einer frischen Kopie.
+- Beim Speicher dreht voltgate das Vorzeichen: positiv heißt Entladen.
+- Ladevorgänge ohne Ende (evcc lief noch) übernimmt voltgate mit dem Ende aus der Ladedauer; ohne
+  beides werden sie übersprungen und im Bericht gezählt.
+- Fahrzeuge, Kilometerstand und Ladestand speichert voltgate nicht.
+- Unterstützt ist das Schema von evcc 0.321. Fehlen Tabellen oder Spalten, lehnt die Seite die
+  Datei mit einer Meldung ab, die die fehlenden Spalten nennt.
+
+## 5. evcc und evcc-addons stoppen
+
+Zuerst sichern:
+
+```sh
+sudo cp /etc/evcc.yaml ~/evcc.yaml.bak
+sudo cp /var/lib/evcc/evcc.db ~/evcc.db.bak
+```
+
+Den Pfad der YAML-Datei je nach Installation anpassen. Dann beide Dienste stoppen und für den
+Neustart abschalten:
+
+```sh
+sudo systemctl disable --now evcc
+sudo systemctl disable --now evcc-addons
+```
+
+Ab jetzt regelt niemand die Anlage, bis Schritt 7 erledigt ist. Die Wallbox und die Steckdosen
+bleiben im letzten Zustand.
+
+## 6. voltgate auf Port 80 umstellen
+
+In `/etc/voltgate/config.json` den Port setzen und voltgate neu starten:
+
+```json
+{ "port": 80 }
+```
+
+```sh
+sudo systemctl restart voltgate
+```
+
+voltgate ist danach unter `http://<pi>` erreichbar. Lesezeichen und Apps, die auf evcc-addons
+zeigten, auf die neue Adresse umstellen.
+
+## 7. Probelauf beenden
+
+Unter **Einstellungen → Regelung** „Probelauf (dry-run)“ ausschalten. voltgate sendet ab dem nächsten
+Regelzyklus Befehle an die Geräte. Die Karte „Schattenbetrieb“ in der Übersicht verschwindet.
+
+## 8. Die ersten 24 Stunden beobachten
+
+Das Addon „Benachrichtigungen“ (`notify`) aktivieren und unter **Einstellungen → Geräte**
+mindestens einen Kanal (ntfy, Telegram oder Webhook) mit den Ereignissen „Gerät nicht
+erreichbar“, „Regelung pausiert“ und „Addon ausgefallen“ anlegen. Dann am ersten sonnigen Tag
+prüfen:
+
+- Wallbox und Steckdosen laden nach PV-Überschuss in der festgelegten Priorität.
+- Die Batterie hält während des Ladens, wenn das so eingestellt ist.
+- Die Strompreis-Strategie schaltet zur günstigen Viertelstunde.
+- Fällt ein Zähler aus (z. B. Pulse-Bridge ohne Strom), geht die Regelung nach 60 Sekunden in den
+  sicheren Zustand, eine Benachrichtigung kommt an, und nach der Rückkehr regelt voltgate wieder.
+
+## 9. Rückweg zu evcc
+
+Passt etwas nicht, zurück zu evcc:
+
+1. In voltgate unter **Einstellungen → Regelung** den Probelauf einschalten (`dryRun=true`).
+2. In `/etc/voltgate/config.json` wieder `"port": 8080` setzen und `sudo systemctl restart voltgate`.
+3. evcc und evcc-addons starten:
+
+   ```sh
+   sudo systemctl enable --now evcc evcc-addons
+   ```
+
+voltgate läuft danach wieder im Schattenbetrieb weiter, und der Umstieg kann später erneut beginnen.
+
+## 10. evcc deinstallieren
+
+Erst nach 4 Wochen ohne Rückweg die evcc-Pakete entfernen, z. B. mit
+`sudo apt remove evcc`. Die Sicherungen aus Schritt 5 aufbewahren.
