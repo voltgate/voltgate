@@ -1,20 +1,35 @@
-// Discovery: mDNS-Suche für die Service-Typen aktiver Addons, Erkennung im Addon
-// (`discover.identify`, `discover.scan`) und die Inbox ohne bekannte und ignorierte Geräte
+// Discovery: eine mDNS-Suche für die Service-Typen laufender Addons, installierter inaktiver Addons
+// und der Katalog-Angebote. Laufende Addons erkennen Geräte (`discover.identify`, `discover.scan`),
+// für die übrigen Treffer entstehen Vorschläge („Addon installieren“ bzw. „Addon aktivieren“).
+// Die Inbox blendet bekannte und ignorierte Geräte aus.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
 import { errorMessage, HttpError } from "@voltgate/sdk/internal";
 import type {
   DiscoveredDevice,
   DiscoveryEntry,
   DiscoveryList,
+  DiscoveryServiceRef,
+  DiscoverySuggestion,
   IdentifyResult,
   MdnsService,
   ScanResult,
 } from "@voltgate/sdk/schema";
-import { createHash } from "node:crypto";
 import type { AddonManager } from "../addons/manager.js";
+import type { DiscoveryOffer } from "../catalog/device-types.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";
+import {
+  inactiveSources,
+  offerSignature,
+  offerSources,
+  searchTypes,
+  shortHash,
+  signatureOf,
+  suggestionsFor,
+  type RunningSource,
+  type SuggestionSource,
+} from "./discovery-suggestions.js";
 import type { MdnsBrowser } from "./mdns.js";
 
 export const DISCOVERY_TOPIC = "discovery";
@@ -27,6 +42,8 @@ export interface DiscoveryOptions {
   addons: Pick<AddonManager, "store" | "host">;
   /** Adressen (`host`, `mac`) angelegter Geräte, kleingeschrieben */
   knownAddresses: () => Set<string>;
+  /** Addons aus den Katalogen mit mDNS-Typen (aus dem Cache, ohne Netzabruf) */
+  offers?: () => DiscoveryOffer[];
   browser: MdnsBrowser;
   settings: SettingsRepo;
   events: EventHub;
@@ -34,23 +51,33 @@ export interface DiscoveryOptions {
   logger: CoreLogger;
 }
 
-/** Addon mit Discovery laut Manifest */
-interface Source {
-  id: string;
-  mdns: string[];
-  scan: boolean;
-}
-
 interface Found {
   addon: string;
   device: DiscoveredDevice;
+  service?: DiscoveryServiceRef;
+}
+
+/** Was eine Suche zusammenträgt */
+interface SearchResult {
+  found: Found[];
+  services: MdnsService[];
+  running: RunningSource[];
+  candidates: SuggestionSource[];
+  offers: string;
 }
 
 export class DiscoveryService {
   private found = new Map<string, DiscoveryEntry>();
+  private suggestions = new Map<string, DiscoverySuggestion>();
   private running: Promise<void> | null = null;
+  /** Weitere Suche nach der laufenden (höchstens eine) */
+  private queued: Promise<void> | null = null;
   private lastScan: number | null = null;
   private timer: TimerHandle | null = null;
+  /** Laufende Addons mit Discovery beim letzten Vergleich */
+  private runningSignature = "";
+  /** Angebote der Kataloge bei der letzten Suche */
+  private searchedOffers = "";
 
   constructor(private readonly opts: DiscoveryOptions) {
     opts.events.register(DISCOVERY_TOPIC, () => this.list());
@@ -58,6 +85,7 @@ export class DiscoveryService {
 
   /** Sucht sofort und danach alle 10 min */
   start(): void {
+    this.runningSignature = signatureOf(this.runningIds());
     this.timer ??= this.opts.clock.setInterval(() => this.trigger(), SCAN_INTERVAL_MS);
     this.trigger();
   }
@@ -71,28 +99,27 @@ export class DiscoveryService {
   list(): DiscoveryList {
     const ignored = new Set(this.ignored());
     const known = this.opts.knownAddresses();
+    const running = new Set(this.runningIds());
     const entries = [...this.found.values()].filter(
       (entry) => !ignored.has(entry.id) && !isKnown(entry, known),
     );
-    return { entries, scanning: this.running !== null, lastScan: this.lastScan };
+    const suggestions = [...this.suggestions.values()].filter(
+      (s) => !ignored.has(s.id) && !running.has(s.addon) && !isKnownService(s, known),
+    );
+    return { entries, suggestions, scanning: this.running !== null, lastScan: this.lastScan };
   }
 
-  /** Startet eine Suche bzw. wartet auf die laufende */
+  /** Neue Suche; läuft schon eine, wartet sie auf die danach folgende */
   async scan(): Promise<DiscoveryList> {
-    if (!this.running) {
-      this.running = this.run().finally(() => {
-        this.running = null;
-        this.publish();
-      });
-      this.publish();
-    }
-    await this.running;
+    await this.rescan();
     return this.list();
   }
 
-  /** Blendet den Eintrag dauerhaft aus (gespeichert in `settings`) */
+  /** Blendet den Eintrag bzw. Vorschlag dauerhaft aus (gespeichert in `settings`) */
   ignore(id: string): DiscoveryList {
-    if (!this.found.has(id)) throw new HttpError(404, "discovery-not-found", `No entry ${id}`);
+    if (!this.found.has(id) && !this.suggestions.has(id)) {
+      throw new HttpError(404, "discovery-not-found", `No entry ${id}`);
+    }
     const ignored = new Set(this.ignored()).add(id);
     this.opts.settings.set(IGNORED_KEY, [...ignored]);
     this.opts.logger.info("discovery entry ignored", { entry: id });
@@ -104,32 +131,91 @@ export class DiscoveryService {
     this.opts.events.publish(DISCOVERY_TOPIC, this.list());
   }
 
+  /** Änderung an Addons: neu suchen, wenn sich die laufenden Addons mit Discovery ändern */
+  addonsChanged(): void {
+    if (!this.timer) return;
+    const signature = signatureOf(this.runningIds());
+    if (signature === this.runningSignature) return;
+    this.runningSignature = signature;
+    this.trigger("addons");
+  }
+
+  /** Neue Indizes: neu suchen, wenn die Kataloge andere mDNS-Typen anbieten als bei der Suche */
+  offersChanged(): void {
+    if (!this.timer || offerSignature(this.offers()) === this.searchedOffers) return;
+    this.trigger("catalog");
+  }
+
   /** Fehlergrenze der automatischen Suche */
-  private trigger(): void {
-    this.scan().catch((err: unknown) =>
+  private trigger(reason?: "addons" | "catalog"): void {
+    if (reason) this.opts.logger.info("discovery rescan", { reason });
+    this.rescan().catch((err: unknown) =>
       this.opts.logger.warn("discovery failed", { error: errorMessage(err) }),
     );
   }
 
+  /** Läuft eine Suche, folgt danach genau eine weitere */
+  private rescan(): Promise<void> {
+    if (!this.running) return this.begin();
+    const next = () => {
+      this.queued = null;
+      return this.begin();
+    };
+    this.queued ??= this.running.then(next, next);
+    return this.queued;
+  }
+
+  private begin(): Promise<void> {
+    this.running = this.run().finally(() => {
+      this.running = null;
+      this.publish();
+    });
+    this.publish();
+    return this.running;
+  }
+
   private async run(): Promise<void> {
-    const sources = await this.sources();
-    const found = [...(await this.mdnsDevices(sources)), ...(await this.scanDevices(sources))];
+    const { found, services, running, candidates, offers } = await this.search();
     const now = this.opts.clock.now();
+    this.found = this.toEntries(found, now);
+    const firstSeen = (id: string) => this.suggestions.get(id)?.found ?? now;
+    const next = suggestionsFor(services, running, candidates, firstSeen);
+    this.suggestions = new Map(next.map((s) => [s.id, s]));
+    this.searchedOffers = offers;
+    this.lastScan = now;
+    const counts = { found: this.found.size, suggestions: this.suggestions.size };
+    this.opts.logger.info("discovery finished", counts);
+  }
+
+  /** Eine mDNS-Suche für alle Typen, Erkennung in den laufenden Addons, Vorschläge für den Rest */
+  private async search(): Promise<SearchResult> {
+    const running = await this.sources();
+    const offers = this.offers();
+    const candidates: SuggestionSource[] = [
+      ...inactiveSources(this.opts.addons.store.list()),
+      ...offerSources(offers),
+    ];
+    const services = await this.browse(searchTypes(running, candidates));
+    const identified = await this.mdnsDevices(running, services);
+    const found = [...identified, ...(await this.scanDevices(running))];
+    return { found, services, running, candidates, offers: offerSignature(offers) };
+  }
+
+  private toEntries(found: Found[], now: number): Map<string, DiscoveryEntry> {
     const next = new Map<string, DiscoveryEntry>();
-    for (const { addon, device } of found) {
+    for (const { addon, device, service } of found) {
       const id = entryId(addon, device);
       const firstSeen = this.found.get(id)?.found ?? now;
-      next.set(id, { ...device, details: device.details ?? {}, id, addon, found: firstSeen });
+      const entry = { ...device, details: device.details ?? {}, id, addon, found: firstSeen };
+      next.set(id, service ? { ...entry, service } : entry);
     }
-    this.found = next;
-    this.lastScan = this.opts.clock.now();
-    this.opts.logger.info("discovery finished", { found: next.size });
+    return next;
   }
 
   /** Aktive Addons mit Discovery, die laufen (beim Start wird auf sie gewartet) */
-  private async sources(): Promise<Source[]> {
+  private async sources(): Promise<RunningSource[]> {
     const { store, host } = this.opts.addons;
-    const sources: Source[] = [];
+    const sources: RunningSource[] = [];
     for (const addon of store.list()) {
       const discovery = addon.manifest.discovery;
       if (!addon.enabled || !discovery) continue;
@@ -142,15 +228,32 @@ export class DiscoveryService {
     return sources;
   }
 
-  private async mdnsDevices(sources: Source[]): Promise<Found[]> {
-    const types = [...new Set(sources.flatMap((source) => source.mdns))];
+  /** Ids aktiver Addons mit Discovery, deren Worker gerade läuft */
+  private runningIds(): string[] {
+    const { store, host } = this.opts.addons;
+    return store
+      .list()
+      .filter((addon) => addon.enabled && addon.manifest.discovery)
+      .map((addon) => addon.manifest.id)
+      .filter((id) => host.status(id)?.state === "running");
+  }
+
+  private offers(): DiscoveryOffer[] {
+    return this.opts.offers?.() ?? [];
+  }
+
+  private async browse(types: string[]): Promise<MdnsService[]> {
     if (types.length === 0) return [];
-    const services = await this.opts.browser.search(types, MDNS_WINDOW_MS);
+    return this.opts.browser.search(types, MDNS_WINDOW_MS);
+  }
+
+  private async mdnsDevices(sources: RunningSource[], services: MdnsService[]): Promise<Found[]> {
     const found: Found[] = [];
     for (const service of services) {
       for (const source of sources.filter((each) => each.mdns.includes(service.type))) {
         const device = await this.identify(source.id, service);
-        if (device) found.push({ addon: source.id, device });
+        const ref = { type: service.type, name: service.name };
+        if (device) found.push({ addon: source.id, device, service: ref });
       }
     }
     return found;
@@ -169,7 +272,7 @@ export class DiscoveryService {
     }
   }
 
-  private async scanDevices(sources: Source[]): Promise<Found[]> {
+  private async scanDevices(sources: RunningSource[]): Promise<Found[]> {
     const found: Found[] = [];
     for (const source of sources.filter((each) => each.scan)) {
       try {
@@ -189,22 +292,25 @@ export class DiscoveryService {
   }
 }
 
-function sourceOf(id: string, discovery: { mdns?: string[]; scan?: boolean }): Source {
+function sourceOf(id: string, discovery: { mdns?: string[]; scan?: boolean }): RunningSource {
   return { id, mdns: discovery.mdns ?? [], scan: discovery.scan ?? false };
 }
 
 /** Gleich für dasselbe Gerät: Addon, Typ und MAC (sonst Host) */
 export function entryId(addon: string, device: DiscoveredDevice): string {
   const address = (device.mac ?? device.host).toLowerCase();
-  return createHash("sha256")
-    .update(`${addon}|${device.type}|${address}`)
-    .digest("hex")
-    .slice(0, 16);
+  return shortHash(`${addon}|${device.type}|${address}`);
 }
 
 function isKnown(entry: DiscoveryEntry, known: Set<string>): boolean {
   if (known.has(entry.host.toLowerCase())) return true;
   return entry.mac !== undefined && known.has(normalizeMac(entry.mac));
+}
+
+/** Ein Gerät mit dem Hostnamen oder einer der Adressen des Dienstes ist schon angelegt */
+function isKnownService(suggestion: DiscoverySuggestion, known: Set<string>): boolean {
+  const { host, addresses } = suggestion.service;
+  return [host, ...addresses].some((address) => known.has(address.toLowerCase()));
 }
 
 /** `AA-BB-CC-DD-EE-FF`, `aa:bb:…` und `aabb…` vergleichbar machen */

@@ -1,5 +1,10 @@
 # Releases
 
+## 0.2.0 (16.12.2026)
+
+- „Gerät hinzufügen“ bietet Geräte aus dem Marketplace an: Gerätetypen nicht installierter Addons stehen in der Gruppe „Im Marketplace“, „Addon installieren“ führt über den Installationsplan direkt zum Formular. Ein nicht erreichbarer Katalog wird angezeigt, blockiert die Geräteseite aber nicht
+- „Gefunden im Netzwerk“ schlägt passende Addons aus dem Marketplace vor und aktiviert installierte: Für ein Gerät ohne laufendes Addon erscheinen „Addon installieren“ bzw. „Addon aktivieren“, danach öffnet sich der Dialog „Gerät hinzufügen“ vorausgefüllt
+
 ## 0.1.0 (15.12.2026)
 
 - Grundgerüst: Core-Server mit versionierter API (`/api/v1`, OpenAPI 3.2, WebSocket), Admin-Passwort beim ersten Start, Anmeldung, API-Tokens und Lesen ohne Anmeldung (abschaltbar)

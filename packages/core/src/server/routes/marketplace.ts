@@ -12,6 +12,7 @@ import {
   ErrorResponse,
   InstallPlan,
   MarketplaceInstallBody,
+  MarketplaceDeviceTypeList,
   MarketplaceInstallResult,
   MarketplaceList,
   MarketplacePlanBody,
@@ -68,6 +69,13 @@ function searchRoutes(app: App, ctx: CoreContext): void {
   app.get("/api/v1/marketplace", { config: READ, schema: list }, async (request) => ({
     entries: await ctx.marketplace.entries(request.query),
   }));
+  const deviceTypes = {
+    ...{ tags: MARKETPLACE_TAGS, description: "Device types of installable catalog addons" },
+    response: { 200: MarketplaceDeviceTypeList, ...errors },
+  };
+  app.get("/api/v1/marketplace/device-types", { config: READ, schema: deviceTypes }, () =>
+    ctx.marketplace.deviceTypes(),
+  );
   installRoutes(app, ctx);
 }
 

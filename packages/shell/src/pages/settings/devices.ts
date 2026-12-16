@@ -1,5 +1,5 @@
 // Geräte: Liste mit Capabilities, Zustand und Hauptwert (live über WS `datapoints`),
-// dazu Anlegen, Bearbeiten und die Detailansicht
+// dazu Anlegen (auch mit Gerätetypen aus dem Marketplace), Bearbeiten und die Detailansicht
 import type {
   CapabilityDef,
   CapabilityList,
@@ -9,6 +9,9 @@ import type {
   DeviceTypeInfo,
   DeviceTypeList,
   DiscoveryEntry,
+  MarketplaceCatalogError,
+  MarketplaceDeviceType,
+  MarketplaceDeviceTypeList,
 } from "@voltgate/sdk/schema";
 import type { DeviceOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
@@ -20,6 +23,7 @@ import { subscribe } from "../../ws.js";
 import "./device-detail.js";
 import "./device-inbox.js";
 import "./device-editor.js";
+import type { InboxAdd } from "./device-inbox.js";
 import {
   capabilityName,
   datapointDef,
@@ -40,6 +44,9 @@ export class DevicesSettingsPage extends LitElement {
     devices: { state: true },
     types: { state: true },
     capabilities: { state: true },
+    offers: { state: true },
+    offerErrors: { state: true },
+    offersError: { state: true },
     view: { state: true },
     error: { state: true },
   };
@@ -86,6 +93,10 @@ export class DevicesSettingsPage extends LitElement {
   declare devices: DeviceInfo[];
   declare types: DeviceTypeInfo[];
   declare capabilities: CapabilityDef[];
+  declare offers: MarketplaceDeviceType[];
+  declare offerErrors: MarketplaceCatalogError[];
+  /** Fehler der Anfrage nach Marketplace-Typen (nur als Hinweis) */
+  declare offersError: string;
   declare view: View;
   declare error: string;
   private readonly cache = new DatapointCache();
@@ -97,6 +108,9 @@ export class DevicesSettingsPage extends LitElement {
     this.devices = [];
     this.types = [];
     this.capabilities = [];
+    this.offers = [];
+    this.offerErrors = [];
+    this.offersError = "";
     this.view = { kind: "list" };
     this.error = "";
   }
@@ -126,10 +140,13 @@ export class DevicesSettingsPage extends LitElement {
     if (view.kind === "add" || view.kind === "edit") {
       return html`<voltgate-device-editor
         .types=${this.types}
+        .offers=${this.offers}
+        .offerErrors=${this.offerErrors}
         .device=${view.kind === "edit" ? this.find(view.id) : undefined}
         .preset=${view.kind === "add" ? view.preset : undefined}
         .deviceOptions=${this.deviceOptions()}
         @saved=${(event: CustomEvent<DeviceInfo>) => this.saved(event.detail)}
+        @installed=${() => void this.load()}
         @close=${() => this.back(view)}
       ></voltgate-device-editor>`;
     }
@@ -152,14 +169,13 @@ export class DevicesSettingsPage extends LitElement {
   private renderList() {
     return html`<voltgate-device-inbox
         .types=${this.types}
-        @add=${(event: CustomEvent<DiscoveryEntry>) =>
-          (this.view = { kind: "add", preset: event.detail })}
+        @add=${(event: CustomEvent<InboxAdd>) => void this.addFromInbox(event.detail)}
       ></voltgate-device-inbox>
       ${this.renderDevices()}`;
   }
 
   private renderDevices() {
-    const canAdd = this.types.length > 0;
+    const canAdd = this.types.length > 0 || this.offers.length > 0;
     return html`<voltgate-card heading=${t("shell.devices.title")}>
       ${
         this.devices.length === 0
@@ -169,6 +185,7 @@ export class DevicesSettingsPage extends LitElement {
             </ul>`
       }
       ${canAdd ? nothing : html`<p class="hint">${t("shell.devices.noTypes")}</p>`}
+      ${this.renderOffersError()}
       <voltgate-button
         variant="primary"
         ?disabled=${!canAdd}
@@ -176,6 +193,13 @@ export class DevicesSettingsPage extends LitElement {
         >${t("shell.devices.add")}</voltgate-button
       >
     </voltgate-card>`;
+  }
+
+  private renderOffersError() {
+    if (!this.offersError) return nothing;
+    return html`<p class="hint" role="note">
+      ${t("shell.devices.offer.failed", { error: this.offersError })}
+    </p>`;
   }
 
   private renderDevice(device: DeviceInfo) {
@@ -236,12 +260,23 @@ export class DevicesSettingsPage extends LitElement {
 
   /** Neue Werte übernehmen; ändert sich die Qualität, kann sich auch der Gerätezustand ändern */
   private applyValues(list: DatapointList): void {
-    if (this.cache.apply(list.datapoints)) void this.load();
+    if (this.cache.apply(list.datapoints)) void this.loadDevices();
     this.requestUpdate();
   }
 
-  /** Fehlergrenze: Geräte, Typen und Capabilities laden */
+  /** Dialog vorausgefüllt öffnen; nach Installation bzw. Aktivierung erst Typen und Angebote laden */
+  private async addFromInbox({ entry, reload }: InboxAdd): Promise<void> {
+    if (reload) await this.load();
+    this.view = { kind: "add", preset: entry };
+  }
+
+  /** Geräte und Typen; die Angebote getrennt, damit ein langsamer Katalog die Liste nicht aufhält */
   private async load(): Promise<void> {
+    await Promise.all([this.loadDevices(), this.loadOffers()]);
+  }
+
+  /** Fehlergrenze: Geräte, Typen und Capabilities laden */
+  private async loadDevices(): Promise<void> {
     try {
       const [devices, types, capabilities] = await Promise.all([
         api<DeviceList>("/api/v1/devices"),
@@ -254,6 +289,20 @@ export class DevicesSettingsPage extends LitElement {
       this.error = "";
     } catch (err) {
       this.error = errorText(err);
+    }
+  }
+
+  /** Fehlergrenze: Gerätetypen aus dem Marketplace (ein Fehler ist nur ein Hinweis) */
+  private async loadOffers(): Promise<void> {
+    try {
+      const list = await api<MarketplaceDeviceTypeList>("/api/v1/marketplace/device-types");
+      this.offers = list.types;
+      this.offerErrors = list.errors;
+      this.offersError = "";
+    } catch (err) {
+      this.offers = [];
+      this.offerErrors = [];
+      this.offersError = errorText(err);
     }
   }
 }

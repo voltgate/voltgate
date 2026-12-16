@@ -7,7 +7,7 @@ export const GITHUB_OWNER = "voltgate-pi";
 export const PACKAGE_NAME = "voltgate";
 
 /** Version der Plattform-API (Semver); `npm run api:update` erhöht beta.N bei jeder API-Änderung */
-export const PLATFORM_API_VERSION = "1.0.0-beta.16";
+export const PLATFORM_API_VERSION = "1.0.0-beta.18";
 
 /** Mindestlänge des Admin-Passworts */
 export const MIN_PASSWORD_LENGTH = 8;

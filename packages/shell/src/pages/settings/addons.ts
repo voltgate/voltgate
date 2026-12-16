@@ -19,6 +19,7 @@ import "../../confirm-dialog.js";
 import "./addon-settings.js";
 import "./addon-upload.js";
 import { channelOptions } from "./marketplace-entry.js";
+import { enableAddon } from "./marketplace-install.js";
 
 const STATE_VARIANT: Record<AddonState, BadgeVariant> = {
   disabled: "neutral",
@@ -223,31 +224,13 @@ export class AddonsSettingsPage extends LitElement {
     });
   }
 
-  /** Beim Aktivieren mit Berechtigungen erst bestätigen lassen */
+  /** Aktivieren über `enableAddon` (bei Berechtigungen mit Bestätigung), Deaktivieren direkt */
   private async toggle(addon: AddonInfo, event: Event): Promise<void> {
     const enabled = (event.target as HTMLInputElement).checked;
-    const needsConfirm = enabled && addon.confirmRequired;
-    if (needsConfirm && !(await this.confirmPermissions(addon))) {
-      this.requestUpdate();
-      return;
-    }
     await this.run(async () => {
-      const body = { enabled, ...(needsConfirm ? { confirm: true } : {}) };
-      const path = `/api/v1/addons/${addon.id}/enabled`;
-      this.replace(await api<AddonInfo>(path, { method: "PUT", body }));
-      // Sprachpakete gelten nur für aktive Addons
-      await store.reloadTexts();
-    });
-  }
-
-  private confirmPermissions(addon: AddonInfo): Promise<boolean> {
-    return this.dialog().ask({
-      heading: t("shell.addons.confirmTitle", { name: t(addon.name) }),
-      body: html`<p>${t("shell.addons.confirmIntro")}</p>
-        <ul data-testid="permissions">
-          ${permissionTexts(addon).map((text) => html`<li>${text}</li>`)}
-        </ul>`,
-      confirm: t("shell.addons.enable"),
+      const updated = enabled ? await enableAddon(this.dialog(), addon.id) : await disable(addon);
+      if (updated) this.replace(updated);
+      else this.requestUpdate();
     });
   }
 
@@ -295,15 +278,12 @@ export class AddonsSettingsPage extends LitElement {
   }
 }
 
-/** Texte der Berechtigungen, die eine Bestätigung brauchen oder Netzwerk nutzen */
-export function permissionTexts(addon: Pick<AddonInfo, "permissions">): string[] {
-  const { network, history, upload } = addon.permissions;
-  const texts: string[] = [];
-  if (network?.length)
-    texts.push(t("core.addon.permission.network", { hosts: network.join(", ") }));
-  if (history === "write") texts.push(t("core.addon.permission.history"));
-  if (upload) texts.push(t("core.addon.permission.upload", { maxMb: upload.maxMb }));
-  return texts;
+async function disable(addon: AddonInfo): Promise<AddonInfo> {
+  const path = `/api/v1/addons/${addon.id}/enabled`;
+  const updated = await api<AddonInfo>(path, { method: "PUT", body: { enabled: false } });
+  // Sprachpakete gelten nur für aktive Addons
+  await store.reloadTexts();
+  return updated;
 }
 
 customElements.define("voltgate-settings-addons", AddonsSettingsPage);

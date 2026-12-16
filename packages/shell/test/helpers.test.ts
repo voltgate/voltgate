@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api.js";
 import { errorText } from "../src/errors.js";
 import { formText } from "../src/form.js";
-import { permissionTexts } from "../src/pages/settings/addons.js";
+import { permissionTexts } from "../src/pages/settings/permissions.js";
 import { formatUptime } from "../src/pages/settings/system.js";
 
 describe("Shell-Hilfen", () => {

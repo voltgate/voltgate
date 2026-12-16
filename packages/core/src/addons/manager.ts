@@ -6,6 +6,7 @@ import type {
   AddonStatus,
   AddonStatusEntry,
 } from "@voltgate/sdk/schema";
+import { errorMessage } from "@voltgate/sdk/internal";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { EventHub } from "../server/events.js";
@@ -30,6 +31,7 @@ export interface AddonManagerParts {
 
 export class AddonManager {
   private readonly removeChecks: ((id: string) => void)[] = [];
+  private readonly changeListeners: (() => void)[] = [];
   private updateLookup: (addon: InstalledAddon) => string | null = () => null;
 
   constructor(private readonly parts: AddonManagerParts) {}
@@ -37,6 +39,11 @@ export class AddonManager {
   /** Prüfung vor dem Löschen (z. B. „hat noch Geräte“); wirft, um das Löschen zu verhindern */
   addRemoveCheck(check: (id: string) => void): void {
     this.removeChecks.push(check);
+  }
+
+  /** Nach jeder Änderung (Installation, Aktivierung, Entfernen, Statuswechsel) */
+  onChanged(listener: () => void): void {
+    this.changeListeners.push(listener);
   }
 
   /** Liefert die Version eines verfügbaren Updates (Marketplace, aus dem Cache der Kataloge) */
@@ -141,8 +148,16 @@ export class AddonManager {
     }));
   }
 
+  /** Status ans WS-Thema `addons`, dann an die Listener; deren Fehler werden nur geloggt */
   publish(): void {
     this.parts.events.publish(ADDONS_TOPIC, { addons: this.statusEntries() });
+    for (const listener of this.changeListeners) {
+      try {
+        listener();
+      } catch (err) {
+        this.parts.logger.error("addon listener failed", { error: errorMessage(err) });
+      }
+    }
   }
 
   private assertCanEnable(addon: InstalledAddon, confirm: boolean): void {

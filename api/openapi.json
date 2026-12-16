@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.16"
+    "version": "1.0.0-beta.18"
   },
   "components": {
     "securitySchemes": {
@@ -9440,6 +9440,25 @@
                                 "description": {
                                   "type": "string",
                                   "maxLength": 2000
+                                },
+                                "devices": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "required": [
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "description": {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -9585,6 +9604,359 @@
                                 "type": "null"
                               }
                             ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/device-types": {
+      "get": {
+        "tags": [
+          "marketplace"
+        ],
+        "description": "Device types of installable catalog addons",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "types",
+                    "errors"
+                  ],
+                  "properties": {
+                    "types": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "addon",
+                          "type",
+                          "name",
+                          "provides",
+                          "catalog",
+                          "tier",
+                          "channel",
+                          "version",
+                          "texts"
+                        ],
+                        "properties": {
+                          "addon": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                            "maxLength": 200,
+                            "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                          },
+                          "description": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                            "maxLength": 200,
+                            "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                          },
+                          "recommended": {
+                            "type": "boolean"
+                          },
+                          "provides": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                              "maxLength": 80
+                            }
+                          },
+                          "catalog": {
+                            "type": "string"
+                          },
+                          "tier": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "official"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "community"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "third-party"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "local"
+                                ]
+                              }
+                            ]
+                          },
+                          "channel": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stable"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "beta"
+                                ]
+                              }
+                            ]
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "texts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "description"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "devices": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "required": [
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "description": {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "catalog",
+                          "error"
+                        ],
+                        "properties": {
+                          "catalog": {
+                            "type": "string"
+                          },
+                          "error": {
+                            "type": "string"
                           }
                         }
                       }
@@ -31261,6 +31633,7 @@
                   "type": "object",
                   "required": [
                     "entries",
+                    "suggestions",
                     "scanning",
                     "lastScan"
                   ],
@@ -31325,6 +31698,181 @@
                                 }
                               ]
                             }
+                          },
+                          "service": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "name"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "addon",
+                          "action",
+                          "catalog",
+                          "tier",
+                          "name",
+                          "texts",
+                          "service",
+                          "found"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "addon": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                          },
+                          "action": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "install"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "enable"
+                                ]
+                              }
+                            ]
+                          },
+                          "catalog": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tier": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "official"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "community"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "third-party"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "local"
+                                ]
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                            "maxLength": 200,
+                            "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                          },
+                          "texts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "description"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "devices": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "required": [
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "description": {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "service": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "name",
+                              "host",
+                              "addresses"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              },
+                              "host": {
+                                "type": "string",
+                                "maxLength": 255
+                              },
+                              "addresses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              }
+                            }
+                          },
+                          "found": {
+                            "type": "number"
                           }
                         }
                       }
@@ -31454,6 +32002,7 @@
                   "type": "object",
                   "required": [
                     "entries",
+                    "suggestions",
                     "scanning",
                     "lastScan"
                   ],
@@ -31518,6 +32067,181 @@
                                 }
                               ]
                             }
+                          },
+                          "service": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "name"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "addon",
+                          "action",
+                          "catalog",
+                          "tier",
+                          "name",
+                          "texts",
+                          "service",
+                          "found"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "addon": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                          },
+                          "action": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "install"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "enable"
+                                ]
+                              }
+                            ]
+                          },
+                          "catalog": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tier": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "official"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "community"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "third-party"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "local"
+                                ]
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                            "maxLength": 200,
+                            "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                          },
+                          "texts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "description"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "devices": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "required": [
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "description": {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "service": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "name",
+                              "host",
+                              "addresses"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              },
+                              "host": {
+                                "type": "string",
+                                "maxLength": 255
+                              },
+                              "addresses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              }
+                            }
+                          },
+                          "found": {
+                            "type": "number"
                           }
                         }
                       }
@@ -31658,6 +32382,7 @@
                   "type": "object",
                   "required": [
                     "entries",
+                    "suggestions",
                     "scanning",
                     "lastScan"
                   ],
@@ -31722,6 +32447,181 @@
                                 }
                               ]
                             }
+                          },
+                          "service": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "name"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "addon",
+                          "action",
+                          "catalog",
+                          "tier",
+                          "name",
+                          "texts",
+                          "service",
+                          "found"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "addon": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                          },
+                          "action": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "install"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "enable"
+                                ]
+                              }
+                            ]
+                          },
+                          "catalog": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tier": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "official"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "community"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "third-party"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "local"
+                                ]
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                            "maxLength": 200,
+                            "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                          },
+                          "texts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "description"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "devices": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "required": [
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "description": {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "service": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "name",
+                              "host",
+                              "addresses"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              },
+                              "host": {
+                                "type": "string",
+                                "maxLength": 255
+                              },
+                              "addresses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              }
+                            }
+                          },
+                          "found": {
+                            "type": "number"
                           }
                         }
                       }

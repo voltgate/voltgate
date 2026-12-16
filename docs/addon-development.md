@@ -347,7 +347,7 @@ Ziel: Eine Steckdose mit HTTP-API meldet ihren Zustand und ihre Leistung und lä
 5. `test/fake-device.ts` ist ein HTTP-Fake des Geräts. `test/device.test.ts` startet das Addon im Worker-Harness gegen den Fake: Werte, Befehl, Ausfall und Verbindungstest.
 6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Lege unter Einstellungen → Geräte ein Gerät „my-plug“ mit dieser Adresse an, ordne es im Anlagenbaum als Verbraucher zu und schalte es in der Verbraucher-Ansicht.
 
-Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es in der Inbox.
+Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es in der Inbox. Lege das Gerät mit der IP aus `service.addresses[0]` als `config.host` an (nicht mit dem mDNS-Hostnamen): Daran erkennt die Inbox angelegte Geräte und blendet sie aus.
 
 ## Tutorial: Strategie (`strategy`)
 
@@ -430,6 +430,16 @@ Einreichen:
 3. Der Check im Katalog lädt die ZIP, prüft `sha256`, Manifest, Lizenz (OSI), `engines.voltgate`, Abhängigkeiten und Berechtigungen und kommentiert das Ergebnis. Nach dem Review signiert der Katalog den neuen Index.
 
 Zum Ausprobieren ohne Katalog lädt ein Admin die ZIP unter Einstellungen → Marketplace hoch (Stufe `local`).
+
+### Wie Nutzer dein Addon finden
+
+Neben der Suche im Marketplace finden Nutzer ein Geräte-Addon dort, wo sie ein Gerät anlegen. Dafür übernimmt der Katalog beim Bauen des Index einen Auszug aus deinem Paket:
+
+- Die Gerätetypen (`devices`: `type`, `name`, `description`, `recommended`, `provides`) erscheinen im Dialog „Gerät hinzufügen“ in der Gruppe „Im Marketplace“, solange dein Addon nicht installiert ist. Wählt der Nutzer einen davon, installiert voltgate dein Addon nach dem Plan und zeigt danach das Formular des Typs.
+- Die mDNS-Typen (`discovery.mdns`) stehen ebenfalls im Index. Findet die Inbox „Gefunden im Netzwerk“ einen Dienst dieses Typs und bedient ihn kein laufendes Addon, schlägt sie dein Addon vor: „Addon installieren“ (aus dem Katalog) bzw. „Addon aktivieren“ (installiert, inaktiv). Dein `discover.identify` läuft erst danach; erkennt es das Gerät, öffnet sich der Dialog vorausgefüllt. `discovery.scan` braucht das laufende Addon und gehört nicht in den Index.
+- Vor der Installation hat voltgate deine Texte nicht. Name und Beschreibung jedes Gerätetyps kommen deshalb aus `i18n/de.json` und `i18n/en.json` in den Index (gekürzt auf 200 bzw. 2000 Zeichen). Beide Sprachen sind Pflicht: Fehlt der Name eines Gerätetyps in einer davon, meldet der Katalog-Check `W102`, und der Dialog zeigt nur den Schlüssel.
+
+Maßgeblich ist `devices` im Manifest, nicht die Kategorie `device`. Auch Addons wie Benachrichtigungskanäle erscheinen so im Dialog.
 
 ## Vertrauensmodell
 

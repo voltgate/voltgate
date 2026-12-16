@@ -1,45 +1,17 @@
 // Marketplace gegen fake-catalog: Installation mit Abhängigkeit, Update, Kanal beta,
 // manipulierter Index, Katalog von Dritten, Sprachpaket fr
 import { type Page } from "@playwright/test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { startCatalogCore } from "../helpers/catalog-core.js";
 import {
   DEMO_RELEASES,
   FakeCatalogServer,
-  TEST_CATALOG_PUB,
   THIRD_PARTY_KEY,
   THIRD_PARTY_PUB,
   type FixtureRelease,
 } from "../helpers/fake-catalog.mjs";
 import { expect, test } from "../helpers/fixtures.js";
 import { login } from "../helpers/session.js";
-import { startCore, type StartedCore } from "../helpers/start-core.js";
-
-interface Setup {
-  core: StartedCore;
-  catalog: FakeCatalogServer;
-  cleanup: () => Promise<void>;
-}
-
-/** Fake-Katalog als offizieller Katalog (config.json: catalogUrl, catalogKey) */
-async function setup(
-  prepare: (catalog: FakeCatalogServer) => void = () => undefined,
-): Promise<Setup> {
-  const catalog = await new FakeCatalogServer().start();
-  catalog.publish(DEMO_RELEASES);
-  prepare(catalog);
-  const dir = mkdtempSync(join(tmpdir(), "voltgate-e2e-catalog-"));
-  const config = join(dir, "config.json");
-  writeFileSync(config, JSON.stringify({ catalogUrl: catalog.url, catalogKey: TEST_CATALOG_PUB }));
-  const core = await startCore({ args: ["--config", config] });
-  const cleanup = async () => {
-    await core.stop();
-    await catalog.close();
-    rmSync(dir, { recursive: true, force: true });
-  };
-  return { core, catalog, cleanup };
-}
+import type { StartedCore } from "../helpers/start-core.js";
 
 async function openTab(page: Page, core: StartedCore, tab: string) {
   await page.goto(`${core.url}/#/settings/${tab}`);
@@ -57,7 +29,7 @@ async function installFromMarketplace(page: Page, id: string, steps: number) {
 test("Addon mit Abhängigkeit installieren, aktualisieren und auf beta wechseln", async ({
   page,
 }) => {
-  const { core, catalog, cleanup } = await setup();
+  const { core, catalog, cleanup } = await startCatalogCore();
   try {
     await login(page, core, "/settings/marketplace");
     const official = page.locator("li[data-catalog=voltgate]");
@@ -99,7 +71,7 @@ test("Addon mit Abhängigkeit installieren, aktualisieren und auf beta wechseln"
 test("manipulierter Index wird abgelehnt, Katalog von Dritten mit Key hinzugefügt", async ({
   page,
 }) => {
-  const { core, cleanup } = await setup((catalog) => catalog.tamper());
+  const { core, cleanup } = await startCatalogCore({ prepare: (catalog) => catalog.tamper() });
   const third = await new FakeCatalogServer(THIRD_PARTY_KEY).start();
   third.publish([{ id: "extra-addon", version: "0.1.0", title: "Extra" }]);
   try {
@@ -128,7 +100,7 @@ test("manipulierter Index wird abgelehnt, Katalog von Dritten mit Key hinzugefü
 });
 
 test("Sprachpaket fr installieren und die Shell auf Französisch umschalten", async ({ page }) => {
-  const { core, cleanup } = await setup();
+  const { core, cleanup } = await startCatalogCore();
   try {
     await login(page, core, "/settings/marketplace");
     await page.getByLabel("Kategorie").selectOption("locale");

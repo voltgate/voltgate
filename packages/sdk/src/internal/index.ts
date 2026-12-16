@@ -1,5 +1,6 @@
 // Gemeinsamer Code von Core, Shell, CLI und Katalog-Skripten (keine API für Addons)
 export * from "./addon-worker.js";
+export * from "./catalog-excerpt.js";
 export * from "./errors.js";
 export * from "./events.js";
 export * from "./i18n.js";

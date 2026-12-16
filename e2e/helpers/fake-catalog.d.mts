@@ -1,6 +1,19 @@
 // Typen für fake-catalog.mjs (E2E-Tests und Core-Tests in TypeScript)
 import type { Server } from "node:http";
 
+/** Gerätetyp eines Test-Addons; Texte gleich in de und en */
+export interface FixtureDevice {
+  type: string;
+  /** Name in den Texten (Standard: type); `null` lässt den Text weg */
+  title?: string | null;
+  /** Hinweis im Dialog (Schlüssel `<id>.typeHint.<type>`) */
+  description?: string;
+  recommended?: boolean;
+  /** Standard: `switch@1` */
+  provides?: string[];
+}
+
+/** Test-Addon, aus dem ZIP und Index-Eintrag entstehen */
 export interface FixtureRelease {
   id: string;
   version: string;
@@ -16,7 +29,18 @@ export interface FixtureRelease {
   locales?: string[];
   /** Weitere Dateien als JSON, z. B. `i18n/fr/core.json` */
   files?: Record<string, unknown>;
+  devices?: FixtureDevice[];
+  discovery?: { mdns?: string[] };
 }
+
+/** Release aus einer fertigen ZIP (Manifest und Texte aus der ZIP) */
+export interface ZipRelease {
+  zipBytes: Uint8Array;
+  channel?: "stable" | "beta";
+  tier?: "official" | "community";
+}
+
+export type CatalogRelease = FixtureRelease | ZipRelease;
 
 export const TEST_CATALOG_KEY: string;
 export const TEST_CATALOG_PUB: string;
@@ -27,9 +51,11 @@ export const DEMO_RELEASES: FixtureRelease[];
 
 export function manifestOf(r: FixtureRelease): Record<string, unknown>;
 export function addonZip(r: FixtureRelease): Uint8Array;
+/** ZIP aus `addons/<id>/dist`; wirft mit Hinweis auf den Build, wenn der Ordner fehlt */
+export function builtAddonZip(id: string): Uint8Array;
 export function catalogFiles(
   base: string,
-  releases: FixtureRelease[],
+  releases: CatalogRelease[],
   secretKey: string,
 ): Map<string, Uint8Array>;
 export function tamperIndex(files: Map<string, Uint8Array>, base: string): void;
@@ -41,7 +67,7 @@ export class FakeCatalogServer {
   base: string;
   readonly url: string;
   start(port?: number): Promise<this>;
-  publish(releases: FixtureRelease[]): void;
+  publish(releases: CatalogRelease[]): void;
   tamper(): void;
   close(): Promise<void>;
 }

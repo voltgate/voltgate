@@ -40,6 +40,7 @@ import { EventBus } from "./events/bus.js";
 import { CoreEventSources, emitSession } from "./events/sources.js";
 import type { SessionRecord } from "./history/sessions.js";
 import { CatalogsRepo } from "./catalog/catalogs-repo.js";
+import type { DiscoveryOffer } from "./catalog/device-types.js";
 import { MarketplaceService } from "./catalog/service.js";
 import { CatalogSource } from "./catalog/source.js";
 import { CATALOG_URL, OFFICIAL_CATALOG_KEY } from "@voltgate/sdk/internal";
@@ -73,8 +74,7 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const base = { config, clock, logger, logRing, db, historyDb, settings, startedAt: clock.now() };
   const mdns = overrides.mdns ?? createMdnsBrowser(config, clock, logger);
   const platform = createPlatform(config, overrides, clock, logger);
-  const services = createServices({ ...base, mdns });
-  const marketplace = createMarketplace(base, services.addons, overrides.fetch);
+  const { services, marketplace } = createServicesAndMarketplace(base, mdns, overrides.fetch);
   return {
     ...base,
     platform,
@@ -82,6 +82,30 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
     ...services,
     eventSources: createEvents({ ...base, ...services, platform, marketplace }),
   };
+}
+
+/** Dienste und Marketplace; die Discovery entsteht vorher und liest die Angebote erst beim Aufruf */
+function createServicesAndMarketplace(
+  base: Omit<ServiceBase, "mdns" | "offers">,
+  mdns: MdnsBrowser,
+  fetch?: typeof globalThis.fetch,
+) {
+  const late: { marketplace?: MarketplaceService } = {};
+  const offers = () => late.marketplace?.discoveryOffers() ?? [];
+  const services = createServices({ ...base, mdns, offers });
+  const marketplace = createMarketplace(base, services.addons, fetch);
+  late.marketplace = marketplace;
+  connectDiscovery(services, marketplace);
+  return { services, marketplace };
+}
+
+/** Neu suchen, wenn sich laufende Addons oder die Angebote der Kataloge ändern */
+function connectDiscovery(
+  services: Pick<CoreContext, "addons" | "discovery">,
+  marketplace: MarketplaceService,
+): void {
+  services.addons.onChanged(() => services.discovery.addonsChanged());
+  marketplace.onIndexesLoaded(() => services.discovery.offersChanged());
 }
 
 /** Uhr (mit Zeitraffer und Startzeit) und Logger mit Ringpuffer für die Log-Ansicht */
@@ -159,7 +183,7 @@ function openDb(config: CoreConfig, overrides: CoreOverrides, file: string) {
 type ServiceBase = Pick<
   CoreContext,
   "config" | "db" | "historyDb" | "clock" | "logger" | "settings"
-> & { mdns: MdnsBrowser };
+> & { mdns: MdnsBrowser; offers: () => DiscoveryOffer[] };
 
 /** Dienste, die von Datenbank, Uhr, Logger und Einstellungen abhängen */
 function createServices(base: ServiceBase) {
@@ -212,11 +236,12 @@ function createStrategies(
 function createDiscovery(
   deps: Pick<CoreContext, "addons" | "devices" | "events" | "settings" | "clock" | "logger"> & {
     mdns: MdnsBrowser;
+    offers: () => DiscoveryOffer[];
   },
 ): DiscoveryService {
-  const { addons, devices, events, settings, clock, logger } = deps;
+  const { addons, devices, events, settings, clock, logger, offers } = deps;
   return new DiscoveryService({
-    ...{ addons, browser: deps.mdns, settings, events, clock, logger },
+    ...{ addons, browser: deps.mdns, settings, events, clock, logger, offers },
     knownAddresses: () => devices.knownAddresses(),
   });
 }

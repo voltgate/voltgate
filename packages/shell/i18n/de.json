@@ -99,7 +99,7 @@
   "devices": {
     "title": "Geräte",
     "empty": "Noch keine Geräte angelegt.",
-    "noTypes": "Kein installiertes Addon bietet Gerätetypen an.",
+    "noTypes": "Kein installiertes Addon und kein Marketplace bietet Gerätetypen an.",
     "add": "Gerät hinzufügen",
     "editTitle": "{name} bearbeiten",
     "type": "Gerätetyp",
@@ -116,7 +116,15 @@
     "remove": "Löschen",
     "removeTitle": "{name} löschen?",
     "removeIntro": "Das Gerät und seine Konfiguration werden entfernt.",
-    "recommended": "empfohlen"
+    "recommended": "empfohlen",
+    "groupInstalled": "Installiert",
+    "groupMarketplace": "Im Marketplace",
+    "offer": {
+      "addon": "Addon „{name}“ {version}",
+      "install": "Addon installieren",
+      "unreachable": "Marketplace {catalog} nicht erreichbar",
+      "failed": "Geräte aus dem Marketplace konnten nicht geladen werden: {error}"
+    }
   },
   "discovery": {
     "title": "Gefunden im Netzwerk ({count})",
@@ -124,7 +132,15 @@
     "scanning": "Suche läuft …",
     "empty": "Keine neuen Geräte gefunden.",
     "add": "Hinzufügen",
-    "ignore": "Ignorieren"
+    "ignore": "Ignorieren",
+    "suggestion": {
+      "needs": "braucht Addon „{name}“",
+      "marketplace": "Marketplace",
+      "inactive": "installiert, inaktiv",
+      "install": "Addon installieren",
+      "enable": "Addon aktivieren"
+    },
+    "notRecognized": "Addon „{name}“ ist aktiv, hat das Gerät aber nicht erkannt. Später erneut suchen oder das Gerät von Hand hinzufügen."
   },
   "views": {
     "failed": "Die Ansicht von {addon} konnte nicht geladen werden: {message}"

@@ -8,6 +8,8 @@ import type {
   CatalogAddBody,
   CatalogChannel,
   CatalogInfo,
+  MarketplaceCatalogError,
+  MarketplaceDeviceTypeList,
   MarketplaceEntry,
   MarketplaceQuery,
   PlanStep,
@@ -18,6 +20,12 @@ import type { InstalledAddon } from "../addons/store.js";
 import type { CoreLogger } from "../logger.js";
 import { API_VERSION } from "../version.js";
 import type { CatalogsRepo } from "./catalogs-repo.js";
+import {
+  catalogOffers,
+  discoveryOffers,
+  marketplaceDeviceTypes,
+  type DiscoveryOffer,
+} from "./device-types.js";
 import { PlanInstaller } from "./install.js";
 import { resolvePlan, type ResolvedStep } from "./resolve.js";
 import type { CatalogSource } from "./source.js";
@@ -39,6 +47,7 @@ export interface MarketplaceOptions {
 
 export class MarketplaceService {
   private readonly installer: PlanInstaller;
+  private readonly loadedListeners: (() => void)[] = [];
   private timer: TimerHandle | null = null;
 
   constructor(private readonly opts: MarketplaceOptions) {
@@ -71,10 +80,22 @@ export class MarketplaceService {
   async refresh(): Promise<CatalogInfo[]> {
     try {
       await this.loadAll(true);
+      this.notifyLoaded();
     } catch (err) {
       this.opts.logger.error("catalog refresh failed", { error: errorMessage(err) });
     }
     return this.catalogs();
+  }
+
+  /** Nach jedem Laden der Indizes (Start, stündlich, `refresh`) */
+  onIndexesLoaded(listener: () => void): void {
+    this.loadedListeners.push(listener);
+  }
+
+  /** Addons aus den Katalogen mit mDNS-Typen, nur aus dem Cache (ohne Netzabruf) */
+  discoveryOffers(): DiscoveryOffer[] {
+    const offers = catalogOffers(this.cachedLoaded(), this.opts.manager.store.list(), this.api);
+    return discoveryOffers(offers);
   }
 
   /** Fremder Katalog nach Bestätigung; der Index muss sofort laden und gültig signiert sein */
@@ -107,6 +128,13 @@ export class MarketplaceService {
     return marketplaceEntries(loaded, this.opts.manager.store.list(), query, this.api);
   }
 
+  /** Gerätetypen installierbarer Addons; Fehler eingerichteter Kataloge stehen in `errors` */
+  async deviceTypes(): Promise<MarketplaceDeviceTypeList> {
+    const loaded = await this.loadAll(false);
+    const offers = catalogOffers(loaded, this.opts.manager.store.list(), this.api);
+    return { types: marketplaceDeviceTypes(offers), errors: this.catalogErrors() };
+  }
+
   async plan(id: string, channel: CatalogChannel = "stable"): Promise<PlanStep[]> {
     return (await this.resolve(id, channel)).map(withoutRelease);
   }
@@ -135,6 +163,15 @@ export class MarketplaceService {
     return resolvePlan({ loaded, installed, api: this.api }, id, channel);
   }
 
+  /** Abgelehnte bzw. nicht erreichbare Kataloge; ohne Public Key gilt einer als nicht eingerichtet */
+  private catalogErrors(): MarketplaceCatalogError[] {
+    return this.opts.repo.list().flatMap((catalog) => {
+      if (catalog.publicKey === null) return [];
+      const info = this.opts.source.info(catalog);
+      return info.state === "error" ? [{ catalog: catalog.id, error: info.error ?? "" }] : [];
+    });
+  }
+
   /** Kataloge mit gültigem Index; abgelehnte fehlen (der Fehler steht am Katalog) */
   private async loadAll(refresh: boolean): Promise<LoadedCatalog[]> {
     const catalogs = this.opts.repo.list();
@@ -145,12 +182,27 @@ export class MarketplaceService {
     });
   }
 
-  private updateOf(addon: InstalledAddon): string | null {
-    const loaded = this.opts.repo.list().flatMap((catalog) => {
+  /** Zuletzt geladene Indizes (auch abgelaufen) ohne Abruf */
+  private cachedLoaded(): LoadedCatalog[] {
+    return this.opts.repo.list().flatMap((catalog) => {
       const index = this.opts.source.cachedIndex(catalog);
       return index ? [{ catalog, index }] : [];
     });
-    return updateOf(loaded, addon, this.api);
+  }
+
+  private updateOf(addon: InstalledAddon): string | null {
+    return updateOf(this.cachedLoaded(), addon, this.api);
+  }
+
+  /** Fehler eines Listeners stören das Laden nicht */
+  private notifyLoaded(): void {
+    for (const listener of this.loadedListeners) {
+      try {
+        listener();
+      } catch (err) {
+        this.opts.logger.error("catalog listener failed", { error: errorMessage(err) });
+      }
+    }
   }
 }
 

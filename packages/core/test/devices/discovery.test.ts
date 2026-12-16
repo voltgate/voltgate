@@ -3,12 +3,14 @@ import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FileMdnsBrowser, splitType } from "../../src/devices/mdns.js";
+import { FileMdnsBrowser, splitType, type MdnsBrowser } from "../../src/devices/mdns.js";
+import { CATALOG_PUB, FakeCatalog, catalogFetch, type FixtureRelease } from "../catalog/fixture.js";
 import {
   FakeMdnsBrowser,
   HELLO_DIST,
   setupAdmin,
   startTestCore,
+  waitFor,
   type TestCore,
 } from "../helpers.js";
 
@@ -19,18 +21,24 @@ afterEach(async () => {
   core = undefined;
 });
 
-/** hello-worker als mitgeliefertes, aktives Addon (Discovery `_hello._tcp`) */
-function bundledHello(): string {
+/** hello-worker als mitgeliefertes Addon (Discovery `_hello._tcp`), standardmäßig aktiv */
+function bundledHello(enabled = true): string {
   const dir = mkdtempSync(join(tmpdir(), "voltgate-bundled-"));
   cpSync(HELLO_DIST, join(dir, "hello-worker"), { recursive: true });
-  writeFileSync(join(dir, "bundled.json"), JSON.stringify({ enabled: ["hello-worker"] }));
+  const bundled = { enabled: enabled ? ["hello-worker"] : [] };
+  writeFileSync(join(dir, "bundled.json"), JSON.stringify(bundled));
   return dir;
 }
 
-function service(name: string, address: string, kind = "switch"): MdnsService {
+function service(
+  name: string,
+  address: string,
+  kind = "switch",
+  type = "_hello._tcp",
+): MdnsService {
   return {
     name,
-    type: "_hello._tcp",
+    type,
     host: `${name}.local`,
     addresses: [address],
     port: 8080,
@@ -38,16 +46,31 @@ function service(name: string, address: string, kind = "switch"): MdnsService {
   };
 }
 
-async function start(browser: FakeMdnsBrowser, dataDir: string, first = true) {
-  const bundledAddonsDir = bundledHello();
-  core = await startTestCore({ bundledAddonsDir }, {}, { mdns: browser, dataDir });
+interface StartOptions {
+  first?: boolean;
+  /** hello-worker aktiv (Standard) oder inaktiv */
+  enabled?: boolean;
+  /** Offizieller Katalog */
+  catalog?: FakeCatalog;
+}
+
+async function start(browser: MdnsBrowser, dataDir: string, options: StartOptions = {}) {
+  const { first = true, enabled = true, catalog } = options;
+  const bundledAddonsDir = bundledHello(enabled);
+  const config = catalog ? { catalogUrl: catalog.url, catalogKey: CATALOG_PUB } : {};
+  const platform = catalog ? { fetch: catalogFetch(catalog) } : undefined;
+  core = await startTestCore(
+    { bundledAddonsDir, ...config },
+    {},
+    { mdns: browser, dataDir, ...(platform ? { platform } : {}) },
+  );
   const cookie = first ? await setupAdmin(core) : await login(core);
   const headers = {
     cookie: `voltgate_session=${cookie}`,
     origin: "http://localhost:80",
     host: "localhost:80",
   };
-  const api = (method: "GET" | "POST", url: string, payload?: object) =>
+  const api = (method: "GET" | "POST" | "PUT", url: string, payload?: object) =>
     core!.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
   return api;
 }
@@ -108,7 +131,7 @@ describe("Discovery", () => {
     expect((await api("POST", "/api/v1/discovery/unbekannt/ignore")).statusCode).toBe(404);
 
     await core!.stop();
-    api = await start(browser, dataDir, false);
+    api = await start(browser, dataDir, { first: false });
     const again = (await api("POST", "/api/v1/discovery/scan")).json<DiscoveryList>();
     expect(again.entries).toEqual([]);
     // Ein neues Gerät erscheint weiterhin
@@ -131,4 +154,175 @@ describe("Discovery", () => {
     expect(splitType("_shelly._tcp")).toEqual({ type: "shelly", protocol: "tcp" });
     expect(splitType("_hap._udp")).toEqual({ type: "hap", protocol: "udp" });
   });
+});
+
+const PLUG: FixtureRelease = {
+  id: "plug",
+  version: "1.0.0",
+  title: "Steckdose",
+  devices: [{ type: "plug-switch", title: "Schaltsteckdose" }],
+  discovery: { mdns: ["_plug._tcp"] },
+};
+
+function plugService(name: string, address: string): MdnsService {
+  return service(name, address, "switch", "_plug._tcp");
+}
+
+function catalogWith(releases: FixtureRelease[]): FakeCatalog {
+  const catalog = new FakeCatalog("http://catalog.test");
+  catalog.publish(releases);
+  return catalog;
+}
+
+type Api = Awaited<ReturnType<typeof start>>;
+
+async function scan(api: Api): Promise<DiscoveryList> {
+  return (await api("POST", "/api/v1/discovery/scan")).json<DiscoveryList>();
+}
+
+async function listed(api: Api): Promise<DiscoveryList> {
+  return (await api("GET", "/api/v1/discovery")).json<DiscoveryList>();
+}
+
+/** mDNS-Suche, die beim ersten Aufruf wartet, bis `release()` gerufen wird; zählt die Suchen */
+class GatedMdnsBrowser extends FakeMdnsBrowser {
+  searches: string[][] = [];
+  private open: () => void = () => {};
+  private readonly gate = new Promise<void>((resolve) => (this.open = resolve));
+
+  override async search(types: string[]): Promise<MdnsService[]> {
+    this.searches.push(types);
+    if (this.searches.length === 1) await this.gate;
+    return super.search(types);
+  }
+
+  release(): void {
+    this.open();
+  }
+}
+
+describe("Discovery: Vorschläge", () => {
+  const tmp = () => mkdtempSync(join(tmpdir(), "voltgate-discovery-"));
+
+  it("schlägt ein Addon aus dem Katalog vor", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [plugService("flur", "10.0.0.20")];
+    const api = await start(browser, tmp(), { catalog: catalogWith([PLUG]) });
+    await core!.ctx.marketplace.refresh();
+    const list = await scan(api);
+    expect(list.entries).toEqual([]);
+    expect(list.suggestions).toEqual([
+      expect.objectContaining({
+        ...{ addon: "plug", action: "install", catalog: "voltgate", tier: "official" },
+        service: { type: "_plug._tcp", name: "flur", host: "flur.local", addresses: ["10.0.0.20"] },
+      }),
+    ]);
+    expect(list.suggestions[0].texts.de?.name).toBe("Steckdose");
+  }, 20_000);
+
+  it("schlägt ein installiertes, inaktives Addon zum Aktivieren vor und sucht danach selbst", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [service("kueche", "10.0.0.5")];
+    const api = await start(browser, tmp(), { enabled: false });
+    const list = await scan(api);
+    expect(list.entries).toEqual([]);
+    expect(list.suggestions).toEqual([
+      expect.objectContaining({ addon: "hello-worker", action: "enable", catalog: null }),
+    ]);
+    const body = { enabled: true, confirm: true };
+    const enabled = await api("PUT", "/api/v1/addons/hello-worker/enabled", body);
+    expect(enabled.statusCode, enabled.body).toBe(200);
+    await waitFor(async () => (await listed(api)).entries.length === 1, 10_000);
+    const after = await listed(api);
+    expect(after.suggestions).toEqual([]);
+    expect(after.entries[0]).toMatchObject({
+      ...{ addon: "hello-worker", host: "10.0.0.5" },
+      service: { type: "_hello._tcp", name: "kueche" },
+    });
+    expect(core!.logs.join("\n")).toMatch(/discovery rescan.*reason=addons/);
+  }, 20_000);
+
+  it("schlägt nichts vor, wenn ein laufendes Addon den Service-Typ bedient", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [service("kueche", "10.0.0.5")];
+    const other = { ...PLUG, id: "hello-two", discovery: { mdns: ["_hello._tcp"] } };
+    const api = await start(browser, tmp(), { catalog: catalogWith([other]) });
+    await core!.ctx.marketplace.refresh();
+    const list = await scan(api);
+    expect(list.suggestions).toEqual([]);
+    expect(list.entries.map((e) => e.addon)).toEqual(["hello-worker"]);
+  }, 20_000);
+
+  it("schlägt zwei Addons für denselben Service-Typ getrennt vor", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [plugService("flur", "10.0.0.20")];
+    const catalog = catalogWith([PLUG, { ...PLUG, id: "plug-two", devices: [{ type: "two" }] }]);
+    const api = await start(browser, tmp(), { catalog });
+    await core!.ctx.marketplace.refresh();
+    const list = await scan(api);
+    expect(list.suggestions.map((s) => s.addon).sort()).toEqual(["plug", "plug-two"]);
+    expect(new Set(list.suggestions.map((s) => s.id)).size).toBe(2);
+  }, 20_000);
+
+  it("blendet Vorschläge für angelegte Geräte aus (Adressen des Dienstes)", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [plugService("flur", "10.0.0.20")];
+    const api = await start(browser, tmp(), { catalog: catalogWith([PLUG]) });
+    await core!.ctx.marketplace.refresh();
+    expect((await scan(api)).suggestions).toHaveLength(1);
+    const device = { addon: "hello-worker", type: "hello-switch", name: "Flur" };
+    const created = await api("POST", "/api/v1/devices", {
+      ...device,
+      config: { host: "10.0.0.20" },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    expect((await listed(api)).suggestions).toEqual([]);
+  }, 20_000);
+
+  it("merkt sich ignorierte Vorschläge über einen Neustart", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [plugService("flur", "10.0.0.20")];
+    const dataDir = tmp();
+    const catalog = catalogWith([PLUG]);
+    let api = await start(browser, dataDir, { catalog });
+    await core!.ctx.marketplace.refresh();
+    const [suggestion] = (await scan(api)).suggestions;
+    const ignored = await api("POST", `/api/v1/discovery/${suggestion.id}/ignore`);
+    expect(ignored.json<DiscoveryList>().suggestions).toEqual([]);
+
+    await core!.stop();
+    api = await start(browser, dataDir, { first: false, catalog });
+    await core!.ctx.marketplace.refresh();
+    expect((await scan(api)).suggestions).toEqual([]);
+    browser.services.push(plugService("bad", "10.0.0.21"));
+    expect((await scan(api)).suggestions.map((s) => s.service.name)).toEqual(["bad"]);
+  }, 20_000);
+
+  it("sucht nach einer laufenden Suche erneut, wenn währenddessen ein Addon startet", async () => {
+    const browser = new GatedMdnsBrowser();
+    browser.services = [service("kueche", "10.0.0.5")];
+    const api = await start(browser, tmp(), { enabled: false });
+    await waitFor(() => browser.searches.length === 1);
+    expect((await listed(api)).scanning).toBe(true);
+    const body = { enabled: true, confirm: true };
+    expect((await api("PUT", "/api/v1/addons/hello-worker/enabled", body)).statusCode).toBe(200);
+    await waitFor(() => core!.ctx.addons.host.status("hello-worker")?.state === "running");
+    browser.release();
+    await waitFor(async () => (await listed(api)).entries.length === 1, 10_000);
+    expect(browser.searches).toHaveLength(2);
+    expect((await listed(api)).suggestions).toEqual([]);
+  }, 20_000);
+
+  it("sucht neu, wenn die Kataloge nach dem Start neue Typen anbieten", async () => {
+    const browser = new FakeMdnsBrowser();
+    browser.services = [plugService("flur", "10.0.0.20")];
+    const catalog = catalogWith([]);
+    const api = await start(browser, tmp(), { catalog });
+    await core!.ctx.marketplace.refresh();
+    expect((await listed(api)).suggestions).toEqual([]);
+    catalog.publish([PLUG]);
+    await core!.ctx.marketplace.refresh();
+    await waitFor(async () => (await listed(api)).suggestions.length === 1);
+    expect(core!.logs.join("\n")).toMatch(/discovery rescan.*reason=catalog/);
+  }, 20_000);
 });

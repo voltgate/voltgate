@@ -1219,6 +1219,10 @@ export declare const MarketplaceEntry: Type.TObject<{
     texts: Type.TRecord<"^.*$", Type.TObject<{
         name: Type.TString;
         description: Type.TString;
+        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+            name: Type.TString;
+            description: Type.TOptional<Type.TString>;
+        }>>>;
     }>>;
     categories: Type.TArray<Type.TUnion<[Type.TLiteral<"device">, Type.TLiteral<"function">, Type.TLiteral<"view">, Type.TLiteral<"locale">]>>;
     dependencies: Type.TRecord<"^.*$", Type.TString>;
@@ -1252,6 +1256,10 @@ export declare const MarketplaceList: Type.TObject<{
         texts: Type.TRecord<"^.*$", Type.TObject<{
             name: Type.TString;
             description: Type.TString;
+            devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                name: Type.TString;
+                description: Type.TOptional<Type.TString>;
+            }>>>;
         }>>;
         categories: Type.TArray<Type.TUnion<[Type.TLiteral<"device">, Type.TLiteral<"function">, Type.TLiteral<"view">, Type.TLiteral<"locale">]>>;
         dependencies: Type.TRecord<"^.*$", Type.TString>;
@@ -1274,6 +1282,64 @@ export declare const MarketplaceList: Type.TObject<{
     }>>;
 }>;
 export type MarketplaceList = Static<typeof MarketplaceList>;
+/**
+ * Gerätetyp eines nicht installierten, kompatiblen Addons aus einem Katalog (Kanal `stable`) für den
+ * Dialog „Gerät hinzufügen“; `texts` sind die Texte des Addons samt `devices`
+ */
+export declare const MarketplaceDeviceType: Type.TObject<{
+    addon: Type.TString;
+    type: Type.TString;
+    name: Type.TString;
+    description: Type.TOptional<Type.TString>;
+    recommended: Type.TOptional<Type.TBoolean>;
+    provides: Type.TArray<Type.TString>;
+    catalog: Type.TString;
+    tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+    channel: Type.TUnion<[Type.TLiteral<"stable">, Type.TLiteral<"beta">]>;
+    version: Type.TString;
+    texts: Type.TRecord<"^.*$", Type.TObject<{
+        name: Type.TString;
+        description: Type.TString;
+        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+            name: Type.TString;
+            description: Type.TOptional<Type.TString>;
+        }>>>;
+    }>>;
+}>;
+export type MarketplaceDeviceType = Static<typeof MarketplaceDeviceType>;
+/** Fehler eines eingerichteten Katalogs (Katalog ohne Public Key gilt als nicht eingerichtet) */
+export declare const MarketplaceCatalogError: Type.TObject<{
+    catalog: Type.TString;
+    error: Type.TString;
+}>;
+export type MarketplaceCatalogError = Static<typeof MarketplaceCatalogError>;
+export declare const MarketplaceDeviceTypeList: Type.TObject<{
+    types: Type.TArray<Type.TObject<{
+        addon: Type.TString;
+        type: Type.TString;
+        name: Type.TString;
+        description: Type.TOptional<Type.TString>;
+        recommended: Type.TOptional<Type.TBoolean>;
+        provides: Type.TArray<Type.TString>;
+        catalog: Type.TString;
+        tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+        channel: Type.TUnion<[Type.TLiteral<"stable">, Type.TLiteral<"beta">]>;
+        version: Type.TString;
+        texts: Type.TRecord<"^.*$", Type.TObject<{
+            name: Type.TString;
+            description: Type.TString;
+            devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                name: Type.TString;
+                description: Type.TOptional<Type.TString>;
+            }>>>;
+        }>>;
+    }>>;
+    errors: Type.TArray<Type.TObject<{
+        catalog: Type.TString;
+        error: Type.TString;
+    }>>;
+}>;
+export type MarketplaceDeviceTypeList = Static<typeof MarketplaceDeviceTypeList>;
 /** Gewünschtes Addon; der Kanal gilt nur für dieses, Abhängigkeiten in ihrem eigenen Kanal */
 export declare const MarketplacePlanBody: Type.TObject<{
     id: Type.TString;
@@ -1757,6 +1823,10 @@ export declare const WsDiscoveryEvent: Type.TObject<{
     payload: Type.TObject<{
         entries: Type.TArray<Type.TObject<{
             details: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>;
+            service: Type.TOptional<Type.TObject<{
+                type: Type.TString;
+                name: Type.TString;
+            }>>;
             type: Type.TString;
             name: Type.TString;
             host: Type.TString;
@@ -1764,6 +1834,29 @@ export declare const WsDiscoveryEvent: Type.TObject<{
             config: Type.TRecord<"^.*$", Type.TUnknown>;
             id: Type.TString;
             addon: Type.TString;
+            found: Type.TNumber;
+        }>>;
+        suggestions: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            addon: Type.TString;
+            action: Type.TUnion<[Type.TLiteral<"install">, Type.TLiteral<"enable">]>;
+            catalog: Type.TUnion<[Type.TString, Type.TNull]>;
+            tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+            name: Type.TString;
+            texts: Type.TRecord<"^.*$", Type.TObject<{
+                name: Type.TString;
+                description: Type.TString;
+                devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                    name: Type.TString;
+                    description: Type.TOptional<Type.TString>;
+                }>>>;
+            }>>;
+            service: Type.TObject<{
+                host: Type.TString;
+                addresses: Type.TArray<Type.TString>;
+                type: Type.TString;
+                name: Type.TString;
+            }>;
             found: Type.TNumber;
         }>>;
         scanning: Type.TBoolean;
@@ -1962,6 +2055,10 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
     payload: Type.TObject<{
         entries: Type.TArray<Type.TObject<{
             details: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>;
+            service: Type.TOptional<Type.TObject<{
+                type: Type.TString;
+                name: Type.TString;
+            }>>;
             type: Type.TString;
             name: Type.TString;
             host: Type.TString;
@@ -1969,6 +2066,29 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
             config: Type.TRecord<"^.*$", Type.TUnknown>;
             id: Type.TString;
             addon: Type.TString;
+            found: Type.TNumber;
+        }>>;
+        suggestions: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            addon: Type.TString;
+            action: Type.TUnion<[Type.TLiteral<"install">, Type.TLiteral<"enable">]>;
+            catalog: Type.TUnion<[Type.TString, Type.TNull]>;
+            tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+            name: Type.TString;
+            texts: Type.TRecord<"^.*$", Type.TObject<{
+                name: Type.TString;
+                description: Type.TString;
+                devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                    name: Type.TString;
+                    description: Type.TOptional<Type.TString>;
+                }>>>;
+            }>>;
+            service: Type.TObject<{
+                host: Type.TString;
+                addresses: Type.TArray<Type.TString>;
+                type: Type.TString;
+                name: Type.TString;
+            }>;
             found: Type.TNumber;
         }>>;
         scanning: Type.TBoolean;
@@ -2191,6 +2311,10 @@ export declare const WS_MESSAGES: {
             payload: Type.TObject<{
                 entries: Type.TArray<Type.TObject<{
                     details: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>;
+                    service: Type.TOptional<Type.TObject<{
+                        type: Type.TString;
+                        name: Type.TString;
+                    }>>;
                     type: Type.TString;
                     name: Type.TString;
                     host: Type.TString;
@@ -2198,6 +2322,29 @@ export declare const WS_MESSAGES: {
                     config: Type.TRecord<"^.*$", Type.TUnknown>;
                     id: Type.TString;
                     addon: Type.TString;
+                    found: Type.TNumber;
+                }>>;
+                suggestions: Type.TArray<Type.TObject<{
+                    id: Type.TString;
+                    addon: Type.TString;
+                    action: Type.TUnion<[Type.TLiteral<"install">, Type.TLiteral<"enable">]>;
+                    catalog: Type.TUnion<[Type.TString, Type.TNull]>;
+                    tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+                    name: Type.TString;
+                    texts: Type.TRecord<"^.*$", Type.TObject<{
+                        name: Type.TString;
+                        description: Type.TString;
+                        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                            name: Type.TString;
+                            description: Type.TOptional<Type.TString>;
+                        }>>>;
+                    }>>;
+                    service: Type.TObject<{
+                        host: Type.TString;
+                        addresses: Type.TArray<Type.TString>;
+                        type: Type.TString;
+                        name: Type.TString;
+                    }>;
                     found: Type.TNumber;
                 }>>;
                 scanning: Type.TBoolean;
@@ -2409,12 +2556,42 @@ export declare const CATALOG_CHANNELS: readonly CatalogChannel[];
 /** Stufe im offiziellen Katalog; Einträge fremder Kataloge gelten als `third-party` */
 export declare const CatalogEntryTier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">]>;
 export type CatalogEntryTier = Static<typeof CatalogEntryTier>;
-/** Name und Beschreibung je Sprache (aus den Texten des Addons, für Suche und Anzeige) */
+/** Längste Namen und Beschreibungen in den Texten des Index */
+export declare const CATALOG_NAME_MAX = 200;
+export declare const CATALOG_DESCRIPTION_MAX = 2000;
+/** Name und Beschreibung eines Gerätetyps in einer Sprache */
+export declare const CatalogDeviceText: Type.TObject<{
+    name: Type.TString;
+    description: Type.TOptional<Type.TString>;
+}>;
+export type CatalogDeviceText = Static<typeof CatalogDeviceText>;
+/**
+ * Name und Beschreibung je Sprache (aus den Texten des Addons, für Suche und Anzeige), dazu die
+ * Texte der Gerätetypen, damit die Shell sie vor der Installation zeigen kann
+ */
 export declare const CatalogTexts: Type.TRecord<"^.*$", Type.TObject<{
     name: Type.TString;
     description: Type.TString;
+    devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+        name: Type.TString;
+        description: Type.TOptional<Type.TString>;
+    }>>>;
 }>>;
 export type CatalogTexts = Static<typeof CatalogTexts>;
+/** Gerätetyp im Auszug: was der Dialog „Gerät hinzufügen“ vor der Installation braucht */
+export declare const CatalogDeviceType: Type.TObject<{
+    type: Type.TString;
+    name: Type.TString;
+    description: Type.TOptional<Type.TString>;
+    recommended: Type.TOptional<Type.TBoolean>;
+    provides: Type.TArray<Type.TString>;
+}>;
+export type CatalogDeviceType = Static<typeof CatalogDeviceType>;
+/** Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon) */
+export declare const CatalogDiscovery: Type.TObject<{
+    mdns: Type.TOptional<Type.TArray<Type.TString>>;
+}>;
+export type CatalogDiscovery = Static<typeof CatalogDiscovery>;
 export declare const CatalogManifest: Type.TObject<{
     name: Type.TString;
     description: Type.TString;
@@ -2435,6 +2612,20 @@ export declare const CatalogManifest: Type.TObject<{
     texts: Type.TRecord<"^.*$", Type.TObject<{
         name: Type.TString;
         description: Type.TString;
+        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+            name: Type.TString;
+            description: Type.TOptional<Type.TString>;
+        }>>>;
+    }>>;
+    devices: Type.TOptional<Type.TArray<Type.TObject<{
+        type: Type.TString;
+        name: Type.TString;
+        description: Type.TOptional<Type.TString>;
+        recommended: Type.TOptional<Type.TBoolean>;
+        provides: Type.TArray<Type.TString>;
+    }>>>;
+    discovery: Type.TOptional<Type.TObject<{
+        mdns: Type.TOptional<Type.TArray<Type.TString>>;
     }>>;
 }>;
 export type CatalogManifest = Static<typeof CatalogManifest>;
@@ -2463,6 +2654,20 @@ export declare const CatalogRelease: Type.TObject<{
         texts: Type.TRecord<"^.*$", Type.TObject<{
             name: Type.TString;
             description: Type.TString;
+            devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                name: Type.TString;
+                description: Type.TOptional<Type.TString>;
+            }>>>;
+        }>>;
+        devices: Type.TOptional<Type.TArray<Type.TObject<{
+            type: Type.TString;
+            name: Type.TString;
+            description: Type.TOptional<Type.TString>;
+            recommended: Type.TOptional<Type.TBoolean>;
+            provides: Type.TArray<Type.TString>;
+        }>>>;
+        discovery: Type.TOptional<Type.TObject<{
+            mdns: Type.TOptional<Type.TArray<Type.TString>>;
         }>>;
     }>;
 }>;
@@ -2498,6 +2703,20 @@ export declare const CatalogIndexEntry: Type.TObject<{
                 texts: Type.TRecord<"^.*$", Type.TObject<{
                     name: Type.TString;
                     description: Type.TString;
+                    devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                        name: Type.TString;
+                        description: Type.TOptional<Type.TString>;
+                    }>>>;
+                }>>;
+                devices: Type.TOptional<Type.TArray<Type.TObject<{
+                    type: Type.TString;
+                    name: Type.TString;
+                    description: Type.TOptional<Type.TString>;
+                    recommended: Type.TOptional<Type.TBoolean>;
+                    provides: Type.TArray<Type.TString>;
+                }>>>;
+                discovery: Type.TOptional<Type.TObject<{
+                    mdns: Type.TOptional<Type.TArray<Type.TString>>;
                 }>>;
             }>;
         }>>;
@@ -2526,6 +2745,20 @@ export declare const CatalogIndexEntry: Type.TObject<{
                 texts: Type.TRecord<"^.*$", Type.TObject<{
                     name: Type.TString;
                     description: Type.TString;
+                    devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                        name: Type.TString;
+                        description: Type.TOptional<Type.TString>;
+                    }>>>;
+                }>>;
+                devices: Type.TOptional<Type.TArray<Type.TObject<{
+                    type: Type.TString;
+                    name: Type.TString;
+                    description: Type.TOptional<Type.TString>;
+                    recommended: Type.TOptional<Type.TBoolean>;
+                    provides: Type.TArray<Type.TString>;
+                }>>>;
+                discovery: Type.TOptional<Type.TObject<{
+                    mdns: Type.TOptional<Type.TArray<Type.TString>>;
                 }>>;
             }>;
         }>>;
@@ -2565,6 +2798,20 @@ export declare const CatalogIndex: Type.TObject<{
                     texts: Type.TRecord<"^.*$", Type.TObject<{
                         name: Type.TString;
                         description: Type.TString;
+                        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                            name: Type.TString;
+                            description: Type.TOptional<Type.TString>;
+                        }>>>;
+                    }>>;
+                    devices: Type.TOptional<Type.TArray<Type.TObject<{
+                        type: Type.TString;
+                        name: Type.TString;
+                        description: Type.TOptional<Type.TString>;
+                        recommended: Type.TOptional<Type.TBoolean>;
+                        provides: Type.TArray<Type.TString>;
+                    }>>>;
+                    discovery: Type.TOptional<Type.TObject<{
+                        mdns: Type.TOptional<Type.TArray<Type.TString>>;
                     }>>;
                 }>;
             }>>;
@@ -2593,6 +2840,20 @@ export declare const CatalogIndex: Type.TObject<{
                     texts: Type.TRecord<"^.*$", Type.TObject<{
                         name: Type.TString;
                         description: Type.TString;
+                        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                            name: Type.TString;
+                            description: Type.TOptional<Type.TString>;
+                        }>>>;
+                    }>>;
+                    devices: Type.TOptional<Type.TArray<Type.TObject<{
+                        type: Type.TString;
+                        name: Type.TString;
+                        description: Type.TOptional<Type.TString>;
+                        recommended: Type.TOptional<Type.TBoolean>;
+                        provides: Type.TArray<Type.TString>;
+                    }>>>;
+                    discovery: Type.TOptional<Type.TObject<{
+                        mdns: Type.TOptional<Type.TArray<Type.TString>>;
                     }>>;
                 }>;
             }>>;
@@ -3117,9 +3378,22 @@ export declare const ScanResult: Type.TObject<{
     }>>;
 }>;
 export type ScanResult = Static<typeof ScanResult>;
-/** Eintrag der Inbox; `id` bleibt für dasselbe Gerät gleich (auch nach einem Neustart) */
+/** mDNS-Dienst, aus dem ein Eintrag stammt: Service-Typ und Instanzname */
+export declare const DiscoveryServiceRef: Type.TObject<{
+    type: Type.TString;
+    name: Type.TString;
+}>;
+export type DiscoveryServiceRef = Static<typeof DiscoveryServiceRef>;
+/**
+ * Eintrag der Inbox; `id` bleibt für dasselbe Gerät gleich (auch nach einem Neustart). `service`
+ * fehlt bei Einträgen aus `discover.scan`.
+ */
 export declare const DiscoveryEntry: Type.TObject<{
     details: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>;
+    service: Type.TOptional<Type.TObject<{
+        type: Type.TString;
+        name: Type.TString;
+    }>>;
     type: Type.TString;
     name: Type.TString;
     host: Type.TString;
@@ -3130,10 +3404,44 @@ export declare const DiscoveryEntry: Type.TObject<{
     found: Type.TNumber;
 }>;
 export type DiscoveryEntry = Static<typeof DiscoveryEntry>;
+/**
+ * mDNS-Treffer für ein Addon, das nicht läuft: `install` (aus einem Katalog) bzw. `enable`
+ * (installiert, inaktiv). `texts` sind Name und Beschreibung des Addons aus dem Katalog (bei
+ * `enable` leer, die Texte des installierten Addons kennt die Shell). Die `id` entsteht aus Addon,
+ * Service-Typ und Dienstname.
+ */
+export declare const DiscoverySuggestion: Type.TObject<{
+    id: Type.TString;
+    addon: Type.TString;
+    action: Type.TUnion<[Type.TLiteral<"install">, Type.TLiteral<"enable">]>;
+    catalog: Type.TUnion<[Type.TString, Type.TNull]>;
+    tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+    name: Type.TString;
+    texts: Type.TRecord<"^.*$", Type.TObject<{
+        name: Type.TString;
+        description: Type.TString;
+        devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+            name: Type.TString;
+            description: Type.TOptional<Type.TString>;
+        }>>>;
+    }>>;
+    service: Type.TObject<{
+        host: Type.TString;
+        addresses: Type.TArray<Type.TString>;
+        type: Type.TString;
+        name: Type.TString;
+    }>;
+    found: Type.TNumber;
+}>;
+export type DiscoverySuggestion = Static<typeof DiscoverySuggestion>;
 /** Inbox ohne bekannte und ignorierte Geräte; `lastScan` ist das Ende der letzten Suche */
 export declare const DiscoveryList: Type.TObject<{
     entries: Type.TArray<Type.TObject<{
         details: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>;
+        service: Type.TOptional<Type.TObject<{
+            type: Type.TString;
+            name: Type.TString;
+        }>>;
         type: Type.TString;
         name: Type.TString;
         host: Type.TString;
@@ -3141,6 +3449,29 @@ export declare const DiscoveryList: Type.TObject<{
         config: Type.TRecord<"^.*$", Type.TUnknown>;
         id: Type.TString;
         addon: Type.TString;
+        found: Type.TNumber;
+    }>>;
+    suggestions: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        addon: Type.TString;
+        action: Type.TUnion<[Type.TLiteral<"install">, Type.TLiteral<"enable">]>;
+        catalog: Type.TUnion<[Type.TString, Type.TNull]>;
+        tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
+        name: Type.TString;
+        texts: Type.TRecord<"^.*$", Type.TObject<{
+            name: Type.TString;
+            description: Type.TString;
+            devices: Type.TOptional<Type.TRecord<"^.*$", Type.TObject<{
+                name: Type.TString;
+                description: Type.TOptional<Type.TString>;
+            }>>>;
+        }>>;
+        service: Type.TObject<{
+            host: Type.TString;
+            addresses: Type.TArray<Type.TString>;
+            type: Type.TString;
+            name: Type.TString;
+        }>;
         found: Type.TNumber;
     }>>;
     scanning: Type.TBoolean;
@@ -3484,6 +3815,10 @@ export declare const ProcessDef: Type.TObject<{
 }>;
 /** Gerätetyp: Kleinbuchstaben, Ziffern und `-`, z. B. `tapo-plug` */
 export declare const DEVICE_TYPE_PATTERN = "^[a-z][a-z0-9-]{0,39}$";
+/** Höchstzahl an Gerätetypen eines Addons */
+export declare const MAX_DEVICE_TYPES = 50;
+/** Höchstzahl an Capabilities, die ein Gerätetyp liefert */
+export declare const MAX_DEVICE_PROVIDES = 20;
 /**
  * Gerätetyp eines Addons. `provides` nennt Core-Capabilities, eigene (`<id>.<name>@<n>` unter
  * `capabilities`) oder die einer Abhängigkeit. Datenpunkte gelten nach `staleAfter` Sekunden als
@@ -4028,6 +4363,8 @@ export declare const ViewDef: Type.TObject<{
 export type ViewDef = Static<typeof ViewDef>;
 /** mDNS-Service-Typ, z. B. `_shelly._tcp` */
 export declare const MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
+/** Höchstzahl an mDNS-Service-Typen eines Addons */
+export declare const MAX_MDNS_TYPES = 20;
 export declare const AddonManifest: Type.TObject<{
     id: Type.TString;
     version: Type.TString;

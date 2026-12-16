@@ -21,12 +21,12 @@ afterEach(async () => {
 const APP: FixtureRelease = { id: "app", version: "1.0.0", dependencies: { lib: "^1.0.0" } };
 const LIB: FixtureRelease = { id: "lib", version: "1.0.0", title: "Bibliothek" };
 
-async function marketplaceCore(releases: FixtureRelease[]) {
+async function marketplaceCore(releases: FixtureRelease[], withKey = true) {
   const catalog = new FakeCatalog("http://catalog.test");
   const third = new FakeCatalog("http://third.test", OTHER_KEY);
   catalog.publish(releases);
   const fetch = catalogFetch(catalog, third);
-  const config = { catalogUrl: catalog.url, catalogKey: CATALOG_PUB };
+  const config = { catalogUrl: catalog.url, ...(withKey ? { catalogKey: CATALOG_PUB } : {}) };
   core = await startTestCore(config, {}, { platform: { fetch } });
   const cookie = await setupAdmin(core);
   const headers = {
@@ -38,7 +38,7 @@ async function marketplaceCore(releases: FixtureRelease[]) {
     const res = await core!.app.inject({ method, url, headers, payload });
     return { status: res.statusCode, body: res.json() };
   };
-  return { catalog, third, call };
+  return { catalog, third, call, fetch };
 }
 
 type Ctx = Awaited<ReturnType<typeof marketplaceCore>>;
@@ -165,5 +165,95 @@ describe("Marketplace-API", () => {
     expect(de["core.error.validation"]).toBe("Ungültige Eingabe.");
     expect(de["core.error.extra"]).toBe("Nur im Paket");
     expect(de["lib.name"]).toBe("Bibliothek");
+  });
+});
+
+const SWITCH: FixtureRelease = {
+  ...{ id: "plug", version: "1.0.0", title: "Steckdose", categories: ["device"] },
+  devices: [{ type: "plug-switch", title: "Schaltsteckdose", description: "Vorher koppeln" }],
+};
+
+type DeviceTypeRow = { addon: string; type: string; catalog: string };
+
+async function offered(ctx: Ctx) {
+  const res = await ctx.call("GET", "/api/v1/marketplace/device-types");
+  expect(res.status).toBe(200);
+  const body = res.body as { types: DeviceTypeRow[]; errors: { catalog: string }[] };
+  return { types: body.types.map((t) => `${t.catalog}/${t.addon}/${t.type}`), errors: body.errors };
+}
+
+describe("Gerätetypen aus dem Marketplace", () => {
+  it("liefert die Typen eines Katalogs samt Texten", async () => {
+    const ctx = await marketplaceCore([SWITCH, LIB]);
+    const res = await ctx.call("GET", "/api/v1/marketplace/device-types");
+    expect(res.body).toEqual({
+      types: [
+        expect.objectContaining({
+          ...{ addon: "plug", type: "plug-switch", name: "plug.type.plug-switch" },
+          ...{ tier: "official", channel: "stable", version: "1.0.0" },
+        }),
+      ],
+      errors: [],
+    });
+    expect(res.body.types[0].texts.de.devices["plug-switch"]).toEqual({
+      ...{ name: "Schaltsteckdose", description: "Vorher koppeln" },
+    });
+  });
+
+  it("zeigt einen nicht erreichbaren fremden Katalog in errors", async () => {
+    const ctx = await marketplaceCore([SWITCH]);
+    ctx.third.publish([{ ...SWITCH, id: "other", devices: [{ type: "other-meter" }] }]);
+    const body = { url: ctx.third.url, publicKey: OTHER_PUB, confirm: true };
+    expect((await ctx.call("POST", "/api/v1/catalogs", body)).status).toBe(201);
+    expect((await offered(ctx)).types).toEqual([
+      "voltgate/plug/plug-switch",
+      "third-test/other/other-meter",
+    ]);
+    ctx.third.files.clear();
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    const { types, errors } = await offered(ctx);
+    expect(types).toEqual(["voltgate/plug/plug-switch"]);
+    expect(errors).toEqual([{ catalog: "third-test", error: expect.stringContaining("404") }]);
+  });
+
+  it("meldet keinen Fehler für den offiziellen Katalog ohne Key", async () => {
+    const ctx = await marketplaceCore([SWITCH], false);
+    expect(await offered(ctx)).toEqual({ types: [], errors: [] });
+  });
+
+  it("nach der Installation steht der Typ bei den installierten", async () => {
+    const ctx = await marketplaceCore([SWITCH]);
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "plug" });
+    expect((await offered(ctx)).types).toEqual([]);
+    const installed = (await ctx.call("GET", "/api/v1/device-types")).body.types;
+    expect(installed).toContainEqual(
+      expect.objectContaining({ addon: "plug", type: "plug-switch" }),
+    );
+  });
+});
+
+describe("Angebote für die Discovery", () => {
+  const MDNS = { discovery: { mdns: ["_plug._tcp"] } };
+
+  it("liefert Angebote mit mDNS-Typen nur aus dem Cache, ohne installierte und inkompatible", async () => {
+    const future = { ...SWITCH, ...MDNS, id: "future", engines: ">=99.0.0" };
+    const ctx = await marketplaceCore([{ ...SWITCH, ...MDNS }, future, LIB]);
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    const offers = () => core!.ctx.marketplace.discoveryOffers();
+    expect(offers()).toEqual([
+      expect.objectContaining({
+        ...{ addon: "plug", catalog: "voltgate", tier: "official", mdns: ["_plug._tcp"] },
+        texts: expect.objectContaining({
+          de: { name: "Steckdose", description: "Test-Addon plug" },
+        }),
+      }),
+    ]);
+    // Ohne Netz: der Katalog ist weg, die Angebote kommen weiter aus dem Cache
+    const files = new Map(ctx.catalog.files);
+    ctx.catalog.files.clear();
+    expect(offers().map((o) => o.addon)).toEqual(["plug"]);
+    ctx.catalog.files = files;
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "plug" });
+    expect(offers()).toEqual([]);
   });
 });

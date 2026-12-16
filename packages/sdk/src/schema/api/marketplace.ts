@@ -1,5 +1,6 @@
 // REST-API für Kataloge (/api/v1/catalogs) und Marketplace (/api/v1/marketplace)
 import Type, { type Static } from "typebox";
+import { CapabilityId } from "../capabilities.js";
 import { CatalogChannel, CatalogTexts } from "../catalog.js";
 import { AddonCategory, AddonId, AddonPermissions } from "../manifest.js";
 import { I18nKey } from "../settings-schema.js";
@@ -85,6 +86,35 @@ export type MarketplaceEntry = Static<typeof MarketplaceEntry>;
 
 export const MarketplaceList = Type.Object({ entries: Type.Array(MarketplaceEntry) });
 export type MarketplaceList = Static<typeof MarketplaceList>;
+
+/**
+ * Gerätetyp eines nicht installierten, kompatiblen Addons aus einem Katalog (Kanal `stable`) für den
+ * Dialog „Gerät hinzufügen“; `texts` sind die Texte des Addons samt `devices`
+ */
+export const MarketplaceDeviceType = Type.Object({
+  addon: AddonId,
+  type: Type.String(),
+  name: I18nKey,
+  description: Type.Optional(I18nKey),
+  recommended: Type.Optional(Type.Boolean()),
+  provides: Type.Array(CapabilityId),
+  catalog: Type.String(),
+  tier: AddonTier,
+  channel: CatalogChannel,
+  version: Type.String(),
+  texts: CatalogTexts,
+});
+export type MarketplaceDeviceType = Static<typeof MarketplaceDeviceType>;
+
+/** Fehler eines eingerichteten Katalogs (Katalog ohne Public Key gilt als nicht eingerichtet) */
+export const MarketplaceCatalogError = Type.Object({ catalog: Type.String(), error: Type.String() });
+export type MarketplaceCatalogError = Static<typeof MarketplaceCatalogError>;
+
+export const MarketplaceDeviceTypeList = Type.Object({
+  types: Type.Array(MarketplaceDeviceType),
+  errors: Type.Array(MarketplaceCatalogError),
+});
+export type MarketplaceDeviceTypeList = Static<typeof MarketplaceDeviceTypeList>;
 
 /** Gewünschtes Addon; der Kanal gilt nur für dieses, Abhängigkeiten in ihrem eigenen Kanal */
 export const MarketplacePlanBody = Type.Object(

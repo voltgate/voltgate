@@ -4,15 +4,18 @@ import {
   catalogFiles,
   tamperIndex,
   TEST_CATALOG_KEY,
+  type CatalogRelease,
   type FixtureRelease,
 } from "../../../../e2e/helpers/fake-catalog.mjs";
 
 export {
+  builtAddonZip,
   manifestOf,
   TEST_CATALOG_KEY as CATALOG_KEY,
   TEST_CATALOG_PUB as CATALOG_PUB,
   THIRD_PARTY_KEY as OTHER_KEY,
   THIRD_PARTY_PUB as OTHER_PUB,
+  type CatalogRelease,
   type FixtureRelease,
 } from "../../../../e2e/helpers/fake-catalog.mjs";
 
@@ -30,7 +33,7 @@ export class FakeCatalog {
   }
 
   /** Legt ZIPs ab, baut den Index und signiert ihn; liefert den Index */
-  publish(releases: FixtureRelease[]): CatalogIndex {
+  publish(releases: CatalogRelease[]): CatalogIndex {
     this.files = catalogFiles(this.base, releases, this.key);
     return JSON.parse(new TextDecoder().decode(this.files.get(this.url))) as CatalogIndex;
   }

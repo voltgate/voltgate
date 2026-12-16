@@ -1,7 +1,19 @@
 // Signierter Index eines Katalogs (`index.json` + `index.json.minisig`): je Addon Stufe, Lizenz und
-// Kanäle mit Version, Download-URL, sha256 und einem Auszug aus dem Manifest samt Texten de/en
+// Kanäle mit Version, Download-URL, sha256 und einem Auszug aus dem Manifest samt Texten de/en.
+// Alle Objekte bleiben offen (keine `additionalProperties: false`), damit neue Felder ältere Cores
+// nicht brechen; Felder, die nach `beta.16` hinzukamen, sind optional.
 import Type, { type Static } from "typebox";
-import { AddonCategory, AddonId, AddonPermissions } from "./manifest.js";
+import { CapabilityId } from "./capabilities.js";
+import {
+  AddonCategory,
+  AddonId,
+  AddonPermissions,
+  DEVICE_TYPE_PATTERN,
+  MAX_DEVICE_PROVIDES,
+  MAX_DEVICE_TYPES,
+  MAX_MDNS_TYPES,
+  MDNS_TYPE_PATTERN,
+} from "./manifest.js";
 import { I18nKey } from "./settings-schema.js";
 
 export const INDEX_FILE = "index.json";
@@ -16,15 +28,50 @@ export const CATALOG_CHANNELS: readonly CatalogChannel[] = ["stable", "beta"];
 export const CatalogEntryTier = Type.Union([Type.Literal("official"), Type.Literal("community")]);
 export type CatalogEntryTier = Static<typeof CatalogEntryTier>;
 
-/** Name und Beschreibung je Sprache (aus den Texten des Addons, für Suche und Anzeige) */
+/** Längste Namen und Beschreibungen in den Texten des Index */
+export const CATALOG_NAME_MAX = 200;
+export const CATALOG_DESCRIPTION_MAX = 2000;
+
+/** Name und Beschreibung eines Gerätetyps in einer Sprache */
+export const CatalogDeviceText = Type.Object({
+  name: Type.String({ maxLength: CATALOG_NAME_MAX }),
+  description: Type.Optional(Type.String({ maxLength: CATALOG_DESCRIPTION_MAX })),
+});
+export type CatalogDeviceText = Static<typeof CatalogDeviceText>;
+
+/**
+ * Name und Beschreibung je Sprache (aus den Texten des Addons, für Suche und Anzeige), dazu die
+ * Texte der Gerätetypen, damit die Shell sie vor der Installation zeigen kann
+ */
 export const CatalogTexts = Type.Record(
   Type.String({ pattern: "^[a-z]{2,3}(-[A-Z]{2})?$" }),
   Type.Object({
-    name: Type.String({ maxLength: 200 }),
-    description: Type.String({ maxLength: 2000 }),
+    name: Type.String({ maxLength: CATALOG_NAME_MAX }),
+    description: Type.String({ maxLength: CATALOG_DESCRIPTION_MAX }),
+    devices: Type.Optional(
+      Type.Record(Type.String({ pattern: DEVICE_TYPE_PATTERN }), CatalogDeviceText),
+    ),
   }),
 );
 export type CatalogTexts = Static<typeof CatalogTexts>;
+
+/** Gerätetyp im Auszug: was der Dialog „Gerät hinzufügen“ vor der Installation braucht */
+export const CatalogDeviceType = Type.Object({
+  type: Type.String({ pattern: DEVICE_TYPE_PATTERN }),
+  name: I18nKey,
+  description: Type.Optional(I18nKey),
+  recommended: Type.Optional(Type.Boolean()),
+  provides: Type.Array(CapabilityId, { maxItems: MAX_DEVICE_PROVIDES }),
+});
+export type CatalogDeviceType = Static<typeof CatalogDeviceType>;
+
+/** Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon) */
+export const CatalogDiscovery = Type.Object({
+  mdns: Type.Optional(
+    Type.Array(Type.String({ pattern: MDNS_TYPE_PATTERN }), { maxItems: MAX_MDNS_TYPES }),
+  ),
+});
+export type CatalogDiscovery = Static<typeof CatalogDiscovery>;
 
 export const CatalogManifest = Type.Object({
   name: I18nKey,
@@ -36,6 +83,8 @@ export const CatalogManifest = Type.Object({
   /** Sprachen eines Sprachpakets (`locales` im Manifest) */
   locales: Type.Array(Type.String({ maxLength: 10 }), { maxItems: 50 }),
   texts: CatalogTexts,
+  devices: Type.Optional(Type.Array(CatalogDeviceType, { maxItems: MAX_DEVICE_TYPES })),
+  discovery: Type.Optional(CatalogDiscovery),
 });
 export type CatalogManifest = Static<typeof CatalogManifest>;
 

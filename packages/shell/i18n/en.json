@@ -99,7 +99,7 @@
   "devices": {
     "title": "Devices",
     "empty": "No devices yet.",
-    "noTypes": "No installed addon offers device types.",
+    "noTypes": "Neither an installed addon nor the marketplace offers device types.",
     "add": "Add device",
     "editTitle": "Edit {name}",
     "type": "Device type",
@@ -116,7 +116,15 @@
     "remove": "Delete",
     "removeTitle": "Delete {name}?",
     "removeIntro": "The device and its configuration will be removed.",
-    "recommended": "recommended"
+    "recommended": "recommended",
+    "groupInstalled": "Installed",
+    "groupMarketplace": "In the marketplace",
+    "offer": {
+      "addon": "Addon “{name}” {version}",
+      "install": "Install addon",
+      "unreachable": "Marketplace {catalog} unreachable",
+      "failed": "Devices from the marketplace could not be loaded: {error}"
+    }
   },
   "discovery": {
     "title": "Found on the network ({count})",
@@ -124,7 +132,15 @@
     "scanning": "Searching …",
     "empty": "No new devices found.",
     "add": "Add",
-    "ignore": "Ignore"
+    "ignore": "Ignore",
+    "suggestion": {
+      "needs": "needs addon “{name}”",
+      "marketplace": "Marketplace",
+      "inactive": "installed, inactive",
+      "install": "Install addon",
+      "enable": "Enable addon"
+    },
+    "notRecognized": "Addon “{name}” is active but did not recognize the device. Search again later or add the device manually."
   },
   "views": {
     "failed": "The view of {addon} could not be loaded: {message}"

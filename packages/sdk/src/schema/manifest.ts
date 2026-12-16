@@ -52,6 +52,12 @@ export const ProcessDef = Type.Object(
 /** Gerätetyp: Kleinbuchstaben, Ziffern und `-`, z. B. `tapo-plug` */
 export const DEVICE_TYPE_PATTERN = "^[a-z][a-z0-9-]{0,39}$";
 
+/** Höchstzahl an Gerätetypen eines Addons */
+export const MAX_DEVICE_TYPES = 50;
+
+/** Höchstzahl an Capabilities, die ein Gerätetyp liefert */
+export const MAX_DEVICE_PROVIDES = 20;
+
 /**
  * Gerätetyp eines Addons. `provides` nennt Core-Capabilities, eigene (`<id>.<name>@<n>` unter
  * `capabilities`) oder die einer Abhängigkeit. Datenpunkte gelten nach `staleAfter` Sekunden als
@@ -65,7 +71,7 @@ export const DeviceTypeDef = Type.Object(
     description: Type.Optional(I18nKey),
     /** Im Dialog als „empfohlen“ markiert */
     recommended: Type.Optional(Type.Boolean()),
-    provides: Type.Array(CapabilityId, { maxItems: 20, uniqueItems: true }),
+    provides: Type.Array(CapabilityId, { maxItems: MAX_DEVICE_PROVIDES, uniqueItems: true }),
     config: Type.Optional(SettingsSchema),
     pollInterval: Type.Optional(Type.Number({ minimum: 0.1, maximum: 86400 })),
     staleAfter: Type.Optional(Type.Number({ minimum: 30, maximum: 86400 })),
@@ -146,6 +152,9 @@ export type ViewDef = Static<typeof ViewDef>;
 /** mDNS-Service-Typ, z. B. `_shelly._tcp` */
 export const MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
 
+/** Höchstzahl an mDNS-Service-Typen eines Addons */
+export const MAX_MDNS_TYPES = 20;
+
 export const AddonManifest = Type.Object(
   {
     id: AddonId,
@@ -171,7 +180,7 @@ export const AddonManifest = Type.Object(
     runtime: Type.Optional(AddonRuntime),
     worker: Type.Optional(PackagePath),
     process: Type.Optional(ProcessDef),
-    devices: Type.Optional(Type.Array(DeviceTypeDef, { maxItems: 50 })),
+    devices: Type.Optional(Type.Array(DeviceTypeDef, { maxItems: MAX_DEVICE_TYPES })),
     capabilities: Type.Optional(Type.Array(CapabilityDef, { maxItems: 20 })),
     strategies: Type.Optional(Type.Array(StrategyDef, { maxItems: 20 })),
     views: Type.Optional(Type.Array(ViewDef, { maxItems: 50 })),
@@ -180,7 +189,7 @@ export const AddonManifest = Type.Object(
         {
           /** Service-Typen wie `_shelly._tcp`; Treffer gehen an `discover.identify` */
           mdns: Type.Optional(
-            Type.Array(Type.String({ pattern: MDNS_TYPE_PATTERN }), { maxItems: 20 }),
+            Type.Array(Type.String({ pattern: MDNS_TYPE_PATTERN }), { maxItems: MAX_MDNS_TYPES }),
           ),
           /** Das Addon sucht selbst (`discover.scan`) */
           scan: Type.Optional(Type.Boolean()),

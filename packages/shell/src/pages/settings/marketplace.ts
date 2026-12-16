@@ -3,21 +3,19 @@
 import type {
   AddonCategory,
   CatalogChannel,
-  InstallPlan,
   MarketplaceEntry,
   MarketplaceList,
-  PlanStep,
 } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
 import { errorText } from "../../errors.js";
-import { store, StoreController, t } from "../../store.js";
+import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
-import { permissionTexts } from "./addons.js";
 import "./marketplace-catalogs.js";
-import { channelOptions, entryText, isThirdParty } from "./marketplace-entry.js";
+import { channelOptions, entryText } from "./marketplace-entry.js";
+import { installFromCatalog } from "./marketplace-install.js";
 
 const CATEGORIES: AddonCategory[] = ["device", "function", "view", "locale"];
 
@@ -138,29 +136,17 @@ export class MarketplacePage extends LitElement {
   private async install(entry: MarketplaceEntry): Promise<void> {
     this.busy = true;
     await this.run(async () => {
-      const body = { id: entry.id, channel: entry.channel };
-      const plan = await api<InstallPlan>("/api/v1/marketplace/plan", { method: "POST", body });
-      if (!(await this.confirmPlan(entry, plan.steps))) return;
-      await api("/api/v1/marketplace/install", {
-        method: "POST",
-        body: { ...body, confirm: true },
-      });
-      await store.reloadTexts();
+      const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
+      if (!dialog) throw new Error("confirm dialog not rendered");
+      const name = entryText(entry, "name");
+      const request = { id: entry.id, channel: entry.channel, name };
+      if (!(await installFromCatalog(dialog, { ...request, update: entry.status === "update" })))
+        return;
       await this.load();
       // Nach dem Neuladen, weil `load` die Meldungen zurücksetzt
-      this.message = t("shell.marketplace.done", { name: entryText(entry, "name") });
+      this.message = t("shell.marketplace.done", { name });
     });
     this.busy = false;
-  }
-
-  private confirmPlan(entry: MarketplaceEntry, steps: PlanStep[]): Promise<boolean> {
-    const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
-    if (!dialog) throw new Error("confirm dialog not rendered");
-    return dialog.ask({
-      heading: t("shell.marketplace.planTitle", { name: entryText(entry, "name") }),
-      body: planBody(steps),
-      confirm: t(`shell.marketplace.${entry.status === "update" ? "update" : "install"}`),
-    });
   }
 
   /** Fehlergrenze der Aktionen: Meldung unter der Liste */
@@ -180,36 +166,6 @@ function categoryOptions() {
     ${CATEGORIES.map(
       (c) => html`<option value=${c}>${t(`shell.marketplace.categories.${c}`)}</option>`,
     )}`;
-}
-
-/** Schritte des Plans: Aktion, Version, Stufe, Herkunft, Berechtigungen */
-function planBody(steps: PlanStep[]) {
-  const thirdParty = steps.some((step) => isThirdParty(step.tier));
-  return html`${
-      thirdParty
-        ? html`<p class="warning" role="note">${t("shell.marketplace.thirdParty")}</p>`
-        : nothing
-    }
-    <ol data-testid="plan">
-      ${steps.map((step) => html`<li>${stepText(step)}${stepPermissions(step)}</li>`)}
-    </ol>`;
-}
-
-function stepText(step: PlanStep): string {
-  const params = {
-    ...{ id: step.id, version: step.version, previous: step.previousVersion ?? "" },
-    ...{ tier: t(`core.addon.tier.${step.tier}`), requiredBy: step.requiredBy ?? "" },
-  };
-  const text = t(`shell.marketplace.step.${step.action}`, params);
-  return step.requiredBy ? `${text} ${t("shell.marketplace.step.requiredBy", params)}` : text;
-}
-
-function stepPermissions(step: PlanStep) {
-  const texts = permissionTexts(step);
-  if (texts.length === 0) return nothing;
-  return html`<ul>
-    ${texts.map((text) => html`<li>${text}</li>`)}
-  </ul>`;
 }
 
 customElements.define("voltgate-settings-marketplace", MarketplacePage);
