@@ -2,7 +2,7 @@
 
 Dieses Dokument sammelt die geltenden Architekturentscheidungen von voltgate, geordnet von fundamental über fachlich bis Betrieb und UI. Es gilt für alle drei Repos (`voltgate`, `voltgate-addons`, `voltgate-catalog`); die beiden anderen verweisen hierher.
 
-Viele Entscheidungen stammen aus dem Plan `docs/plans/2026-12-13-voltgate-core-addon-plattform-marketplace.md` (Abschnitt „Technical Key Decisions and Tradeoffs“, zitiert als „Plan E‑N“). Der Plan bleibt als Historie stehen; neue oder geänderte Entscheidungen kommen hierher, nicht mehr in den Plan.
+Quellenangaben der Form „Plan E‑N“ verweisen auf die nummerierten Entscheidungen des internen Implementierungsplans, aus dem viele ADRs stammen. Neue oder geänderte Entscheidungen kommen hierher.
 
 **Status-Konvention:**
 
