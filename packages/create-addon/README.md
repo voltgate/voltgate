@@ -1,6 +1,6 @@
 # @voltgate/create-addon
 
-Legt ein neues Addon-Projekt für [voltgate](https://github.com/voltgate-pi/voltgate) an.
+Legt ein neues Addon-Projekt für [voltgate](https://github.com/voltgate/voltgate) an.
 
 ```sh
 npm create @voltgate/addon my-addon -- --template device

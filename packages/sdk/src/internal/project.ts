@@ -1,7 +1,7 @@
 // Projekt-Konstanten an genau einer Stelle; alle URLs werden daraus abgeleitet
 
-/** GitHub-Owner (Platzhalter bis zur Veröffentlichung in Plan 3) */
-export const GITHUB_OWNER = "voltgate-pi";
+/** GitHub-Owner (Organisation auf GitHub) */
+export const GITHUB_OWNER = "voltgate";
 
 /** Name des Debian-Pakets und des Repos */
 export const PACKAGE_NAME = "voltgate";

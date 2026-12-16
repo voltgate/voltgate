@@ -1,6 +1,6 @@
 # @voltgate/sdk
 
-SDK für Addons von [voltgate](https://github.com/voltgate-pi/voltgate), dem Energiemanagement für PV,
+SDK für Addons von [voltgate](https://github.com/voltgate/voltgate), dem Energiemanagement für PV,
 Hausspeicher, Wallbox und Steckdosen auf dem Raspberry Pi.
 
 ```sh

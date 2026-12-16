@@ -2,11 +2,11 @@
 
 Danke, dass du voltgate verbessern willst. Das Projekt besteht aus drei Repositories:
 
-| Repository                                                          | Inhalt                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [voltgate](https://github.com/voltgate-pi/voltgate)                 | Core, Oberfläche, SDK, CLI, `create-addon`, Views, Strategien |
-| [voltgate-addons](https://github.com/voltgate-pi/voltgate-addons)   | offizielle Geräte- und Dienst-Addons                          |
-| [voltgate-catalog](https://github.com/voltgate-pi/voltgate-catalog) | Katalog des Marketplace, auch für Addons von Dritten          |
+| Repository                                                       | Inhalt                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------- |
+| [voltgate](https://github.com/voltgate/voltgate)                 | Core, Oberfläche, SDK, CLI, `create-addon`, Views, Strategien |
+| [voltgate-addons](https://github.com/voltgate/voltgate-addons)   | offizielle Geräte- und Dienst-Addons                          |
+| [voltgate-catalog](https://github.com/voltgate/voltgate-catalog) | Katalog des Marketplace, auch für Addons von Dritten          |
 
 Für ein eigenes Addon (Gerät, Sprache, Ansicht, Strategie) brauchst du keinen Beitrag zu diesem
 Repository: Lege es mit `npx @voltgate/create-addon` in einem eigenen Repository an und reiche es im

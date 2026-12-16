@@ -1,6 +1,6 @@
 # @voltgate/cli
 
-Kommandozeile für Addons von [voltgate](https://github.com/voltgate-pi/voltgate): bauen, prüfen, packen und mit
+Kommandozeile für Addons von [voltgate](https://github.com/voltgate/voltgate): bauen, prüfen, packen und mit
 Hot-Reload gegen einen lokalen voltgate mit Simulator entwickeln.
 
 ```sh

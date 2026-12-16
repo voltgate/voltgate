@@ -1,6 +1,6 @@
 # @voltgate/ui
 
-Lit-Komponenten und Theme-Tokens von [voltgate](https://github.com/voltgate-pi/voltgate), dem
+Lit-Komponenten und Theme-Tokens von [voltgate](https://github.com/voltgate/voltgate), dem
 Energiemanagement für PV, Hausspeicher, Wallbox und Steckdosen auf dem Raspberry Pi.
 
 ```sh
