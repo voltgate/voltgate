@@ -185,12 +185,12 @@ describe("Views und statische Dateien", () => {
 
 describe("Import Map", () => {
   it("enthält geteilte Module und aktive Addons und steht vor allen Skripten", () => {
-    const map = importMap([{ id: "view-site", version: "1.2.0" }], "0.4.0");
+    const map = importMap([{ id: "view-site", version: "1.2.0" }], "0.5.0");
     expect(map.imports).toEqual({
-      lit: "/vendor/0.4.0/lit/index.js",
-      "lit/": "/vendor/0.4.0/lit/",
-      "@voltgate/ui": "/vendor/0.4.0/voltgate-ui.js",
-      "@voltgate/sdk/view": "/vendor/0.4.0/voltgate-sdk-view.js",
+      lit: "/vendor/0.5.0/lit/index.js",
+      "lit/": "/vendor/0.5.0/lit/",
+      "@voltgate/ui": "/vendor/0.5.0/voltgate-ui.js",
+      "@voltgate/sdk/view": "/vendor/0.5.0/voltgate-sdk-view.js",
       "addon:view-site/": "/addons/view-site/1.2.0/",
     });
     const html = injectImportMap('<head><script type="module" src="/a.js"></script></head>', {
