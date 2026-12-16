@@ -79,7 +79,7 @@ voltgate-catalog/    addons/<id>.yaml ◄── voltgate-addon release (aus beid
 ```
 
 - Das Core-Repo hängt nie am Addons-Repo. `voltgate-addons` baut und testet gegen die gepackten Pakete; eine API-Änderung für ein Geräte-Addon heißt: im Core-Repo ändern und packen, dann im Addons-Repo mit `npm run sdk:pack` übernehmen.
-- Releases der App (`v<version>`, Asset `release.json` für das Self-Update über `/releases/latest/download`) und Releases der Addons (`<id>-v<version>`, immer mit `--latest=false`) liegen in verschiedenen Repos bzw. stören sich nicht.
+- Releases der App (Tag `<version>` ohne `v`, derselbe Tag wie der Release-Commit; Asset `release.json` für das Self-Update über `/releases/latest/download`) und Releases der Addons (`<id>-v<version>`, immer mit `--latest=false`) liegen in verschiedenen Repos bzw. stören sich nicht.
 - `voltgate-addon validate` prüft, dass die `PLATFORM_API_VERSION` des SDK in `engines.voltgate` liegt; so fällt ein Addon auf, das gegen eine nicht passende Plattform gebaut wird.
 
 ## Paket
@@ -125,4 +125,4 @@ voltgate-update.path ──► voltgate-update.service (root): updater.mjs
 - Den Fortschritt zeigt die Shell aus `status.json` an (`downloading`, `installing`, `verifying`, `done`, `failed`, `rolled-back`).
 - Snapshot, Restore und Aufräumen laufen als Unterprozess mit uid/gid des Eigentümers von `/var/lib/voltgate`. So gehören alle Dateien `voltgate`, und root folgt keinem Symlink in einem Verzeichnis, das der Dienst-User kontrolliert. Der Updater nutzt dafür eine Kopie von sich selbst in `/var/lib/voltgate-update`. Damit funktioniert der Rollback auch dann, wenn apt das Paket schon durch eine kaputte Version ersetzt hat.
 - Release-Signaturen haben das minisign-Format `ED` (Ed25519 über BLAKE2b-512). Der Verifier steht in `packages/sdk/src/internal/minisign.ts`, die Kryptografie mit `node:crypto` in `internal/node/`. Das Legacy-Format `Ed` und fremde Key-IDs werden abgelehnt.
-- Release-Quelle ist `releaseUrl` aus `config.json`, sonst `RELEASE_URL`. Die Assets einer Version liegen unter `…/v<version>` bzw. `…/releases/download/v<version>`. Lokal liefert `scripts/serve-release.mjs` die Releases aus `dist/releases` aus.
+- Release-Quelle ist `releaseUrl` aus `config.json`, sonst `RELEASE_URL`. Die Assets einer Version liegen unter `…/<version>` bzw. `…/releases/download/<version>` (`releaseBaseFor` in `@voltgate/sdk/internal`). Lokal liefert `scripts/serve-release.mjs` die Releases aus `dist/releases/<version>` aus.

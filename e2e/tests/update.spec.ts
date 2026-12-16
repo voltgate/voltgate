@@ -11,10 +11,10 @@ import { startCore } from "../helpers/start-core.js";
 
 const FIXTURES = resolve(import.meta.dirname, "../../packaging/test/fixtures");
 
-/** Ordner mit v9.9.0/release.json(.minisig), signiert mit dem Test-Schlüssel */
+/** Ordner mit 9.9.0/release.json(.minisig), signiert mit dem Test-Schlüssel */
 function releaseDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "voltgate-e2e-releases-"));
-  mkdirSync(join(dir, "v9.9.0"));
+  mkdirSync(join(dir, "9.9.0"));
   const manifest = JSON.stringify({
     version: "9.9.0",
     api: "1.0.0-beta.9",
@@ -23,9 +23,9 @@ function releaseDir(): string {
     assets: [{ name: "voltgate_9.9.0_arm64.deb", arch: "arm64", sha256: "a".repeat(64), size: 1 }],
   });
   const key = readFileSync(join(FIXTURES, "test-release.key"), "utf8");
-  writeFileSync(join(dir, "v9.9.0/release.json"), manifest);
+  writeFileSync(join(dir, "9.9.0/release.json"), manifest);
   writeFileSync(
-    join(dir, "v9.9.0/release.json.minisig"),
+    join(dir, "9.9.0/release.json.minisig"),
     signMinisign(Buffer.from(manifest), key, "e2e"),
   );
   return dir;

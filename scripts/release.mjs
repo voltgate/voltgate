@@ -1,6 +1,6 @@
 // Baut die Debian-Pakete (arm64, amd64) mit eigener Node-Runtime und das signierte release.json:
 //   dist/package-<arch>/opt/voltgate/{node/bin/node, app/, updater/}   (app/ = packages/core/dist)
-//   dist/releases/v<version>/{voltgate_<version>_<arch>.deb, release.json, release.json.minisig}
+//   dist/releases/<version>/{voltgate_<version>_<arch>.deb, release.json, release.json.minisig}
 // Signiert wird mit dem minisign-Schlüssel aus VOLTGATE_RELEASE_KEY (Pfad außerhalb des Repos); ohne
 // VOLTGATE_RELEASE_KEY mit dem Test-Schlüssel aus packaging/test/fixtures (nur für Tests und lokale Updates).
 // Aufruf: node scripts/release.mjs [--skip-build] [--arch arm64,amd64]
@@ -168,7 +168,7 @@ function hasMinisign() {
 async function release(options) {
   const version = packageVersion();
   if (!options["skip-build"]) build();
-  const dir = join(ROOT, `dist/releases/v${version}`);
+  const dir = join(ROOT, `dist/releases/${version}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const assets = [];

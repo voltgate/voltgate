@@ -1,5 +1,5 @@
 // Gemeinsames der Paket-Tests: Docker-Aufrufe, Container mit systemd als PID 1 und Shell-Funktionen.
-// Die Tests laufen gegen dist/releases/v<version>/voltgate_<version>_<arch>.deb (npm run package) und
+// Die Tests laufen gegen dist/releases/<version>/voltgate_<version>_<arch>.deb (npm run package) und
 // erzeugen daraus Folgeversionen (repackt, signiert mit dem Test-Schlüssel).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ export const VERSION = (
 export const IMAGE = "voltgate-systemd-test";
 /** Architektur des Docker-Hosts (Tests laufen nativ) */
 export const ARCH = process.arch === "arm64" ? "arm64" : "amd64";
-export const RELEASE_DIR = resolve(ROOT, `dist/releases/v${VERSION}`);
+export const RELEASE_DIR = resolve(ROOT, `dist/releases/${VERSION}`);
 export const debFile = (arch = ARCH) => resolve(RELEASE_DIR, `voltgate_${VERSION}_${arch}.deb`);
 
 export function docker(args: string[], timeout = 900_000): string {
@@ -60,7 +60,7 @@ NODE=/opt/voltgate/node/bin/node
 CONFIG=/etc/voltgate/config.json
 REL=/srv/rel
 ARCH=$(dpkg --print-architecture)
-DEB=/repo/dist/releases/v${VERSION}/voltgate_${VERSION}_$ARCH.deb
+DEB=/repo/dist/releases/${VERSION}/voltgate_${VERSION}_$ARCH.deb
 
 # Direkt nach docker run ist der Bus von systemd noch nicht erreichbar
 boot_wait() {
@@ -80,7 +80,7 @@ wait_health() {
   return 1
 }
 
-# Aktuelles Paket als Version $1 nach $REL/v$1 (mit "broken": main.mjs startet nie), signiertes release.json
+# Aktuelles Paket als Version $1 nach $REL/$1 (mit "broken": main.mjs startet nie), signiertes release.json
 release() {
   rm -rf /tmp/re && dpkg-deb -R $DEB /tmp/re
   sed -i "s/^Version: .*/Version: $1/" /tmp/re/DEBIAN/control
@@ -88,16 +88,16 @@ release() {
   sed -i 's/= true ? "[^"]*" : "dev"/= true ? "'"$1"'" : "dev"/' /tmp/re/opt/voltgate/app/main.mjs
   grep -q '= true ? "'"$1"'" : "dev"' /tmp/re/opt/voltgate/app/main.mjs
   if [ "$2" = broken ]; then cp /repo/packaging/test/broken-main.mjs /tmp/re/opt/voltgate/app/main.mjs; fi
-  mkdir -p $REL/v$1
-  dpkg-deb -Zgzip -z1 -b /tmp/re $REL/v$1/voltgate_$1_$ARCH.deb > /dev/null
-  $NODE /repo/packaging/test/make-release.mjs $REL/v$1 $1 $ARCH
+  mkdir -p $REL/$1
+  dpkg-deb -Zgzip -z1 -b /tmp/re $REL/$1/voltgate_$1_$ARCH.deb > /dev/null
+  $NODE /repo/packaging/test/make-release.mjs $REL/$1 $1 $ARCH
 }
 
 # Paket dieser Version als signiertes Release (für den Rollback) und Release-Server auf Port 8090
 serve_releases() {
-  mkdir -p $REL/v${VERSION}
-  cp $DEB $REL/v${VERSION}/
-  $NODE /repo/packaging/test/make-release.mjs $REL/v${VERSION} ${VERSION} $ARCH
+  mkdir -p $REL/${VERSION}
+  cp $DEB $REL/${VERSION}/
+  $NODE /repo/packaging/test/make-release.mjs $REL/${VERSION} ${VERSION} $ARCH
   systemd-run --unit=release-server --quiet $NODE /repo/scripts/serve-release.mjs --port 8090 --dir $REL
   for i in $(seq 1 50); do
     $NODE -e 'fetch("http://127.0.0.1:8090/latest/release.json").then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))' && break

@@ -84,15 +84,16 @@ export function debianToSemver(version: string): string {
 }
 
 /**
- * Basis-URL der Assets einer bestimmten Version: `…/releases/latest/download` → `…/releases/download/v<v>`
- * (GitHub), `…/latest` → `…/v<v>` (serve-release.mjs)
+ * Basis-URL der Assets einer bestimmten Version; Release-Tags tragen die Version ohne `v`:
+ * `…/releases/latest/download` → `…/releases/download/<v>` (GitHub), `…/latest` → `…/<v>`
+ * (serve-release.mjs)
  */
 export function releaseBaseFor(releaseUrl: string, version: string): string {
   const base = releaseUrl.replace(/\/+$/, "");
   if (base.endsWith("/latest/download")) {
-    return `${base.slice(0, -"/latest/download".length)}/download/v${version}`;
+    return `${base.slice(0, -"/latest/download".length)}/download/${version}`;
   }
-  if (base.endsWith("/latest")) return `${base.slice(0, -"/latest".length)}/v${version}`;
+  if (base.endsWith("/latest")) return `${base.slice(0, -"/latest".length)}/${version}`;
   throw new Error(`releaseUrl ${releaseUrl} endet nicht auf /latest oder /latest/download`);
 }
 

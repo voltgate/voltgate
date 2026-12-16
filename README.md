@@ -20,7 +20,7 @@ npm run e2e        # Playwright gegen den gebauten Core
 
 ## Installieren (Debian-Paket)
 
-`npm run package` baut `dist/releases/v<version>/voltgate_<version>_{arm64,amd64}.deb` mit eigener
+`npm run package` baut `dist/releases/<version>/voltgate_<version>_{arm64,amd64}.deb` mit eigener
 Node-Laufzeit (braucht Docker). Auf dem Raspberry Pi (Raspberry Pi OS Trixie):
 
 ```sh

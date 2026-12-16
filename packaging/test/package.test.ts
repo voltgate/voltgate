@@ -35,7 +35,7 @@ const BUNDLED_ADDONS = [
 ];
 
 describe.each(["arm64", "amd64"])("Paket %s", (arch) => {
-  const deb = `/pkg/v${VERSION}/voltgate_${VERSION}_${arch}.deb`;
+  const deb = `/pkg/${VERSION}/voltgate_${VERSION}_${arch}.deb`;
 
   it("ist höchstens 50 MB groß", () => {
     expect(statSync(debFile(arch)).size).toBeLessThanOrEqual(MAX_BYTES);

@@ -1,6 +1,6 @@
 // Lokaler Release-Server (Update-Quelle bis zu den GitHub-Releases): liefert dist/releases aus,
-//   /v<version>/<datei>  → dist/releases/v<version>/<datei>
-//   /latest/<datei>      → höchste Version
+//   /<version>/<datei>  → dist/releases/<version>/<datei>
+//   /latest/<datei>     → höchste Version
 // In /etc/voltgate/config.json: "releaseUrl": "http://<host>:<port>/latest"
 // Aufruf: node scripts/serve-release.mjs [--port 8090] [--dir dist/releases]
 // Ohne Abhängigkeiten, damit es auch mit /opt/voltgate/node/bin/node im Test-Container läuft.
@@ -11,6 +11,8 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const NAME = /^[\w.~+-]+$/;
+/** Ordner einer Version (semver, ohne `v`); schließt `.` und `..` aus */
+const VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.+-]*)?$/;
 
 /** Vergleicht semver ohne Build-Metadaten; Vorabversionen sortieren vor der Version */
 export function compareSemver(a, b) {
@@ -26,19 +28,19 @@ export function compareSemver(a, b) {
 }
 
 export function latestVersion(dir) {
-  const versions = readdirSync(dir)
-    .filter((name) => /^v\d+\.\d+\.\d+/.test(name) && statSync(join(dir, name)).isDirectory())
-    .map((name) => name.slice(1));
+  const versions = readdirSync(dir).filter(
+    (name) => VERSION.test(name) && statSync(join(dir, name)).isDirectory(),
+  );
   return versions.sort(compareSemver).at(-1) ?? null;
 }
 
-/** Pfad der Datei zu `/v<version>/<name>` bzw. `/latest/<name>`; null, wenn es sie nicht gibt */
+/** Pfad der Datei zu `/<version>/<name>` bzw. `/latest/<name>`; null, wenn es sie nicht gibt */
 export function resolveFile(dir, urlPath) {
-  const [, folder, name] = urlPath.split("/");
-  if (!folder || !name || !NAME.test(name)) return null;
-  const version = folder === "latest" ? latestVersion(dir) : /^v(.+)$/.exec(folder)?.[1];
-  if (!version || !NAME.test(version)) return null;
-  const file = join(dir, `v${version}`, name);
+  const [, folder, name, ...rest] = urlPath.split("/");
+  if (!folder || !name || rest.length > 0 || !NAME.test(name) || name.startsWith(".")) return null;
+  const version = folder === "latest" ? latestVersion(dir) : folder;
+  if (!version || !VERSION.test(version)) return null;
+  const file = join(dir, version, name);
   return existsSync(file) ? file : null;
 }
 

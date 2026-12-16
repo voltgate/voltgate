@@ -526,7 +526,7 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 
 **Entscheidung:**
 
-- Core-Releases heißen `v<version>` und tragen `release.json` für das Self-Update über `releases/latest`. Release-Commits tragen nur die Versionsnummer als Titel.
+- Core-Releases heißen wie ihr Tag `<version>` (ohne `v`, gleicher Tag wie der Release-Commit) und tragen `release.json` für das Self-Update über `releases/latest`. Release-Commits tragen nur die Versionsnummer als Titel.
 - Addon-Releases heißen `<id>-v<version>`; im Core-Repo immer mit `gh release create … --latest=false`. Jedes Addon hat eine eigene Version, im Addons-Repo eine eigene `RELEASES.md`.
 - `voltgate-addon release` baut nur Addons, deren Version noch nicht im Katalog steht, und schreibt ihren Katalog-Eintrag.
 - `RELEASES.md` (je Version `## X.Y.Z (Datum)`) ist für Nutzer geschrieben, nicht für Entwickler; Änderungen der Addon-API stehen dort unter einer eigenen Überschrift für Addon-Autoren.

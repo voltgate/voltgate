@@ -27,7 +27,7 @@ $NODE -e '
   fs.writeFileSync("/etc/voltgate/config.json", JSON.stringify(config, null, 2) + "\\n");
 '
 release ${NEXT}
-apt-get install -y -o Dpkg::Options::=--force-confold $REL/v${NEXT}/voltgate_${NEXT}_$ARCH.deb > /tmp/upgrade.log 2>&1
+apt-get install -y -o Dpkg::Options::=--force-confold $REL/${NEXT}/voltgate_${NEXT}_$ARCH.deb > /tmp/upgrade.log 2>&1
 echo "upgrade=$?"
 wait_health && echo "health=ok" || echo "health=down"
 echo "version=$(dpkg-query -W -f='\${Version}' voltgate)"

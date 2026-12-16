@@ -68,7 +68,7 @@ function setup(installed = "1.0.0"): Env {
       notes: "",
       assets: [{ name: debName(version), arch: "arm64", sha256: sha, size: deb.length }],
     });
-    const base = `http://releases.test/v${version}`;
+    const base = `http://releases.test/${version}`;
     for (const prefix of [base, RELEASE_URL]) {
       files.set(`${prefix}/release.json`, Buffer.from(manifest));
       files.set(
