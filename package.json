@@ -13,7 +13,7 @@
     "addons/*"
   ],
   "scripts": {
-    "build": "npm run build -w @voltgate/sdk && npm run build -w @voltgate/cli && npm run build -w @voltgate/create-addon && npm run build -w @voltgate/ui && npm run build -w @voltgate/shell && npm run build -w @voltgate/core && npm run build -w @voltgate/updater && npm run bundle-runtime -w @voltgate/cli",
+    "build": "npm run build -w @voltgate/sdk && npm run build -w @voltgate/cli && npm rebuild @voltgate/cli && npm run build -w @voltgate/create-addon && npm run build -w @voltgate/ui && npm run build -w @voltgate/shell && npm run build -w @voltgate/core && npm run build -w @voltgate/updater && npm run bundle-runtime -w @voltgate/cli",
     "test": "vitest run",
     "lint": "eslint . && prettier --check . && tsc -b && npm run api:check && npm run docs:check",
     "format": "prettier --write .",
