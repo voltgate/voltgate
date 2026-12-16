@@ -8,7 +8,7 @@ version: ${VERSION}
 version_schema: none
 section: net
 priority: optional
-maintainer: voltgate maintainers <voltgate@invalid>
+maintainer: voltgate maintainers <info@voltgate.de>
 homepage: https://github.com/voltgate/voltgate
 description: |
   Energy management for PV, home battery, wallbox and smart plugs with an
