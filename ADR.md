@@ -669,7 +669,7 @@ Die Grenze ist das Schema der Schnittstelle selbst (REST-Route, WebSocket-Nachri
 
 - API-Änderung mit `PLATFORM_API_VERSION` `1.0.0-beta.20`; jede Route mit fachlichen Fehlern führt 422 im OpenAPI-Schema. Hinweis in `RELEASES.md` unter der Überschrift für Addon-Autoren.
 - Die Shell zeigt Fehler über den `code` an (`apiErrorText`) und ist nicht betroffen. Clients, die auf 400 prüfen, müssen 422 ergänzen.
-- Addon-Tests im Addons-Repo, die vom Harness 400 erwarten (z. B. bei `settings-invalid`), müssen nach `npm run sdk:pack` auf 422 umgestellt werden.
+- Addons, die in eigenen Routen fachliche Prüfungen mit 400 beantworten, stellen auf 422 um. Im Addons-Repo betraf das nur `evcc-import` (`invalid-mapping`, ab 1.0.1); Tests, die den Harness auf `settings-invalid` prüfen, prüfen den Code und waren nicht betroffen.
 
 ---
 
