@@ -1,5 +1,11 @@
 # Releases
 
+## 0.3.0 (16.12.2026)
+
+- Das Paket bringt keine Geräte-Addons mehr mit. Bereits installierte bleiben erhalten; neue kommen aus dem Marketplace. Shelly, Tapo, go-e, LG ESS, Tibber, Forecast.Solar und Benachrichtigungen erscheinen beim Hinzufügen eines Geräts in der Gruppe „Im Marketplace“, gefundene Shellys und LG ESS schlagen in der Inbox „Addon installieren“ vor
+- Der Simulator ist nur noch Teil der Entwicklungsumgebung. Wer ihn schon installiert hat, behält ihn
+- Die Geräte-Addons bekommen eigene Versionen und Release-Hinweise und können unabhängig von voltgate aktualisiert werden
+
 ## 0.2.0 (16.12.2026)
 
 - „Gerät hinzufügen“ bietet Geräte aus dem Marketplace an: Gerätetypen nicht installierter Addons stehen in der Gruppe „Im Marketplace“, „Addon installieren“ führt über den Installationsplan direkt zum Formular. Ein nicht erreichbarer Katalog wird angezeigt, blockiert die Geräteseite aber nicht

@@ -12,7 +12,10 @@ export function publishManifest(
   pkg: object,
   versions: Record<string, string>,
 ): Record<string, unknown>;
+export function selectPackages(only?: string[]): string[];
 export function packPackages(options?: {
   out?: string;
   dryRun?: boolean;
+  /** Ordnernamen unter packages/ (z. B. `sdk`, `cli`, `ui`) */
+  only?: string[];
 }): Promise<PackedPackage[]>;

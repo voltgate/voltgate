@@ -58,7 +58,7 @@ test("ohne installierte Geräte-Addons bietet der Dialog den Marketplace an", as
   const empty = mkdtempSync(join(tmpdir(), "voltgate-e2e-bundled-"));
   const { core, cleanup } = await startCatalogCore({
     releases: [HELLO],
-    config: { bundledAddonsDir: empty },
+    args: ["--bundled-addons-dir", empty],
   });
   try {
     await login(page, core);

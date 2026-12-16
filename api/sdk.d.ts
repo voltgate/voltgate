@@ -7758,11 +7758,48 @@ export interface TestLogger {
 /** Logger, der jede Zeile in `lines` sammelt; `base` steht vor den Feldern jeder Zeile */
 export declare function createTestLogger(base?: LogFields): TestLogger;
 
+// ── testing/playwright-api.d.ts ──
+import type { Page } from "@playwright/test";
+import type { Site, SiteNode } from "../schema/site.js";
+export interface NewDevice {
+    /** Standard `simulator` */
+    addon?: string;
+    type: string;
+    name: string;
+    config?: Record<string, unknown>;
+}
+export interface VoltgateApi {
+    get<T>(path: string): Promise<T>;
+    post<T = unknown>(path: string, data: object): Promise<T>;
+    put<T = unknown>(path: string, data: object): Promise<T>;
+    /** Legt ein Gerät an und liefert seine Id */
+    createDevice(device: NewDevice): Promise<string>;
+    /** Ersetzt den Anlagenbaum (auf der aktuellen Version) */
+    setSite(nodes: SiteNode[]): Promise<Site>;
+}
+/** API des Cores unter `url` im Namen der angemeldeten Seite */
+export declare function voltgateApi(page: Page, url: string): VoltgateApi;
+/** Knoten des Anlagenbaums; ohne `parent` hängt er am Netzknoten `netz` (das Netz selbst an nichts) */
+export declare function siteNode(id: string, type: SiteNode["type"], device: string, capability: string, parent?: string | null): SiteNode;
+
 // ── testing/playwright.d.ts ──
 import type { Page } from "@playwright/test";
-export interface VoltgateWithAddonOptions {
+import { type VoltgateApi } from "./playwright-api.js";
+export { siteNode, voltgateApi, type NewDevice, type VoltgateApi } from "./playwright-api.js";
+/** Einstellungen des Cores nur für Tests (in Produktion wirkungslos) */
+export interface VoltgateTestSettings {
+    /** Zeitraffer, z. B. 60: 1 s echte Zeit = 1 min Core-Zeit */
+    timeScale?: number;
+    /** Startzeit der Uhr (ISO 8601) */
+    startTime?: string;
+    /** mDNS-Treffer aus einer JSON-Datei `{ services: [{ name, type, host, addresses, port, txt }] }` */
+    mdnsFile?: string;
+}
+export interface VoltgateWithAddonOptions extends VoltgateTestSettings {
     /** Ordner mit voltgate-addon.json (wird gebaut und als `local` installiert) */
     addonDir: string;
+    /** Weitere Addon-Ordner, vorher gebaut, installiert und aktiviert */
+    addonDirs?: string[];
     /** Simulator mit Standardanlage, Standard true */
     simulator?: boolean;
     /** Standard: freier Port */
@@ -7778,6 +7815,8 @@ export interface StartedVoltgate {
     version: string;
     /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/settings/addons` */
     login(page: Page, hash?: string): Promise<void>;
+    /** REST-API im Namen der (angemeldeten) Seite */
+    api(page: Page): VoltgateApi;
     stop(): Promise<void>;
 }
 export declare function startVoltgateWithAddon(options: VoltgateWithAddonOptions): Promise<StartedVoltgate>;

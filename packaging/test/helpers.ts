@@ -84,7 +84,9 @@ wait_health() {
 release() {
   rm -rf /tmp/re && dpkg-deb -R $DEB /tmp/re
   sed -i "s/^Version: .*/Version: $1/" /tmp/re/DEBIAN/control
-  sed -i 's/var VERSION = true ? "[^"]*"/var VERSION = true ? "'"$1"'"/' /tmp/re/opt/voltgate/app/main.mjs
+  # Version des Cores aus esbuild (var VERSION… = true ? "<version>" : "dev"; der Name kann ein Suffix haben)
+  sed -i 's/= true ? "[^"]*" : "dev"/= true ? "'"$1"'" : "dev"/' /tmp/re/opt/voltgate/app/main.mjs
+  grep -q '= true ? "'"$1"'" : "dev"' /tmp/re/opt/voltgate/app/main.mjs
   if [ "$2" = broken ]; then cp /repo/packaging/test/broken-main.mjs /tmp/re/opt/voltgate/app/main.mjs; fi
   mkdir -p $REL/v$1
   dpkg-deb -Zgzip -z1 -b /tmp/re $REL/v$1/voltgate_$1_$ARCH.deb > /dev/null

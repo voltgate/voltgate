@@ -43,6 +43,19 @@ describe("loadConfig", () => {
     expect(config).toMatchObject({ port: 7090, dataDir: "/tmp/v" });
   });
 
+  it("nimmt den Ordner der mitgelieferten Addons; das letzte Argument gilt", async () => {
+    const path = configFile({ bundledAddonsDir: "/opt/a" });
+    const args = [
+      "--config",
+      path,
+      "--bundled-addons-dir",
+      "/tmp/b",
+      "--bundled-addons-dir",
+      "/tmp/c",
+    ];
+    expect((await loadConfig(parseArgs(args))).bundledAddonsDir).toBe("/tmp/c");
+  });
+
   it("nimmt eine Startzeit der Uhr und prüft ihr Format", async () => {
     const path = configFile({});
     const start = ["--config", path, "--start-time", "2026-06-21T10:00:00+02:00"];

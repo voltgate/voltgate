@@ -9,7 +9,7 @@ Browser / Home Assistant / Skripte
 ┌──────────────────────────────── voltgate (Node 26, systemd Type=notify) ───────────────────────────────┐
 │ Fastify ─ Auth (Admin, Tokens) ─ i18n ─ Import Map ─ statische Addon-Assets                       │
 │                                                                                                   │
-│ Addon-Host ──MessagePort-RPC──► Worker: lg-ess │ tibber │ goe │ shelly │ tapo │ strategy-* │ …    │
+│ Addon-Host ──MessagePort-RPC──► Worker: Geräte-Addons (Marketplace) │ strategy-* │ …              │
 │   Watchdog, Backoff, resourceLimits             (optional runtime "process" → Sidecar über stdio) │
 │                                                                                                   │
 │ Geräte-Registry (Capabilities, Datenpunkte + Qualität, Befehle + Bestätigung)  ◄── Discovery (mDNS)│
@@ -22,12 +22,12 @@ Browser / Home Assistant / Skripte
 └───────────────────────────────────────────────────────────────────────────────────────────────────┘
         │ LAN/Cloud
         ▼
-LG ESS (HTTPS) · Tibber Pulse Bridge (HTTP, SML) · Tibber GraphQL · go-e (HTTP v2) · Shelly · Tapo (KLAP/TPAP)
+Geräte und Dienste der Addons, z. B. LG ESS (HTTPS), Tibber (GraphQL, Pulse Bridge), go-e, Shelly, Tapo
 ```
 
 ## Prozess
 
-- `main.mjs` (`packages/core`) liest `/etc/voltgate/config.json` und öffnet `voltgate.db` und `history.db` unter `/var/lib/voltgate`. Danach installiert es die mitgelieferten Addons (`app/addons`), startet die aktiven Addons, die Regelung und die Historie und hört auf `port` (Standard 80, bei belegtem Port 80 setzt die Erstinstallation 8080).
+- `main.mjs` (`packages/core`) liest `/etc/voltgate/config.json` und öffnet `voltgate.db` und `history.db` unter `/var/lib/voltgate`. Danach installiert es die mitgelieferten Addons (`app/addons`, nur wenn sie fehlen oder neuer sind), startet die aktiven Addons, die Regelung und die Historie und hört auf `port` (Standard 80, bei belegtem Port 80 setzt die Erstinstallation 8080).
 - Nach dem ersten Regelzyklus sendet der Core `READY=1` an systemd (`Type=notify`) und schreibt `/var/lib/voltgate/update/health.json` mit `{version, startedAt, ok}`. Ab dann folgt alle 20 s `WATCHDOG=1`. Node kann keine Unix-Datagram-Sockets, darum geht beides über `systemd-notify` und `NotifyAccess=all`.
 - Bleibt `WATCHDOG=1` aus (`WatchdogSec=60`), etwa weil die Event-Loop hängt, beendet systemd den Prozess nach `TimeoutAbortSec=10s` und startet ihn neu (`Restart=on-failure`).
 - Zeit und Timer laufen nur über die Uhr des Cores (`clock.ts`, mit Zeitraffer für Simulator und Tests). Watchdog und Herunterfahren nutzen eine eigene Echtzeit-Uhr.
@@ -43,7 +43,7 @@ LG ESS (HTTPS) · Tibber Pulse Bridge (HTTP, SML) · Tibber GraphQL · go-e (HTT
 
 - Kataloge sind signierte Indizes (`index.json` + `index.json.minisig`, minisign Ed25519). Der offizielle Katalog (`voltgate`) kommt aus `catalogUrl`/`catalogKey` in `config.json` bzw. `CATALOG_URL`/`OFFICIAL_CATALOG_KEY`; fremde Kataloge (`third-party`) fügt der Admin mit URL und Public Key hinzu (Tabelle `catalogs`). Der Core lädt die Indizes beim Start und stündlich (Cache 10 min) und verwirft einen Index mit falscher Signatur oder ungültigem Inhalt; der Fehler steht am Katalog.
 - Installation nach Plan (`core/src/catalog/`): Abhängigkeiten werden per Tiefensuche aufgelöst (Kanal `beta` nur für das gewählte Addon), dann werden alle Pakete geladen und geprüft (sha256, id/Version, `engines.voltgate`) und erst danach installiert und aktiviert. Scheitert ein Schritt, werden frisch installierte Addons wieder entfernt. Downgrades und Updates, die installierte Addons brechen würden, lehnt der Core ab.
-- Der Katalog selbst liegt im Repo `voltgate-catalog` (YAML je Addon, `check.mjs`, `build-index.mjs`, GitHub Pages); `scripts/release-addons.mjs` erzeugt dort die Einträge der offiziellen Addons.
+- Der Katalog selbst liegt im Repo `voltgate-catalog` (YAML je Addon, `check.mjs`, `build-index.mjs`, GitHub Pages). Die Einträge der offiziellen Addons erzeugt `voltgate-addon release` (`releaseAddons` aus `@voltgate/cli`) in den beiden Repos, die Addons enthalten (siehe „Repositories“).
 - Den Manifest-Auszug im Index bildet `catalogExcerpt(manifest, files)` (`@voltgate/sdk/internal`), genutzt vom Katalog-Repo und vom Fake-Katalog der Tests: Felder für Suche und Plan, dazu `devices` (Gerätetypen ohne Config), `discovery.mdns` und je Sprache die Texte des Addons und seiner Gerätetypen (`texts.<lang>.devices`). Diese Felder sind optional, und alle Objekte des Index erlauben zusätzliche Felder; so lesen ältere Cores neue Indizes und neue Cores alte.
 - `GET /api/v1/marketplace/device-types` (`core/src/catalog/device-types.ts`) liefert die Gerätetypen nicht installierter, kompatibler Addons (Kanal `stable`, bei gleicher Id der offizielle Katalog) für den Dialog „Gerät hinzufügen“, dazu die Fehler nicht erreichbarer Kataloge. Ein Katalog ohne Public Key gilt als nicht eingerichtet und erscheint dort nicht. Die Route ist von `GET /api/v1/device-types` (installierte Addons) getrennt, damit ein langsamer Katalog die Geräteseite nicht aufhält. Die Shell installiert über `marketplace-install.ts`, das auch die Marketplace-Seite nutzt.
 - Discovery mit Vorschlägen (`core/src/devices/discovery.ts`, reine Teile in `discovery-suggestions.ts`): Eine mDNS-Suche fragt alle Service-Typen auf einmal ab: die der laufenden Addons, die installierter, inaktiver Addons und die der Katalog-Angebote (`MarketplaceService.discoveryOffers()`, nur aus dem Cache, ohne Netzabruf). Treffer für einen Typ, den ein laufendes Addon bedient, gehen an dessen `discover.identify`; der Eintrag trägt dann `service` (Typ und Name des Dienstes). Für die übrigen Treffer entsteht je passendem Addon ein Vorschlag (`suggestions`: `install` bzw. `enable`). `discover.identify` läuft also erst nach Installation bzw. Aktivierung. Der Core sucht neu, wenn sich die laufenden Addons mit Discovery ändern (`AddonManager.onChanged`) oder die Kataloge andere mDNS-Typen anbieten (`MarketplaceService.onIndexesLoaded`); während einer Suche folgt höchstens eine weitere, und `POST /api/v1/discovery/scan` wartet auf sie. Die Shell sucht nach „Addon installieren“ bzw. „Addon aktivieren“ neu und öffnet den Eintrag mit demselben Addon und Dienst im Dialog „Gerät hinzufügen“.
@@ -67,13 +67,28 @@ Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
 - `history.db`: Messreihen mit 1 min, 15 min und Tag. Nach jedem Zyklus kommt ein Sample in einen 24-h-Ringpuffer im RAM. Der Writer schreibt alle `historyFlushInterval` in einer Transaktion, um die SD-Karte zu schonen.
 - Beide Datenbanken laufen im WAL-Modus. Migrationen sind nummeriert. Eine Datenbank mit einem neueren Schema als dem höchsten bekannten bricht den Start ab („Datenbank stammt von einer neueren Version“).
 
+## Repositories
+
+```
+voltgate/            Core, SDK, CLI, UI, Shell, Updater, Paket
+│ └─ addons/         view-*, strategy-* (im .deb), simulator, hello-worker (nur Entwicklung und Tests)
+voltgate-addons/     Geräte- und Dienst-Addons (shelly, tapo, goe, lg-ess, tibber, forecast-solar,
+│                    notify, evcc-import) mit eigenen Versionen, Tags <id>-v<version> und RELEASES.md
+│ └─ vendor/         Tarballs von @voltgate/sdk, @voltgate/cli, @voltgate/ui (npm run sdk:pack, bis npm)
+voltgate-catalog/    addons/<id>.yaml ◄── voltgate-addon release (aus beiden Repos), signierter Index
+```
+
+- Das Core-Repo hängt nie am Addons-Repo. `voltgate-addons` baut und testet gegen die gepackten Pakete; eine API-Änderung für ein Geräte-Addon heißt: im Core-Repo ändern und packen, dann im Addons-Repo mit `npm run sdk:pack` übernehmen.
+- Releases der App (`v<version>`, Asset `release.json` für das Self-Update über `/releases/latest/download`) und Releases der Addons (`<id>-v<version>`, immer mit `--latest=false`) liegen in verschiedenen Repos bzw. stören sich nicht.
+- `voltgate-addon validate` prüft, dass die `PLATFORM_API_VERSION` des SDK in `engines.voltgate` liegt; so fällt ein Addon auf, das gegen eine nicht passende Plattform gebaut wird.
+
 ## Paket
 
 `npm run package` (`scripts/release.mjs`) baut für `arm64` und `amd64`:
 
 ```
 /opt/voltgate/node/bin/node        Node 26 (gepinnt in packaging/node-version.json, OpenPGP-geprüft)
-/opt/voltgate/app/                 main.mjs, public/ (Shell), vendor/, addons/ (mitgeliefert)
+/opt/voltgate/app/                 main.mjs, public/ (Shell), vendor/, addons/ (Views und Strategien)
 /opt/voltgate/updater/updater.mjs  Root-Updater
 /usr/bin/voltgate                  CLI (voltgate reset-password, läuft als voltgate)
 /usr/lib/systemd/system/       voltgate.service, voltgate-update.path, voltgate-update.service
@@ -81,6 +96,8 @@ Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
 /var/lib/voltgate/                 Daten (voltgate:voltgate 0750), update/ mit health.json und DB-Snapshots
 /var/lib/voltgate-update/          Status des Updaters (root), request/ (root:voltgate 1730), installed.deb
 ```
+
+Das Paket ist herstellerneutral: `app/addons` enthält die vier Views (aktiv) und die drei Strategien (inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`. Geräte-Addons kommen aus dem Marketplace. Eine Installation, die Geräte-Addons noch aus einem älteren Paket hat (Quelle `bundled`), behält sie bei Updates mit ihrem Zustand und bekommt neue Versionen aus dem Katalog. Der Simulator wird nur für Entwicklung und Tests nach `packages/core/dist/dev-addons` gebaut (Core-Argument `--bundled-addons-dir`) und nicht ins Paket kopiert.
 
 Dazu kommen `release.json` mit `{version, api, publishedAt, notes, assets: [{name, arch, sha256, size}]}` und `release.json.minisig`.
 

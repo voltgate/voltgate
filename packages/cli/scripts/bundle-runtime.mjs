@@ -1,8 +1,9 @@
 // Laufzeit für `voltgate-addon dev` und `startVoltgateWithAddon`: gebauter Core (main.mjs) mit Shell
-// (public/), geteilten Modulen (vendor/), Simulator und Standard-Views nach packages/cli/runtime/.
+// (public/), geteilten Modulen (vendor/) und den Addons aus dist/dev-addons (wie im .deb: Views aktiv,
+// Strategien inaktiv; dazu der Simulator, inaktiv) nach packages/cli/runtime/.
 // Voraussetzung: `npm run build -w @voltgate/core`.
 import { existsSync } from "node:fs";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const here = import.meta.dirname;
@@ -10,8 +11,6 @@ const root = resolve(here, "../../..");
 const coreDist = resolve(root, "packages/core/dist");
 const target = resolve(here, "../runtime");
 
-const VIEWS = ["view-overview", "view-consumers", "view-site", "view-history"];
-const ADDONS = ["simulator", ...VIEWS];
 /** Lizenz des Cores und Hinweise zu den gebündelten Fremdpaketen */
 const LEGAL = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"];
 
@@ -22,14 +21,9 @@ async function copyCore() {
   for (const name of LEGAL) await cp(resolve(root, name), resolve(target, name));
 }
 
-/** Simulator inaktiv (startet mit dem ersten Gerät), Views aktiv */
+/** Liste und Zustand (`bundled.json`) legt packages/core/build.mjs fest */
 async function copyAddons() {
-  await mkdir(resolve(target, "addons"), { recursive: true });
-  for (const id of ADDONS) {
-    await cp(resolve(coreDist, "addons", id), resolve(target, "addons", id), { recursive: true });
-  }
-  const bundled = `${JSON.stringify({ enabled: VIEWS })}\n`;
-  await writeFile(resolve(target, "addons/bundled.json"), bundled);
+  await cp(resolve(coreDist, "dev-addons"), resolve(target, "addons"), { recursive: true });
 }
 
 try {

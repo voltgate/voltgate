@@ -1,5 +1,6 @@
 // Gemeinsame Schritte der E2E-Tests: Setup und Anmeldung, Anfragen mit dem Cookie der Seite
 import { request, type Page } from "@playwright/test";
+import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { ADMIN_PASSWORD, expect } from "./fixtures.js";
 import type { StartedCore } from "./start-core.js";
 
@@ -28,8 +29,5 @@ export async function createDevice(
   config = {},
   addon = "simulator",
 ): Promise<string> {
-  const data = { addon, type, name, config };
-  const response = await page.request.post(`${core.url}/api/v1/devices`, sameOrigin(core, data));
-  expect(response.status(), await response.text()).toBe(201);
-  return ((await response.json()) as { id: string }).id;
+  return voltgateApi(page, core.url).createDevice({ addon, type, name, config });
 }

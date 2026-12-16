@@ -1,5 +1,5 @@
 // API-Aufrufe im Container (mit /opt/voltgate/node/bin/node); Ausgabe als Zeilen <präfix>.<feld>=<wert>
-// Aufruf: node api.mjs setup|platform|update [version] [--port 80]
+// Aufruf: node api.mjs setup|platform|update|addons [version] [--port 80]
 const [command, version] = process.argv.slice(2);
 const port = process.env.PORT ?? "80";
 const base = `http://127.0.0.1:${port}`;
@@ -32,6 +32,11 @@ async function main() {
     const body = await res.json();
     out(`post=${res.status}`);
     out(`id=${body.id ?? JSON.stringify(body)}`);
+  } else if (command === "addons") {
+    const res = await fetch(`${base}/api/v1/addons`, { headers: { ...headers, cookie } });
+    const { addons } = await res.json();
+    const brief = addons.map(({ id, source, enabled }) => ({ id, source, enabled }));
+    out(`addons=${JSON.stringify(brief)}`);
   }
 }
 

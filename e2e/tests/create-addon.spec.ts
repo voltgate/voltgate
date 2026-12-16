@@ -135,6 +135,10 @@ test("npm-Pakete enthalten nur dist, README, LICENSE und bei der CLI die Laufzei
   const cli = packageFiles("@voltgate/cli", packages);
   expect(cli).toEqual(expect.arrayContaining(["dist/voltgate-addon.mjs", "runtime/main.mjs"]));
   expect(cli).toContain("runtime/addons/simulator/voltgate-addon.json");
+  const ui = packageFiles("@voltgate/ui", packages);
+  expect(ui).toEqual(
+    expect.arrayContaining(["dist/index.js", "dist/index.d.ts", "dist/tokens.css"]),
+  );
   const create = packageFiles("@voltgate/create-addon", packages);
   for (const template of TEMPLATES)
     expect(create).toContain(`templates/${template}/voltgate-addon.json`);

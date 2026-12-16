@@ -6,19 +6,5 @@
     "rootDir": ".",
     "outDir": "../node_modules/.tsbuild/e2e"
   },
-  "include": ["**/*.ts"],
-  "references": [
-    {
-      "path": "../addons/shelly"
-    },
-    {
-      "path": "../addons/goe"
-    },
-    {
-      "path": "../addons/lg-ess"
-    },
-    {
-      "path": "../addons/tibber"
-    }
-  ]
+  "include": ["**/*.ts"]
 }

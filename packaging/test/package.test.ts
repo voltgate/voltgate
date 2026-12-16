@@ -23,6 +23,17 @@ function inDebian(script: string): string {
   return docker(["run", "--rm", ...mount, "debian:trixie-slim", "sh", "-c", script]);
 }
 
+/** Mitgelieferte Addons (BUNDLED.addons in packages/core/build.mjs) */
+const BUNDLED_ADDONS = [
+  "strategy-battery",
+  "strategy-plan",
+  "strategy-tariff",
+  "view-consumers",
+  "view-history",
+  "view-overview",
+  "view-site",
+];
+
 describe.each(["arm64", "amd64"])("Paket %s", (arch) => {
   const deb = `/pkg/v${VERSION}/voltgate_${VERSION}_${arch}.deb`;
 
@@ -59,6 +70,15 @@ describe.each(["arm64", "amd64"])("Paket %s", (arch) => {
       expect(listing).toContain(path);
     }
     expect(listing).toMatch(/-rwxr-xr-x root\/root .* \.\/usr\/bin\/voltgate/);
+  });
+
+  it("bringt nur Views und Strategien mit, keine Geräte-Addons und keinen Simulator", () => {
+    const listing = inDebian(`dpkg-deb -c ${deb}`);
+    const addons = new Set(
+      [...listing.matchAll(/\.\/opt\/voltgate\/app\/addons\/([\w-]+)\//g)].map((m) => m[1]),
+    );
+    expect([...addons].sort()).toEqual(BUNDLED_ADDONS);
+    expect(listing).not.toContain("app/dev-addons");
   });
 
   it("führt nur die Konfiguration als Conffile", () => {

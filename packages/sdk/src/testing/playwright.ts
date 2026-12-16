@@ -1,10 +1,26 @@
 // Playwright-Helfer für E2E-Tests in Addon-Repos: voltgate (Core aus @voltgate/cli) mit dem eigenen Addon
-// und dem Simulator starten, anmelden, wieder stoppen. Braucht @voltgate/cli und @playwright/test.
+// und dem Simulator starten, anmelden, über die API einrichten, wieder stoppen. Braucht @voltgate/cli und
+// @playwright/test.
 import type { Page } from "@playwright/test";
+import { voltgateApi, type VoltgateApi } from "./playwright-api.js";
 
-export interface VoltgateWithAddonOptions {
+export { siteNode, voltgateApi, type NewDevice, type VoltgateApi } from "./playwright-api.js";
+
+/** Einstellungen des Cores nur für Tests (in Produktion wirkungslos) */
+export interface VoltgateTestSettings {
+  /** Zeitraffer, z. B. 60: 1 s echte Zeit = 1 min Core-Zeit */
+  timeScale?: number;
+  /** Startzeit der Uhr (ISO 8601) */
+  startTime?: string;
+  /** mDNS-Treffer aus einer JSON-Datei `{ services: [{ name, type, host, addresses, port, txt }] }` */
+  mdnsFile?: string;
+}
+
+export interface VoltgateWithAddonOptions extends VoltgateTestSettings {
   /** Ordner mit voltgate-addon.json (wird gebaut und als `local` installiert) */
   addonDir: string;
+  /** Weitere Addon-Ordner, vorher gebaut, installiert und aktiviert */
+  addonDirs?: string[];
   /** Simulator mit Standardanlage, Standard true */
   simulator?: boolean;
   /** Standard: freier Port */
@@ -21,18 +37,23 @@ export interface StartedVoltgate {
   version: string;
   /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/settings/addons` */
   login(page: Page, hash?: string): Promise<void>;
+  /** REST-API im Namen der (angemeldeten) Seite */
+  api(page: Page): VoltgateApi;
   stop(): Promise<void>;
 }
 
 /** Ausschnitt der Programmierschnittstelle von @voltgate/cli (ohne Typabhängigkeit vom Paket) */
 interface CliModule {
-  startDev(options: {
-    dir: string;
-    port?: number;
-    simulator?: boolean;
-    password?: string;
-    onLine?: (line: string) => void;
-  }): Promise<{ url: string; password: string; version: string; stop(): Promise<void> }>;
+  startDev(
+    options: VoltgateTestSettings & {
+      dir: string;
+      addonDirs?: string[];
+      port?: number;
+      simulator?: boolean;
+      password?: string;
+      onLine?: (line: string) => void;
+    },
+  ): Promise<{ url: string; password: string; version: string; stop(): Promise<void> }>;
 }
 
 const CLI_PACKAGE = "@voltgate/cli";
@@ -49,6 +70,7 @@ export async function startVoltgateWithAddon(
   return {
     ...{ url: session.url, password: session.password, version: session.version },
     login: (page, hash = "#/") => loginPage(page, session.url, session.password, hash),
+    api: (page) => voltgateApi(page, session.url),
     stop: () => session.stop(),
   };
 }

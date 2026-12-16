@@ -7,6 +7,9 @@ import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { parseArgs } from "../src/cli.js";
 import { buildAddon, devVersion, packAddon, validateAddon } from "../src/index.js";
+import { assertEngines } from "../src/validate.js";
+import { PLATFORM_API_VERSION } from "@voltgate/sdk/internal";
+import type { AddonManifest } from "@voltgate/sdk/schema";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const HELLO = resolve(here, "../../../addons/hello-worker");
@@ -98,5 +101,21 @@ describe("voltgate-addon", () => {
       details: { field: "settings.fields[2].type" },
     });
     await expect(validateAddon(dir)).rejects.toMatchObject({ code: "manifest-invalid" });
+  });
+
+  it("verlangt, dass engines.voltgate die API-Version des SDK enthält", async () => {
+    const manifest = (range: string) => ({ engines: { voltgate: range } }) as AddonManifest;
+    expect(() => assertEngines(manifest("^1.0.0-beta"), "1.0.0-beta.19")).not.toThrow();
+    expect(() => assertEngines(manifest(">=1.0.0-beta.20"), "1.0.0-beta.19")).toThrow(
+      "built against 1.0.0-beta.19, engines.voltgate allows >=1.0.0-beta.20",
+    );
+    const dir = copyHello();
+    const path = join(dir, "voltgate-addon.json");
+    const hello = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(path, JSON.stringify({ ...hello, engines: { voltgate: "^2.0.0" } }));
+    await expect(validateAddon(await buildAddon({ dir }))).rejects.toMatchObject({
+      code: "engines-mismatch",
+      details: { field: "engines.voltgate", api: PLATFORM_API_VERSION, range: "^2.0.0" },
+    });
   });
 });

@@ -35,21 +35,6 @@
       "path": "addons/view-history"
     },
     {
-      "path": "addons/shelly"
-    },
-    {
-      "path": "addons/tapo"
-    },
-    {
-      "path": "addons/tibber"
-    },
-    {
-      "path": "addons/lg-ess"
-    },
-    {
-      "path": "addons/goe"
-    },
-    {
       "path": "addons/strategy-tariff"
     },
     {
@@ -68,16 +53,7 @@
       "path": "packaging"
     },
     {
-      "path": "addons/forecast-solar"
-    },
-    {
       "path": "addons/strategy-plan"
-    },
-    {
-      "path": "addons/evcc-import"
-    },
-    {
-      "path": "addons/notify"
     }
   ]
 }

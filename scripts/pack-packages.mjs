@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Pakete für npm: @voltgate/sdk, @voltgate/cli und @voltgate/create-addon als Tarballs nach dist/npm/.
+// Pakete für npm: @voltgate/sdk, @voltgate/cli, @voltgate/ui und @voltgate/create-addon als Tarballs
+// nach dist/npm/.
 // Jedes Paket wird in dist/npm/stage/<name>/ zusammengestellt: nur die Einträge aus `files`, LICENSE
 // des Repos und ein package.json ohne `private`, Skripte und die Exportbedingung `source` (die zeigt
 // im Repo auf src/, das nicht im Paket liegt); Workspace-Abhängigkeiten `*` werden zu `^<version>`.
 // Veröffentlicht wird erst, wenn der Scope feststeht (Plan 3).
-// Aufruf: node scripts/pack-packages.mjs [--out dist/npm] [--dry-run]   (vorher npm run build)
+// Aufruf: node scripts/pack-packages.mjs [--out dist/npm] [--only sdk,cli,ui] [--dry-run]
+//         (vorher npm run build; `--only` nennt Ordner unter packages/, z. B. für `sdk:pack` in voltgate-addons)
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,7 +14,7 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const ROOT = resolve(import.meta.dirname, "..");
-export const PACKAGES = ["packages/sdk", "packages/cli", "packages/create-addon"];
+export const PACKAGES = ["packages/sdk", "packages/cli", "packages/ui", "packages/create-addon"];
 const DROPPED = ["private", "scripts", "devDependencies"];
 
 /** exports ohne `source`, rekursiv */
@@ -71,14 +73,24 @@ function npmPack(stageDir, out, dryRun) {
   };
 }
 
-export async function packPackages({ out = join(ROOT, "dist/npm"), dryRun = false } = {}) {
+/** Ordner aus PACKAGES; `only` nennt Ordnernamen (`sdk`, `cli`, …), unbekannte sind ein Fehler */
+export function selectPackages(only) {
+  if (!only) return PACKAGES;
+  const unknown = only.filter((name) => !PACKAGES.includes(`packages/${name}`));
+  if (unknown.length > 0) throw new Error(`Unbekannte Pakete: ${unknown.join(", ")}`);
+  return PACKAGES.filter((dir) => only.includes(basename(dir)));
+}
+
+export async function packPackages({ out = join(ROOT, "dist/npm"), dryRun = false, only } = {}) {
+  // Versionen aller Pakete, damit `*` auch bei `only` zu `^<version>` wird
   const packages = await Promise.all(
     PACKAGES.map(async (dir) => ({ dir, pkg: await readPackage(dir) })),
   );
   const versions = Object.fromEntries(packages.map(({ pkg }) => [pkg.name, pkg.version]));
+  const selected = selectPackages(only);
   await mkdir(out, { recursive: true });
   const results = [];
-  for (const { dir, pkg } of packages) {
+  for (const { dir, pkg } of packages.filter(({ dir }) => selected.includes(dir))) {
     const stageDir = join(out, "stage", basename(dir));
     await stage(dir, pkg, versions, stageDir);
     results.push(npmPack(stageDir, out, dryRun));
@@ -89,10 +101,15 @@ export async function packPackages({ out = join(ROOT, "dist/npm"), dryRun = fals
 if (import.meta.main) {
   try {
     const { values } = parseArgs({
-      options: { out: { type: "string" }, "dry-run": { type: "boolean", default: false } },
+      options: {
+        out: { type: "string" },
+        only: { type: "string" },
+        "dry-run": { type: "boolean", default: false },
+      },
     });
     const out = values.out && resolve(values.out);
-    for (const result of await packPackages({ out, dryRun: values["dry-run"] })) {
+    const only = values.only?.split(",").map((name) => name.trim());
+    for (const result of await packPackages({ out, dryRun: values["dry-run"], only })) {
       process.stdout.write(`${result.name}: ${result.file} (${result.files.length} Dateien)\n`);
     }
   } catch (err) {

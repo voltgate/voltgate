@@ -1,5 +1,6 @@
 // Dev-Sitzung: Core aus runtime/ mit temporären Daten, Regelung aktiv (Takt 2 s, ohne dry-run),
-// Simulator mit Standardanlage und das eigene Addon als `local` (bei jeder Änderung neu installiert)
+// Simulator mit Standardanlage und das eigene Addon als `local` (bei jeder Änderung neu installiert);
+// weitere lokale Addons (`addonDirs`) werden einmal gebaut und installiert
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,14 +8,16 @@ import type { AddonManifest } from "@voltgate/sdk/schema";
 import { buildAddon, readManifest } from "../build.js";
 import { zipDir } from "../zip.js";
 import { connectApi, type DevApi } from "./api.js";
-import { startCoreProcess, type CoreProcess } from "./core-process.js";
+import { startCoreProcess, type CoreProcess, type DevCoreSettings } from "./core-process.js";
 import { createStandardSite } from "./site.js";
 
 export const DEV_PORT = 7070;
 export const DEV_PASSWORD = "voltgate-dev";
 
-export interface DevOptions {
+export interface DevOptions extends DevCoreSettings {
   dir: string;
+  /** Weitere Addon-Ordner, vor dem eigenen installiert und aktiviert (z. B. für E2E mit mehreren Addons) */
+  addonDirs?: string[];
   /** Standard 7070; 0: freier Port */
   port?: number;
   /** Simulator mit Standardanlage, Standard true */
@@ -43,12 +46,12 @@ export async function startDev(opts: DevOptions): Promise<DevSession> {
   let core: CoreProcess | undefined;
   try {
     const onLine = opts.onLine ?? (() => undefined);
-    core = await startCoreProcess({ port: opts.port ?? DEV_PORT, baseDir, onLine });
+    core = await startCoreProcess({ ...opts, port: opts.port ?? DEV_PORT, baseDir, onLine });
     const password = opts.password ?? DEV_PASSWORD;
     const api = await prepareCore(core.url, password, opts.simulator ?? true);
+    await installOthers(opts.addonDirs ?? [], join(baseDir, "build-others"), api);
     const installer = new DevInstaller(dir, join(baseDir, "build"), manifest, api);
-    await installer.install();
-    return sessionOf(core, installer, password, cleanup);
+    return sessionOf(core, await installer.start(), password, cleanup);
   } catch (err) {
     await core?.stop();
     await cleanup();
@@ -61,6 +64,14 @@ async function prepareCore(url: string, password: string, simulator: boolean): P
   await api.request("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
   if (simulator) await createStandardSite(api);
   return api;
+}
+
+/** Weitere Addons nacheinander (Abhängigkeiten zuerst nennen), jedes in einem eigenen Build-Ordner */
+async function installOthers(dirs: string[], out: string, api: DevApi): Promise<void> {
+  for (const [index, other] of dirs.entries()) {
+    const dir = resolve(other);
+    await new DevInstaller(dir, join(out, String(index)), await readManifest(dir), api).start();
+  }
 }
 
 function sessionOf(
@@ -93,6 +104,12 @@ class DevInstaller {
     public manifest: AddonManifest,
     private readonly api: DevApi,
   ) {}
+
+  /** Erste Installation; liefert den Installer für spätere `install()` */
+  async start(): Promise<this> {
+    await this.install();
+    return this;
+  }
 
   /** Liest das Manifest neu (es kann sich geändert haben), baut und installiert */
   async install(): Promise<string> {

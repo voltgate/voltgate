@@ -46,7 +46,7 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
   try {
     await login(page, core, "/settings/system");
     const section = page.getByTestId("system-update");
-    await expect(section.getByTestId("update-current")).toHaveText("0.2.0");
+    await expect(section.getByTestId("update-current")).toHaveText("0.3.0");
     await expect(section.getByTestId("update-latest")).toHaveText("9.9.0");
     await expect(section.getByTestId("update-notes")).toHaveText(
       "- Neu: Updates aus der Oberfläche",

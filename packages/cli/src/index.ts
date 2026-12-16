@@ -8,6 +8,12 @@ export {
   type PackOptions,
   type PackResult,
 } from "./pack.js";
+export {
+  describeReleases,
+  releaseAddons,
+  type ReleaseOptions,
+  type ReleaseResult,
+} from "./release.js";
 export { zipDir } from "./zip.js";
 export {
   DEV_PASSWORD,
@@ -17,3 +23,4 @@ export {
   type DevOptions,
   type DevSession,
 } from "./dev/session.js";
+export type { DevCoreSettings } from "./dev/core-process.js";

@@ -22,7 +22,7 @@ export interface CatalogCoreOptions {
   releases?: CatalogRelease[];
   /** Nach dem Veröffentlichen, z. B. den Index manipulieren */
   prepare?: (catalog: FakeCatalogServer) => void;
-  /** Weitere Felder der config.json, z. B. `bundledAddonsDir` */
+  /** Weitere Felder der config.json (der Ordner der mitgelieferten Addons kommt über `args`) */
   config?: Record<string, unknown>;
   /** Weitere CLI-Argumente des Cores */
   args?: string[];

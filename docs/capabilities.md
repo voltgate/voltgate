@@ -129,7 +129,8 @@ aller Geräte mit `forecast.pv@1` (z. B. eine Instanz `forecast-solar-plane` pro
 
 ## Beispiele: Geräte in der Anlage
 
-Ein Gerät darf mehrere Knoten bedienen, aber jede Capability nur an einem Knoten.
+Ein Gerät darf mehrere Knoten bedienen, aber jede Capability nur an einem Knoten. Die Beispiele
+stammen aus den Addons `lg-ess` und `goe` im Repository `voltgate-addons` (Marketplace).
 
 **LG ESS (ein Gerät an zwei Knoten, dazu ein Netzzähler):**
 

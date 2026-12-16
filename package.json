@@ -2,7 +2,7 @@
   "name": "voltgate",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Energy management for PV, home battery, wallbox and smart plugs on the Raspberry Pi",
   "license": "Apache-2.0",
   "engines": {
@@ -21,7 +21,7 @@
     "api:update": "node scripts/api-snapshot.mjs update",
     "docs": "node scripts/gen-docs.mjs",
     "docs:check": "node scripts/gen-docs.mjs --check",
-    "e2e": "npm run build && npm run build -w @voltgate/addon-hello-worker -w @voltgate/addon-evcc-import && playwright test -c e2e",
+    "e2e": "npm run build && npm run build -w @voltgate/addon-hello-worker && playwright test -c e2e",
     "package": "node scripts/release.mjs",
     "test:package": "vitest run -c vitest.package.config.ts",
     "serve-release": "node scripts/serve-release.mjs",

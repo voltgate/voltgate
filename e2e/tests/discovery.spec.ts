@@ -1,110 +1,89 @@
-// Inbox „Gefunden im Netzwerk“: erkannte Geräte (Shelly) und Vorschläge für Addons aus dem
-// Marketplace bzw. installierte, inaktive Addons (hello-worker mit `_hello._tcp`)
+// Inbox „Gefunden im Netzwerk“: erkannte Geräte und Vorschläge für Addons aus dem Marketplace bzw.
+// installierte, inaktive Addons (hello-worker mit `_hello._tcp`). Geräte-Addons wie Shelly testet
+// das Repo voltgate-addons.
 import type { Locator, Page } from "@playwright/test";
+import { siteNode, voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFakeShelly, type FakeShelly } from "../../addons/shelly/test/fake-shelly.js";
 import { addonZip } from "../helpers/addon-zip.js";
 import { startCatalogCore } from "../helpers/catalog-core.js";
 import { builtAddonZip } from "../helpers/fake-catalog.mjs";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import { login } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
-
-// Treffer der Discovery kommen aus dieser Datei (`--mdns-file`), der Core liest sie bei jeder Suche
-const MDNS_FILE = join(mkdtempSync(join(tmpdir(), "voltgate-e2e-mdns-")), "mdns.json");
-writeFileSync(MDNS_FILE, JSON.stringify({ services: [] }));
 
 /** Sonniger Junitag, 11 Uhr Ortszeit; 1 s echte Zeit = 1 min Core-Zeit */
 const START = new Date(2026, 5, 21, 11, 0).toISOString();
-test.use({ coreArgs: ["--time-scale", "60", "--start-time", START, "--mdns-file", MDNS_FILE] });
-
-let fake: FakeShelly | undefined;
-
-test.afterEach(async () => {
-  await fake?.close();
-  fake = undefined;
+test.use({
+  coreArgs: ["--time-scale", "60", "--start-time", START, "--mdns-file", helloMdnsFile()],
 });
 
-function announce(shelly: FakeShelly): void {
-  const service = {
-    name: shelly.id,
-    type: "_shelly._tcp",
-    host: `${shelly.id}.local`,
-    addresses: [shelly.host],
-    port: shelly.port,
-    txt: { gen: "2", app: "PlugSG3" },
-  };
-  writeFileSync(MDNS_FILE, JSON.stringify({ services: [service] }));
-}
-
-/** Netz, PV (8 kWp) und Haus aus dem Simulator, dazu die Shelly-Steckdose als Verbraucher */
-async function plant(page: Page, core: StartedCore, shelly: string): Promise<void> {
-  const grid = await createDevice(page, core, "sim-grid", "Netzzähler");
-  const pv = await createDevice(page, core, "sim-pv", "Dach", { kwp: 8 });
-  const house = await createDevice(page, core, "sim-house", "Hauslast");
-  const node = (id: string, type: string, device: string, capability: string) => ({
-    ...{ id, type, name: id, parent: type === "grid" ? null : "netz" },
-    ...{ device, capability, settings: {} },
+/** hello-worker hochladen und aktivieren (Upload-Berechtigung bestätigt) */
+async function installHello(page: Page, core: StartedCore): Promise<void> {
+  const zip = addonZip("hello-worker");
+  const upload = await page.request.post(`${core.url}/api/v1/addons`, {
+    data: zip.buffer,
+    headers: { origin: core.url, "content-type": zip.mimeType },
   });
-  const nodes = [
-    node("netz", "grid", grid, "meter.power@1"),
-    node("pv", "producer", pv, "meter.power@1"),
-    node("haus", "consumer", house, "meter.power@1"),
-    node("heizstab", "consumer", shelly, "switch@1"),
-  ];
-  const put = async (path: string, data: object) => {
-    const response = await page.request.put(`${core.url}${path}`, sameOrigin(core, data));
-    expect(response.ok(), await response.text()).toBe(true);
-  };
-  await put("/api/v1/site", { version: 0, nodes });
-  await put("/api/v1/consumers/heizstab", { settings: { nominalPower: 1500 } });
-  await put("/api/v1/control/settings", { dryRun: false });
+  expect(upload.status(), await upload.text()).toBe(201);
+  const api = voltgateApi(page, core.url);
+  await api.put("/api/v1/addons/hello-worker/enabled", { enabled: true, confirm: true });
+  // Hochgeladen über die API: die Seite lädt die Texte des Addons erst neu
+  await page.reload();
 }
 
-test("Discovery: Shelly aus der Inbox hinzufügen, die Regelung schaltet ihn", async ({
+/** Netz, PV (8 kWp) und Haus aus dem Simulator, dazu der Hallo-Schalter als Verbraucher */
+async function plant(page: Page, core: StartedCore, device: string): Promise<void> {
+  const api = voltgateApi(page, core.url);
+  const grid = await api.createDevice({ type: "sim-grid", name: "Netzzähler" });
+  const pv = await api.createDevice({ type: "sim-pv", name: "Dach", config: { kwp: 8 } });
+  const house = await api.createDevice({ type: "sim-house", name: "Hauslast" });
+  await api.setSite([
+    siteNode("netz", "grid", grid, "meter.power@1"),
+    siteNode("pv", "producer", pv, "meter.power@1"),
+    siteNode("haus", "consumer", house, "meter.power@1"),
+    siteNode("heizstab", "consumer", device, "switch@1"),
+  ]);
+  await api.put("/api/v1/consumers/heizstab", { settings: { nominalPower: 1500 } });
+  await api.put("/api/v1/control/settings", { dryRun: false });
+}
+
+test("Discovery: erkanntes Gerät aus der Inbox hinzufügen, die Regelung schaltet es", async ({
   page,
   core,
 }) => {
-  fake = await startFakeShelly({ gen: 2, load: 1500 });
-  announce(fake);
   await login(page, core);
+  await installHello(page, core);
 
-  // Suchen: der Treffer kommt aus der mDNS-Datei, das Shelly-Addon erkennt ihn über GET /shelly
+  // Suchen: der Treffer kommt aus der mDNS-Datei, hello-worker erkennt ihn über `discover.identify`
   const inbox = page.locator("voltgate-device-inbox");
   await inbox.getByRole("button", { name: "Suchen" }).click();
   const entry = inbox.locator("li[data-entry]");
   await expect(entry).toHaveCount(1);
-  await expect(entry).toContainText("Fake Plug");
-  await expect(entry).toContainText("Shelly-Schalter");
-  await expect(entry).toContainText("S3PL-00112EU · 2 · 1.4.4");
+  await expect(entry).toContainText("hallo-flur");
+  await expect(entry).toContainText("Hallo-Schalter");
 
-  // Hinzufügen öffnet den Dialog vorausgefüllt
+  // Hinzufügen öffnet den Dialog vorausgefüllt; danach ist die Inbox leer
   await entry.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(page.getByLabel("Name")).toHaveValue("Fake Plug");
+  await expect(page.getByLabel("Name")).toHaveValue("hallo-flur");
   await page.getByLabel("Name").fill("Heizstab");
-  await page.getByRole("button", { name: "Verbindung testen" }).click();
-  await expect(page.getByTestId("test-result")).toHaveText(
-    "Shelly PlugSG3 erreicht, Gen 2, Firmware 1.4.4",
-  );
   await page.getByRole("button", { name: "Speichern" }).click();
-  const power = page.locator("[data-capability='meter.power@1'] [data-key=power] voltgate-value");
-  await expect(power).toBeVisible();
-
-  // Das angelegte Gerät verschwindet aus der Inbox
   await page.getByRole("button", { name: "Zurück" }).click();
+  await expect(page.locator("li[data-device]")).toContainText("Heizstab");
   await expect(inbox.getByText("Keine neuen Geräte gefunden.")).toBeVisible();
 
-  // Als Verbraucher in der Anlage: bei Überschuss schaltet die Regelung die Steckdose ein
-  const devices = (await (await page.request.get(`${core.url}/api/v1/devices`)).json()) as {
-    devices: { id: string; addon: string }[];
-  };
-  const shelly = devices.devices.find((device) => device.addon === "shelly");
-  expect(shelly?.id).toBe("heizstab");
+  // Als Verbraucher in der Anlage: bei Überschuss schaltet die Regelung den Schalter ein
+  const api = voltgateApi(page, core.url);
+  const { devices } = await api.get<{ devices: { id: string; addon: string }[] }>(
+    "/api/v1/devices",
+  );
+  const device = devices.find((d) => d.addon === "hello-worker")?.id;
+  expect(device).toBe("heizstab");
   await plant(page, core, "heizstab");
-  await expect.poll(() => fake?.state.on, { timeout: 20_000 }).toBe(true);
-  expect(fake.state.requests).toContain("Switch.Set");
+  const on = async () =>
+    (await api.get<{ consumer: { on: boolean | null } }>("/api/v1/consumers/heizstab")).consumer.on;
+  await expect.poll(on, { timeout: 20_000 }).toBe(true);
 });
 
 /** Eigene mDNS-Datei mit einem Hallo-Schalter auf 127.0.0.1 (`_hello._tcp`, TXT `kind=switch`) */

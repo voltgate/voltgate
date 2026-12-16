@@ -8,6 +8,7 @@ const FLAGS: Record<string, Setter> = {
   "--host": (o, v) => (o.host = v),
   "--data-dir": (o, v) => (o.dataDir = v),
   "--shell-dir": (o, v) => (o.shellDir = v),
+  "--bundled-addons-dir": (o, v) => (o.bundledAddonsDir = v),
   "--time-scale": (o, v) => (o.timeScale = numberValue("--time-scale", v)),
   "--start-time": (o, v) => (o.startTime = v),
   "--log-level": (o, v) => (o.logLevel = v as ConfigFile["logLevel"]),

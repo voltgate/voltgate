@@ -47,7 +47,12 @@ async function stage(arch) {
   rmSync(dirname(dirname(opt)), { recursive: true, force: true });
   mkdirSync(join(opt, "node/bin"), { recursive: true });
   cpSync(join(node, "bin/node"), join(opt, "node/bin/node"));
-  cpSync(join(ROOT, "packages/core/dist"), join(opt, "app"), { recursive: true });
+  // dist/dev-addons (mit Simulator) ist nur für Entwicklung und Tests
+  const devAddons = join(ROOT, "packages/core/dist/dev-addons");
+  cpSync(join(ROOT, "packages/core/dist"), join(opt, "app"), {
+    recursive: true,
+    filter: (source) => source !== devAddons && !source.startsWith(`${devAddons}/`),
+  });
   mkdirSync(join(opt, "updater"));
   cpSync(join(ROOT, "packages/updater/dist/updater.mjs"), join(opt, "updater/updater.mjs"));
 }

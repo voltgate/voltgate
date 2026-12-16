@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const MAIN = join(ROOT, "packages/core/dist/main.mjs");
+/** Mitgelieferte Addons samt Simulator (nicht im .deb); `--bundled-addons-dir` in `args` überschreibt */
+const DEV_ADDONS = join(ROOT, "packages/core/dist/dev-addons");
 
 export interface StartedCore {
   url: string;
@@ -31,6 +33,8 @@ export async function startCore(options: StartOptions = {}): Promise<StartedCore
     String(port),
     "--host",
     "127.0.0.1",
+    "--bundled-addons-dir",
+    DEV_ADDONS,
     ...(options.args ?? []),
   ];
   const child = spawn(process.execPath, args, { env: { ...process.env, NODE_ENV: "test" } });

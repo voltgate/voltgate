@@ -7,13 +7,16 @@ export const GITHUB_OWNER = "voltgate-pi";
 export const PACKAGE_NAME = "voltgate";
 
 /** Version der Plattform-API (Semver); `npm run api:update` erhöht beta.N bei jeder API-Änderung */
-export const PLATFORM_API_VERSION = "1.0.0-beta.18";
+export const PLATFORM_API_VERSION = "1.0.0-beta.19";
 
 /** Mindestlänge des Admin-Passworts */
 export const MIN_PASSWORD_LENGTH = 8;
 
 /** Repository der Plattform */
 export const REPOSITORY_URL = `https://github.com/${GITHUB_OWNER}/${PACKAGE_NAME}`;
+
+/** Repository der offiziellen Hersteller- und Dienst-Addons (eigene Versionen und Releases) */
+export const ADDONS_REPOSITORY_URL = `https://github.com/${GITHUB_OWNER}/${PACKAGE_NAME}-addons`;
 
 /** Anleitung für den Umstieg von evcc (Checkliste, Schattenbetrieb) */
 export const MIGRATION_GUIDE_URL = `${REPOSITORY_URL}/blob/main/docs/migration-from-evcc.md`;

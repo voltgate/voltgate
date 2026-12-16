@@ -2,12 +2,22 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { runtimeMain } from "./runtime.js";
 
-export interface CoreProcessOptions {
+/** Einstellungen nur für Entwicklung und Tests (in Produktion wirkungslos) */
+export interface DevCoreSettings {
+  /** Zeitraffer aller Timer von Core und Workern */
+  timeScale?: number;
+  /** Startzeit der Uhr (ISO 8601) */
+  startTime?: string;
+  /** mDNS-Treffer aus einer JSON-Datei `{ services: [...] }` statt aus dem Netz */
+  mdnsFile?: string;
+}
+
+export interface CoreProcessOptions extends DevCoreSettings {
   /** 0: freier Port */
   port: number;
   /** Temporärer Ordner: config.json und data/ */
@@ -24,7 +34,10 @@ export interface CoreProcess {
 export async function startCoreProcess(opts: CoreProcessOptions): Promise<CoreProcess> {
   const port = opts.port || (await freePort());
   const config = join(opts.baseDir, "config.json");
-  const settings = { host: "127.0.0.1", port, dataDir: "data", logLevel: "info" };
+  const settings = {
+    ...{ host: "127.0.0.1", port, dataDir: "data", logLevel: "info" },
+    ...devSettings(opts),
+  };
   await writeFile(config, `${JSON.stringify(settings, null, 2)}\n`);
   const child = spawn(process.execPath, [runtimeMain(), "serve", "--config", config], {
     stdio: ["ignore", "pipe", "pipe"],
@@ -34,6 +47,15 @@ export async function startCoreProcess(opts: CoreProcessOptions): Promise<CorePr
   const url = `http://127.0.0.1:${port}`;
   await waitForHealth(url, child);
   return { url, stop: () => stopChild(child) };
+}
+
+/** Nur gesetzte Werte; `mdnsFile` absolut, weil der Core Pfade relativ zu config.json auflöst */
+export function devSettings(opts: DevCoreSettings): DevCoreSettings {
+  return {
+    ...(opts.timeScale !== undefined && { timeScale: opts.timeScale }),
+    ...(opts.startTime !== undefined && { startTime: opts.startTime }),
+    ...(opts.mdnsFile !== undefined && { mdnsFile: resolve(opts.mdnsFile) }),
+  };
 }
 
 async function waitForHealth(url: string, child: ChildProcess): Promise<void> {

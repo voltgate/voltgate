@@ -27,6 +27,8 @@ Vorlagen (`--template`):
 
 Jedes Projekt enthält `voltgate-addon.json`, `src/`, `i18n/{de,en}.json`, `test/`, `LICENSE` (Apache-2.0, änderbar), `.github/workflows/ci.yml`, ESLint, Prettier und eine README. Solange die Pakete nicht auf npm liegen, gibst du mit `--packages <ordner>` einen Ordner mit lokalen Tarballs an (`node scripts/pack-packages.mjs` im voltgate-Repository erzeugt sie unter `dist/npm/`).
 
+Vollständige Beispiele sind die offiziellen Addons. Gerätetreiber und Dienste (Shelly, Tapo, go-e, LG ESS, Tibber, Forecast.Solar, Benachrichtigungen, evcc-Import) liegen mit eigenen Versionen im Repository `voltgate-addons` unter `addons/<id>/`, jeweils mit Fake-Gerät, Harness-Tests und Playwright-Tests in `e2e/`. Ansichten (`view-*`) und Strategien (`strategy-*`) gehören zum voltgate-Repository und kommen mit dem Paket.
+
 ## Konzepte
 
 ### Teile eines Addons
@@ -408,7 +410,9 @@ Weitere Methoden: `test(type, config)`, `removeDevice(id)`, `setSettings(values)
 
 ### End-to-End mit Playwright
 
-`startVoltgateWithAddon({ addonDir })` aus `@voltgate/sdk/testing/playwright` startet wie `voltgate-addon dev` einen Core mit Simulator und deinem Addon (freier Port) und liefert `url`, `login(page, hash)` und `stop()`. Dafür braucht das Projekt `@voltgate/cli` und `@playwright/test`.
+`startVoltgateWithAddon({ addonDir })` aus `@voltgate/sdk/testing/playwright` startet wie `voltgate-addon dev` einen Core mit Simulator und deinem Addon (freier Port) und liefert `url`, `login(page, hash)`, `api(page)` und `stop()`. Dafür braucht das Projekt `@voltgate/cli` und `@playwright/test`.
+
+Weitere Optionen: `addonDirs` installiert zusätzliche lokale Addons (einmal beim Start, ohne Hot-Reload), `simulator: false` lässt den Simulator weg, `timeScale`, `startTime` und `mdnsFile` gehen an den Core (Zeitraffer, Startzeit der Uhr, mDNS-Treffer aus einer JSON-Datei `{services: [...]}` für Tests der Inbox). `api(page)` bzw. `voltgateApi(page, url)` ist ein API-Client mit der Sitzung der Seite: `get`, `post`, `put`, `createDevice({ addon, type, name, config })` und `setSite(nodes)`; Knoten baut `siteNode(id, type, device, capability, parent)`.
 
 ### `voltgate-addon dev`
 
@@ -429,7 +433,13 @@ Einreichen:
 2. Öffne einen Pull Request im Katalog-Repo `voltgate-catalog` mit `addons/<id>.yaml`. Bei einem Update ergänzt du die neue Version im bestehenden Eintrag.
 3. Der Check im Katalog lädt die ZIP, prüft `sha256`, Manifest, Lizenz (OSI), `engines.voltgate`, Abhängigkeiten und Berechtigungen und kommentiert das Ergebnis. Nach dem Review signiert der Katalog den neuen Index.
 
-Zum Ausprobieren ohne Katalog lädt ein Admin die ZIP unter Einstellungen → Marketplace hoch (Stufe `local`).
+Zum Ausprobieren ohne Katalog lädt ein Admin die ZIP unter Einstellungen → Addons hoch (Stufe `local`).
+
+### Mehrere Addons in einem Repository
+
+`voltgate-addon release [addonsDir] --catalog <ordner> --base-url <url> --homepage <url>` packt alle Addons unter `addonsDir` (Standard `addons`), deren Version noch nicht im Kanal ihres Katalog-Eintrags steht, und schreibt die Einträge direkt in den Katalog-Ordner (`addons/<id>.yaml`). Unveränderte Addons werden übersprungen. Jedes Addon bekommt den Tag `<id>-v<version>`; die Download-URL ist `<base-url>/<id>-v<version>/<id>-<version>.zip`. `--homepage` ist eine Vorlage mit `{id}`, z. B. `https://github.com/<owner>/<repo>/tree/main/addons/{id}`. Weitere Optionen: `--out` (Standard `dist/addons`), `--license <datei>`, `--tier` (neue Einträge, Standard `community`), `--only` und `--exclude` (Listen von IDs).
+
+Die Ausgabe nennt je neuem Paket den Befehl zum Hochladen, z. B. `gh release create my-plug-v1.0.1 dist/addons/my-plug-1.0.1.zip --latest=false`. Lade Addon-Releases immer mit `--latest=false` hoch, damit sie in einem Repository mit eigenen App-Releases nicht als „latest“ gelten. So arbeiten die offiziellen Addons in `voltgate` (`node scripts/release-addons.mjs`) und `voltgate-addons` (`npm run release`).
 
 ### Wie Nutzer dein Addon finden
 
@@ -464,6 +474,7 @@ Darum gibt es Stufen:
 
 - Das Addon folgt SemVer. Eine neue Major-Version, wenn sich Settings oder gespeicherte Daten inkompatibel ändern; dann migriert das Addon in `start` seine KV-Daten.
 - `engines.voltgate` ist ein Bereich der Plattform-API (`PLATFORM_API_VERSION`), nicht der App-Version. Passt der Bereich nicht, zeigt der Marketplace `incompatible`.
+- `voltgate-addon validate` (und damit `pack` und `release`) bricht mit `engines-mismatch` ab, wenn die `PLATFORM_API_VERSION` des installierten SDK nicht in `engines.voltgate` liegt: „built against `<version>`, engines.voltgate allows `<bereich>`“. Hebe nach einem SDK-Update den Bereich an, sobald deine Tests gegen die neue Version laufen.
 - Während der Beta-Phase (`1.0.0-beta.N`) kann sich die API mit jedem `beta.N` ändern. Gib einen Bereich wie `^1.0.0-beta.15` an und teste gegen neue Betas. Ab `1.0.0` gelten inkompatible Änderungen nur noch mit einer neuen Major-Version.
 - Capabilities sind einzeln versioniert (`@1`, `@2`). Eine alte Version bleibt bestehen, bis kein Addon sie mehr meldet.
 - Die Snapshots der API liegen im voltgate-Repository unter `api/` (`rpc.json`, `sdk.d.ts`, `openapi.json`); dort sieht man jede Änderung.

@@ -37,14 +37,19 @@ selbst bleibt auf Port 7070.
 Danach in voltgate:
 
 - Admin-Passwort festlegen.
-- Unter **Einstellungen → Addons** die Geräte-Addons aktivieren, z. B. `goe`, `lg-ess`, `shelly`,
-  `tapo` und `tibber`. Geräte unter **Einstellungen → Geräte** anlegen; Shellys und das LG ESS
-  erscheinen unter „Gefunden im Netzwerk“.
+- Geräte-Addons installieren. Das Paket bringt nur die Ansichten und Strategien mit; Treiber wie
+  `goe`, `lg-ess`, `shelly`, `tapo` und `tibber` kommen aus dem Marketplace. Am einfachsten über
+  **Einstellungen → Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe
+  „Im Marketplace“ und installiert das Addon bei der Auswahl. Shellys und das LG ESS erscheinen unter
+  „Gefunden im Netzwerk“ mit dem Vorschlag „Addon installieren“. Solange der offizielle Katalog noch
+  nicht online ist, die ZIPs aus dem Repository `voltgate-addons` (`npm run release` erzeugt sie
+  unter `dist/addons/`) unter **Einstellungen → Addons** hochladen.
 - In der Ansicht **Anlage** den Baum aufbauen: Netzanschluss, PV, Speicher, Wallbox, Steckdosen
   und Haus. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der
   Import später die richtige Zuordnung vor.
 - Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery`,
-  `strategy-plan`) und `notify` für Benachrichtigungen.
+  `strategy-plan`; mitgeliefert, unter **Einstellungen → Addons** aktivieren) und `notify` für
+  Benachrichtigungen (Marketplace).
 - Unter **Einstellungen → Regelung** bleibt „Probelauf (dry-run)“ eingeschaltet. voltgate liest dann
   alle Werte, entscheidet und protokolliert, sendet aber keine Befehle. Die Übersicht zeigt
   solange die Karte „Schattenbetrieb“ mit der Zahl der Tage und Entscheidungen.
@@ -70,9 +75,10 @@ Anlage oder Strategie. Abweichungen, die gewollt sind (z. B. eine andere Priorit
 ## 4. Historie importieren (optional)
 
 Das Addon `evcc-import` übernimmt den Verlauf aus der `evcc.db`. Es ist nicht mitgeliefert:
-unter **Einstellungen → Marketplace** installieren oder als ZIP (`dist/addons/evcc-import-<version>.zip`,
-erzeugt mit `node scripts/release-addons.mjs`) unter **Einstellungen → Addons** hochladen. Beim
-Aktivieren fragt voltgate nach zwei Berechtigungen: Historie schreiben und Dateien hochladen.
+unter **Einstellungen → Marketplace** installieren oder als ZIP (`evcc-import-<version>.zip`, erzeugt mit
+`npm run release` im Repository `voltgate-addons`) unter **Einstellungen → Addons**
+hochladen. Beim Aktivieren fragt voltgate nach zwei Berechtigungen: Historie schreiben und Dateien
+hochladen.
 
 1. Die Datenbank vom Pi auf den eigenen Rechner kopieren, evcc darf dabei weiterlaufen:
 
@@ -152,7 +158,7 @@ Regelzyklus Befehle an die Geräte. Die Karte „Schattenbetrieb“ in der Über
 
 ## 8. Die ersten 24 Stunden beobachten
 
-Das Addon „Benachrichtigungen“ (`notify`) aktivieren und unter **Einstellungen → Geräte**
+Das Addon „Benachrichtigungen“ (`notify`) aus dem Marketplace installieren, aktivieren und unter **Einstellungen → Geräte**
 mindestens einen Kanal (ntfy, Telegram oder Webhook) mit den Ereignissen „Gerät nicht
 erreichbar“, „Regelung pausiert“ und „Addon ausgefallen“ anlegen. Dann am ersten sonnigen Tag
 prüfen:

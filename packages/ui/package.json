@@ -1,10 +1,15 @@
 {
   "name": "@voltgate/ui",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
+  "sideEffects": true,
   "description": "voltgate UI components (Lit) and theme tokens",
   "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "source": "./src/index.ts",
@@ -13,8 +18,15 @@
     },
     "./tokens.css": "./dist/tokens.css"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "node scripts/build-tokens.mjs && node build.mjs"
+    "build": "node scripts/build-tokens.mjs && node build.mjs && tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "@voltgate/sdk": "*",
