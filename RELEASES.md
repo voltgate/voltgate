@@ -3,7 +3,7 @@
 ## 0.5.0 (16.12.2026)
 
 - Der Marketplace lädt den offiziellen Katalog von voltgate. Sein Index ist signiert; voltgate prüft die Signatur und zeigt einen abgelehnten oder nicht erreichbaren Katalog als Fehler an
-- voltgate liegt jetzt öffentlich auf GitHub unter github.com/voltgate
+- voltgate liegt jetzt öffentlich auf GitHub unter github.com/voltgate. Das Paket kannst du dort herunterladen, und Updates installierst du ab dieser Version direkt aus der Oberfläche (Einstellungen → System → Update); voltgate prüft die Signatur jedes Releases
 - Beim Beenden während eines Katalog-Abrufs erscheint kein Fehler mehr im Log
 
 ## 0.4.0 (16.12.2026)

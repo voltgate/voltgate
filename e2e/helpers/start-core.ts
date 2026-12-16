@@ -1,5 +1,6 @@
 // Startet den gebauten Core (packages/core/dist/main.mjs) mit eigenem dataDir auf einem freien Port.
-// Ohne `catalogUrl` in `config` bekommt er einen leeren, lokal signierten Katalog statt des echten.
+// Ohne `catalogUrl` bzw. `releaseUrl` in `config` nutzt er einen lokalen leeren Katalog und eine lokale
+// Release-Quelle ohne Releases statt der echten Quellen.
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -29,11 +30,15 @@ export interface StartOptions {
 export async function startCore(options: StartOptions = {}): Promise<StartedCore> {
   const dataDir = mkdtempSync(join(tmpdir(), "voltgate-e2e-"));
   const configDir = mkdtempSync(join(tmpdir(), "voltgate-e2e-config-"));
-  const catalog = options.config?.catalogUrl ? null : await new FakeCatalogServer().start();
-  catalog?.publish([]);
+  // Leerer Katalog und Release-Quelle ohne Releases (404) auf 127.0.0.1 statt der echten Quellen
+  const local = await new FakeCatalogServer().start();
+  local.publish([]);
   const config = join(configDir, "config.json");
-  const own = catalog ? { catalogUrl: catalog.url, catalogKey: TEST_CATALOG_PUB } : {};
-  writeFileSync(config, JSON.stringify({ ...own, ...options.config }));
+  const offline = {
+    ...{ catalogUrl: local.url, catalogKey: TEST_CATALOG_PUB },
+    releaseUrl: `${local.url.replace(/\/index\.json$/, "")}/releases/latest`,
+  };
+  writeFileSync(config, JSON.stringify({ ...offline, ...options.config }));
   const port = await freePort();
   const args = [
     ...[MAIN, "--config", config, "--data-dir", dataDir, "--port", String(port)],
@@ -45,7 +50,7 @@ export async function startCore(options: StartOptions = {}): Promise<StartedCore
   child.stderr.on("data", (chunk: Buffer) => logs.push(chunk.toString()));
   const url = `http://127.0.0.1:${port}`;
   const cleanup = async () => {
-    await catalog?.close();
+    await local.close();
     rmSync(configDir, { recursive: true, force: true });
   };
   await waitForHealth(url, child, logs).catch(async (err: unknown) => {

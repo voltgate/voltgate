@@ -56,12 +56,27 @@ export const SIDECAR_DIST = resolve(here, "fixtures/sidecar/dist");
 const OFFICIAL_TEST_CATALOG = new FakeCatalog("http://official-catalog.test");
 OFFICIAL_TEST_CATALOG.publish([]);
 
-/** fetch des Tests (bzw. global), davor der leere offizielle Katalog */
-function withOfficialCatalog(inner: typeof fetch = globalThis.fetch): typeof fetch {
+/** Release-Quelle der Test-Cores ohne eigene `releaseUrl`: antwortet immer mit 404, ohne Netz */
+const OFFICIAL_TEST_RELEASES = "http://official-releases.test";
+
+/** fetch des Tests (bzw. global), davor der leere offizielle Katalog und die leere Release-Quelle */
+function withOfficialSources(inner: typeof fetch = globalThis.fetch): typeof fetch {
   return async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
+    if (url.startsWith(`${OFFICIAL_TEST_RELEASES}/`)) return new Response("", { status: 404 });
     const data = OFFICIAL_TEST_CATALOG.files.get(url);
     return data ? new Response(new Uint8Array(data)) : inner(input, init);
+  };
+}
+
+/** Offizielle Quellen ohne Netz, soweit der Test keine eigenen angibt */
+function offlineDefaults(file: ConfigFile): ConfigFile {
+  return {
+    ...(file.catalogUrl === undefined && {
+      catalogUrl: OFFICIAL_TEST_CATALOG.url,
+      catalogKey: CATALOG_PUB,
+    }),
+    ...(file.releaseUrl === undefined && { releaseUrl: `${OFFICIAL_TEST_RELEASES}/latest` }),
   };
 }
 
@@ -74,19 +89,19 @@ export async function startTestCore(
   const logs: string[] = [];
   const sink = { out: (l: string) => void logs.push(l), err: (l: string) => void logs.push(l) };
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "voltgate-test-"));
-  const catalog =
-    file.catalogUrl === undefined
-      ? { catalogUrl: OFFICIAL_TEST_CATALOG.url, catalogKey: CATALOG_PUB }
-      : {};
   const config = withDefaults(
-    { dataDir, shellDir: "/nonexistent", bundledAddonsDir: "/nonexistent", ...catalog, ...file },
+    {
+      ...{ dataDir, shellDir: "/nonexistent", bundledAddonsDir: "/nonexistent" },
+      ...offlineDefaults(file),
+      ...file,
+    },
     "/",
   );
   const overrides = {
     ...{ clock: options.clock ?? clock, logSink: sink, inMemory: options.dataDir === undefined },
     mdns: options.mdns ?? new FakeMdnsBrowser(),
     ...options.platform,
-    fetch: withOfficialCatalog(options.platform?.fetch),
+    fetch: withOfficialSources(options.platform?.fetch),
   };
   const core = await createCore(config, overrides, appOptions);
   await core.app.ready();

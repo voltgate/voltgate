@@ -25,11 +25,11 @@ export const MIGRATION_GUIDE_URL = `${REPOSITORY_URL}/blob/main/docs/migration-f
 export const RELEASE_URL = `${REPOSITORY_URL}/releases/latest/download`;
 
 /**
- * minisign-Public-Key (Ed25519, Base64) der offiziellen Releases. Leer, bis das Release-Schlüsselpaar
- * erzeugt ist (`minisign -G -E`, privater Schlüssel außerhalb des Repos unter `VOLTGATE_RELEASE_KEY`);
- * bis dahin prüft der Core nur gegen `releaseKey` aus config.json.
+ * minisign-Public-Key (Ed25519) der offiziellen Releases; der private Schlüssel liegt außerhalb des
+ * Repos (`VOLTGATE_RELEASE_KEY` für `npm run package`). `releaseKey` aus config.json ersetzt ihn
+ * (Test-Releases, eigene Builds).
  */
-export const OFFICIAL_RELEASE_KEY = "";
+export const OFFICIAL_RELEASE_KEY = "RWQ7+YqgJccKb2+qRSB3mUL9W/1UGJocFAgLta2MjwdngZjObRekeqU1";
 
 /** Signierter Index des offiziellen Katalogs */
 export const CATALOG_URL = `https://${GITHUB_OWNER}.github.io/${PACKAGE_NAME}-catalog/index.json`;
