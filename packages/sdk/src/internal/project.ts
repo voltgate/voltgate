@@ -35,8 +35,8 @@ export const OFFICIAL_RELEASE_KEY = "";
 export const CATALOG_URL = `https://${GITHUB_OWNER}.github.io/${PACKAGE_NAME}-catalog/index.json`;
 
 /**
- * minisign-Public-Key des offiziellen Katalogs. Leer, bis das Katalog-Schlüsselpaar erzeugt ist
- * (`minisign -G`, privater Schlüssel außerhalb der Repos unter `VOLTGATE_CATALOG_KEY`); bis dahin prüft
- * der Core nur gegen `catalogKey` aus config.json.
+ * minisign-Public-Key (Ed25519) des offiziellen Katalogs; der private Schlüssel liegt außerhalb der
+ * Repos und signiert nur in der Umgebung `signing` von voltgate-catalog. `catalogKey` aus config.json
+ * ersetzt ihn (Tests, lokaler Katalog).
  */
-export const OFFICIAL_CATALOG_KEY = "";
+export const OFFICIAL_CATALOG_KEY = "RWS1Sf1/8eiEm0QaNbpdLVR7W1P8WVrF+BhmQ/E3FowRBUiGLMDJ9mgr";

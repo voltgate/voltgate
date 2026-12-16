@@ -49,6 +49,7 @@ export class MarketplaceService {
   private readonly installer: PlanInstaller;
   private readonly loadedListeners: (() => void)[] = [];
   private timer: TimerHandle | null = null;
+  private stopped = false;
 
   constructor(private readonly opts: MarketplaceOptions) {
     const { manager, logger, fetch } = opts;
@@ -62,12 +63,15 @@ export class MarketplaceService {
 
   /** Lädt alle Indizes jetzt und danach stündlich */
   start(): void {
+    this.stopped = false;
     const refresh = () => void this.refresh();
     refresh();
     this.timer ??= this.opts.clock.setInterval(refresh, REFRESH_MS);
   }
 
+  /** Ein noch laufender Abruf endet danach ohne Zugriff auf die (bald geschlossene) Datenbank */
   stop(): void {
+    this.stopped = true;
     this.timer?.cancel();
     this.timer = null;
   }
@@ -76,13 +80,16 @@ export class MarketplaceService {
     return this.opts.repo.list().map((catalog) => this.opts.source.info(catalog));
   }
 
-  /** Lädt alle Kataloge neu (Fehler stehen danach am jeweiligen Katalog) */
+  /** Lädt alle Kataloge neu (Fehler stehen danach am jeweiligen Katalog); nach `stop` leer */
   async refresh(): Promise<CatalogInfo[]> {
     try {
       await this.loadAll(true);
+      if (this.stopped) return [];
       this.notifyLoaded();
     } catch (err) {
-      this.opts.logger.error("catalog refresh failed", { error: errorMessage(err) });
+      const level = this.stopped ? "debug" : "error";
+      this.opts.logger[level]("catalog refresh failed", { error: errorMessage(err) });
+      if (this.stopped) return [];
     }
     return this.catalogs();
   }

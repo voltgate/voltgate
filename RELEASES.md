@@ -1,5 +1,11 @@
 # Releases
 
+## 0.5.0 (16.12.2026)
+
+- Der Marketplace lädt den offiziellen Katalog von voltgate. Sein Index ist signiert; voltgate prüft die Signatur und zeigt einen abgelehnten oder nicht erreichbaren Katalog als Fehler an
+- voltgate liegt jetzt öffentlich auf GitHub unter github.com/voltgate
+- Beim Beenden während eines Katalog-Abrufs erscheint kein Fehler mehr im Log
+
 ## 0.4.0 (16.12.2026)
 
 - Mehr Schutz im Browser: Die Oberfläche lässt sich nicht mehr in fremde Seiten einbetten, und Browser führen heruntergeladene Addon-Dateien nur noch als das aus, was sie laut Server sind. Das Einbetten per iframe, z. B. in Home Assistant, geht dadurch nicht mehr

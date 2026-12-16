@@ -216,9 +216,12 @@ describe("Gerätetypen aus dem Marketplace", () => {
     expect(errors).toEqual([{ catalog: "third-test", error: expect.stringContaining("404") }]);
   });
 
-  it("meldet keinen Fehler für den offiziellen Katalog ohne Key", async () => {
+  it("lehnt ohne catalogKey einen Index ab, der nicht mit OFFICIAL_CATALOG_KEY signiert ist", async () => {
     const ctx = await marketplaceCore([SWITCH], false);
-    expect(await offered(ctx)).toEqual({ types: [], errors: [] });
+    expect(await offered(ctx)).toEqual({
+      types: [],
+      errors: [{ catalog: "voltgate", error: expect.stringContaining("rejected") }],
+    });
   });
 
   it("nach der Installation steht der Typ bei den installierten", async () => {
@@ -255,5 +258,25 @@ describe("Angebote für die Discovery", () => {
     ctx.catalog.files = files;
     await ctx.call("POST", "/api/v1/marketplace/install", { id: "plug" });
     expect(offers()).toEqual([]);
+  });
+});
+
+describe("Herunterfahren", () => {
+  it("ein Abruf, der erst nach dem Stoppen endet, greift nicht mehr auf die Datenbank zu", async () => {
+    const catalog = new FakeCatalog("http://catalog.test");
+    catalog.publish([LIB]);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const inner = catalogFetch(catalog);
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      await gate;
+      return inner(input, init);
+    };
+    const config = { catalogUrl: catalog.url, catalogKey: CATALOG_PUB };
+    const started = await startTestCore(config, {}, { platform: { fetch } });
+    const pending = started.ctx.marketplace.refresh();
+    await started.stop();
+    release();
+    await expect(pending).resolves.toEqual([]);
   });
 });
