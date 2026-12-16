@@ -1,8 +1,5 @@
 // Core mit einem Fake-Katalog als offiziellem Katalog (config.json: catalogUrl, catalogKey) für
 // Marketplace, Dialog „Gerät hinzufügen“ und Inbox
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   DEMO_RELEASES,
   FakeCatalogServer,
@@ -32,15 +29,11 @@ export async function startCatalogCore(options: CatalogCoreOptions = {}): Promis
   const catalog = await new FakeCatalogServer().start();
   catalog.publish(options.releases ?? DEMO_RELEASES);
   options.prepare?.(catalog);
-  const dir = mkdtempSync(join(tmpdir(), "voltgate-e2e-catalog-"));
-  const config = join(dir, "config.json");
-  const file = { catalogUrl: catalog.url, catalogKey: TEST_CATALOG_PUB, ...options.config };
-  writeFileSync(config, JSON.stringify(file));
-  const core = await startCore({ args: ["--config", config, ...(options.args ?? [])] });
+  const config = { catalogUrl: catalog.url, catalogKey: TEST_CATALOG_PUB, ...options.config };
+  const core = await startCore({ config, args: options.args });
   const cleanup = async () => {
     await core.stop();
     await catalog.close();
-    rmSync(dir, { recursive: true, force: true });
   };
   return { core, catalog, cleanup };
 }

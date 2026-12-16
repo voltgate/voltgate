@@ -1,9 +1,11 @@
-// Startet den gebauten Core (packages/core/dist/main.mjs) mit eigenem dataDir auf einem freien Port
+// Startet den gebauten Core (packages/core/dist/main.mjs) mit eigenem dataDir auf einem freien Port.
+// Ohne `catalogUrl` in `config` bekommt er einen leeren, lokal signierten Katalog statt des echten.
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { FakeCatalogServer, TEST_CATALOG_PUB } from "./fake-catalog.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const MAIN = join(ROOT, "packages/core/dist/main.mjs");
@@ -20,30 +22,37 @@ export interface StartedCore {
 export interface StartOptions {
   /** Zusätzliche CLI-Argumente, z. B. `["--time-scale", "60"]` */
   args?: string[];
+  /** Felder der config.json, z. B. `releaseUrl` oder `catalogUrl` samt `catalogKey` */
+  config?: Record<string, unknown>;
 }
 
 export async function startCore(options: StartOptions = {}): Promise<StartedCore> {
   const dataDir = mkdtempSync(join(tmpdir(), "voltgate-e2e-"));
+  const configDir = mkdtempSync(join(tmpdir(), "voltgate-e2e-config-"));
+  const catalog = options.config?.catalogUrl ? null : await new FakeCatalogServer().start();
+  catalog?.publish([]);
+  const config = join(configDir, "config.json");
+  const own = catalog ? { catalogUrl: catalog.url, catalogKey: TEST_CATALOG_PUB } : {};
+  writeFileSync(config, JSON.stringify({ ...own, ...options.config }));
   const port = await freePort();
   const args = [
-    MAIN,
-    "--data-dir",
-    dataDir,
-    "--port",
-    String(port),
-    "--host",
-    "127.0.0.1",
-    "--bundled-addons-dir",
-    DEV_ADDONS,
-    ...(options.args ?? []),
+    ...[MAIN, "--config", config, "--data-dir", dataDir, "--port", String(port)],
+    ...["--host", "127.0.0.1", "--bundled-addons-dir", DEV_ADDONS, ...(options.args ?? [])],
   ];
   const child = spawn(process.execPath, args, { env: { ...process.env, NODE_ENV: "test" } });
   const logs: string[] = [];
   child.stdout.on("data", (chunk: Buffer) => logs.push(chunk.toString()));
   child.stderr.on("data", (chunk: Buffer) => logs.push(chunk.toString()));
   const url = `http://127.0.0.1:${port}`;
-  await waitForHealth(url, child, logs);
-  return { url, dataDir, logs, stop: () => stop(child, dataDir) };
+  const cleanup = async () => {
+    await catalog?.close();
+    rmSync(configDir, { recursive: true, force: true });
+  };
+  await waitForHealth(url, child, logs).catch(async (err: unknown) => {
+    await stop(child, dataDir, cleanup);
+    throw err;
+  });
+  return { url, dataDir, logs, stop: () => stop(child, dataDir, cleanup) };
 }
 
 async function waitForHealth(url: string, child: ChildProcess, logs: string[]): Promise<void> {
@@ -60,13 +69,18 @@ async function waitForHealth(url: string, child: ChildProcess, logs: string[]): 
   throw new Error(`Core antwortet nicht:\n${logs.join("")}`);
 }
 
-async function stop(child: ChildProcess, dataDir: string): Promise<void> {
+async function stop(
+  child: ChildProcess,
+  dataDir: string,
+  cleanup: () => Promise<void>,
+): Promise<void> {
   if (child.exitCode === null) {
     const exited = new Promise((r) => child.once("exit", r));
     child.kill("SIGTERM");
     await exited;
   }
   rmSync(dataDir, { recursive: true, force: true });
+  await cleanup();
 }
 
 function freePort(): Promise<number> {

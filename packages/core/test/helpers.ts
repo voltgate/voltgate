@@ -11,6 +11,7 @@ import { type Core, type CoreOverrides, createCore } from "../src/core.js";
 import type { AppOptions } from "../src/server/app.js";
 import type { MdnsBrowser } from "../src/devices/mdns.js";
 import type { MdnsService } from "@voltgate/sdk/schema";
+import { CATALOG_PUB, FakeCatalog } from "./catalog/fixture.js";
 
 export interface TestCore extends Core {
   clock: FakeClock;
@@ -48,6 +49,22 @@ export const BUNDLED_DIR = resolve(here, "../../../node_modules/.cache/voltgate-
 /** Gebauter Sidecar (globalSetup) */
 export const SIDECAR_DIST = resolve(here, "fixtures/sidecar/dist");
 
+/**
+ * Offizieller Katalog der Test-Cores ohne eigenen `catalogUrl`: leer und mit dem Test-Schlüssel
+ * signiert, damit kein Test den echten Katalog aus dem Netz lädt
+ */
+const OFFICIAL_TEST_CATALOG = new FakeCatalog("http://official-catalog.test");
+OFFICIAL_TEST_CATALOG.publish([]);
+
+/** fetch des Tests (bzw. global), davor der leere offizielle Katalog */
+function withOfficialCatalog(inner: typeof fetch = globalThis.fetch): typeof fetch {
+  return async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const data = OFFICIAL_TEST_CATALOG.files.get(url);
+    return data ? new Response(new Uint8Array(data)) : inner(input, init);
+  };
+}
+
 export async function startTestCore(
   file: ConfigFile = {},
   appOptions: AppOptions = {},
@@ -57,14 +74,19 @@ export async function startTestCore(
   const logs: string[] = [];
   const sink = { out: (l: string) => void logs.push(l), err: (l: string) => void logs.push(l) };
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "voltgate-test-"));
+  const catalog =
+    file.catalogUrl === undefined
+      ? { catalogUrl: OFFICIAL_TEST_CATALOG.url, catalogKey: CATALOG_PUB }
+      : {};
   const config = withDefaults(
-    { dataDir, shellDir: "/nonexistent", bundledAddonsDir: "/nonexistent", ...file },
+    { dataDir, shellDir: "/nonexistent", bundledAddonsDir: "/nonexistent", ...catalog, ...file },
     "/",
   );
   const overrides = {
     ...{ clock: options.clock ?? clock, logSink: sink, inMemory: options.dataDir === undefined },
     mdns: options.mdns ?? new FakeMdnsBrowser(),
     ...options.platform,
+    fetch: withOfficialCatalog(options.platform?.fetch),
   };
   const core = await createCore(config, overrides, appOptions);
   await core.app.ready();

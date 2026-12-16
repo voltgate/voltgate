@@ -36,13 +36,10 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
   const server = createReleaseServer(dir, () => undefined).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const { port } = server.address() as AddressInfo;
-  const config = join(dir, "config.json");
   const releaseKey = readFileSync(join(FIXTURES, "test-release.pub"), "utf8").split("\n")[1];
-  writeFileSync(
-    config,
-    JSON.stringify({ releaseUrl: `http://127.0.0.1:${port}/latest`, releaseKey }),
-  );
-  const core = await startCore({ args: ["--config", config] });
+  const core = await startCore({
+    config: { releaseUrl: `http://127.0.0.1:${port}/latest`, releaseKey },
+  });
   try {
     await login(page, core, "/settings/system");
     const section = page.getByTestId("system-update");
