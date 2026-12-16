@@ -38,12 +38,12 @@ export function importHistory(
 function assertSessions(sessions: readonly ImportSession[], consumers: Consumers): void {
   const unknown = [...new Set(sessions.map((s) => s.consumer))].filter((id) => !consumers.has(id));
   if (unknown.length > 0)
-    throw new HttpError(400, "unknown-consumer", `Unknown consumer: ${unknown.join(", ")}`, {
+    throw new HttpError(422, "unknown-consumer", `Unknown consumer: ${unknown.join(", ")}`, {
       consumers: unknown,
     });
   const reversed = sessions.find((s) => s.end < s.start);
   if (reversed)
-    throw new HttpError(400, "invalid-session", `Session ${reversed.id} ends before it starts`);
+    throw new HttpError(422, "invalid-session", `Session ${reversed.id} ends before it starts`);
 }
 
 /** Zählt geschriebene und übersprungene Zeilen (`changes` 0 = schon vorhanden) */

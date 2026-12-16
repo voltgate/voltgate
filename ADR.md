@@ -1,0 +1,692 @@
+# Architectural Decision Records (ADR)
+
+Dieses Dokument sammelt die geltenden Architekturentscheidungen von voltgate, geordnet von fundamental über fachlich bis Betrieb und UI. Es gilt für alle drei Repos (`voltgate`, `voltgate-addons`, `voltgate-catalog`); die beiden anderen verweisen hierher.
+
+Viele Entscheidungen stammen aus dem Plan `docs/plans/2026-12-13-voltgate-core-addon-plattform-marketplace.md` (Abschnitt „Technical Key Decisions and Tradeoffs“, zitiert als „Plan E‑N“). Der Plan bleibt als Historie stehen; neue oder geänderte Entscheidungen kommen hierher, nicht mehr in den Plan.
+
+**Status-Konvention:**
+
+- _Akzeptiert_ – entschieden; Quelle bzw. Datum in Klammern.
+- _Vorgeschlagen_ – neu und noch nicht bestätigt; gilt erst danach.
+- _Ersetzt durch ADR-XXX_ – gilt nicht mehr, bleibt zur Nachvollziehbarkeit stehen.
+
+ADRs werden nur nach Rückfrage geändert oder ergänzt. Umsetzungsnotizen (nur Fakten, keine neuen Entscheidungen) dürfen ergänzt werden.
+
+---
+
+## ADR-001: Rolle und Scope
+
+**Status:** Akzeptiert (Plan E1, E2)
+**Datum:** 2026-12-13
+
+**Kontext:**
+voltgate steuert auf einem Raspberry Pi 5 in einem Haushalt PV-Anlage, Hausbatterie, Wallbox und schaltbare Steckdosen. Das Projekt wird als Open Source veröffentlicht; andere Nutzer haben andere Geräte.
+
+**Entscheidung:**
+
+- Der Core bringt nur den Grundumfang: Geräteabstraktion, Anlagenbaum, Regelzyklus mit PV-Überschuss, Sicherheitsverhalten, versionierte API und Addon-Laufzeit. Hersteller, Funktionen, Views und Sprachen kommen als Addons.
+- Ein Haushalt, ein Admin (→ ADR-020). Keine Mandanten, keine Benutzerverwaltung, kein Cloud-Dienst des Projekts.
+- `CLAUDE.md`, ADRs und Doku stehen für sich: Sie verweisen nur auf Dateien in den drei Repos und setzen kein Wissen über andere Projekte voraus.
+
+Nicht im Scope dieses Plans: Theming-Editor, weitere Views, Docker-Image und der öffentliche Start (GitHub, CI, npm) – das folgt in Plan 3.
+
+**Konsequenzen:**
+
+- Ein bestehendes Energiemanagement wird im Schattenbetrieb abgelöst; der Core enthält keinen Code für ein bestimmtes Fremdsystem (→ ADR-018).
+
+---
+
+## ADR-002: Drei Repositories und Abhängigkeitsrichtung
+
+**Status:** Akzeptiert (Plan E16, E25)
+**Datum:** 2026-12-16
+
+**Kontext:**
+Hersteller-Addons haben einen eigenen Lebenszyklus und ändern sich öfter als der Core. Im gemeinsamen Repo hingen sie am SDK-Stand des Repos, niemand prüfte `engines.voltgate`, und ihre GitHub-Releases hätten neben den Core-Releases gelegen, deren Self-Update `releases/latest` liest.
+
+**Entscheidung:**
+Drei Repos als Geschwisterordner:
+
+| Repo               | Inhalt                                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `voltgate`         | Core, SDK, CLI, `create-addon`, UI, Shell, Updater, Paket; Addons, die an den Core gebunden sind (`view-*`, `strategy-*`, `simulator`, Testfixture `hello-worker`) |
+| `voltgate-addons`  | Hersteller- und Dienst-Addons, je mit eigener Version und `RELEASES.md`                                                                                            |
+| `voltgate-catalog` | YAML je Addon, Prüfung, signierter Index                                                                                                                           |
+
+- **Das Core-Repo hängt nie am Addons-Repo.** `voltgate-addons` baut und testet nur gegen gepackte bzw. veröffentlichte Pakete (`@voltgate/sdk`, `@voltgate/cli`, `@voltgate/ui`), bis Plan 3 als Tarballs in `vendor/`.
+- Ein Repo je Addon wäre für ein Ein-Personen-Projekt zu viel Pflege. Ein einzelnes Addon kann später trotzdem umziehen (der Katalog nimmt jede URL).
+
+**Konsequenzen:**
+
+- Eine API-Änderung für ein Geräte-Addon sind zwei Schritte: im Core-Repo ändern und packen, dann im Addons-Repo mit `npm run sdk:pack` übernehmen und `engines.voltgate` anheben.
+- Die Konventionen gelten in allen drei Repos gleich (→ ADR-027).
+- Der Core hat keine E2E-Abdeckung mit echten Geräte-Addons; Inbox und Regelung decken `hello-worker` und der Simulator ab.
+
+---
+
+## ADR-003: Stack
+
+**Status:** Akzeptiert (Plan E3)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+TypeScript ~6.0 auf Node 26 LTS, Fastify 5 mit TypeBox-Type-Provider, `typebox` 1.x (JSON Schema 2020-12), `@fastify/swagger` (OpenAPI 3.2), `@fastify/websocket`, `node:sqlite`, Lit 3, uPlot, Vite (Shell), esbuild (CLI), Vitest, Playwright, ESLint, Prettier.
+
+- Eine Sprache für Core, Addons und UI senkt die Hürde für Beiträge.
+- Kein ORM und kein natives Modul (→ ADR-019): Das Paket bleibt unabhängig von der Architektur.
+- Bun und Deno scheiden aus, weil sie keinen LTS-Kanal haben.
+
+**Konsequenzen:**
+
+- Protokolle, für die es nur Bibliotheken in anderen Sprachen gibt (z. B. EEBus), kommen als Addons mit `runtime: "process"` (→ ADR-007).
+- Neue Laufzeit-Abhängigkeiten nur unter freizügiger Lizenz und mit Eintrag in `THIRD_PARTY_NOTICES.md` (→ ADR-004).
+
+---
+
+## ADR-004: Lizenz und Beiträge
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Lizenz Apache-2.0 für alle drei Repos. MIT und eine Doppellizenz wurden geprüft und verworfen.
+- Beiträge mit DCO (`Signed-off-by`), geprüft in Pull Requests von `.github/workflows/dco.yml` (gleiche Datei in allen drei Repos). Kein CLA.
+- Fremder Code nur unter freizügigen Lizenzen und mit Eintrag in `THIRD_PARTY_NOTICES.md`; gebündelte npm-Pakete eines Addons listet `voltgate-addon build` in dessen `dist/THIRD_PARTY_NOTICES.md`.
+- Der Vorlagen-Code von `create-addon` steht unter MIT-0 (`templates/LICENSE`), damit erzeugte Addons frei lizenziert werden können; das neue Projekt bekommt Apache-2.0 als Vorschlag.
+
+**Konsequenzen:**
+
+- Treiber, deren Vorlage nicht freizügig lizenziert ist, werden nach Herstellerdoku neu geschrieben (Beispiel go-e, Plan E17).
+
+---
+
+## ADR-005: Versionierte Plattform-API, Schemas als einzige Quelle
+
+**Status:** Akzeptiert (Plan E11)
+**Datum:** 2026-12-13
+
+**Kontext:**
+Addons und Dritte brauchen eine Zusage, welche Plattform-Version sie mindestens voraussetzen und wie lange eine Version unterstützt wird. Eine ganzzahlige API-Version kann keine Mindestversion ausdrücken.
+
+**Entscheidung:**
+
+- Eine Plattform-API-Version nach Semver (`PLATFORM_API_VERSION`); Manifeste geben über `engines.voltgate` einen Bereich an. Bis Plan 3 gilt `1.0.0-beta.N`, danach `1.0.0`; eine Major-Version wird 12 Monate parallel unterstützt.
+- TypeBox ist die einzige Quelle für Laufzeitvalidierung, OpenAPI 3.2, AsyncAPI 3, RPC-Referenz und SDK-Typen.
+- Zur API gehören REST `/api/v1`, WebSocket, das Addon-RPC, Manifest und Settings-Schema, der Strategie-Vertrag, die Import Map (`lit@3`, `@voltgate/ui`, `@voltgate/sdk/view`), die öffentlichen Typen des SDK und die Fehlercodes (→ ADR-021).
+
+**Konsequenzen:**
+
+- `npm run api:check` vergleicht mit den Snapshots in `api/`; jede Änderung wird bewusst mit `npm run api:update` bestätigt, das `beta.N` erhöht.
+- `voltgate-addon validate` lehnt ein Addon ab, dessen `engines.voltgate` die API-Version des SDK nicht enthält.
+- Die Referenz in `docs/addon-development.md` wird aus denselben Schemas erzeugt (`npm run docs`).
+
+---
+
+## ADR-006: Gemeinsamer Code genau einmal
+
+**Status:** Akzeptiert (Plan, Abschnitt „Abstractions and Code Reuse“)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+Code, den Core, Shell, CLI und Katalog-Skripte gemeinsam brauchen, liegt genau einmal in `@voltgate/sdk/internal` (ohne Node und DOM), der Node-Teil in `@voltgate/sdk/internal/node`. Beispiele: `HttpError`, `semver`, `i18n`, `logfmt`, `minisign`, `catalogExcerpt`, Formate der Plattform-Dateien.
+
+**Konsequenzen:**
+
+- `internal` ist keine API für Addons; Addons nutzen nur `worker`, `view`, `schema` und `testing`, `voltgate-addons` nutzt `internal` nur in `scripts/`.
+- Neuer gemeinsamer Code kommt hierher statt in eine Kopie, auch wenn die zweite Stelle in einem anderen Repo liegt.
+- Test-Helfer, die beide Addon-Repos brauchen, liegen in `@voltgate/sdk/testing` (z. B. `startVoltgateWithAddon`, `voltgateApi`).
+
+---
+
+## ADR-007: Addon-Laufzeit in Worker-Threads, ohne Sandbox
+
+**Status:** Akzeptiert (Plan E4)
+**Datum:** 2026-12-13
+
+**Kontext:**
+Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
+
+**Entscheidung:**
+
+- Pro Addon ein Worker-Thread mit `resourceLimits`, angebunden über typisiertes RPC (MessagePort), mit Heartbeat-Watchdog und Neustart mit Backoff. Optional `runtime: "process"` für Sidecars über stdio.
+- Addons erreichen den Core nur über Nachrichten. Sie sehen keine Datenbank, nur KV-Speicher, Secrets und ihr `dataDir`.
+- **Es gibt keine Sandbox.** Ein Addon hat vollen Zugriff auf Netz und Dateisystem des Dienst-Users. Schutz vor bösartigem Code leistet nur das Vertrauensmodell (→ ADR-008).
+- Timeouts der Ausfall-Erkennung laufen über `realFloor`: im Zeitraffer mindestens 1 s echte Zeit.
+
+**Konsequenzen:**
+
+- Geräte eines hängenden Addons werden `unreachable` und bekommen keine Befehle.
+- Das RPC-Protokoll ist versionierte API (→ ADR-005).
+
+---
+
+## ADR-008: Vertrauensmodell und Marketplace
+
+**Status:** Akzeptiert (Plan E14, E21)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Kataloge sind signierte Indizes (`index.json` + `.minisig`, minisign-Format `ED`: Ed25519 über BLAKE2b-512), geprüft durch einen eigenen Verifier mit `node:crypto`. Das Legacy-Format `Ed` und fremde Key-IDs werden abgelehnt.
+- Der signierte Index enthält den sha256 jedes Pakets; Autoren brauchen keine eigenen Schlüssel.
+- Stufen `official`, `community`, `third-party`, `local`; Kanäle `stable` und `beta` (`beta` nur für das gewählte Addon, nicht für Abhängigkeiten).
+- Weitere Kataloge fügt der Admin mit URL und eigenem Public Key hinzu. Ein Katalog ohne Public Key gilt als „nicht eingerichtet“ und erzeugt keine Fehlermeldung.
+- Installation nach Plan: erst alles laden und prüfen (sha256, Id und Version, `engines.voltgate`, Abhängigkeiten), dann installieren; scheitert ein Schritt, werden frisch installierte Addons wieder entfernt. Downgrades und Updates, die installierte Addons brechen, lehnt der Core ab.
+- Berechtigungen im Manifest dienen der Transparenz. `permissions.history: "write"` und `permissions.upload` verlangen beim Aktivieren eine Bestätigung (außer beim automatischen Aktivieren beim ersten Gerät).
+
+**Konsequenzen:**
+
+- Die Public Keys stehen an einer Stelle im Core (`OFFICIAL_CATALOG_KEY`, `OFFICIAL_RELEASE_KEY` in `project.ts`).
+- Signiert wird in der Katalog-CI über eine GitHub-Environment mit manueller Freigabe (aktiv ab Plan 3). Der private Schlüssel liegt nie in einem Repo; committet sind nur Test-Schlüssel unter `*/fixtures/`.
+
+---
+
+## ADR-009: Geräteabstraktion über versionierte Capabilities
+
+**Status:** Akzeptiert (Plan E5)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Regelung und Views programmieren gegen versionierte Capabilities (`meter.power@1`, `switch@1`, `charger@1`, `charger.phases@1`, `battery@1`, `battery.control@1`, `tariff.prices@1`, `forecast.pv@1`), nicht gegen Hersteller.
+- Datenpunkte tragen Typ, Einheit, Zeitstempel und Qualität (`good`, `stale`, `error`). Befehl und Zustand sind getrennt; ein Befehl gilt erst als bestätigt, wenn das Gerät den neuen Zustand meldet.
+- Addons dürfen eigene Capabilities unter ihrem Namensraum hinzufügen (`<addon-id>.<name>@<n>`).
+
+**Konsequenzen:**
+
+- Eine inkompatible Änderung an einer Capability ist eine neue Version (`@2`), nicht eine Änderung von `@1`.
+- Referenz: `docs/capabilities.md`.
+
+---
+
+## ADR-010: Herstellerneutrales Paket, Geräte-Addons aus dem Marketplace
+
+**Status:** Akzeptiert (Plan E21)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Das .deb bringt nur herstellerneutrale Addons mit: die vier Views (aktiv) und die drei Strategien (installiert, inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`.
+- Geräte- und Dienst-Addons gibt es über den Marketplace oder als ZIP; der Simulator ist nur für Entwicklung und Tests.
+- Ein Build des Cores, der ZIPs aus dem Addons-Repo holt, ist verworfen (→ ADR-002).
+
+**Konsequenzen:**
+
+- Bestehende Installationen behalten früher mitgelieferte Addons (Quelle `bundled`) und bekommen Updates aus dem Katalog.
+- Damit Nutzer Geräte-Addons finden, bieten Dialog und Inbox Katalog-Addons an (→ ADR-011).
+
+---
+
+## ADR-011: Gerätetypen im Katalog-Index, Index vorwärtskompatibel
+
+**Status:** Akzeptiert (Plan E22–E24)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Der Manifest-Auszug im Index enthält `devices` (Typ, Name, Beschreibung, `recommended`, `provides`), `discovery.mdns` und die Texte der Gerätetypen in de/en. Er entsteht genau einmal in `catalogExcerpt` (→ ADR-006).
+- **Alle Objekte des Index bleiben offen** (kein `additionalProperties: false`, kein `Type.Pick` aus strengeren Typen), neue Felder sind optional. So lesen ältere Cores neue Indizes und neue Cores alte.
+- Der Dialog „Gerät hinzufügen“ zeigt „Installiert“ und „Im Marketplace“ über getrennte Routen, damit ein langsamer Katalog die Geräteseite nicht aufhält.
+- Die Discovery sucht auch nach den mDNS-Typen aus dem Katalog-Cache und aus inaktiven Addons und macht daraus Vorschläge (`install` bzw. `enable`).
+
+**Konsequenzen:**
+
+- Jede Erweiterung des Index muss mit einem Core ohne diese Felder getestet werden.
+
+---
+
+## ADR-012: i18n über Schlüssel und Sprachpakete
+
+**Status:** Akzeptiert (Plan E10)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Sichtbare Texte gibt es nur als Schlüssel in Namensräumen (`core.*`, `shell.*`, `<addon-id>.*`), auch für Manifest-Namen, Settings-Labels, Begründungen der Regelung und Fehler (→ ADR-021).
+- Addons liefern `i18n/de.json` und `i18n/en.json`; weitere Sprachen kommen als Addons vom Typ `locale`.
+- Fallback: Benutzersprache → Englisch → Schlüssel.
+
+**Konsequenzen:**
+
+- Texte stehen nie als Objekt je Sprache (`{de, en}`) in Manifest oder Code; Sprachen lassen sich über den Marketplace nachladen.
+
+---
+
+## ADR-013: Anlagenmodell als Baum, konfiguriert nur über die UI
+
+**Status:** Akzeptiert (Plan E6)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Ein Baum mit den Knotentypen `grid` (Wurzel), `producer`, `storage`, `consumer`, `measurement` und `circuit`. Jeder Knoten verweist auf Gerät und Capability.
+- Konfiguriert wird nur über die UI, gespeichert in SQLite, mit Export und Import als Datei. Eine YAML-Datei gibt es nicht.
+
+**Konsequenzen:**
+
+- Energiefluss und Regelung lesen denselben Baum; Circuit-Grenzen gelten entlang des Pfads.
+- Eine gemeinsame Prioritätsliste für alle Verbraucher.
+
+---
+
+## ADR-014: Regelung im Core, Strategien als Addons
+
+**Status:** Akzeptiert (Plan E7)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Der Core übernimmt Zyklus (Standard 10 s), Prozessabbild, Modi Aus/Smart/An, Überschuss-Verteilung, Circuit- und Phasengrenzen, Sicherheitsverhalten, `dry-run`, Handschaltung und Entscheidungs-Log (24 h).
+- Strategien sind Funktions-Addons. Sie liefern Vorgaben (`force-on`, `force-off`, `min-power`, Batteriemodus) mit Begründung und Gültigkeit; `strategy.evaluate` läuft parallel mit Timeout 2 s auf einem schreibgeschützten Abbild. Bei Konflikten gewinnt die Reihenfolge `control.strategyOrder`.
+- Vorgaben gelten nur im Modus Smart; An und Aus gehen immer vor.
+
+**Konsequenzen:**
+
+- Der Core kann ohne Addons reines PV-Überschussladen.
+- Jede Entscheidung trägt eine Begründung als i18n-Schlüssel mit Parametern.
+- Fällt eine Strategie aus, fehlen nur ihre Vorgaben.
+
+---
+
+## ADR-015: Sicherheitsverhalten der Regelung
+
+**Status:** Akzeptiert (Plan E18)
+**Datum:** 2026-12-13
+
+**Kontext:**
+Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der Nutzer ausdrücklich eingeschaltet hat.
+
+**Entscheidung:**
+
+- Fehlende Werte: Bis 60 s nach dem letzten `good`-Netzwert gilt der letzte Zustand, danach der sichere Zustand pro Verbraucher (`off`, `on` oder `hold`, Standard `off`; Wallbox = Pause). Der Modus „An“ bleibt, die Batterie läuft normal.
+- Handschaltung am Gerät: Standard „Modus mit Ablauf“ (bis zum Gegenzustand oder zur eingestellten Zeit, Standard Mitternacht); wählbar „bleibt“ (Standard für Wallboxen) und „ignorieren“.
+- Nach einem Neustart schaltet die Regelung erst nach 2 vollständigen Zyklen. Gegenläufige Befehle werden 2 s unterdrückt.
+
+**Konsequenzen:**
+
+- Zeitgrenzen sind global einstellbar, sicherer Zustand und Handschaltung pro Verbraucher.
+- Änderungen an diesem Verhalten schalten echte Geräte: immer mit Test im Simulator (→ ADR-028) und nur nach Rückfrage.
+
+---
+
+## ADR-016: Überschuss-Rechnung
+
+**Status:** Akzeptiert (Plan E19)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- `available = −grid − batteryTerm + Σ(Leistung der von der Regelung eingeschalteten Smart-Verbraucher) − reserve`
+- `batteryTerm = batteryPower`, wenn SoC ≥ `priorityUntilSoc`, sonst `max(batteryPower, 0)`
+- `need` = `nominalPower` bei Schaltgeräten, `minCurrent × 230 V × Phasen` bei Wallboxen
+- Einschalten: `available ≥ need × sunShare` für `onDelay`; Ausschalten: `available − need × sunShare < −gridTolerance` für `offDelay`; danach belegt der Verbraucher seine Leistung.
+
+**Konsequenzen:**
+
+- Eine Ausschaltschwelle auf dem rohen Überschuss ließe Geräte weiterlaufen, die überwiegend aus dem Netz laufen; Entladung der Batterie speist Verbraucher nicht unbemerkt. Eigene Parameter `onThresholdPct` und `offThreshold` gibt es nicht.
+
+---
+
+## ADR-017: Eigene Uhr mit Zeitraffer
+
+**Status:** Akzeptiert (Plan E20)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+Zeit und Timer nur über die `Clock` (`now`, `setTimeout`, `setInterval`), im Worker über `ctx.clock`. `timeScale` in `config.json` beschleunigt Core und Worker in Entwicklung und Tests; in Produktion ist es gesperrt.
+
+**Konsequenzen:**
+
+- ESLint verbietet `Date.now()`, `new Date()` ohne Argument und globale Timer in `packages/core/src`, `packages/sdk/src` und `addons/*/src`; Ausnahme `clock.ts`.
+- Watchdog und Herunterfahren nutzen eine eigene Echtzeit-Uhr.
+- E2E-Tests über einen simulierten Tag sind möglich.
+
+---
+
+## ADR-018: Schattenbetrieb und Import der Historie
+
+**Status:** Akzeptiert (Plan E2)
+**Datum:** 2026-12-13
+
+**Kontext:**
+Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. Wer von einem anderen Energiemanagement umsteigt, soll vor dem Umschalten sehen, ob voltgate gleich oder besser entscheidet.
+
+**Entscheidung:**
+
+- `dry-run` ist ein Core-Feature: Die Regelung entscheidet und protokolliert, sendet aber keine Befehle. Handschaltungen werden dabei nur protokolliert, denn das andere System schaltet weiter.
+- Die Historie startet leer; Daten eines anderen Systems kommen über ein optionales Import-Addon mit `permissions.history: "write"` (`history.import`).
+
+**Konsequenzen:**
+
+- Der Core enthält keinen Code für ein bestimmtes Fremdsystem.
+- Die Übersicht zeigt „Schattenbetrieb seit N Tagen“.
+
+---
+
+## ADR-019: Speicher und Migrationen
+
+**Status:** Akzeptiert (Plan E12, ergänzt am 2026-12-16)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- `voltgate.db` für Konfiguration, Addons (KV, Secrets), Geräte, Anlagenbaum und Sitzungen; `history.db` für Messreihen. Beide im WAL-Modus, `node:sqlite` hinter einer Repository-Schicht, ohne ORM.
+- Messwerte puffert ein 24-h-Ringpuffer im RAM; geschrieben wird gesammelt alle `historyFlushInterval` (Standard 5 min) in einer Transaktion, um die SD-Karte zu schonen. Stufen `series_1m` (90 Tage), `series_15m` und `energy_day` (unbegrenzt).
+- Nummerierte SQL-Migrationen je Datenbank. Eine Datenbank mit neuerem Schema als dem höchsten bekannten bricht den Start ab.
+- Eine Migration, die in einem Release war, wird nie mehr geändert; jede Änderung ist eine neue Datei `NNN_beschreibung.sql` samt Eintrag in `index.ts`.
+- Eine Migration muss auf einem Snapshot der Vorversion laufen, denn der Rollback spielt nur DB-Snapshots zurück (→ ADR-025).
+
+**Konsequenzen:**
+
+- Bei Stromausfall fehlen höchstens die letzten Minuten der Historie.
+
+---
+
+## ADR-020: Anmeldung, Tokens und Secrets
+
+**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Ein Admin-Passwort (`scrypt`), gesetzt beim ersten Start in der UI. Lesen ohne Login ist erlaubt und lässt sich abschalten. Sperre nach Fehlversuchen.
+- Session-Cookie `HttpOnly`, `SameSite=Strict`; Origin-Prüfung bei schreibenden Anfragen statt CSRF-Token.
+- API-Tokens mit den Scopes `read`, `control`, `admin`; gespeichert wird nur der sha256.
+- Jede Route unter `/api/` gibt `config.scope` an (`public`, `read`, `control`, `admin`); fehlt sie, startet der Core nicht. Addon-Routen geben ihre Stufe ebenfalls an.
+- Secrets der Addons verschlüsselt mit AES-256-GCM und einem Schlüssel `secret.key` im Datenverzeichnis. Getrennte Schlüssel je Zweck gibt es nicht: Sie lägen im selben Datenverzeichnis auf derselben SD-Karte und brächten keinen Schutz.
+
+**Konsequenzen:**
+
+- Das Datenmodell enthält schon eine Benutzer-ID, falls später mehrere Nutzer kommen.
+- Views bekommen Settings ohne Secrets.
+
+---
+
+## ADR-021: Fehlerformat und Statuscodes
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Kontext:**
+voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte). Der anzeigbare Text gehört deshalb in den Client, ein stabiler Code in die API.
+
+**Entscheidung:**
+
+- Fehler entstehen als `HttpError(status, code, message, details)` und gehen als `{code, message, details}` an den Client. Erfolg ist der Rohwert ohne Hülle.
+- `code` ist ein stabiler Bezeichner in kebab-case und Teil der API (→ ADR-005). `message` ist technischer englischer Text für Logs und Skripte, nicht für die Anzeige.
+- Angezeigt wird `core.error.<code>` über `apiErrorText`; ein neuer Code bekommt im selben Schritt seine Übersetzung in de und en.
+- Schemafehler liefern `validation` mit dem ersten Befund in `details.issues`. Ajv läuft ohne `allErrors`, weil Ajv davon bei Eingaben aus unbekannter Quelle abrät (Validierungszeit wächst mit der Zahl der Fehler).
+- Statuscodes:
+
+| Code | Bedeutung                                                        |
+| ---- | ---------------------------------------------------------------- |
+| 400  | Anfrage strukturell ungültig (Schema, kein JSON, Nachricht)      |
+| 422  | schemakonform, aber fachlich ungültig (→ ADR-033)                |
+| 401  | nicht angemeldet bzw. Token ungültig                             |
+| 403  | Stufe reicht nicht, Origin falsch, Berechtigung des Addons fehlt |
+| 404  | nicht gefunden                                                   |
+| 405  | Methode an einer Addon-Route nicht erlaubt                       |
+| 409  | Konflikt (existiert schon, Version veraltet, Abhängigkeit)       |
+| 413  | Upload oder KV-Speicher zu groß                                  |
+| 429  | Sperre nach Fehlversuchen                                        |
+| 501  | Addon bzw. Gerät kann die Methode oder den Befehl nicht          |
+| 502  | Gerät, Addon oder Katalog hat fehlerhaft oder nicht geantwortet  |
+| 503  | Funktion nicht eingerichtet oder vorübergehend nicht verfügbar   |
+
+- Rohe Fehlermeldungen von Geräten, Katalogen oder fremden Diensten gehen nie als Anzeigetext an die UI; sie stehen als Kontext im Log bzw. in `details`.
+
+**Konsequenzen:**
+
+- Unbekannte Codes zeigt die Shell mit `message` als Rückfall.
+
+---
+
+## ADR-022: Logging
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Der Core loggt logfmt über `createLogger` nach stdout/stderr (journald) und in einen Ringpuffer für die Systemseite; Addons über `ctx.logger` (beim Core mit `addon=<id>`). Kein `console.*` (ESLint).
+- Fehler aus `async`-Abläufen enden an einer Grenze, die sie fängt und loggt (Fastify-Error-Handler, `main`, UI-Handler). Lokales try/catch nur, um Kontext zu ergänzen oder erwartete Fehler zu behandeln.
+- **Nie in Log, Fehlertext oder `details`:** Passwörter und Hashes, Session-Cookies, API-Tokens, Secrets der Addons (z. B. Cloud-Tokens, Gerätepasswörter), `secret.key`, private Schlüssel, vollständige Bodies von Anfragen an Geräte und Clouds.
+- Gerätedaten (Leistung, SoC) und IP-Adressen im LAN dürfen ins Log.
+
+**Konsequenzen:**
+
+- Logs der Systemseite und von `voltgate-addon dev` lassen sich gefahrlos in Fehlerberichte kopieren.
+
+---
+
+## ADR-023: HTTP-Security-Header
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Kontext:**
+Die Shell schaltet Geräte und installiert Code; sie soll nicht in fremde Seiten eingebettet werden können. Addon-Assets und Uploads werden aus demselben Origin ausgeliefert wie die Shell.
+
+**Entscheidung:**
+Ein `onSend`-Hook (`server/plugins/security-headers.ts`) setzt für alle Antworten, auch Fehler, 404 und statische Dateien:
+
+- `X-Content-Type-Options: nosniff`
+- `Content-Security-Policy: frame-ancestors 'none'` und `X-Frame-Options: DENY`
+- `Referrer-Policy: same-origin`
+
+Keine vollständige CSP: Views von Addons laden Module über die Import Map, eine `script-src` müsste jedes Addon kennen. Kein HSTS: Standard ist HTTP im LAN, und wer HTTPS (`https` in `config.json`) wieder abschaltet, wäre im Browser ausgesperrt.
+
+**Konsequenzen:**
+
+- `packages/core/test/security-headers.test.ts` prüft die Header an Shell, geteilten Modulen, API, 404 und abgelehnten Anfragen.
+- Einbetten der Shell per iframe (z. B. in Home Assistant) geht nicht; wird das gebraucht, kommt eine Einstellung für erlaubte Origins.
+
+---
+
+## ADR-024: Paket und Dienst
+
+**Status:** Akzeptiert (Plan E15)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- `.deb` für `arm64` und `amd64`, gebaut mit nfpm, mit eigener, gepinnter und OpenPGP-geprüfter Node-Runtime unter `/opt/voltgate/node` (Trixie liefert nur Node 20). Jedes .deb höchstens 50 MB.
+- systemd `Type=notify` mit Watchdog, User `voltgate`, `ProtectSystem=strict`. `READY=1` nach dem ersten Regelzyklus, `WATCHDOG=1` alle 20 s über `systemd-notify` (`NotifyAccess=all`, weil Node keine Unix-Datagram-Sockets kann).
+- `/etc/voltgate/config.json` ist Conffile und bleibt bei Updates. Port Standard 80; bei belegtem Port 80 setzt nur die Erstinstallation 8080.
+
+**Konsequenzen:**
+
+- Paket-Änderungen prüft `npm run test:package` in Docker unter systemd (Inhalt, Rechte, Watchdog, remove/purge).
+
+---
+
+## ADR-025: Signiertes Self-Update mit Rollback
+
+**Status:** Akzeptiert (Plan E15)
+**Datum:** 2026-12-14
+
+**Entscheidung:**
+
+- Der Core prüft `release.json` + `.minisig` (→ ADR-008) und legt nur eine Anforderung ab. Installiert wird von einem Root-Updater, gestartet über eine Path-Unit.
+- Der Updater prüft Signatur, Version, Größe und sha256 erneut, legt DB-Snapshots (`VACUUM INTO`) an, installiert und wartet bis 120 s auf `health.json` der neuen Version. Sonst spielt er Snapshots und altes Paket zurück (`rolled-back`).
+- Snapshot, Restore und Aufräumen laufen als Unterprozess mit uid/gid des Dienst-Users aus einer Kopie des Updaters; root folgt keinem Symlink in Verzeichnissen, die der Dienst-User kontrolliert.
+
+**Konsequenzen:**
+
+- Änderungen am Updater sind sicherheitskritisch (läuft als root) und brauchen die Sicherheitsprüfung aus `CLAUDE.md`.
+- Release-Quelle ist in `config.json` überschreibbar (`releaseUrl`, `releaseKey`), damit Updates vor Plan 3 lokal testbar sind.
+
+---
+
+## ADR-026: Versionen, Tags und Release-Hinweise
+
+**Status:** Akzeptiert (Plan E25)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Core-Releases heißen `v<version>` und tragen `release.json` für das Self-Update über `releases/latest`. Release-Commits tragen nur die Versionsnummer als Titel.
+- Addon-Releases heißen `<id>-v<version>`; im Core-Repo immer mit `gh release create … --latest=false`. Jedes Addon hat eine eigene Version, im Addons-Repo eine eigene `RELEASES.md`.
+- `voltgate-addon release` baut nur Addons, deren Version noch nicht im Katalog steht, und schreibt ihren Katalog-Eintrag.
+- `RELEASES.md` (je Version `## X.Y.Z (Datum)`) ist für Nutzer geschrieben, nicht für Entwickler; Änderungen der Addon-API stehen dort unter einer eigenen Überschrift für Addon-Autoren.
+
+**Konsequenzen:**
+
+- Veröffentlichen (Tag pushen, GitHub-Release, Katalog-Commit, Signieren mit echtem Schlüssel) geschieht nur auf ausdrücklichen Wunsch.
+
+---
+
+## ADR-027: Konventionen, die Werkzeuge erzwingen
+
+**Status:** Akzeptiert (Plan E16)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- Funktionen höchstens 20 Zeilen ohne Leer- und Kommentarzeilen, auch Lit-`render` (ESLint `max-lines-per-function`); ausgenommen Testdateien und Test-Infrastruktur, nicht aber `packages/sdk/src/testing/`.
+- Kein `console.*`, Zeit nur über die Uhr (→ ADR-017), `config.scope` an jeder Route (→ ADR-020), API-Snapshots (`api:check`), generierte Doku (`docs:check`), Prettier, `tsc -b`.
+- Code und Bezeichner auf Englisch, Kommentare und Doku auf Deutsch, Commits als Conventional Commits auf Deutsch.
+
+**Konsequenzen:**
+
+- `npm run lint` ist das Gate vor jedem Abschluss; eine Regel wird nicht gelockert, um Code durchzubringen.
+
+---
+
+## ADR-028: Teststrategie
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Kontext:**
+Eine Prozentzahl für die Coverage passt nicht zugleich zu reiner Logik (Regelung, Allokator) und zu UI-lastigem Code (Views).
+
+**Entscheidung:**
+Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
+
+- Jede Route unter `/api/` hat einen Test über den echten Server (`startTestCore` + `inject`), auch für die abgelehnte Stufe (401/403).
+- Jedes Modul mit eigener Logik hat Unit-Tests; Regelung, Allokator und Strategien mit festen Prozessabbildern.
+- Jede View hat einen `*.view.test.ts` (happy-dom); Abläufe über mehrere Seiten testet Playwright (`desktop` und `mobile`).
+- Addon-Worker werden mit `createWorkerHarness` gegen den Fake-Core getestet, Geräteprotokolle gegen HTTP-Fakes, nie gegen echte Hardware.
+- Kryptografie, die ein fremdes Werkzeug oder Protokoll nachbildet (minisign, Tapo KLAP/TPAP), wird gegen Testvektoren geprüft, die das Original erzeugt hat, nicht nur im Roundtrip.
+- Änderungen an `packaging/` oder `packages/updater` laufen zusätzlich durch `npm run test:package`.
+
+**Konsequenzen:**
+
+- Ein Fehler bekommt zuerst einen Test, der ihn zeigt.
+
+---
+
+## ADR-029: UI-Vertrag: Slots, Web Components, Import Map
+
+**Status:** Akzeptiert (Plan E8)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+
+- View-Addons liefern Web Components für die Slots `page`, `dashboard.card`, `consumer.actions`, `storage.actions`, `device.detail` und `settings.section`. Die Shell nimmt nur Slots auf.
+- Der Core erzeugt eine Import Map mit den geteilten Modulen `lit`, `@voltgate/ui` und `@voltgate/sdk/view`.
+- Theme-Tokens sind CSS-Variablen und wirken durchs Shadow DOM. Die Standard-Views sind selbst mitgelieferte View-Addons.
+- Elemente einer View heißen `<addon-id>-…`.
+
+**Konsequenzen:**
+
+- `lit@3` und `@voltgate/ui` gehören zur API (→ ADR-005).
+- Weil die Standard-Views Addons sind, zeigt sich früh, ob der Vertrag reicht.
+
+---
+
+## ADR-030: UI-Technik
+
+**Status:** Akzeptiert (Plan E9)
+**Datum:** 2026-12-13
+
+**Entscheidung:**
+Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eigenen `ReactiveController` (`LiveController`), der `ctx.subscribe` kapselt; `@lit-labs/signals` wird nicht genutzt (Polyfill nicht für Produktion gedacht). uPlot für Zeitreihen, der Energiefluss ist eigenes SVG. Hash-Router; Seiten-Addons erhalten `#/a/<addon-id>/…`.
+
+**Konsequenzen:**
+
+- Addon-Autoren können die Standard-Views als Vorlage nehmen.
+
+---
+
+## ADR-031: `@voltgate/ui` als Standardlösung
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Shell und Views nutzen die Bausteine aus `@voltgate/ui` (Formular aus dem Settings-Schema, Karte, Button, Banner, Diagramm, Modus-Schalter, sortierbare Liste …), bevor sie eigene bauen.
+- Farben, Abstände und Schriften nur über Theme-Tokens, keine festen Farbwerte in Shell und Views.
+- Aufnahmeregel: Braucht eine zweite View denselben Baustein, wandert er nach `@voltgate/ui`.
+- Eine bewusste Abweichung in einer mitgelieferten View wird als ADR festgehalten.
+
+**Konsequenzen:**
+
+- Ein späterer Theming-Editor (Plan 3) wirkt auf alle Views.
+- Fremde Addons dürfen abweichen; die Vorlage von `create-addon` folgt der Regel.
+
+---
+
+## ADR-032: Ansprache und Texte
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Entscheidung:**
+
+- Deutsche Texte sprechen den Nutzer mit „du“ an, englische neutral.
+- Begründungen der Regelung sind ganze Sätze, die sagen, was die Regelung tut und warum („Wallbox pausiert: Überschuss unter Mindestleistung seit 5 min“).
+- Fehlertexte sagen, was der Nutzer tun kann, statt einen Fehlercode zu wiederholen.
+
+**Konsequenzen:**
+
+- Neue Schlüssel kommen immer in `de.json` und `en.json` zugleich.
+
+---
+
+## ADR-033: 422 für fachlich ungültige Eingaben
+
+**Status:** Akzeptiert (2026-12-16)
+**Datum:** 2026-12-16
+
+**Kontext:**
+Der Core lieferte für Schemafehler und fachliche Fehler gleichermaßen 400. Clients (Home Assistant, Skripte, Views) konnten am Status nicht erkennen, ob die Anfrage kaputt ist oder ihr Inhalt nicht passt. Vor `1.0.0` lässt sich das ohne neue Major-Version ändern (→ ADR-005).
+
+**Entscheidung:**
+Die Grenze ist das Schema der Schnittstelle selbst (REST-Route, WebSocket-Nachricht, RPC-Methode):
+
+- **400** – die Anfrage verletzt dieses Schema oder ist nicht lesbar: Schemafehler (`validation`), kein JSON, kein ZIP (`zip-invalid`), ungültige WebSocket-Nachricht (`invalid-message`), RPC-Parameter gegen das Schema (`invalid-params`), Wert im KV nicht als JSON darstellbar (`kv-invalid`).
+- **422** – die Anfrage erfüllt dieses Schema, verletzt aber Regeln, die von Zustand oder Definitionen abhängen (Settings-Schema eines Addons, Befehle einer Capability, Anlagenbaum, Manifest, Zeitraum): z. B. `settings-invalid`, `site-invalid`, `strategy-target-invalid`, `range-invalid`, `invalid-range`, `unknown-consumer`, `invalid-session`, `event-invalid`, `backup-version`, `manifest-invalid`, `manifest-missing`, `entry-missing`, `zip-slip`, `capability-unknown`, `command-unknown`, `command-invalid`, `engines-mismatch`. Eigene Prüfungen in Addon-Routen gelten als Regeln des Addons und ergeben ebenfalls 422.
+- `AddonError` ohne eigenen Status ergibt 422.
+- Konflikte mit dem gespeicherten Zustand bleiben 409, fehlende Objekte 404.
+- Der `code` eines Fehlers ändert sich dabei nicht, nur der Status.
+- Der Worker-Harness (`createWorkerHarness`) antwortet mit denselben Statuscodes wie der Core.
+
+**Konsequenzen:**
+
+- API-Änderung mit `PLATFORM_API_VERSION` `1.0.0-beta.20`; jede Route mit fachlichen Fehlern führt 422 im OpenAPI-Schema. Hinweis in `RELEASES.md` unter der Überschrift für Addon-Autoren.
+- Die Shell zeigt Fehler über den `code` an (`apiErrorText`) und ist nicht betroffen. Clients, die auf 400 prüfen, müssen 422 ergänzen.
+- Addon-Tests im Addons-Repo, die vom Harness 400 erwarten (z. B. bei `settings-invalid`), müssen nach `npm run sdk:pack` auf 422 umgestellt werden.
+
+---
+
+## Template für neue ADRs
+
+```markdown
+## ADR-XXX: [Titel]
+
+**Status:** Vorgeschlagen | Akzeptiert | Abgelehnt | Ersetzt durch ADR-XXX
+**Datum:** YYYY-MM-DD
+
+**Kontext:**
+[Warum ist diese Entscheidung notwendig?]
+
+**Entscheidung:**
+[Was wurde entschieden?]
+
+**Konsequenzen:**
+[Welche Auswirkungen hat diese Entscheidung?]
+```

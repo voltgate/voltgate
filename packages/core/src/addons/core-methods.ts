@@ -70,7 +70,7 @@ function queryHistory(history: HistoryService, params: unknown) {
   const span = query.to - query.from;
   if (span <= 0 || span > ADDON_HISTORY_MAX_DAYS * DAY_MS) {
     throw new HttpError(
-      400,
+      422,
       "invalid-range",
       `Range must be 1 ms to ${ADDON_HISTORY_MAX_DAYS} days`,
     );

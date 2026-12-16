@@ -32,6 +32,7 @@ export type AddonErrorCode =
   | "package-mismatch";
 
 const STATUS: Partial<Record<AddonErrorCode, number>> = {
+  "zip-invalid": 400,
   "not-found": 404,
   "too-large": 413,
   "unsupported-media-type": 415,
@@ -54,12 +55,12 @@ const STATUS: Partial<Record<AddonErrorCode, number>> = {
   "package-mismatch": 502,
 };
 
-/** Fehler der Addon-Verwaltung; ohne eigenen Status 400 */
+/** Fehler der Addon-Verwaltung; ohne eigenen Status 422 (fachlich ungültig, ADR-033) */
 export class AddonError extends HttpError {
   override name = "AddonError";
 
   constructor(code: AddonErrorCode, message: string, details: Record<string, unknown> = {}) {
-    super(STATUS[code] ?? 400, code, message, details);
+    super(STATUS[code] ?? 422, code, message, details);
   }
 }
 

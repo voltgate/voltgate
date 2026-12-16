@@ -85,7 +85,7 @@ export default defineAddon({
         const fault = body(request).fault as Fault;
         if (!current().plant.get(id)) throw new HttpError(404, "not-found", `No device ${id}`);
         if (!FAULTS.includes(fault))
-          throw new HttpError(400, "fault-invalid", "simulator.error.fault");
+          throw new HttpError(422, "fault-invalid", "simulator.error.fault");
         current().faults.set(id, fault);
         current().refresh();
         return { id, fault };

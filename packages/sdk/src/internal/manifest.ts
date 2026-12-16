@@ -36,7 +36,7 @@ export function manifestInvalid(
   issues: SchemaIssue[] = [],
 ): HttpError {
   const where = field || MANIFEST_FILE;
-  return new HttpError(400, "manifest-invalid", `Invalid manifest: ${where}: ${problem}`, {
+  return new HttpError(422, "manifest-invalid", `Invalid manifest: ${where}: ${problem}`, {
     field,
     issues,
   });

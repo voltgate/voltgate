@@ -42,7 +42,7 @@ export class ControlStore {
     ) as unknown as ControlSettings;
   }
 
-  /** Prüft wie bei Addon-Settings; 400 `settings-invalid` mit Fehlern pro Feld */
+  /** Prüft wie bei Addon-Settings; 422 `settings-invalid` mit Fehlern pro Feld */
   saveSettings(input: unknown): ControlSettings {
     const stored = this.repo.get<SettingValues>(SETTINGS_KEY, {});
     const check = validated(CONTROL_SETTINGS_SCHEMA, input, stored);
@@ -111,7 +111,7 @@ function validated(schema: SettingsSchema, input: unknown, stored?: SettingValue
   const check = checkSettingValues(schema, input, stored);
   const keys = Object.keys(check.errors);
   if (keys.length > 0) {
-    throw new HttpError(400, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
+    throw new HttpError(422, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
       fields: check.errors,
     });
   }

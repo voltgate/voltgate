@@ -105,7 +105,7 @@ describe("Backup der Konfiguration", () => {
     expect(preview.missingAddons).toEqual([{ id: "hello-worker", version: expect.any(String) }]);
     expect(preview.secretsReadable).toBe(false);
     const future = await other.api("POST", "/api/v1/backup/config", { ...backup, version: 99 });
-    expect(future.statusCode).toBe(400);
+    expect(future.statusCode).toBe(422);
     expect(future.json().code).toBe("backup-version");
   });
 });

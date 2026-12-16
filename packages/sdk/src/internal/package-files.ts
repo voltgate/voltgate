@@ -41,7 +41,7 @@ export function missingPackageFiles(
 export function assertPackageFiles(manifest: AddonManifest, files: Iterable<string>): void {
   const [first] = missingPackageFiles(manifest, files);
   if (!first) return;
-  throw new HttpError(400, "entry-missing", `File ${first.path} (${first.field}) is missing`, {
+  throw new HttpError(422, "entry-missing", `File ${first.path} (${first.field}) is missing`, {
     field: first.field,
     path: first.path,
   });

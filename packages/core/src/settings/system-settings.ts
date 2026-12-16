@@ -34,7 +34,7 @@ export class SystemSettingsService {
     return this.get().timezone;
   }
 
-  /** Prüft wie die Regel-Settings (400 `settings-invalid` mit Fehlern pro Feld) */
+  /** Prüft wie die Regel-Settings (422 `settings-invalid` mit Fehlern pro Feld) */
   save(input: unknown): SystemSettings {
     const check = checkSettingValues(SYSTEM_SETTINGS_SCHEMA, input, this.stored());
     const timezone = check.values.timezone;
@@ -43,7 +43,7 @@ export class SystemSettingsService {
     }
     const keys = Object.keys(check.errors);
     if (keys.length > 0) {
-      throw new HttpError(400, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
+      throw new HttpError(422, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
         fields: check.errors,
       });
     }

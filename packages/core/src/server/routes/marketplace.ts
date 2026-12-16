@@ -25,6 +25,7 @@ import type { App } from "../types.js";
 const errors = {
   400: ErrorResponse,
   401: ErrorResponse,
+  422: ErrorResponse,
   403: ErrorResponse,
   404: ErrorResponse,
   409: ErrorResponse,

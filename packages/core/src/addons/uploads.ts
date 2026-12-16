@@ -27,6 +27,7 @@ const UPLOAD_SCHEMA = {
     403: ErrorResponse,
     404: ErrorResponse,
     413: ErrorResponse,
+    422: ErrorResponse,
   },
 };
 

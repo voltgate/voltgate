@@ -25,5 +25,5 @@ export function assertEngines(manifest: AddonManifest, api: string): void {
   const range = manifest.engines.voltgate;
   if (satisfies(api, range)) return;
   const message = `built against ${api}, engines.voltgate allows ${range}`;
-  throw new HttpError(400, "engines-mismatch", message, { field: "engines.voltgate", api, range });
+  throw new HttpError(422, "engines-mismatch", message, { field: "engines.voltgate", api, range });
 }

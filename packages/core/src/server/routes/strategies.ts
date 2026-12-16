@@ -11,7 +11,13 @@ import type { CoreContext } from "../../context.js";
 import { readTarget, saveTarget } from "../../control/strategy-targets.js";
 import type { App } from "../types.js";
 
-const errors = { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse };
+const errors = {
+  400: ErrorResponse,
+  401: ErrorResponse,
+  422: ErrorResponse,
+  403: ErrorResponse,
+  404: ErrorResponse,
+};
 const READ = { scope: "read" } as const;
 const ADMIN = { scope: "admin" } as const;
 const TARGET_PATH = "/api/v1/strategies/:addon/:id/targets/:node";

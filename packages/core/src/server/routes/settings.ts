@@ -11,7 +11,7 @@ import type { CoreContext } from "../../context.js";
 import type { App } from "../types.js";
 
 const TAGS = ["settings"];
-const errors = { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse };
+const errors = { 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, 403: ErrorResponse };
 const ADMIN = { scope: "admin" } as const;
 
 const DASHBOARD_KEY = "dashboard.order";

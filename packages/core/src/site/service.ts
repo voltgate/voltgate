@@ -51,12 +51,12 @@ export class SiteService {
     return new SiteTree(this.current.nodes);
   }
 
-  /** Prüft und speichert den ganzen Baum; 409 bei veralteter Version, 400 mit Fehlern pro Knoten */
+  /** Prüft und speichert den ganzen Baum; 409 bei veralteter Version, 422 mit Fehlern pro Knoten */
   put(body: SitePutBody): Site {
     const issues = new SiteTree(body.nodes).validate(this.deviceLookup());
     if (issues.length > 0) {
       const first = issues[0];
-      throw new HttpError(400, "site-invalid", `Invalid site: ${first?.node} ${first?.code}`, {
+      throw new HttpError(422, "site-invalid", `Invalid site: ${first?.node} ${first?.code}`, {
         issues,
       });
     }

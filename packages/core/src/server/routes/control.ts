@@ -18,7 +18,13 @@ import {
 import type { CoreContext } from "../../context.js";
 import type { App } from "../types.js";
 
-const errors = { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse };
+const errors = {
+  400: ErrorResponse,
+  401: ErrorResponse,
+  422: ErrorResponse,
+  403: ErrorResponse,
+  404: ErrorResponse,
+};
 const READ = { scope: "read" } as const;
 const CONTROL = { scope: "control" } as const;
 const ADMIN = { scope: "admin" } as const;

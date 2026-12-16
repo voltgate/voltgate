@@ -15,9 +15,9 @@ export type DeviceErrorCode =
 const STATUS: Record<DeviceErrorCode, number> = {
   "device-not-found": 404,
   "device-type-unknown": 404,
-  "capability-unknown": 400,
-  "command-unknown": 400,
-  "command-invalid": 400,
+  "capability-unknown": 422,
+  "command-unknown": 422,
+  "command-invalid": 422,
   "command-failed": 502,
   "command-unconfirmed": 504,
   "device-disabled": 409,

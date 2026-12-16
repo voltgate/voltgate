@@ -280,10 +280,10 @@ export class WorkerHarness {
     );
     const command = def && commandOf(def, name);
     if (!command)
-      throw new HttpError(400, "command-unknown", `${capability} has no command ${name}`);
+      throw new HttpError(422, "command-unknown", `${capability} has no command ${name}`);
     const errors = argsErrors(command, args);
     if (Object.keys(errors).length > 0)
-      throw new HttpError(400, "args-invalid", `Invalid arguments for ${name}`, { errors });
+      throw new HttpError(422, "args-invalid", `Invalid arguments for ${name}`, { errors });
   }
 }
 
@@ -300,7 +300,7 @@ function followTestClock(clock: FakeClock): RuntimeClock {
   };
 }
 
-/** Prüft wie der Core (400 `settings-invalid` mit Fehlern pro Feld) und ergänzt die Defaults */
+/** Prüft wie der Core (422 `settings-invalid` mit Fehlern pro Feld) und ergänzt die Defaults */
 function checkedSettings(
   schema: SettingsSchema | undefined,
   input: SettingValues,
@@ -309,7 +309,7 @@ function checkedSettings(
   const fields = schema ?? { fields: [] };
   const check = checkSettingValues(fields, input);
   if (Object.keys(check.errors).length > 0) {
-    throw new HttpError(400, "settings-invalid", `Invalid ${what}`, { errors: check.errors });
+    throw new HttpError(422, "settings-invalid", `Invalid ${what}`, { errors: check.errors });
   }
   return resolveSettings(fields, check.values);
 }

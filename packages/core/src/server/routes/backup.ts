@@ -19,7 +19,7 @@ import type { App } from "../types.js";
 
 const TAGS = ["backup"];
 const ADMIN = { scope: "admin" } as const;
-const errors = { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse };
+const errors = { 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, 403: ErrorResponse };
 /** Größe eines Backups (JSON) */
 const BACKUP_LIMIT = 10 * 1024 * 1024;
 

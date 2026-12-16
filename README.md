@@ -34,4 +34,6 @@ Signatur und mit automatischem Rollback. Ablauf und Aufbau: [docs/architecture.m
 
 ## Lizenz
 
-Apache-2.0, siehe [LICENSE](LICENSE). Fremdkomponenten: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Apache-2.0, siehe [LICENSE](LICENSE). Die Vorlagen von `create-addon` stehen zusätzlich unter MIT-0.
+Fremdkomponenten: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Beiträge (Lizenz, DCO, Übernahme
+von Addon-Code in den Core): [CONTRIBUTING.md](CONTRIBUTING.md).

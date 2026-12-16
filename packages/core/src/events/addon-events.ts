@@ -24,7 +24,7 @@ export class AddonEventRouter {
   /** Eigenes Ereignis `<addon>.<name>`; der Text muss im Namensraum des Addons liegen */
   emit(addon: string, params: EventEmit): void {
     if (!params.text.key.startsWith(`${addon}.`)) {
-      throw new HttpError(400, "event-invalid", `Text key must start with "${addon}."`);
+      throw new HttpError(422, "event-invalid", `Text key must start with "${addon}."`);
     }
     this.opts.bus.emit(addon, `${addon}.${params.name}`, params.text, params.data ?? {});
   }

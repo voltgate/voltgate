@@ -21,4 +21,8 @@ README. Optionen: `--dir <ordner>`, `--lang <code>` und `--packages <ordner>` (l
 
 ## Lizenz
 
-Apache-2.0
+Der Generator steht unter Apache-2.0. Die Vorlagen (`templates/`) stehen zusätzlich unter MIT-0
+(`templates/LICENSE`): Code, den `create-addon` erzeugt, darfst du unter jeder Lizenz verwenden,
+ohne Hinweis auf voltgate. Die `LICENSE` (Apache-2.0) im neuen Projekt ist nur ein Vorschlag. Mit
+einer freizügigen Lizenz wie Apache-2.0 oder MIT kann voltgate Teile deines Addons später in den Core
+übernehmen; bei Copyleft (GPL, AGPL, LGPL, MPL …) nur mit deiner Zustimmung.

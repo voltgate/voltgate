@@ -16,6 +16,7 @@ import { API_VERSION } from "../version.js";
 import { toFastifyLogger } from "./fastify-logger.js";
 import { registerAuth } from "./plugins/auth.js";
 import { registerOriginCheck } from "./plugins/origin.js";
+import { registerSecurityHeaders } from "./plugins/security-headers.js";
 import { addonRoutes } from "./routes/addons.js";
 import { marketplaceRoutes } from "./routes/marketplace.js";
 import { deviceRoutes } from "./routes/devices.js";
@@ -47,6 +48,7 @@ export interface AppOptions {
 export async function createApp(ctx: CoreContext, options: AppOptions = {}): Promise<App> {
   const app = createFastify(ctx);
   await registerPlugins(app);
+  registerSecurityHeaders(app);
   registerAuth(app, ctx.auth);
   registerOriginCheck(app);
   app.setErrorHandler((err, request, reply) =>

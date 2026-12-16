@@ -51,7 +51,7 @@ function schemaOf(strategy: ActiveStrategy, type: StrategyTargetType): SettingsS
   return strategy.def.config?.[type] ?? { fields: [] };
 }
 
-/** Art des Zielknotens; 404 ohne Knoten, 400, wenn die Strategie ihn nicht steuern kann */
+/** Art des Zielknotens; 404 ohne Knoten, 422, wenn die Strategie ihn nicht steuern kann */
 function assertTarget(
   strategy: ActiveStrategy,
   nodes: readonly SiteNode[],
@@ -61,13 +61,13 @@ function assertTarget(
   if (!node) throw new HttpError(404, "node-not-found", `Node ${id} not found`, { node: id });
   const type = targetTypeOf(node);
   if (type && strategy.def.targets.includes(type)) return type;
-  throw new HttpError(400, "strategy-target-invalid", `Strategy cannot target ${node.type} ${id}`, {
+  throw new HttpError(422, "strategy-target-invalid", `Strategy cannot target ${node.type} ${id}`, {
     node: id,
     targets: strategy.def.targets,
   });
 }
 
-/** Prüft wie Addon-Settings; 400 `settings-invalid` mit Fehlern pro Feld */
+/** Prüft wie Addon-Settings; 422 `settings-invalid` mit Fehlern pro Feld */
 function validConfig(
   schema: SettingsSchema,
   input: SettingValues,
@@ -77,7 +77,7 @@ function validConfig(
   const errors = { ...nodeRefErrors(schema, check.values, nodes), ...check.errors };
   const keys = Object.keys(errors);
   if (keys.length === 0) return check.values;
-  throw new HttpError(400, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
+  throw new HttpError(422, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
     fields: errors,
   });
 }

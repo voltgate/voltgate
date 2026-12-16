@@ -79,7 +79,7 @@ describe("Anlage über die API", () => {
         node("pv", "producer", "netz", { device: "fehlt", capability: "meter.power@1" }),
       ],
     });
-    expect(invalid.statusCode).toBe(400);
+    expect(invalid.statusCode).toBe(422);
     expect(invalid.json()).toMatchObject({
       code: "site-invalid",
       details: { issues: [{ node: "pv", field: "device", code: "device-unknown" }] },

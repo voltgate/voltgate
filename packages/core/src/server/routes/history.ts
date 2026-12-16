@@ -16,7 +16,7 @@ import type { App } from "../types.js";
 
 const TAGS = ["history"];
 const READ = { scope: "read" } as const;
-const errors = { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse };
+const errors = { 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, 403: ErrorResponse };
 
 export function historyRoutes(app: App, ctx: CoreContext): void {
   const schema = <Q, R>(querystring: Q, response: R) => ({

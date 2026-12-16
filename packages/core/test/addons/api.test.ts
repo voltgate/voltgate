@@ -128,7 +128,7 @@ describe("Addon-API", () => {
       headers: ctx.headers,
       payload: { values: { power: 5, cloud: true } },
     });
-    expect(invalid.statusCode).toBe(400);
+    expect(invalid.statusCode).toBe(422);
     expect(invalid.json().details.fields).toEqual({
       power: { code: "step", params: { step: 10 } },
       token: { code: "required" },

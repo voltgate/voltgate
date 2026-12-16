@@ -111,7 +111,7 @@ describe("Geräte-API mit Simulator", () => {
       name: "PV",
       config: { kwp: 500 },
     });
-    expect(invalid.statusCode).toBe(400);
+    expect(invalid.statusCode).toBe(422);
     expect(invalid.json()).toMatchObject({
       code: "settings-invalid",
       details: { fields: { kwp: { code: "max" } } },

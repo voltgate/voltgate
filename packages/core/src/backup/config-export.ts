@@ -89,7 +89,7 @@ export function previewImport(target: ImportTarget, backup: ConfigBackup): Confi
 
 function checkVersion(backup: ConfigBackup): void {
   if (backup.version <= CONFIG_BACKUP_VERSION) return;
-  throw new HttpError(400, "backup-version", `Backup version ${backup.version} not supported`, {
+  throw new HttpError(422, "backup-version", `Backup version ${backup.version} not supported`, {
     supported: CONFIG_BACKUP_VERSION,
   });
 }

@@ -1,5 +1,15 @@
 # Releases
 
+## 0.4.0 (16.12.2026)
+
+- Mehr Schutz im Browser: Die Oberfläche lässt sich nicht mehr in fremde Seiten einbetten, und Browser führen heruntergeladene Addon-Dateien nur noch als das aus, was sie laut Server sind. Das Einbetten per iframe, z. B. in Home Assistant, geht dadurch nicht mehr
+- Mitmachen: `CONTRIBUTING.md` beschreibt Lizenz, Developer Certificate of Origin (`Signed-off-by` in jedem Commit) und die Übernahme von Addon-Code in den Core
+
+### Für Addon-Autoren
+
+- Fachlich ungültige Eingaben antworten mit 422 statt 400, z. B. ungültige Einstellungen (`settings-invalid`), ein ungültiger Anlagenbaum (`site-invalid`) oder ein ungültiges Manifest (`manifest-invalid`). 400 bleibt für Anfragen, die nicht zum Schema der Schnittstelle passen. Die Fehlercodes sind unverändert; der Test-Harness antwortet wie voltgate. Plattform-API `1.0.0-beta.20`
+- Code, den `create-addon` erzeugt, steht unter MIT-0: Du wählst die Lizenz deines Addons frei, die mitgelieferte Apache-2.0 ist nur ein Vorschlag
+
 ## 0.3.0 (16.12.2026)
 
 - Das Paket bringt keine Geräte-Addons mehr mit. Bereits installierte bleiben erhalten; neue kommen aus dem Marketplace. Shelly, Tapo, go-e, LG ESS, Tibber, Forecast.Solar und Benachrichtigungen erscheinen beim Hinzufügen eines Geräts in der Gruppe „Im Marketplace“, gefundene Shellys und LG ESS schlagen in der Inbox „Addon installieren“ vor

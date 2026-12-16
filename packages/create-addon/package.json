@@ -1,10 +1,10 @@
 {
   "name": "@voltgate/create-addon",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Create a voltgate addon project from a template (device, strategy, view, locale)",
-  "license": "Apache-2.0",
+  "license": "Apache-2.0 AND MIT-0",
   "engines": {
     "node": ">=26"
   },

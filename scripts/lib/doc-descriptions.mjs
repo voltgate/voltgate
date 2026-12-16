@@ -6,7 +6,8 @@ export const DESCRIPTIONS = {
   manifest: {
     id: "Eindeutige ID, auch Namensraum der i18n-Schlüssel und Präfix der Elemente und Ereignisse",
     version: "Version nach SemVer, Vorabversionen wie `1.2.0-beta.1` für den Kanal `beta`",
-    license: "SPDX-Ausdruck, z. B. `Apache-2.0`; der Katalog verlangt eine OSI-Lizenz",
+    license:
+      "SPDX-Ausdruck, z. B. `Apache-2.0`; der Katalog verlangt eine OSI-Lizenz und warnt bei Copyleft (`W103`)",
     name: "Anzeigename",
     description: "Kurzbeschreibung für Liste und Marketplace",
     engines: "Kompatibilität",

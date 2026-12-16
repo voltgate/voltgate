@@ -62,7 +62,7 @@ export function seriesOf(
 ): HistorySeries {
   const { from, to, resolution } = query;
   if (to <= from || to - from > MAX_RANGE_MS[resolution]) {
-    throw new HttpError(400, "range-invalid", `Range invalid for ${resolution}`, {
+    throw new HttpError(422, "range-invalid", `Range invalid for ${resolution}`, {
       maxMs: MAX_RANGE_MS[resolution],
     });
   }

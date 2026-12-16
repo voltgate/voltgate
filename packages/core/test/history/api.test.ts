@@ -116,7 +116,7 @@ describe("Historie über die API", () => {
       "GET",
       "/api/v1/history/series?key=pv.power&from=0&to=86400000000&resolution=1m",
     );
-    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).toBe(422);
     expect(res.json().code).toBe("range-invalid");
   });
 
@@ -126,10 +126,11 @@ describe("Historie über die API", () => {
     expect(defaults).toMatchObject({ historyFlushInterval: 300, retention1m: 90 });
     expect(defaults.timezone).toBeTruthy();
     const invalid = await api("PUT", "/api/v1/settings/system", { timezone: "Mars/Olympus" });
-    expect(invalid.statusCode).toBe(400);
+    expect(invalid.statusCode).toBe(422);
     expect(invalid.json().details.fields.timezone.code).toBe("option");
     const tooShort = await api("PUT", "/api/v1/settings/system", { historyFlushInterval: 10 });
-    expect(tooShort.statusCode).toBe(400);
+    expect(tooShort.statusCode).toBe(422);
+    expect(tooShort.json().code).toBe("settings-invalid");
     const saved = await api("PUT", "/api/v1/settings/system", {
       ...{ timezone: "Europe/Berlin", latitude: 48.1, longitude: 11.6 },
     });

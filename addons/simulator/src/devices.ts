@@ -126,7 +126,7 @@ function chargerCommand(member: ChargerMember, name: string, args: Args): void {
   else if (name === "setCurrent") {
     const current = Number(args.current);
     if (current < MIN_CURRENT || current > member.maxCurrent)
-      throw new HttpError(400, "current-out-of-range", `${MIN_CURRENT}–${member.maxCurrent} A`);
+      throw new HttpError(422, "current-out-of-range", `${MIN_CURRENT}–${member.maxCurrent} A`);
     member.current = current;
   }
 }

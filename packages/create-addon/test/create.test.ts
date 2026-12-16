@@ -38,6 +38,8 @@ describe("create-addon", () => {
       expect.arrayContaining([".gitignore", ".github/workflows/ci.yml", "LICENSE", "README.md"]),
     );
     expect(files.some((file) => file.includes("__") || file.includes("package.extra"))).toBe(false);
+    // Die MIT-0-Lizenz gilt für die Vorlagen selbst, das neue Projekt bekommt die aus _shared
+    expect(readFileSync(join(dir, "LICENSE"), "utf8")).toContain("Apache License");
     for (const file of files)
       expect(readFileSync(join(dir, file), "utf8")).not.toMatch(/__[A-Z]+__/);
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));

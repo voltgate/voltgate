@@ -4,7 +4,13 @@ import type { CoreContext } from "../../context.js";
 import type { App } from "../types.js";
 
 const TAGS = ["site"];
-const errors = { 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 409: ErrorResponse };
+const errors = {
+  400: ErrorResponse,
+  401: ErrorResponse,
+  422: ErrorResponse,
+  403: ErrorResponse,
+  409: ErrorResponse,
+};
 
 export function siteRoutes(app: App, ctx: CoreContext): void {
   const getSchema = { tags: TAGS, response: { 200: Site, ...errors } };
