@@ -10,3 +10,8 @@ playwright-report/
 e2e/.data/
 .DS_Store
 packages/cli/runtime/
+
+# Interne Arbeitsdokumente, nur lokal
+docs/plans/
+docs/explores/
+docs/checks/
