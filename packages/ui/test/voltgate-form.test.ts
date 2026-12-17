@@ -105,6 +105,22 @@ describe("voltgate-form", () => {
     expect(form.value).not.toHaveProperty("token");
   });
 
+  it("macht aus einer eingefügten URL im Host-Feld den Host", async () => {
+    const form = await mount({ host: "192.168.178.103" });
+    for (const url of ["http://192.168.178.103/", " HTTPS://tibber-bridge/data.json?x=1"]) {
+      await type(form, "host", url);
+      expect(control<HTMLInputElement>(form, "host").value).toBe(
+        url.includes("tibber") ? "tibber-bridge" : "192.168.178.103",
+      );
+    }
+    expect(form.value).toMatchObject({ host: "tibber-bridge" });
+    await type(form, "host", "http:/");
+    expect(form.value).toMatchObject({ host: "http:/" });
+    await type(form, "host", "http://");
+    expect(control<HTMLInputElement>(form, "host").value).toBe("");
+    expect(form.value).toMatchObject({ host: null });
+  });
+
   it("prüft wie der Core und zeigt übersetzte Fehler pro Feld", async () => {
     const form = await mount({ cloud: true });
     await type(form, "power", "45");

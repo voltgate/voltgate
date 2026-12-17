@@ -2,6 +2,7 @@
 import type { SettingField, SettingValue } from "@voltgate/sdk/schema";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
+import { live } from "lit/directives/live.js";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -43,7 +44,7 @@ const CONTROLS: { [T in SettingField["type"]]: Control<FieldOf<T>> } = {
   boolean: (field, ctx) => checkbox(field, ctx),
   select: (field, ctx) => selectInput(field, ctx),
   secret: (_field, ctx) => secretInput(ctx),
-  host: (_field, ctx) => textInput(ctx, { inputMode: "url" }),
+  host: (_field, ctx) => textInput(ctx, { inputMode: "url", clean: hostOfUrl }),
   duration: (field, ctx) =>
     numberInput(ctx, { min: field.min ?? 0, max: field.max, step: 1 }, ctx.t("core.form.seconds")),
   list: (field, ctx) => listInput(field, ctx),
@@ -63,7 +64,21 @@ function inputValue(event: Event): string {
   return (event.target as HTMLInputElement).value;
 }
 
-function textInput(ctx: ControlContext, options: { maxLength?: number; inputMode?: string }) {
+/** Eingefügte URL → Host: `http://192.168.1.5/` → `192.168.1.5`; ohne `://` unverändert */
+export function hostOfUrl(text: string): string {
+  const match = /^\s*[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(text);
+  return match ? match[1] : text;
+}
+
+interface TextOptions {
+  maxLength?: number;
+  inputMode?: string;
+  /** Bereinigt die Eingabe; `live`, damit das Feld den bereinigten Wert auch zeigt */
+  clean?: (text: string) => string;
+}
+
+function textInput(ctx: ControlContext, options: TextOptions) {
+  const clean = options.clean ?? ((text: string) => text);
   return html`<input
     id=${ctx.id}
     type="text"
@@ -72,8 +87,8 @@ function textInput(ctx: ControlContext, options: { maxLength?: number; inputMode
     inputmode=${ifDefined(options.inputMode)}
     maxlength=${ifDefined(options.maxLength)}
     aria-invalid=${ctx.invalid}
-    .value=${typeof ctx.value === "string" ? ctx.value : ""}
-    @input=${(event: Event) => ctx.set(inputValue(event) || null)}
+    .value=${live(typeof ctx.value === "string" ? ctx.value : "")}
+    @input=${(event: Event) => ctx.set(clean(inputValue(event)) || null)}
   />`;
 }
 
