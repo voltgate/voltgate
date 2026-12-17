@@ -43,6 +43,19 @@ describe("GET /api/v1/system/info", () => {
       session: { authenticated: true, scope: "admin" },
     });
   });
+
+  it("nennt die Zeitzone der Anlage, auch ohne Anmeldung und ohne Lesen", async () => {
+    core = await startTestCore();
+    await setupAdmin(core);
+    core.ctx.system.save({ timezone: "America/New_York" });
+    core.ctx.auth.publicRead = false;
+    const response = await core.app.inject({ url: "/api/v1/system/info" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      timezone: "America/New_York",
+      session: { authenticated: false, scope: null },
+    });
+  });
 });
 
 describe("GET /api/v1/system/logs", () => {

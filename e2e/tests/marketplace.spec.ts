@@ -13,16 +13,16 @@ import { expect, test } from "../helpers/fixtures.js";
 import { login } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
-async function openTab(page: Page, core: StartedCore, tab: string) {
-  await page.goto(`${core.url}/#/settings/${tab}`);
+async function open(page: Page, core: StartedCore, path: string) {
+  await page.goto(`${core.url}/#${path}`);
 }
 
 async function installFromMarketplace(page: Page, id: string, steps: number) {
-  const entry = page.locator(`li[data-entry=${id}]`);
+  const entry = page.locator(`[data-entry=${id}]`);
   await entry.getByRole("button", { name: "Installieren" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("plan").locator(":scope > li")).toHaveCount(steps);
-  await dialog.getByRole("button", { name: "Installieren" }).click();
+  await dialog.getByRole("button", { name: "Installieren und aktivieren" }).click();
   await expect(page.getByRole("status")).toContainText("ist installiert und aktiv.");
 }
 
@@ -31,38 +31,42 @@ test("Addon mit Abhängigkeit installieren, aktualisieren und auf beta wechseln"
 }) => {
   const { core, catalog, cleanup } = await startCatalogCore();
   try {
-    await login(page, core, "/settings/marketplace");
-    const official = page.locator("li[data-catalog=voltgate]");
-    await expect(official.getByTestId("catalog-state")).toHaveText("Signatur gültig · 3 Einträge");
-    const app = page.locator("li[data-entry=demo-app]");
+    await login(page, core, "/addons/marketplace");
+    await expect(page.getByTestId("sources")).toContainText(
+      "Katalog voltgate · Signatur gültig · 3 Einträge",
+    );
+    const app = page.locator("[data-entry=demo-app]");
     await expect(app.getByTestId("dependencies")).toContainText("demo-lib ^1.0.0");
     await installFromMarketplace(page, "demo-app", 2);
     await expect(app.getByTestId("status")).toHaveText("Installiert (1.0.0)");
 
     // Beide Addons sind installiert und aktiv
-    await openTab(page, core, "addons");
+    await open(page, core, "/addons");
     for (const id of ["demo-lib", "demo-app"]) {
-      await expect(page.locator(`li[data-addon=${id}]`).getByRole("switch")).toBeChecked();
+      await expect(page.locator(`tr[data-addon=${id}]`).getByRole("switch")).toBeChecked();
     }
 
-    // Neue Version im Katalog: nach dem Neuladen der Kataloge erscheint das Update
+    // Neue Version im Katalog: „Nach Updates suchen“ zeigt das Update im Banner
     const next: FixtureRelease = { ...DEMO_RELEASES[1], version: "1.1.0" };
     catalog.publish([...DEMO_RELEASES, next]);
-    await openTab(page, core, "marketplace");
-    const updateButton = page
-      .locator("li[data-entry=demo-app]")
-      .getByRole("button", { name: "Aktualisieren" });
+    await page.getByRole("button", { name: "Nach Updates suchen" }).click();
+    await expect(page.getByTestId("updates")).toContainText("1 Update verfügbar:");
+    await expect(page.getByTestId("updates")).toContainText("1.0.0 → 1.1.0");
+    await open(page, core, "/addons/marketplace");
+    const updateButton = app.getByRole("button", { name: "Aktualisieren" });
     await expect(updateButton).toBeVisible();
-    await openTab(page, core, "addons");
-    const item = page.locator("li[data-addon=demo-app]");
-    await item.getByRole("button", { name: "Aktualisieren auf 1.1.0" }).click();
-    await expect(item.getByText("1.1.0", { exact: true })).toBeVisible();
 
-    // Kanal beta: das Update auf die Vorabversion wird angeboten
-    await item.getByLabel("Kanal").selectOption("beta");
-    await item.getByRole("button", { name: "Aktualisieren auf 1.2.0-beta.1" }).click();
-    await expect(item.getByText("1.2.0-beta.1", { exact: true })).toBeVisible();
-    await expect(page.locator("li[data-addon=demo-lib]").getByText("1.0.0")).toBeVisible();
+    // Seite des Addons: Update, dann Kanal Beta über das Segment
+    await open(page, core, "/addons/demo-app");
+    await page.getByRole("button", { name: "Aktualisieren auf 1.1.0" }).click();
+    await expect(page.getByTestId("version")).toHaveText("1.1.0");
+    await page.getByRole("radio", { name: "Beta" }).click();
+    await page.getByRole("button", { name: "Aktualisieren auf 1.2.0-beta.1" }).click();
+    await expect(page.getByTestId("version")).toHaveText("1.2.0-beta.1");
+    await open(page, core, "/addons");
+    await expect(page.locator("tr[data-addon=demo-lib]").getByTestId("version")).toHaveText(
+      "1.0.0",
+    );
   } finally {
     await cleanup();
   }
@@ -75,22 +79,27 @@ test("manipulierter Index wird abgelehnt, Katalog von Dritten mit Key hinzugefü
   const third = await new FakeCatalogServer(THIRD_PARTY_KEY).start();
   third.publish([{ id: "extra-addon", version: "0.1.0", title: "Extra" }]);
   try {
-    await login(page, core, "/settings/marketplace");
-    const official = page.locator("li[data-catalog=voltgate]");
+    await login(page, core, "/addons/marketplace");
+    await expect(page.getByText("Keine passenden Addons gefunden.")).toBeVisible();
+    await expect(page.getByTestId("sources")).toContainText("Katalog voltgate · Abgelehnt");
+
+    // Kataloge im eigenen Reiter
+    await open(page, core, "/addons/catalogs");
+    const official = page.locator("[data-catalog=voltgate]");
     await expect(official.getByTestId("catalog-state")).toHaveText("Abgelehnt");
     await expect(official.getByTestId("catalog-error")).toContainText("rejected");
-    await expect(page.getByText("Keine passenden Addons gefunden.")).toBeVisible();
-
     await page.getByLabel("URL des Index (index.json)").fill(third.url);
     await page.getByLabel("minisign-Public-Key").fill(THIRD_PARTY_PUB);
     const add = page.getByRole("button", { name: "Hinzufügen" });
     await expect(add).toBeDisabled();
     await page.getByLabel("Ich vertraue dem Herausgeber dieses Katalogs.").check();
     await add.click();
-    const added = page.locator('li[data-catalog="127-0-0-1"]');
+    const added = page.locator('[data-catalog="127-0-0-1"]');
     await expect(added.getByTestId("catalog-state")).toHaveText("Signatur gültig · 1 Einträge");
     await expect(added.getByText("Von Dritten")).toBeVisible();
-    const entry = page.locator("li[data-entry=extra-addon]");
+
+    await open(page, core, "/addons/marketplace");
+    const entry = page.locator("[data-entry=extra-addon]");
     await expect(entry.getByTestId("third-party")).toBeVisible();
     await installFromMarketplace(page, "extra-addon", 1);
   } finally {
@@ -102,15 +111,17 @@ test("manipulierter Index wird abgelehnt, Katalog von Dritten mit Key hinzugefü
 test("Sprachpaket fr installieren und die Shell auf Französisch umschalten", async ({ page }) => {
   const { core, cleanup } = await startCatalogCore();
   try {
-    await login(page, core, "/settings/marketplace");
-    await page.getByLabel("Kategorie").selectOption("locale");
-    await expect(page.locator("li[data-entry]")).toHaveCount(1);
+    await login(page, core, "/addons/marketplace");
+    await page.getByRole("button", { name: "Sprachen", exact: true }).click();
+    await expect(page.locator("[data-entry]")).toHaveCount(1);
     await installFromMarketplace(page, "locale-fr", 1);
 
-    await openTab(page, core, "system");
-    await page.getByLabel("Sprache").selectOption("fr");
+    // Drei Sprachen: Segment unter „Mein Konto“
+    await open(page, core, "/account");
+    await page.getByRole("radio", { name: "français" }).click();
+    await expect(page.getByRole("radiogroup", { name: "Langue" })).toBeVisible();
+    await open(page, core, "/settings");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Paramètres");
-    await expect(page.getByLabel("Langue")).toHaveValue("fr");
   } finally {
     await cleanup();
   }

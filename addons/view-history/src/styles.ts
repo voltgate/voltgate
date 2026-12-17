@@ -16,57 +16,66 @@ export const historyStyles = css`
     align-items: center;
     gap: var(--voltgate-space-2) var(--voltgate-space-3);
   }
+  .pager {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .title {
-    flex: 1;
-    min-width: 10rem;
     margin: 0;
-    font-size: var(--voltgate-font-size-md, 1rem);
+    font-size: var(--voltgate-font-size-md);
     font-weight: 600;
+  }
+  .page {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--voltgate-layout-touch);
+    min-height: var(--voltgate-layout-touch);
+    padding: 0;
+    border: 0;
+    border-radius: var(--voltgate-radius-control);
+    background: none;
+    color: var(--voltgate-color-muted);
+    cursor: pointer;
+  }
+  .page:hover {
+    background: var(--voltgate-color-neutral-subtle);
+  }
+  .page:focus-visible {
+    outline: 3px solid var(--voltgate-color-focus-ring);
+    outline-offset: 1px;
   }
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--voltgate-space-2);
+    gap: 6px;
   }
-  .chip {
-    font: inherit;
-    font-size: var(--voltgate-font-size-sm);
-    min-height: 32px;
-    padding: 0 var(--voltgate-space-3);
-    border: 1px solid var(--voltgate-color-border);
-    border-radius: var(--voltgate-radius-full);
-    background: var(--voltgate-color-surface);
-    color: var(--voltgate-color-text);
-    cursor: pointer;
-  }
-  .chip[aria-pressed="true"] {
-    border-color: var(--chip-color, var(--voltgate-color-primary));
-    box-shadow: inset 0 -3px 0 var(--chip-color, var(--voltgate-color-primary));
-  }
-  .chip:focus-visible,
-  select:focus-visible,
-  a:focus-visible {
-    outline: 2px solid var(--voltgate-color-primary);
-    outline-offset: 2px;
-  }
-  .totals {
+  .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-    gap: var(--voltgate-space-2) var(--voltgate-space-3);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
     margin: 0;
   }
-  .totals div {
+  .tiles div {
     display: grid;
   }
-  .totals dt,
+  .tiles dt,
   .hint {
     margin: 0;
     color: var(--voltgate-color-muted);
-    font-size: var(--voltgate-font-size-sm);
+    font-size: var(--voltgate-font-size-hint);
   }
-  .totals dd {
+  .tiles dd {
     margin: 0;
-    font-weight: 600;
+    font-size: var(--voltgate-font-size-stat);
+    font-weight: var(--voltgate-font-weight-heavy);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 899px) {
+    .tiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .bars {
     display: flex;
@@ -124,38 +133,6 @@ export const historyStyles = css`
     margin-right: var(--voltgate-space-1);
     border-radius: 2px;
     vertical-align: middle;
-  }
-  .table {
-    width: 100%;
-    overflow-x: auto;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--voltgate-font-size-sm);
-  }
-  th,
-  td {
-    padding: var(--voltgate-space-1) var(--voltgate-space-2);
-    border-bottom: 1px solid var(--voltgate-color-border);
-    text-align: left;
-    white-space: nowrap;
-  }
-  td.number,
-  th.number {
-    text-align: right;
-  }
-  select {
-    font: inherit;
-    min-height: 36px;
-    padding: 0 var(--voltgate-space-2);
-    border: 1px solid var(--voltgate-color-border);
-    border-radius: var(--voltgate-radius-sm);
-    background: var(--voltgate-color-surface);
-    color: var(--voltgate-color-text);
-  }
-  a.download {
-    color: var(--voltgate-color-primary);
   }
   .error {
     margin: 0;

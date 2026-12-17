@@ -5,7 +5,7 @@
     "rootDir": ".",
     "outDir": "../../node_modules/.tsbuild/ui"
   },
-  "include": ["src", "test"],
+  "include": ["src", "test", "tokens/*.json"],
   "references": [
     {
       "path": "../sdk"

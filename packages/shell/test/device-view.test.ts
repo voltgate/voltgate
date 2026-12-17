@@ -6,7 +6,7 @@ import {
   DatapointCache,
   mainEntry,
   valueText,
-} from "../src/pages/settings/device-view.js";
+} from "../src/pages/devices/device-view.js";
 
 function entry(
   capability: string,

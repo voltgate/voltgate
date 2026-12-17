@@ -30,6 +30,7 @@ function context(api: (path: string, init?: ViewApiInit) => unknown): ViewContex
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
     locale: () => "de",
     theme: () => "light",
+    timezone: () => "Europe/Berlin",
     onEnvChange: () => () => undefined,
   };
 }

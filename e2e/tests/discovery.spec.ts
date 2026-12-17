@@ -130,7 +130,7 @@ test("Vorschlag: Addon aus dem Marketplace installieren, dann das Gerät anlegen
 
     await suggestion.getByRole("button", { name: "Addon installieren" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByTestId("plan")).toContainText("Nimmt Dateien bis 1 MB an");
+    await expect(dialog).toContainText("Nimmt Dateien bis 1 MB an");
     await dialog.getByRole("button", { name: "Installieren" }).click();
     await saveRecognized(page, inbox);
   } finally {

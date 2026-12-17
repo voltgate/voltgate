@@ -1,18 +1,19 @@
-// Entscheidungs-Log: pro Zyklus Eingangswerte, Vorgaben und Entscheidungen mit übersetzter Begründung
+// Entscheidungs-Log (`#/settings/decisions`): pro Zyklus Zeit, Eingangswerte, Vorgaben und
+// Entscheidungen mit übersetzter Begründung als Tabelle, Filter nach Verbraucher
 import type {
   AppliedDirective,
   BatteryDecision,
   Decision,
   DecisionEntry,
-  DecisionList,
-  Site,
 } from "@voltgate/sdk/schema";
-import { formatValue } from "@voltgate/ui";
+import { formatValue, tableStyles } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
-import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { guarded } from "../../errors.js";
+import { SETTINGS_PATH } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
+import { currentTheme, EnvController } from "../../view-context.js";
+import { decisionText, loadDecisions } from "./decision-text.js";
 
 /** Höchstens so viele Einträge anzeigen (neueste zuerst) */
 const MAX_ROWS = 200;
@@ -27,6 +28,7 @@ export class DecisionLogPage extends LitElement {
   };
   static override styles = [
     pageStyles,
+    tableStyles,
     css`
       .toolbar {
         display: flex;
@@ -34,23 +36,15 @@ export class DecisionLogPage extends LitElement {
         align-items: center;
         gap: var(--voltgate-space-3);
       }
-      ol {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: var(--voltgate-space-3);
-      }
-      li.entry {
-        border-top: 1px solid var(--voltgate-color-border);
-        padding-top: var(--voltgate-space-2);
+      td.time {
+        white-space: nowrap;
       }
       .inputs {
         color: var(--voltgate-color-muted);
-        font-size: var(--voltgate-font-size-sm);
+        font-size: var(--voltgate-font-size-hint);
       }
       ul {
-        margin: var(--voltgate-space-1) 0 0;
+        margin: 0;
         padding-left: var(--voltgate-space-4);
       }
     `,
@@ -65,6 +59,7 @@ export class DecisionLogPage extends LitElement {
   constructor() {
     super();
     new StoreController(this);
+    new EnvController(this);
     this.entries = [];
     this.names = new Map();
     this.consumers = [];
@@ -78,19 +73,36 @@ export class DecisionLogPage extends LitElement {
   }
 
   override render() {
-    return html`<voltgate-card heading=${t("shell.control.decisions")}>
-      <div class="stack">
-        ${this.renderToolbar()}
-        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-        ${
-          this.entries.length === 0
-            ? html`<p class="hint">${t("shell.control.noDecisions")}</p>`
-            : html`<ol data-testid="decisions">
-                ${this.entries.slice(0, MAX_ROWS).map((e) => this.renderEntry(e))}
-              </ol>`
-        }
-      </div>
-    </voltgate-card>`;
+    return html`<voltgate-page-header
+        heading=${t("shell.control.decisions")}
+        back-href="#${SETTINGS_PATH}"
+        back-label=${t("shell.settings.title")}
+        theme=${currentTheme()}
+      ></voltgate-page-header>
+      <voltgate-card>
+        <div class="stack">
+          ${this.renderToolbar()}
+          ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+          ${this.entries.length === 0 ? html`<p class="hint">${t("shell.control.noDecisions")}</p>` : this.renderTable()}
+        </div>
+      </voltgate-card>`;
+  }
+
+  private renderTable() {
+    return html`<div class="table-wrap">
+      <table class="table" data-testid="decisions">
+        <thead>
+          <tr>
+            <th>${t("shell.control.column.time")}</th>
+            <th>${t("shell.control.column.inputs")}</th>
+            <th>${t("shell.control.column.decisions")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${this.entries.slice(0, MAX_ROWS).map((e) => this.renderEntry(e))}
+        </tbody>
+      </table>
+    </div>`;
   }
 
   private renderToolbar() {
@@ -99,7 +111,6 @@ export class DecisionLogPage extends LitElement {
       void this.load();
     };
     return html`<div class="toolbar">
-      <a href="#/settings/control">${t("shell.back")}</a>
       <label>
         ${t("shell.control.filter")}
         <select @change=${onFilter}>
@@ -117,16 +128,20 @@ export class DecisionLogPage extends LitElement {
     const time = new Date(entry.ts).toLocaleTimeString(store.i18n.locale);
     const repeats =
       entry.repeats > 0 ? ` · ${t("shell.control.repeats", { count: entry.repeats })}` : "";
-    return html`<li class="entry" data-cycle=${entry.cycle}>
-      <strong>${time}</strong
-      >${repeats}${entry.dryRun ? html` · <voltgate-badge variant="warning">dry-run</voltgate-badge>` : nothing}
-      <div class="inputs">${this.inputsText(entry)}</div>
-      <ul>
-        ${entry.directives.map((directive) => this.renderDirective(directive))}
-        ${entry.decisions.map((decision) => this.renderDecision(decision))}
-        ${entry.batteries.map((battery) => this.renderBattery(battery))}
-      </ul>
-    </li>`;
+    return html`<tr data-cycle=${entry.cycle}>
+      <td class="time">
+        <span class="strong">${time}</span>${repeats}
+        ${entry.dryRun ? html`<voltgate-badge variant="warning">dry-run</voltgate-badge>` : nothing}
+      </td>
+      <td class="inputs">${this.inputsText(entry)}</td>
+      <td>
+        <ul>
+          ${entry.directives.map((directive) => this.renderDirective(directive))}
+          ${entry.decisions.map((decision) => this.renderDecision(decision))}
+          ${entry.batteries.map((battery) => this.renderBattery(battery))}
+        </ul>
+      </td>
+    </tr>`;
   }
 
   /** „Vorgabe Strompreis für Heizstab: Einschalten bis 13:15 – Günstige Stunde …“ */
@@ -160,13 +175,9 @@ export class DecisionLogPage extends LitElement {
   }
 
   private renderDecision(decision: Decision) {
-    const name = this.nameOf(decision.consumer);
-    const action = t(`core.control.mode.${decision.action}`);
-    const value = decision.value === undefined ? "" : ` ${decision.value} A`;
     const marker = decision.changed ? "▶ " : "";
     return html`<li data-consumer=${decision.consumer}>
-      ${marker}<strong>${name}</strong>: ${action}${value} –
-      ${t(decision.reason.key, decision.reason.params)}
+      ${marker}<strong>${this.nameOf(decision.consumer)}</strong>: ${decisionText(decision)}
     </li>`;
   }
 
@@ -193,19 +204,12 @@ export class DecisionLogPage extends LitElement {
 
   /** Fehlergrenze: Log und Namen der Knoten laden */
   private async load(): Promise<void> {
-    try {
-      const query = this.consumer ? `?consumer=${encodeURIComponent(this.consumer)}` : "";
-      const [log, site] = await Promise.all([
-        api<DecisionList>(`/api/v1/control/decisions${query}`),
-        api<Site>("/api/v1/site"),
-      ]);
+    await guarded(this, async () => {
+      const { log, names, site } = await loadDecisions(this.consumer);
       this.entries = log.entries;
-      this.names = new Map(site.nodes.map((node) => [node.id, node.name]));
+      this.names = names;
       this.consumers = site.nodes.filter((n) => n.type === "consumer").map((n) => n.id);
-      this.error = "";
-    } catch (err) {
-      this.error = errorText(err);
-    }
+    });
   }
 }
 

@@ -1,11 +1,11 @@
-// Seite „Historie“: Zeitraum (Tag, Woche, Monat, Jahr) wählen und blättern; darunter das
-// Tagesdiagramm (nur beim Tag), die Energie als Balken und die Sitzungen der Verbraucher
+// Seite „Verlauf“: Zeitraum (Tag, Woche, Monat, Jahr) wählen und blättern; darunter das
+// Tagesdiagramm und der CSV-Export des Tages (nur beim Tag), die Energie und die Sitzungen
 import type { ConsumerList, EnergyReport, Period } from "@voltgate/sdk/schema";
 import { apiErrorText, LiveController, type ViewContext } from "@voltgate/sdk/view";
 import { html, LitElement, nothing } from "lit";
 import "../day.js";
 import "../energy.js";
-import { PERIODS, periodTitle, shiftDate } from "../model.js";
+import { csvKeys, dayCsvUrl, PERIODS, periodTitle, shiftDate } from "../model.js";
 import "../sessions.js";
 import { historyStyles } from "../styles.js";
 
@@ -37,17 +37,45 @@ export class HistoryPage extends LitElement {
     this.error = "";
   }
 
+  private offEnv: (() => void) | undefined;
+
   override connectedCallback(): void {
     super.connectedCallback();
+    this.offEnv = this.ctx.onEnvChange(() => this.requestUpdate());
     void this.load();
   }
 
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.offEnv?.();
+  }
+
   override render() {
-    return html`<div class="stack">
-      ${this.renderToolbar()}
-      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      ${this.report ? this.renderContent(this.report) : nothing}
-    </div>`;
+    return html`<voltgate-page-header
+        heading=${this.ctx.t("view-history.title")}
+        subtitle=${this.ctx.t("view-history.subtitle")}
+        theme=${this.ctx.theme()}
+        >${this.renderDayCsv()}</voltgate-page-header
+      >
+      <div class="stack">
+        ${this.renderToolbar()}
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${this.report ? this.renderContent(this.report) : nothing}
+      </div>`;
+  }
+
+  /** „Ganzen Tag als CSV“: alle Reihen des Tages im Minutentakt (nur beim Tag) */
+  private renderDayCsv() {
+    const report = this.report;
+    if (!report || report.period !== "day") return nothing;
+    const consumers = this.consumers.value?.consumers ?? [];
+    return html`<voltgate-button
+      slot="actions"
+      icon="download"
+      data-testid="day-csv"
+      href=${dayCsvUrl(report, csvKeys(consumers))}
+      >${this.ctx.t("view-history.dayCsv")}</voltgate-button
+    >`;
   }
 
   private renderContent(report: EnergyReport) {
@@ -85,19 +113,23 @@ export class HistoryPage extends LitElement {
 
   /** Blättern: vorheriger Zeitraum, Titel, nächster Zeitraum */
   private renderPager() {
-    const t = this.ctx.t;
     const title = this.report ? periodTitle(this.report.date, this.period, this.ctx.locale()) : "";
-    const button = (n: number, label: string, testid: string, text: string) =>
-      html`<voltgate-button
-        variant="secondary"
-        aria-label=${t(label)}
-        data-testid=${testid}
-        @click=${() => this.shift(n)}
-        >${text}</voltgate-button
-      >`;
-    return html`${button(-1, "view-history.previous", "previous", "‹")}
+    return html`<div class="pager">
+      ${this.pageButton(-1, "previous", "chev-l")}
       <h2 class="title" data-testid="period-title">${title}</h2>
-      ${button(1, "view-history.next", "next", "›")}`;
+      ${this.pageButton(1, "next", "chev-r")}
+    </div>`;
+  }
+
+  private pageButton(n: number, key: "previous" | "next", icon: string) {
+    return html`<button
+      class="page"
+      aria-label=${this.ctx.t(`view-history.${key}`)}
+      data-testid=${key}
+      @click=${() => this.shift(n)}
+    >
+      <voltgate-icon name=${icon} size="18"></voltgate-icon>
+    </button>`;
   }
 
   private select(period: Period): void {

@@ -110,6 +110,33 @@ describe("Historie über die API", () => {
     expect(csv.body).toContain("pump,Pumpe,");
   });
 
+  it("liefert die Messreihen eines Tages als CSV", async () => {
+    const { core: c, api } = await adminCore();
+    const start = simulateHour(c);
+    const query = `key=pv.power,grid.power&from=${start}&to=${start + 3_600_000}&resolution=1m`;
+    const csv = await api("GET", `/api/v1/history/series.csv?${query}`);
+    expect(csv.statusCode, csv.body).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.headers["content-disposition"]).toMatch(
+      /^attachment; filename="voltgate-series-\d{4}-\d{2}-\d{2}\.csv"$/,
+    );
+    const lines = csv.body.trimEnd().split("\r\n");
+    expect(lines[0]).toBe("time,pv.power,grid.power");
+    expect(lines.length).toBeGreaterThan(50);
+    expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:00,/);
+
+    const invalid = await api(
+      "GET",
+      `/api/v1/history/series.csv?key=pv.power&from=10&to=5&resolution=1m`,
+    );
+    expect(invalid.statusCode).toBe(422);
+    expect(invalid.json().code).toBe("range-invalid");
+
+    c.ctx.auth.publicRead = false;
+    const anonymous = await c.app.inject({ url: `/api/v1/history/series.csv?${query}` });
+    expect(anonymous.statusCode).toBe(401);
+  });
+
   it("prüft den Zeitraum einer Messreihe", async () => {
     const { api } = await adminCore();
     const res = await api(

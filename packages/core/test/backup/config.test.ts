@@ -79,6 +79,8 @@ describe("Backup der Konfiguration", () => {
     expect(backup).toMatchObject({ format: "voltgate-config", version: 1 });
     const hello = backup.addons.find((addon) => addon.id === "hello-worker");
     expect(String(hello?.settings.token)).toMatch(/^enc:v1:/);
+    // Ende des Probelaufs liegt über das Präfix `control.` im Export
+    expect(backup.settings["control.shadowEnded"]).toEqual(expect.any(Number));
 
     // Leere Datenbank, gleicher secret.key
     const b = await adminCore(a.core.ctx.config.dataDir);

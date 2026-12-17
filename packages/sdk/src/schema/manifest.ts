@@ -1,8 +1,9 @@
 // Manifest eines Addons (`voltgate-addon.json`); Inhalte über Pfade hinaus prüft `parseManifest`
-import Type, { type Static } from "typebox";
+import Type, { type Static, type TLiteral } from "typebox";
 import { VERSION_PATTERN } from "../internal/semver.js";
 import { CapabilityDef, CapabilityId } from "./capabilities.js";
 import { I18nKey, SettingsSchema, SETTING_KEY_PATTERN } from "./settings-schema.js";
+import { VIEW_ICON_NAMES } from "./view-icons.js";
 
 export const MANIFEST_FILE = "voltgate-addon.json";
 
@@ -118,15 +119,15 @@ export const ViewSlot = Type.Union([
 
 export type ViewSlot = Static<typeof ViewSlot>;
 
-/** Symbole der Navigation für Seiten (`page`) */
-export const ViewIcon = Type.Union([
-  Type.Literal("home"),
-  Type.Literal("list"),
-  Type.Literal("chart"),
-  Type.Literal("tree"),
-  Type.Literal("bolt"),
-  Type.Literal("star"),
-]);
+/** Literale aus einer festen Liste als Tupel, damit der statische Typ die Vereinigung der Werte bleibt */
+function literals<const T extends readonly string[]>(values: T) {
+  return values.map((value) => Type.Literal(value)) as unknown as {
+    -readonly [K in keyof T]: TLiteral<T[K]>;
+  };
+}
+
+/** Symbole der Navigation für Seiten (`page`): Icons von `voltgate-icon`, dazu der alte Name `tree` */
+export const ViewIcon = Type.Union(literals(VIEW_ICON_NAMES));
 export type ViewIcon = Static<typeof ViewIcon>;
 
 /**

@@ -10,3 +10,16 @@ export function errorText(err: unknown): string {
   }
   return err instanceof Error ? err.message : String(err);
 }
+
+/** Fehlergrenze einer Karte: Meldung leeren, Aktion ausführen, Fehler als Text in `error` */
+export async function guarded(
+  target: { error: string },
+  action: () => Promise<void>,
+): Promise<void> {
+  try {
+    target.error = "";
+    await action();
+  } catch (err) {
+    target.error = errorText(err);
+  }
+}

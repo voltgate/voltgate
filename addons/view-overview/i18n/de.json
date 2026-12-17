@@ -1,13 +1,57 @@
 {
   "name": "Übersicht",
-  "description": "Startseite mit dem Energiefluss der Anlage und den Karten anderer Addons",
+  "description": "Startseite mit Kennzahlen, Energiefluss, den geregelten Verbrauchern, dem heutigen Tag und den Karten anderer Addons",
   "nav": "Übersicht",
-  "flow": "Energiefluss",
-  "home": "Haus",
+  "subtitle": "{date} · {time}",
+  "kpis": "Kennzahlen",
+  "kpi": {
+    "pv": "PV",
+    "consumption": "Verbrauch",
+    "battery": "Batterie",
+    "grid": "Netz",
+    "note": {
+      "forecast": "Prognose heute {energy}",
+      "consumption": "Haus {home} · {name} {power}",
+      "charging": "lädt mit {power}",
+      "discharging": "entlädt mit {power}",
+      "idle": "ruht",
+      "export": "Einspeisung",
+      "import": "Bezug",
+      "exportPrice": "Einspeisung · {price}",
+      "importPrice": "Bezug · {price}"
+    }
+  },
+  "flow": {
+    "title": "Energiefluss",
+    "pv": "PV",
+    "grid": "Netz",
+    "consumption": "Verbrauch",
+    "battery": "Batterie",
+    "batterySoc": "Batterie {soc} %"
+  },
+  "status": {
+    "active": "Regelung aktiv",
+    "dryRun": "Probelauf"
+  },
   "noSite": "Noch keine Anlage eingerichtet. Ohne Netzanschluss im Anlagenbaum gibt es keinen Energiefluss.",
   "setupSite": "Anlage einrichten",
-  "soc": "{soc} %",
-  "dryRun": "Probelauf (dry-run): Die Regelung sendet keine Befehle.",
-  "shadow": "Schattenbetrieb seit {days} Tagen · Entscheidungen (24 h): {decisions}",
-  "guide": "Checkliste für den Umstieg"
+  "dryRun": "Probelauf",
+  "shadow": "Schattenbetrieb seit {days} Tagen",
+  "guide": "Checkliste für den Umstieg",
+  "active": {
+    "title": "Aktiv",
+    "all": "Alle Geräte",
+    "empty": "Noch keine geregelten Verbraucher.",
+    "mode": "Modus von {name}",
+    "others": "Außerdem an: {list}"
+  },
+  "today": {
+    "title": "Heute",
+    "until": "bis {time}",
+    "autarky": "Autarkie",
+    "pv": "PV-Erzeugung",
+    "consumption": "Verbrauch",
+    "gridImport": "Netzbezug",
+    "gridExport": "Einspeisung"
+  }
 }

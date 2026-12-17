@@ -130,7 +130,7 @@ test("Regelung: Modus-Umschalter in der Verbraucher-Seite und Entscheidungs-Log"
   await pump.getByRole("radio", { name: "Aus" }).click();
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 10_000 }).toBe(false);
 
-  await page.goto(`${core.url}/#/settings/control/decisions`);
+  await page.goto(`${core.url}/#/settings/decisions`);
   const log = page.getByTestId("decisions");
   await expect(log).toContainText("PV-Überschuss reicht");
   await expect(log.locator("li[data-consumer=pumpe]").first()).toContainText("Modus „Aus“");
@@ -139,8 +139,8 @@ test("Regelung: Modus-Umschalter in der Verbraucher-Seite und Entscheidungs-Log"
 test("Regelung: im dry-run schaltet der Simulator nicht", async ({ page, core }) => {
   await login(page, core, "/login");
   const { api, ids } = await plant(page, core);
-  await expect(page.getByTestId("dry-run-banner")).toBeVisible();
-  // Hinweis auf den Schattenbetrieb mit Link zur Checkliste für den Umstieg von evcc
+  await expect(page.getByTestId("control-status")).toHaveText("Probelauf");
+  // Unterzeile mit dem Schattenbetrieb und Link zur Checkliste für den Umstieg von evcc
   const shadow = page.getByTestId("shadow");
   await expect(shadow).toContainText("Schattenbetrieb seit 0 Tagen");
   await expect(shadow.getByRole("link", { name: "Checkliste für den Umstieg" })).toHaveAttribute(
@@ -181,7 +181,7 @@ test("Regelung: Ausfall des Netzzählers – sicherer Zustand und Banner", async
   await api.post(`/api/v1/addons/simulator/routes/fault/${ids.grid}`, { fault: "stale" });
   await expect.poll(() => switchOn(api, ids.dryer), { timeout: 15_000 }).toBe(false);
   expect(await switchOn(api, ids.pump)).toBe(true);
-  await page.goto(`${core.url}/#/a/view-overview`);
+  await page.goto(`${core.url}/#/overview`);
   await expect(page.getByTestId("pause-banner")).toContainText("Regelung pausiert: Netzzähler");
 
   // Daten kommen zurück: Banner verschwindet
@@ -206,4 +206,45 @@ test("Regelung: Handschaltung am Gerät mit Ablauf und „Jetzt Smart“", async
   await manual.getByRole("button", { name: "Jetzt Smart" }).click();
   await expect(manual).toHaveCount(0);
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 15_000 }).toBe(false);
+});
+
+test("Einstellungen: Probelauf mit Bestätigung beenden und wieder starten, Regelung bearbeiten", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/settings");
+  const card = page.getByTestId("control");
+  const dryRun = card.getByRole("switch", { name: "Probelauf (dry-run)" });
+  await expect(dryRun).toBeChecked();
+  await expect(card.getByTestId("shadow")).toContainText("Schattenbetrieb seit");
+
+  // Abbrechen lässt den Probelauf an
+  await dryRun.click();
+  const confirm = page.getByRole("dialog", { name: "Probelauf beenden?" });
+  await confirm.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dryRun).toBeChecked();
+
+  await dryRun.click();
+  await confirm.getByRole("button", { name: "Probelauf beenden" }).click();
+  await expect(dryRun).not.toBeChecked();
+  await expect(card.getByTestId("shadow")).toContainText("Schattenbetrieb beendet am");
+  await dryRun.click();
+  await expect(dryRun).toBeChecked();
+  await expect(card.getByTestId("shadow")).toContainText("Schattenbetrieb seit");
+
+  // Bearbeiten im Dialog; der Probelauf steht dort nicht
+  await card.getByRole("button", { name: "Bearbeiten" }).click();
+  const dialog = page.getByRole("dialog", { name: "Regelung bearbeiten" });
+  await expect(dialog.getByLabel("Probelauf (dry-run)")).toHaveCount(0);
+  await dialog.getByLabel("Takt der Regelung").fill("5");
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByTestId("fact-cycle")).toContainText("5 s");
+  await expect(dryRun).toBeChecked();
+
+  // Entscheidungen: „Alle anzeigen“ führt zum Log mit Zurück zu den Einstellungen
+  await page.getByRole("link", { name: "Alle anzeigen" }).click();
+  await expect(page).toHaveURL(/#\/settings\/decisions$/);
+  await page.getByRole("link", { name: "Einstellungen" }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/#\/settings$/);
 });

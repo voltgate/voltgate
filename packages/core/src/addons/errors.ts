@@ -29,7 +29,8 @@ export type AddonErrorCode =
   | "plan-conflict"
   | "up-to-date"
   | "checksum-mismatch"
-  | "package-mismatch";
+  | "package-mismatch"
+  | "addon-required";
 
 const STATUS: Partial<Record<AddonErrorCode, number>> = {
   "zip-invalid": 400,
@@ -53,6 +54,7 @@ const STATUS: Partial<Record<AddonErrorCode, number>> = {
   "catalog-invalid": 502,
   "checksum-mismatch": 502,
   "package-mismatch": 502,
+  "addon-required": 409,
 };
 
 /** Fehler der Addon-Verwaltung; ohne eigenen Status 422 (fachlich ungültig, ADR-033) */

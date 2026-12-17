@@ -28,6 +28,10 @@ export const pageStyles = css`
     display: grid;
     gap: var(--voltgate-space-4);
   }
+  /* Breite Inhalte (Tabellen) scrollen in ihrer Karte statt die Seite zu verbreitern */
+  .stack > * {
+    min-width: 0;
+  }
   form {
     display: grid;
     gap: var(--voltgate-space-3);

@@ -1,6 +1,6 @@
 {
   "name": "Consumers",
-  "description": "Consumers with mode, power, control reason, priority and parameters; plus a card for the overview",
+  "description": "Consumers with mode, power, control reason, priority and parameters",
   "nav": "Consumers",
   "title": "Consumers",
   "controlled": "Controlled (by priority)",
@@ -29,7 +29,6 @@
   "off": "Off",
   "unknown": "Unknown",
   "actions": "Strategies",
-  "cardTitle": "Consumers",
   "details": "Details",
   "manualUntil": "{state} (manual) · back to {mode} at {time}",
   "manualKeep": "{state} (manual) · kept until the next change",

@@ -1,159 +1,138 @@
-// Rahmen der Shell: Setup bzw. Anmeldung, sonst Kopfzeile, Navigation (unten bzw. links ab 900 px) und Seite.
-// Seiten kommen als Views (Slot `page`) unter `#/a/<addon>/<pfad>`; die erste ist die Startseite.
-import type { ViewIcon, ViewInfo } from "@voltgate/sdk/schema";
-import { css, html, LitElement } from "lit";
+// Rahmen der Shell: Setup bzw. Anmeldung, sonst Seitenleiste (ab 900 px) bzw. mobile Reiter und die Seite der
+// Route (routes.ts). Übersicht und Verlauf sind Pflicht-Views unter festen Routen, andere Seiten unter `#/a/…`.
+import type { AddonList, DeviceList } from "@voltgate/sdk/schema";
+import type { Theme } from "@voltgate/sdk/view";
+import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { viewStore } from "./addon-loader.js";
 import { api } from "./api.js";
 import { errorText } from "./errors.js";
 import { preferredLocale } from "./i18n.js";
+import { navModel, type NavModel } from "./nav.js";
+import { setSidebarCollapsed, setTheme, sidebarCollapsed } from "./preferences.js";
 import { navigate, RouteController } from "./router.js";
+import { resolveRoute, type Route } from "./routes.js";
 import { store, StoreController, t } from "./store.js";
+import { currentTheme, EnvController } from "./view-context.js";
+import { subscribe } from "./ws.js";
+import "./pages/addons/index.js";
+import "./pages/devices/index.js";
 import "./pages/login.js";
+import "./pages/more.js";
 import "./pages/setup.js";
+import "./pages/account/index.js";
 import "./pages/settings/index.js";
+import "./pages/users/index.js";
+import "./shell/mobile-nav.js";
+import "./shell/sidebar.js";
 import "./slot-host.js";
 
-interface NavItem {
-  path: string;
-  label: string;
-  icon: string;
-}
-
-const ICONS: Record<ViewIcon, string> = {
-  home: "⌂",
-  list: "≡",
-  chart: "▤",
-  tree: "◫",
-  bolt: "ϟ",
-  star: "★",
+/** Seiten der Shell; die Seiten lesen Unterpfade und Reiter selbst aus der Route */
+const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
+  devices: () => html`<voltgate-devices-page></voltgate-devices-page>`,
+  settings: () => html`<voltgate-settings-page></voltgate-settings-page>`,
+  users: () => html`<voltgate-users-page></voltgate-users-page>`,
+  account: () => html`<voltgate-account-page></voltgate-account-page>`,
+  addons: () => html`<voltgate-addons-page></voltgate-addons-page>`,
+  addon: () => html`<voltgate-addons-page></voltgate-addons-page>`,
 };
 
-const SETTINGS: NavItem = { path: "/settings", label: "shell.nav.settings", icon: "⚙" };
-
-/** Route einer Seite: `/a/<addon>` bzw. `/a/<addon>/<pfad>` */
-export function pagePath(view: Pick<ViewInfo, "addon" | "path">): string {
-  return `/a/${view.addon}${view.path ? `/${view.path}` : ""}`;
-}
-
-/** `/a/<addon>/<pfad>` → Addon und Pfad, sonst `undefined` */
-export function parsePagePath(path: string): { addon: string; path: string } | undefined {
-  const match = /^\/a\/([a-z][a-z0-9-]*)(?:\/([a-z0-9-]+))?\/?$/.exec(path);
-  return match ? { addon: match[1] ?? "", path: match[2] ?? "" } : undefined;
-}
+/** Addon der Pflicht-Views zu ihren festen Routen */
+const REQUIRED_PAGES: Partial<Record<Route["kind"], string>> = {
+  overview: "view-overview",
+  history: "view-history",
+};
 
 export class AppRoot extends LitElement {
-  static override properties = { error: { state: true } };
+  static override properties = {
+    error: { state: true },
+    countsError: { state: true },
+    collapsed: { state: true },
+    deviceCount: { state: true },
+    updateCount: { state: true },
+  };
   static override styles = css`
     :host {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto 1fr auto;
-      grid-template-areas: "header" "main" "nav";
+      grid-template-rows: 1fr auto;
+      grid-template-areas: "main" "nav";
       min-height: 100dvh;
       background: var(--voltgate-color-bg);
       color: var(--voltgate-color-text);
       font-family: var(--voltgate-font-family);
+      font-size: var(--voltgate-font-size-sm);
+      line-height: 1.45;
     }
-    header {
-      grid-area: header;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: var(--voltgate-space-3) var(--voltgate-space-4);
-      background: var(--voltgate-color-surface);
-      border-bottom: 1px solid var(--voltgate-color-border);
+    voltgate-sidebar {
+      display: none;
+      grid-area: side;
     }
-    header strong {
-      font-size: var(--voltgate-font-size-lg);
+    voltgate-mobile-nav {
+      grid-area: nav;
     }
     main {
       grid-area: main;
-      padding: var(--voltgate-space-4);
-      width: 100%;
-      max-width: 960px;
-      box-sizing: border-box;
-      margin: 0 auto;
-    }
-    nav {
-      grid-area: nav;
-      position: sticky;
-      bottom: 0;
-      display: flex;
-      justify-content: space-around;
-      background: var(--voltgate-color-surface);
-      border-top: 1px solid var(--voltgate-color-border);
-      padding-bottom: env(safe-area-inset-bottom);
-    }
-    nav a {
-      display: grid;
-      justify-items: center;
-      gap: 2px;
-      flex: 1 1 0;
       min-width: 0;
-      padding: var(--voltgate-space-2) var(--voltgate-space-1);
-      color: var(--voltgate-color-muted);
-      text-decoration: none;
-      font-size: var(--voltgate-font-size-sm);
-    }
-    /* Beschriftung kürzen statt die Seite zu verbreitern */
-    nav a .label {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    nav a .icon {
-      font-size: var(--voltgate-font-size-lg);
-    }
-    nav a[aria-current="page"] {
-      color: var(--voltgate-color-primary);
+      box-sizing: border-box;
+      padding: var(--voltgate-space-3) var(--voltgate-layout-gap);
     }
     .center {
       max-width: 420px;
       margin: 10vh auto 0;
       padding: var(--voltgate-space-4);
     }
-    .link {
-      background: none;
-      border: none;
-      color: var(--voltgate-color-primary);
-      font: inherit;
-      cursor: pointer;
+    .error {
+      color: var(--voltgate-color-danger);
     }
     @media (min-width: 900px) {
       :host {
-        grid-template-columns: 200px minmax(0, 1fr);
-        grid-template-rows: auto 1fr;
-        grid-template-areas: "header header" "nav main";
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto;
+        grid-template-areas: "side main";
       }
-      nav {
-        position: static;
-        flex-direction: column;
-        justify-content: flex-start;
-        border-top: none;
-        border-right: 1px solid var(--voltgate-color-border);
-        padding: var(--voltgate-space-3) 0;
+      voltgate-sidebar {
+        display: block;
       }
-      nav a {
-        grid-template-columns: 24px 1fr;
-        justify-items: start;
-        align-items: center;
-        gap: var(--voltgate-space-2);
-        flex: none;
-        padding: var(--voltgate-space-2) var(--voltgate-space-4);
-        font-size: var(--voltgate-font-size-md);
+      voltgate-mobile-nav {
+        display: none;
+      }
+      main {
+        padding: 0 var(--voltgate-layout-page-x) var(--voltgate-space-5);
       }
     }
   `;
   declare error: string;
+  declare countsError: string;
+  declare collapsed: boolean;
+  declare deviceCount: number;
+  declare updateCount: number;
   private readonly route = new RouteController(this);
-
   private readonly onViews = () => this.requestUpdate();
+  private stopAddons: (() => void) | undefined;
+  private countedKey: string | undefined;
 
   constructor() {
     super();
     new StoreController(this);
-    this.error = "";
+    new EnvController(this);
+    Object.assign(this, { error: "", countsError: "", deviceCount: 0, updateCount: 0 });
+    this.collapsed = sidebarCollapsed();
+    this.listen();
+  }
+
+  /** Ereignisse aus Seitenleiste, Seitenköpfen (auch in Views) und der Geräteseite */
+  private listen(): void {
+    this.addEventListener("voltgate-theme-toggle", () =>
+      setTheme(currentTheme() === "dark" ? "light" : "dark"),
+    );
+    this.addEventListener("voltgate-theme-set", (event) =>
+      setTheme((event as CustomEvent<{ theme: Theme }>).detail.theme),
+    );
+    this.addEventListener("voltgate-sidebar-collapse", (event) => {
+      this.collapsed = (event as CustomEvent<{ collapsed: boolean }>).detail.collapsed;
+      setSidebarCollapsed(this.collapsed);
+    });
+    this.addEventListener("voltgate-devices-changed", () => void this.loadCounts());
   }
 
   override connectedCallback(): void {
@@ -165,6 +144,7 @@ export class AppRoot extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     viewStore.removeEventListener("change", this.onViews);
+    this.stopAddons?.();
   }
 
   override render() {
@@ -175,64 +155,68 @@ export class AppRoot extends LitElement {
       </div>`;
     if (info.setupRequired)
       return html`<div class="center"><voltgate-setup-page></voltgate-setup-page></div>`;
-    if (info.session.scope === null || this.route.path === "/login") {
+    if (info.session.scope === null || this.route.path === "/login")
       return html`<div class="center"><voltgate-login-page></voltgate-login-page></div>`;
-    }
     if (!viewStore.loaded && !this.error) void this.loadViews();
-    return html`${this.renderHeader()}
-      <main>${this.renderPage()}</main>
-      <nav aria-label=${t("shell.appName")}>
-        ${this.nav().map((item) => this.renderNavItem(item))}
-      </nav>`;
+    return this.renderFrame(this.navModel());
   }
 
-  private renderHeader() {
-    const authenticated = store.info?.session.authenticated;
-    return html`<header>
-      <strong>${t("shell.appName")}</strong>
-      ${
-        authenticated
-          ? html`<button class="link" @click=${this.logout}>${t("shell.login.logout")}</button>`
-          : html`<a class="link" href="#/login">${t("shell.login.title")}</a>`
-      }
-    </header>`;
+  override updated(): void {
+    // Zähler bei jedem Routen- und Sitzungswechsel neu (es gibt kein WS-Thema für Geräte)
+    const key = `${store.info?.session.scope ?? ""} ${this.route.path}`;
+    if (this.countedKey === key) return;
+    this.countedKey = key;
+    void this.loadCounts();
   }
 
-  private nav(): NavItem[] {
-    const pages = viewStore.pages().map((view) => ({
-      path: pagePath(view),
-      label: view.label ?? view.element,
-      icon: view.icon ? ICONS[view.icon] : "•",
-    }));
-    return [...pages, SETTINGS];
-  }
-
-  private renderPage() {
+  private renderFrame(model: NavModel) {
     const path = this.route.path;
-    if (path.startsWith("/settings"))
-      return html`<voltgate-settings-page></voltgate-settings-page>`;
+    // Reiter erst mit den Views: sonst rückt „Mehr“ nach dem Laden unter dem Finger weiter
+    const tabs = viewStore.loaded || this.error ? model.mobile : [];
+    return html`<voltgate-sidebar
+        .model=${model}
+        path=${path}
+        ?collapsed=${this.collapsed}
+        theme=${currentTheme()}
+        ?authenticated=${store.info?.session.authenticated ?? false}
+      ></voltgate-sidebar>
+      <main>
+        ${this.countsError ? html`<p class="error" role="alert">${this.countsError}</p>` : nothing}
+        ${this.renderPage(resolveRoute(path), model)}
+      </main>
+      <voltgate-mobile-nav .items=${tabs} path=${path}></voltgate-mobile-nav>`;
+  }
+
+  private navModel(): NavModel {
+    return navModel({
+      scope: store.info?.session.scope ?? null,
+      pages: viewStore.loaded ? viewStore.pages() : [],
+      deviceCount: this.deviceCount,
+      updateCount: this.updateCount,
+    });
+  }
+
+  private renderPage(route: Route, model: NavModel) {
+    switch (route.kind) {
+      case "redirect":
+        navigate(route.to);
+        return nothing;
+      case "more":
+        return html`<voltgate-more-page .model=${model}></voltgate-more-page>`;
+      case "login":
+        return nothing;
+      default:
+        return SHELL_PAGES[route.kind]?.() ?? this.renderViewPage(route);
+    }
+  }
+
+  /** Seite aus einer View (Slot `page`); Pflicht-Views unter ihren festen Routen */
+  private renderViewPage(route: Route) {
     if (this.error) return html`<p role="alert">${this.error}</p>`;
     if (!viewStore.loaded) return html`<p>${t("shell.loading")}</p>`;
-    const page = parsePagePath(path);
-    if (page)
-      return html`<voltgate-slot
-        name="page"
-        addon=${page.addon}
-        path=${page.path}
-      ></voltgate-slot>`;
-    // Startseite: erste Seite, ohne Seiten die Einstellungen
-    const start = viewStore.pages()[0];
-    navigate(start ? pagePath(start) : "/settings");
-    return html``;
-  }
-
-  private renderNavItem(item: NavItem) {
-    const path = this.route.path;
-    const active = path === item.path || path.startsWith(`${item.path}/`);
-    return html`<a href="#${item.path}" aria-current=${active ? "page" : "false"}>
-      <span class="icon" aria-hidden="true">${item.icon}</span
-      ><span class="label">${t(item.label)}</span>
-    </a>`;
+    const addon = route.kind === "addon-page" ? route.addon : (REQUIRED_PAGES[route.kind] ?? "");
+    const path = route.kind === "addon-page" ? route.path : "";
+    return html`<voltgate-slot name="page" addon=${addon} path=${path}></voltgate-slot>`;
   }
 
   private viewsLoading = false;
@@ -244,10 +228,28 @@ export class AppRoot extends LitElement {
     try {
       await viewStore.refresh();
       viewStore.watch((err) => (this.error = errorText(err)));
+      // Updates ändern sich mit dem Zustand der Addons
+      this.stopAddons ??= subscribe("addons", () => void this.loadCounts());
     } catch (err) {
       this.error = t("shell.loadFailed", { message: errorText(err) });
     } finally {
       this.viewsLoading = false;
+    }
+  }
+
+  /** Fehlergrenze der Zähler (nur Admin): Geräte und verfügbare Updates */
+  private async loadCounts(): Promise<void> {
+    if (store.info?.session.scope !== "admin") return;
+    try {
+      const [devices, addons] = await Promise.all([
+        api<DeviceList>("/api/v1/devices"),
+        api<AddonList>("/api/v1/addons"),
+      ]);
+      this.deviceCount = devices.devices.length;
+      this.updateCount = addons.addons.filter((addon) => addon.update !== null).length;
+      this.countsError = "";
+    } catch (err) {
+      this.countsError = t("shell.loadFailed", { message: errorText(err) });
     }
   }
 
@@ -258,15 +260,6 @@ export class AppRoot extends LitElement {
       await store.refresh();
     } catch (err) {
       this.error = t("shell.loadFailed", { message: errorText(err) });
-    }
-  }
-
-  private async logout(): Promise<void> {
-    try {
-      await api("/api/v1/auth/logout", { method: "POST" });
-      await store.refresh();
-    } catch (err) {
-      this.error = errorText(err);
     }
   }
 }

@@ -1,14 +1,35 @@
 // @voltgate/ui: Lit-Komponenten, die nur Theme-Tokens (CSS-Variablen --voltgate-*) verwenden
 export { defineElement } from "./define.js";
 export { formatValue, type FormattedValue } from "./format.js";
+export { VoltgateAvatar } from "./voltgate-avatar.js";
 export { VoltgateBadge, type BadgeVariant } from "./voltgate-badge.js";
 export { VoltgateBanner, type BannerVariant } from "./voltgate-banner.js";
-export { VoltgateButton, type ButtonVariant } from "./voltgate-button.js";
+export { VoltgateButton, type ButtonSize, type ButtonVariant } from "./voltgate-button.js";
 export { VoltgateCard } from "./voltgate-card.js";
+export { VoltgateChip } from "./voltgate-chip.js";
+export { FUNCTION_TONES, VoltgateDeviceRow, type DeviceFunction } from "./voltgate-device-row.js";
+export { VoltgateDialog } from "./voltgate-dialog.js";
+export {
+  ICON_NAMES,
+  ICONS,
+  LEGACY_VIEW_ICONS,
+  iconShapes,
+  type IconName,
+  type IconShape,
+} from "./icons.js";
+export { iconParts, VoltgateIcon } from "./voltgate-icon.js";
+export { VoltgateKpi, type KpiVariant } from "./voltgate-kpi.js";
 export { VoltgateChart, chartConfig, type ChartInput, type ChartSeries } from "./voltgate-chart.js";
 export { VoltgateModeSwitch, type ModeOption } from "./voltgate-mode-switch.js";
+export { VoltgatePageHeader } from "./voltgate-page-header.js";
+export { VoltgateSearch } from "./voltgate-search.js";
 export { VoltgateSortableList, type ReorderDetail } from "./voltgate-sortable-list.js";
 export { VoltgateStrategyTarget } from "./voltgate-strategy-target.js";
+export { VoltgateTabs, type TabLink } from "./voltgate-tabs.js";
+export { tableStyles } from "./table-styles.js";
+export { setUiTexts, uiTexts, type UiTexts } from "./texts.js";
+export { toneColor } from "./tone.js";
+export { VoltgateToggle } from "./voltgate-toggle.js";
 export { VoltgateValue } from "./voltgate-value.js";
 export {
   VoltgateForm,

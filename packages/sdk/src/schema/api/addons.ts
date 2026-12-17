@@ -59,6 +59,10 @@ export const AddonInfo = Type.Object({
   /** Aktivieren nur mit `confirm: true` (Berechtigungen `history` oder `upload`) */
   confirmRequired: Type.Boolean(),
   hasSettings: Type.Boolean(),
+  /** Fester Bestandteil von voltgate (Übersicht, Verlauf): lässt sich weder deaktivieren noch entfernen */
+  required: Type.Boolean(),
+  /** Ids der Strategien aus dem Manifest, auch bei inaktiven Addons (Reiter „Strategien“) */
+  strategies: Type.Array(Type.String()),
   status: AddonStatus,
 });
 export type AddonInfo = Static<typeof AddonInfo>;

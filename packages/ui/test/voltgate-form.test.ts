@@ -2,6 +2,7 @@ import type { SettingsSchema } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import "../src/index.js";
 import type { VoltgateForm } from "../src/voltgate-form.js";
+import type { VoltgateToggle } from "../src/voltgate-toggle.js";
 
 const SCHEMA: SettingsSchema = {
   groups: [{ id: "connection", label: "demo.group.connection" }],
@@ -85,10 +86,14 @@ describe("voltgate-form", () => {
     const form = await mount();
     expect(field(form, "host")).not.toBeNull();
     expect(field(form, "token")).toBeNull();
-    const cloud = control<HTMLInputElement>(form, "cloud");
-    cloud.checked = true;
-    cloud.dispatchEvent(new Event("change"));
+    const cloud = control<VoltgateToggle>(form, "cloud");
+    expect(cloud.tagName).toBe("VOLTGATE-TOGGLE");
+    const changes: unknown[] = [];
+    form.addEventListener("voltgate-change", (e) => changes.push((e as CustomEvent).detail));
+    cloud.click();
     await form.updateComplete;
+    expect(form.value.cloud).toBe(true);
+    expect(changes).toEqual([{ key: "cloud", value: true }]);
     expect(field(form, "token")).not.toBeNull();
     expect(field(form, "host")).toBeNull();
   });

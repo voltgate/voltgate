@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.20"
+    "version": "1.0.0-beta.26"
   },
   "components": {
     "securitySchemes": {
@@ -36,6 +36,7 @@
                     "api",
                     "setupRequired",
                     "publicRead",
+                    "timezone",
                     "session"
                   ],
                   "properties": {
@@ -52,6 +53,10 @@
                     },
                     "publicRead": {
                       "type": "boolean"
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "description": "Zeitzone der Anlage (IANA) aus den Systemeinstellungen"
                     },
                     "session": {
                       "type": "object",
@@ -3369,6 +3374,8 @@
                           "permissions",
                           "confirmRequired",
                           "hasSettings",
+                          "required",
+                          "strategies",
                           "status"
                         ],
                         "properties": {
@@ -3585,6 +3592,15 @@
                           },
                           "hasSettings": {
                             "type": "boolean"
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "strategies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           },
                           "status": {
                             "type": "object",
@@ -3880,6 +3896,8 @@
                         "permissions",
                         "confirmRequired",
                         "hasSettings",
+                        "required",
+                        "strategies",
                         "status"
                       ],
                       "properties": {
@@ -4096,6 +4114,15 @@
                         },
                         "hasSettings": {
                           "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "strategies": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         },
                         "status": {
                           "type": "object",
@@ -4459,6 +4486,8 @@
                     "permissions",
                     "confirmRequired",
                     "hasSettings",
+                    "required",
+                    "strategies",
                     "status"
                   ],
                   "properties": {
@@ -4675,6 +4704,15 @@
                     },
                     "hasSettings": {
                       "type": "boolean"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "strategies": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "status": {
                       "type": "object",
@@ -5204,6 +5242,8 @@
                     "permissions",
                     "confirmRequired",
                     "hasSettings",
+                    "required",
+                    "strategies",
                     "status"
                   ],
                   "properties": {
@@ -5420,6 +5460,15 @@
                     },
                     "hasSettings": {
                       "type": "boolean"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "strategies": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "status": {
                       "type": "object",
@@ -11138,6 +11187,8 @@
                           "permissions",
                           "confirmRequired",
                           "hasSettings",
+                          "required",
+                          "strategies",
                           "status"
                         ],
                         "properties": {
@@ -11354,6 +11405,15 @@
                           },
                           "hasSettings": {
                             "type": "boolean"
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "strategies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           },
                           "status": {
                             "type": "object",
@@ -11705,6 +11765,8 @@
                           "permissions",
                           "confirmRequired",
                           "hasSettings",
+                          "required",
+                          "strategies",
                           "status"
                         ],
                         "properties": {
@@ -11921,6 +11983,15 @@
                           },
                           "hasSettings": {
                             "type": "boolean"
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "strategies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           },
                           "status": {
                             "type": "object",
@@ -12280,6 +12351,8 @@
                     "permissions",
                     "confirmRequired",
                     "hasSettings",
+                    "required",
+                    "strategies",
                     "status"
                   ],
                   "properties": {
@@ -12496,6 +12569,15 @@
                     },
                     "hasSettings": {
                       "type": "boolean"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "strategies": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "status": {
                       "type": "object",
@@ -19047,6 +19129,7 @@
                   "required": [
                     "dryRun",
                     "since",
+                    "endedAt",
                     "days",
                     "decisions",
                     "guide"
@@ -19065,6 +19148,17 @@
                         }
                       ],
                       "description": "Beginn des laufenden Probelaufs [ms], ohne Probelauf null"
+                    },
+                    "endedAt": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Ende des letzten Probelaufs [ms], solange keiner läuft"
                     },
                     "days": {
                       "type": "integer",
@@ -32162,6 +32256,201 @@
         }
       }
     },
+    "/api/v1/history/series.csv": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "description": "Schlüssel, kommagetrennt"
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "description": "Beginn [ms]"
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "description": "Ende (exklusiv) [ms]"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "1m"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "15m"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "1d"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "resolution",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "read",
+        "responses": {
+          "200": {
+            "description": "text/csv",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "description": "text/csv"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/backup/config": {
       "get": {
         "tags": [
@@ -34347,7 +34636,37 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "list"
+                                  "bolt"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sun"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "battery"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grid"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "plug"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "car"
                                 ]
                               },
                               {
@@ -34359,19 +34678,457 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "tree"
+                                  "addons"
                                 ]
                               },
                               {
                                 "type": "string",
                                 "enum": [
-                                  "bolt"
+                                  "users"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "user"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sliders"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pin"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clock"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "layers"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "door"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "thermo"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "washer"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "dish"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "lamp"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "snow"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "drop"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "flame"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "monitor"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "radiator"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "fan"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "gauge"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tag"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cloud"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cloudsun"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "shield"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "check"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "plus"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "minus"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "search"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chev-r"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chev-l"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chev-d"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chev-u"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "arrow-r"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "arrow-u"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "arrow-d"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "lock"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unlock"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "eye"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "key"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "download"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "upload"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "refresh"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "power"
                                 ]
                               },
                               {
                                 "type": "string",
                                 "enum": [
                                   "star"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "store"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "wifi"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "more"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "x"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "info"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "alert"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "grip"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "logout"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "globe"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "calendar"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "list"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tiles"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "fuse"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sparkle"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "code"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "moon"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tablet"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "phone"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "edit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "trash"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "filter"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "link"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "bell"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "leaf"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pause"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sort"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "menu"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "panel-l"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "panel-r"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "box"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "map"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stairs"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tree"
                                 ]
                               }
                             ]

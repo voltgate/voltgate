@@ -87,9 +87,15 @@ function objectText(schema, ctx) {
   return ctx.seen?.get(JSON.stringify(schema)) ?? "Objekt";
 }
 
+/** Ab so vielen festen Werten nennt die Tabelle nur die Anzahl; die Beschreibung verweist auf die Liste */
+const MAX_LISTED_VALUES = 12;
+
 function unionText(schema, ctx) {
-  if (schema.anyOf.every((option) => option.const !== undefined))
+  if (schema.anyOf.every((option) => option.const !== undefined)) {
+    if (schema.anyOf.length > MAX_LISTED_VALUES)
+      return `einer von ${schema.anyOf.length} festen Werten`;
     return schema.anyOf.map((option) => code(option.const)).join(", ");
+  }
   return schema.anyOf.map((option) => typeText(option, ctx)).join(" oder ");
 }
 

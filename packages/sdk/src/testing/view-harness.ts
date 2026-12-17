@@ -18,6 +18,8 @@ export interface ViewContextOptions {
   api?: ApiResponder | Record<string, unknown>;
   locale?: string;
   theme?: Theme;
+  /** Zeitzone der Anlage; Standard `Europe/Berlin` */
+  timezone?: string;
   /** Flache Texte (`<addon>.key` → Text); ohne: Schlüssel mit Parametern als JSON */
   messages?: Messages;
   /** Snapshot je WS-Thema, den ein neues Abo sofort bekommt */
@@ -56,6 +58,7 @@ export function createViewContext(options: ViewContextOptions = {}): FakeViewCon
     t: (key, params) => translateKey(options.messages, env.locale, key, params),
     locale: () => env.locale,
     theme: () => env.theme,
+    timezone: () => options.timezone ?? "Europe/Berlin",
     ...apiParts(responder(options.api)),
     ...liveParts(new Set(), options.live),
     ...envParts(env, new Set()),

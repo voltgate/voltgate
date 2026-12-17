@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import { formText } from "../form.js";
 import { errorText } from "../errors.js";
 import { navigate } from "../router.js";
+import { START_PATH } from "../routes.js";
 import { store, StoreController, t } from "../store.js";
 import { pageStyles } from "../styles.js";
 
@@ -51,7 +52,7 @@ export class SetupPage extends LitElement {
     try {
       await api("/api/v1/auth/setup", { method: "POST", body: { password } });
       await store.refresh();
-      navigate("/");
+      navigate(START_PATH);
     } catch (err) {
       this.error = errorText(err);
     } finally {

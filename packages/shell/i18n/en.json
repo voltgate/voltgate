@@ -1,7 +1,19 @@
 {
   "appName": "voltgate",
   "nav": {
-    "settings": "Settings"
+    "overview": "Overview",
+    "history": "History",
+    "devices": "Devices",
+    "users": "Users",
+    "addons": "Addons",
+    "settings": "Settings",
+    "more": "More",
+    "run": "Operation",
+    "admin": "Administration",
+    "label": "Navigation",
+    "tabs": "Tabs",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar"
   },
   "loading": "Loading …",
   "loadFailed": "Loading failed: {message}",
@@ -22,14 +34,7 @@
   },
   "settings": {
     "title": "Settings",
-    "tabs": {
-      "security": "Security",
-      "devices": "Devices",
-      "addons": "Addons",
-      "system": "System",
-      "control": "Control",
-      "marketplace": "Marketplace"
-    }
+    "subtitle": "Control and system · applies to the whole house"
   },
   "security": {
     "password": "Change password",
@@ -40,48 +45,50 @@
     "change": "Change password",
     "publicRead": "Read without signing in",
     "publicReadHint": "Overview and values are visible in the home network without a password. Changes always require signing in.",
-    "tokens": "API tokens",
     "tokensHint": "For Home Assistant, scripts and other programs (header “Authorization: Bearer …”).",
     "tokenName": "Name",
     "tokenScope": "Permission",
     "create": "Create token",
     "created": "New token – shown only now:",
     "revoke": "Revoke",
-    "noTokens": "No tokens created.",
-    "lastUsed": "last used {time}",
-    "neverUsed": "never used"
+    "noTokens": "No tokens created."
   },
   "system": {
-    "info": "Information",
     "version": "Version",
-    "api": "API",
-    "uptime": "Uptime",
+    "uptime": {
+      "label": "Uptime",
+      "days": "{days} days {hours} h",
+      "day": "1 day {hours} h",
+      "hours": "{hours} h {minutes} min",
+      "minutes": "{minutes} min"
+    },
     "logs": "Logs",
     "refresh": "Refresh",
     "noLogs": "No entries.",
-    "general": "General",
-    "saved": "Saved."
+    "saved": "Saved.",
+    "title": "System",
+    "versionValue": "{version} · API {api}",
+    "showLogs": "Show"
   },
   "theme": {
     "label": "Appearance",
     "auto": "Automatic",
     "light": "Light",
-    "dark": "Dark"
+    "dark": "Dark",
+    "toggle": "Light or dark"
   },
   "language": "Language",
   "save": "Save",
   "back": "Back",
   "cancel": "Cancel",
   "addons": {
-    "title": "Installed addons",
     "empty": "No addons installed yet.",
     "enabled": "Active",
     "enable": "Enable",
     "settings": "Settings",
-    "settingsOf": "Settings: {name}",
     "saved": "Saved.",
-    "remove": "Delete",
-    "removeTitle": "Delete {name}?",
+    "remove": "Remove",
+    "removeTitle": "Remove {name}?",
     "removeIntro": "The addon and its settings will be removed.",
     "confirmTitle": "Enable {name}?",
     "confirmIntro": "The addon gets these permissions:",
@@ -94,7 +101,51 @@
     "updated": "{name} was updated from {previous} to {version}.",
     "update": "Update to {version}",
     "updateTitle": "Update {name}?",
-    "channel": "Channel"
+    "channel": "Channel",
+    "pageTitle": "Addons",
+    "subtitle": "Extend devices, functions and views",
+    "tabs": {
+      "installed": "Installed",
+      "marketplace": "Marketplace",
+      "strategies": "Strategies",
+      "catalogs": "Catalogs"
+    },
+    "checkUpdates": "Check for updates",
+    "updateOne": "1 update available:",
+    "updateMany": "{count} updates available:",
+    "updateNow": "Update",
+    "updateBadge": "Update {version}",
+    "column": {
+      "addon": "Addon",
+      "origin": "Origin",
+      "version": "Version",
+      "devices": "Devices",
+      "enabled": "Active"
+    },
+    "category": {
+      "device": "Devices & services",
+      "function": "Functions",
+      "view": "Views",
+      "locale": "Languages"
+    },
+    "origin": {
+      "bundled": "Bundled",
+      "local": "Local",
+      "official": "Official",
+      "community": "Community",
+      "third-party": "Third party"
+    },
+    "required": "built-in",
+    "deviceOne": "1 device",
+    "deviceMany": "{count} devices",
+    "status": "Status",
+    "versionTitle": "Version",
+    "installedVersion": "Installed",
+    "available": "Available",
+    "permissions": "Permissions",
+    "noPermissions": "No special permissions.",
+    "removeCard": "Remove",
+    "notFound": "This addon is not installed."
   },
   "devices": {
     "title": "Devices",
@@ -152,11 +203,8 @@
   },
   "control": {
     "title": "Control",
-    "saved": "Saved.",
     "decisions": "Decision log",
     "noDecisions": "No decisions yet.",
-    "dryRunActive": "Dry run active: control decides and logs, but sends no commands.",
-    "cycle": "Cycles: {count} · last duration {duration} ms · skipped {skipped}",
     "filter": "Consumer",
     "allConsumers": "All",
     "refresh": "Refresh",
@@ -167,12 +215,6 @@
       "available": "available {value}",
       "battery": "Battery {value} ({soc} %)"
     },
-    "strategies": "Strategies",
-    "noStrategies": "No strategy active. Strategies come from function add-ons, e.g. “Electricity price strategy”.",
-    "strategiesHint": "If directives for the same device conflict, the strategy higher up wins. A consumer's on/off mode always takes precedence.",
-    "moveStrategy": "Change strategy priority",
-    "strategyTargets": "{count} targets active",
-    "strategyStopped": "Add-on not running",
     "directive": {
       "text": "Directive {strategy} for {target}: {action} until {time}",
       "force-on": "Switch on",
@@ -183,20 +225,48 @@
         "hold": "Hold battery",
         "charge": "Charge battery from grid"
       }
+    },
+    "edit": "Edit",
+    "editTitle": "Edit control",
+    "recent": "Decisions (24 h)",
+    "showAll": "Show all",
+    "shadowSince": "Shadow mode since {date}.",
+    "shadowEnded": "Shadow mode ended on {date}.",
+    "endDryRunTitle": "End the dry run?",
+    "endDryRunBody": "From now on voltgate switches your devices according to control and strategies.",
+    "endDryRun": "End dry run",
+    "facts": {
+      "cycle": "Cycle",
+      "cycleValue": "{seconds} s",
+      "duration": "last run {ms} ms",
+      "skipped": "{count} skipped",
+      "stale": "Without grid values",
+      "staleValue": "safe state per device after {seconds} s",
+      "startup": "After restart",
+      "startupValue": "switching only after {count} cycles",
+      "manual": "Manual switching (default)",
+      "manualValue": "Mode expires at 00:00 · wallboxes: kept"
+    },
+    "column": {
+      "time": "Time",
+      "inputs": "Inputs",
+      "decisions": "Decisions"
     }
   },
   "backup": {
     "title": "Backup",
-    "hint": "The configuration contains the site, devices, add-ons and settings. Secrets stay encrypted and can only be opened with the key of this installation (secret.key).",
-    "export": "Export configuration",
-    "history": "Download history",
-    "import": "Import configuration",
+    "hint": "Devices, site, addons and settings. Secrets stay encrypted.",
+    "export": "Export",
+    "history": "History",
+    "import": "Import",
     "preview": "The backup contains {nodes} nodes and {devices} devices. Importing replaces site, devices and settings.",
     "missing": "Missing add-ons (their devices are skipped): {addons}",
     "secrets": "The secrets cannot be opened with the key of this installation. Credentials must be entered again.",
     "apply": "Import now",
     "restart": "Imported. Restart voltgate to apply the configuration.",
-    "invalidFile": "The file is not valid JSON."
+    "invalidFile": "The file is not valid JSON.",
+    "importTitle": "Import configuration",
+    "file": "Backup file (JSON)"
   },
   "update": {
     "title": "Update",
@@ -215,10 +285,10 @@
       "installing": "Installing {version} …",
       "verifying": "{version} is starting, waiting for it to report healthy …",
       "done": "Updated to {version}."
-    }
+    },
+    "notesOf": "Release notes {version}"
   },
   "marketplace": {
-    "title": "Find addons",
     "catalogs": "Catalogs",
     "refresh": "Reload catalogs",
     "state": {
@@ -236,13 +306,7 @@
     "add": "Add",
     "search": "Search",
     "category": "Category",
-    "allCategories": "All categories",
-    "categories": {
-      "device": "Devices",
-      "function": "Functions",
-      "view": "Views",
-      "locale": "Language packs"
-    },
+    "allCategories": "All",
     "channel": "Channel",
     "channels": {
       "stable": "Stable",
@@ -263,8 +327,57 @@
       "install": "{id} {version} will be installed ({tier})",
       "update": "{id} will be updated from {previous} to {version} ({tier})",
       "enable": "{id} {version} will be enabled",
-      "requiredBy": "– installed for {requiredBy}"
+      "requiredBy": "Installed for {requiredBy}"
     },
-    "done": "{name} is installed and enabled."
+    "done": "{name} is installed and enabled.",
+    "searchPlaceholder": "Search addons, e.g. inverter",
+    "catalogLine": "Catalog {name}",
+    "installAndEnable": "Install and enable",
+    "whatHappens": "What happens",
+    "mayDo": "The addon may",
+    "noPermissions": "No special permissions",
+    "noDependencies": "No other addons needed",
+    "versionOf": "Version {version}"
+  },
+  "user": {
+    "admin": "Admin",
+    "role": "Admin",
+    "anonymous": "Not signed in",
+    "readOnly": "Read only"
+  },
+  "house": {
+    "chip": "Home"
+  },
+  "close": "Close",
+  "more": {
+    "appearance": "Appearance"
+  },
+  "strategies": {
+    "title": "Order",
+    "empty": "No strategy installed. Strategies come from function addons, e.g. “Strategy electricity price”.",
+    "hint": "If rules for the same device contradict each other, the upper strategy wins. A device's mode On or Off always comes first.",
+    "move": "Change strategy priority",
+    "targets": "{count} targets active",
+    "stopped": "Addon not running",
+    "inactive": "Addon inactive",
+    "enabled": "{name} active"
+  },
+  "users": {
+    "subtitle": "Who uses voltgate and what they may switch",
+    "anonymous": "Without login",
+    "tokens": "Programs (API tokens)",
+    "addToken": "Token",
+    "tokenTitle": "New token",
+    "done": "Done",
+    "lastUsed": "last used {time}",
+    "neverUsed": "never used",
+    "revokeTitle": "Revoke token “{name}”?",
+    "revokeBody": "Programs using this token lose access."
+  },
+  "account": {
+    "title": "My account",
+    "subtitle": "for every user",
+    "role": "Role",
+    "colors": "Colors"
   }
 }

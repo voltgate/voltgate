@@ -2,13 +2,45 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api.js";
 import { errorText } from "../src/errors.js";
 import { formText } from "../src/form.js";
-import { permissionTexts } from "../src/pages/settings/permissions.js";
-import { formatUptime } from "../src/pages/settings/system.js";
+import { permissionTexts } from "../src/pages/addons/permissions.js";
+import { latestDecisions } from "../src/pages/settings/decisions-card.js";
+import { formatUptimeShort } from "../src/pages/settings/system-card.js";
+import { relativeTime } from "../src/relative-time.js";
 
 describe("Shell-Hilfen", () => {
-  it("formatiert die Laufzeit", () => {
-    expect(formatUptime(59)).toBe("00:00:59");
-    expect(formatUptime(3 * 86400 + 4 * 3600 + 5 * 60 + 6)).toBe("3 d 04:05:06");
+  it("formatiert die Laufzeit kurz", () => {
+    const fake = (key: string, params?: Record<string, string | number>) =>
+      `${key.split(".").pop()}:${Object.values(params ?? {}).join(",")}`;
+    expect(formatUptimeShort(59, fake)).toBe("minutes:0");
+    expect(formatUptimeShort(3 * 3600 + 12 * 60, fake)).toBe("hours:3,12");
+    expect(formatUptimeShort(86400 + 3600, fake)).toBe("day:1,1");
+    expect(formatUptimeShort(12 * 86400 + 4 * 3600 + 59, fake)).toBe("days:12,4");
+  });
+
+  it("schreibt relative Zeiten in der größten passenden Einheit", () => {
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    expect(relativeTime(now - 20_000, now, "de")).toBe("jetzt");
+    expect(relativeTime(now - 5 * 60_000, now, "de")).toBe("vor 5 Minuten");
+    expect(relativeTime(now - 3 * 3_600_000, now, "en")).toBe("3 hours ago");
+    expect(relativeTime(now - 86_400_000, now, "de")).toBe("gestern");
+    expect(relativeTime(now - 40 * 86_400_000, now, "en")).toBe("last month");
+  });
+
+  it("nimmt für die Karte „Entscheidungen“ die neuesten geänderten Entscheidungen", () => {
+    const reason = { key: "r" };
+    const decision = (consumer: string, changed: boolean) => ({
+      ...{ consumer, action: "on" as const, changed, reason },
+    });
+    const entry = (ts: number, decisions: ReturnType<typeof decision>[]) =>
+      ({ ts, decisions }) as never;
+    const items = latestDecisions(
+      [entry(3, [decision("a", true), decision("b", false)]), entry(2, [decision("c", true)])],
+      2,
+    );
+    expect(items.map((item) => [item.ts, item.consumer])).toEqual([
+      [3, "a"],
+      [2, "c"],
+    ]);
   });
 
   it("liest Textfelder aus FormData", () => {

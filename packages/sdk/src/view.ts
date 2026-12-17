@@ -7,6 +7,7 @@ import type { SettingValue } from "./schema/settings-schema.js";
 import type { SiteNode } from "./schema/site.js";
 
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 
 export type Theme = "light" | "dark";
 
@@ -51,6 +52,8 @@ export interface ViewContext {
   readonly t: (key: string, params?: Record<string, string | number>) => string;
   readonly locale: () => string;
   theme(): Theme;
+  /** Zeitzone der Anlage (IANA, z. B. `Europe/Berlin`) für Uhrzeiten und Tagesgrenzen */
+  timezone(): string;
   /** Sprache oder Darstellung haben sich geändert. Liefert die Abmeldung */
   onEnvChange(callback: () => void): () => void;
 }

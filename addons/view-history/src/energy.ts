@@ -1,11 +1,16 @@
-// Energie des Zeitraums: Summen mit Autarkie, Eigenverbrauch und Kosten, darunter Balken pro
-// Stunde, Tag oder Monat (PV und Verbrauch, aufgeteilt in Eigenversorgung und Netzbezug)
+// Energie des Zeitraums: sechs Kennzahlen (PV, Verbrauch, Netzbezug, Einspeisung, Autarkie, Kosten),
+// bei Woche, Monat und Jahr darunter Balken pro Tag bzw. Monat (PV und Verbrauch, aufgeteilt in
+// Eigenversorgung und Netzbezug)
 import type { EnergyReport } from "@voltgate/sdk/schema";
 import type { ViewContext } from "@voltgate/sdk/view";
-import { formatValue } from "@voltgate/ui";
+import { formatValue, toneColor } from "@voltgate/ui";
 import { html, LitElement, nothing } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { barsOf, money, percent, type Bar } from "./model.js";
 import { historyStyles } from "./styles.js";
+
+/** Kennzahl, Wert und Farb-Token */
+type Tile = [key: string, value: string, color: string];
 
 export class HistoryEnergy extends LitElement {
   static override properties = {
@@ -17,8 +22,12 @@ export class HistoryEnergy extends LitElement {
   declare report: EnergyReport;
 
   override render() {
+    const bars = this.report.period !== "day";
     return html`<voltgate-card heading=${this.ctx.t("view-history.energy.title")}>
-      <div class="stack">${this.renderTotals()} ${this.renderBars()} ${this.renderLegend()}</div>
+      <div class="stack">
+        ${this.renderTiles()} ${bars ? this.renderBars() : nothing}
+        ${bars ? this.renderLegend() : nothing}
+      </div>
     </voltgate-card>`;
   }
 
@@ -27,28 +36,26 @@ export class HistoryEnergy extends LitElement {
     return `${value.number} ${value.unit}`;
   }
 
-  private totalEntries(): [string, string][] {
-    const { totals, autarky, selfConsumption, currency } = this.report;
+  private tiles(): Tile[] {
+    const { totals, autarky, currency } = this.report;
     const locale = this.ctx.locale();
-    const entries: [string, string][] = [
-      ["pv", this.energy(totals.pv)],
-      ["consumption", this.energy(totals.consumption)],
-      ["gridImport", this.energy(totals.gridImport)],
-      ["gridExport", this.energy(totals.gridExport)],
-      ["autarky", percent(autarky, locale)],
-      ["selfConsumption", percent(selfConsumption, locale)],
+    return [
+      ["pv", this.energy(totals.pv), "pv"],
+      ["consumption", this.energy(totals.consumption), "home"],
+      ["gridImport", this.energy(totals.gridImport), "grid"],
+      ["gridExport", this.energy(totals.gridExport), "grid"],
+      ["autarky", percent(autarky, locale), "battery"],
+      ["cost", money(totals.cost, currency, locale), "text"],
     ];
-    if (totals.cost !== null) entries.push(["cost", money(totals.cost, currency, locale)]);
-    return entries;
   }
 
-  private renderTotals() {
-    return html`<dl class="totals" data-testid="energy-totals">
-      ${this.totalEntries().map(
-        ([key, value]) =>
+  private renderTiles() {
+    return html`<dl class="tiles" data-testid="energy-totals">
+      ${this.tiles().map(
+        ([key, value, color]) =>
           html`<div data-testid=${`total-${key}`}>
             <dt>${this.ctx.t(`view-history.energy.${key}`)}</dt>
-            <dd>${value}</dd>
+            <dd style=${styleMap({ color: toneColor(color) })}>${value}</dd>
           </div>`,
       )}
     </dl>`;

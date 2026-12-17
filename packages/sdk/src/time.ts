@@ -1,5 +1,6 @@
 // Tage und Uhrzeiten in einer IANA-Zeitzone (Intl), inklusive Sommer- und Winterzeit. Öffentlich über
-// `@voltgate/sdk/worker` (Strategien), im Core über `@voltgate/sdk/internal`.
+// `@voltgate/sdk/worker` (Strategien) und `@voltgate/sdk/view` (Views, Zeitzone aus `ctx.timezone()`),
+// im Core über `@voltgate/sdk/internal`.
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 interface Parts {

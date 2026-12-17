@@ -10,12 +10,12 @@ Die englischen Referenztexte liegen im voltgate-Repository: `packages/shell/i18n
 
 ## Befehle
 
-| Befehl            | Was passiert                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------ |
-| `npm test`        | Prüft Namensräume, Texte und Platzhalter                                             |
-| `npm run dev`     | voltgate mit diesem Paket unter http://127.0.0.1:7070 (Sprache in den Einstellungen) |
-| `npm run lint`    | ESLint, Prettier und TypeScript                                                      |
-| `npm run package` | ZIP und Katalog-Eintrag (`<id>.yaml`) in `release/`                                  |
+| Befehl            | Was passiert                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `npm test`        | Prüft Namensräume, Texte und Platzhalter                                           |
+| `npm run dev`     | voltgate mit diesem Paket unter http://127.0.0.1:7070 (Sprache unter „Mein Konto“) |
+| `npm run lint`    | ESLint, Prettier und TypeScript                                                    |
+| `npm run package` | ZIP und Katalog-Eintrag (`<id>.yaml`) in `release/`                                |
 
 Wie du das Paket im Katalog einreichst, beschreibt die Anleitung „Addons für voltgate entwickeln“
 (`docs/addon-development.md` im voltgate-Repository).

@@ -6,7 +6,7 @@ import type {
   AddonStatus,
   AddonStatusEntry,
 } from "@voltgate/sdk/schema";
-import { errorMessage } from "@voltgate/sdk/internal";
+import { errorMessage, isRequiredAddon, REQUIRED_ADDONS } from "@voltgate/sdk/internal";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { EventHub } from "../server/events.js";
@@ -65,10 +65,20 @@ export class AddonManager {
     return this.parts.host;
   }
 
-  /** Lädt die Texte aller Addons und startet die aktiven */
+  /** Lädt die Texte aller Addons, aktiviert Pflicht-Addons und startet die aktiven */
   async start(): Promise<void> {
+    this.enableRequired();
     for (const addon of this.parts.store.list()) await this.parts.i18n.load(addon);
     await this.parts.host.startAll();
+  }
+
+  /** Eine ältere Installation kann Übersicht oder Verlauf deaktiviert haben */
+  private enableRequired(): void {
+    for (const id of REQUIRED_ADDONS) {
+      if (this.parts.store.find(id)?.enabled !== false) continue;
+      this.parts.store.setEnabled(id, true);
+      this.parts.logger.warn("required addon enabled", { addon: id });
+    }
   }
 
   stop(): Promise<void> {
@@ -101,7 +111,7 @@ export class AddonManager {
   async setEnabled(id: string, enabled: boolean, confirm = false): Promise<AddonInfo> {
     const addon = this.parts.store.get(id);
     if (enabled) this.assertCanEnable(addon, confirm);
-    else assertNotInUse(id, this.parts.store.list());
+    else this.assertCanDisable(id);
     const updated = this.parts.store.setEnabled(id, enabled);
     await this.changed(updated);
     this.parts.logger.info(enabled ? "addon enabled" : "addon disabled", { addon: id });
@@ -130,7 +140,7 @@ export class AddonManager {
 
   async remove(id: string): Promise<void> {
     this.parts.store.get(id);
-    assertNotInUse(id, this.parts.store.list());
+    this.assertCanDisable(id);
     this.removeChecks.forEach((check) => check(id));
     await this.parts.host.stop(id);
     await this.parts.store.remove(id);
@@ -158,6 +168,13 @@ export class AddonManager {
         this.parts.logger.error("addon listener failed", { error: errorMessage(err) });
       }
     }
+  }
+
+  /** Pflicht-Addons und Addons, von denen aktive abhängen, bleiben */
+  private assertCanDisable(id: string): void {
+    if (isRequiredAddon(id))
+      throw new AddonError("addon-required", `${id} is a required part of voltgate`, { id });
+    assertNotInUse(id, this.parts.store.list());
   }
 
   private assertCanEnable(addon: InstalledAddon, confirm: boolean): void {
@@ -214,16 +231,19 @@ function manifestInfo(manifest: AddonManifest) {
     description: manifest.description,
     license: manifest.license,
     categories: manifest.categories,
-    runtime: manifest.process
-      ? ("process" as const)
-      : manifest.worker
-        ? ("worker" as const)
-        : ("none" as const),
+    runtime: runtimeOf(manifest),
     engines: manifest.engines,
     dependencies: manifest.dependencies ?? {},
     permissions: manifest.permissions ?? {},
     hasSettings: (manifest.settings?.fields.length ?? 0) > 0,
+    required: isRequiredAddon(manifest.id),
+    strategies: (manifest.strategies ?? []).map((strategy) => strategy.id),
   };
+}
+
+function runtimeOf(manifest: AddonManifest): AddonInfo["runtime"] {
+  if (manifest.process) return "process";
+  return manifest.worker ? "worker" : "none";
 }
 
 /** `history: "write"` und `upload` verlangen eine Bestätigung beim Aktivieren */

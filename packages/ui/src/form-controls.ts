@@ -3,6 +3,7 @@ import type { SettingField, SettingValue } from "@voltgate/sdk/schema";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
+import "./voltgate-toggle.js";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -41,7 +42,7 @@ type Control<F> = (field: F, ctx: ControlContext) => TemplateResult;
 const CONTROLS: { [T in SettingField["type"]]: Control<FieldOf<T>> } = {
   string: (field, ctx) => textInput(ctx, { maxLength: field.maxLength }),
   number: (field, ctx) => numberInput(ctx, field, field.unit),
-  boolean: (field, ctx) => checkbox(field, ctx),
+  boolean: (field, ctx) => toggleInput(field, ctx),
   select: (field, ctx) => selectInput(field, ctx),
   secret: (_field, ctx) => secretInput(ctx),
   host: (_field, ctx) => textInput(ctx, { inputMode: "url", clean: hostOfUrl }),
@@ -118,16 +119,25 @@ function numberOf(event: Event): number | null {
   return Number.isNaN(number) ? null : number;
 }
 
-function checkbox(field: FieldOf<"boolean">, ctx: ControlContext) {
-  return html`<label class="check">
-    <input
+/** Schalter mit Text rechts; ein Klick auf den Text schaltet mit */
+function toggleInput(field: FieldOf<"boolean">, ctx: ControlContext) {
+  const label = ctx.t(field.label);
+  // Das Formular meldet selbst `voltgate-change` mit `{key, value}`; das Ereignis des Schalters bleibt innen
+  const onChange = (event: CustomEvent<{ checked: boolean }>) => {
+    event.stopPropagation();
+    ctx.set(event.detail.checked);
+  };
+  const onText = (event: Event) =>
+    ((event.currentTarget as HTMLElement).previousElementSibling as HTMLElement | null)?.click();
+  return html`<div class="toggle-row">
+    <voltgate-toggle
       id=${ctx.id}
-      type="checkbox"
+      label=${label}
       .checked=${ctx.value === true}
-      @change=${(event: Event) => ctx.set((event.target as HTMLInputElement).checked)}
-    />
-    <span>${ctx.t(field.label)}</span>
-  </label>`;
+      @voltgate-change=${onChange}
+    ></voltgate-toggle>
+    <span class="toggle-text" @click=${onText}>${label}</span>
+  </div>`;
 }
 
 function selectInput(field: FieldOf<"select">, ctx: ControlContext) {

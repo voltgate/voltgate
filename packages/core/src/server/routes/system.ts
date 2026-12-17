@@ -29,6 +29,7 @@ function infoRoute(app: App, ctx: CoreContext): void {
     api: API_VERSION,
     setupRequired: ctx.auth.setupRequired(),
     publicRead: ctx.auth.publicRead,
+    timezone: ctx.system.timezone(),
     session: { authenticated: request.auth.authenticated, scope: request.auth.scope },
   }));
 }

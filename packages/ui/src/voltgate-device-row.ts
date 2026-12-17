@@ -1,0 +1,110 @@
+// Zeile eines Geräts oder Verbrauchers („.a-li“): Icon in der Farbe der Funktion, Name, Status,
+// Leistung rechts (tabellarisch) und die Steuerung im Slot `control`. Zeilen untereinander trennt
+// eine Linie in `divider`.
+import { css, html, LitElement, nothing } from "lit";
+import { defineElement } from "./define.js";
+import { toneColor } from "./tone.js";
+import "./voltgate-icon.js";
+
+export type DeviceFunction =
+  "grid" | "producer" | "storage" | "consumer" | "measurement" | "service";
+
+/** Farb-Token je Funktion (wie im Energiefluss) */
+export const FUNCTION_TONES: Record<DeviceFunction, string> = {
+  grid: "grid",
+  producer: "pv",
+  storage: "battery",
+  consumer: "consumer",
+  measurement: "home",
+  service: "muted",
+};
+
+export class VoltgateDeviceRow extends LitElement {
+  static override properties = {
+    fn: { type: String },
+    icon: { type: String },
+    name: { type: String },
+    status: { type: String },
+    power: { type: String },
+  };
+  declare fn: DeviceFunction;
+  /** Name eines Icons aus `voltgate-icon` */
+  declare icon: string;
+  declare name: string;
+  /** Zweite Zeile, z. B. die Begründung der Regelung */
+  declare status: string;
+  /** Leistung als fertiger Text, z. B. „3,7 kW“ */
+  declare power: string;
+
+  static override styles = css`
+    :host {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 8px 0;
+      border-top: 1px solid var(--voltgate-color-divider);
+    }
+    :host(:first-child) {
+      border-top: 0;
+    }
+    .icon {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: var(--voltgate-radius-control);
+      background: color-mix(in srgb, var(--tone) 10%, transparent);
+      color: var(--tone);
+    }
+    .text {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.3;
+    }
+    .name {
+      overflow: hidden;
+      font-weight: var(--voltgate-font-weight-bold);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status {
+      color: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-hint);
+    }
+    .power {
+      min-width: 58px;
+      font-size: var(--voltgate-font-size-control);
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--voltgate-font-weight-bold);
+      text-align: right;
+    }
+  `;
+
+  constructor() {
+    super();
+    this.fn = "consumer";
+    this.icon = "plug";
+    this.name = "";
+    this.status = "";
+    this.power = "";
+  }
+
+  override render() {
+    const tone = toneColor(FUNCTION_TONES[this.fn] ?? "consumer");
+    return html`<span class="icon" style="--tone: ${tone}"
+        ><voltgate-icon name=${this.icon} size="17"></voltgate-icon
+      ></span>
+      <span class="text">
+        <span class="name">${this.name}</span>
+        ${this.status ? html`<span class="status">${this.status}</span>` : nothing}
+      </span>
+      ${this.power ? html`<span class="power">${this.power}</span>` : nothing}
+      <slot name="control"></slot>`;
+  }
+}
+
+defineElement("voltgate-device-row", VoltgateDeviceRow);

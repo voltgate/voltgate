@@ -58,6 +58,24 @@ describe("Schattenbetrieb", () => {
     expect(shadowStatus(s, log, NOW + DAY / 2)).toMatchObject({ since: NOW, days: 0 });
   });
 
+  it("merkt das Ende beim Ausschalten und vergisst es beim neuen Probelauf", () => {
+    const s = store();
+    const log = new DecisionLog();
+    trackShadow(s, NOW - DAY);
+    expect(shadowStatus(s, log, NOW).endedAt).toBeNull();
+    s.saveSettings({ dryRun: false });
+    trackShadow(s, NOW);
+    // weitere Aufrufe ohne Probelauf ändern das Ende nicht
+    trackShadow(s, NOW + DAY);
+    expect(shadowStatus(s, log, NOW + DAY)).toMatchObject({ since: null, endedAt: NOW });
+    s.saveSettings({ dryRun: true });
+    trackShadow(s, NOW + 2 * DAY);
+    expect(shadowStatus(s, log, NOW + 2 * DAY)).toMatchObject({
+      since: NOW + 2 * DAY,
+      endedAt: null,
+    });
+  });
+
   it("zählt die Einträge im Entscheidungs-Log der letzten 24 h", () => {
     const s = store();
     const log = new DecisionLog();
@@ -89,5 +107,32 @@ describe("GET /api/v1/control/shadow", () => {
     const shadow = response.json<ShadowStatus>();
     expect(shadow).toMatchObject({ dryRun: true, since: core.clock.now(), days: 0, decisions: 0 });
     expect(shadow.guide).toMatch(/docs\/migration-from-evcc\.md$/);
+  });
+
+  it("liefert endedAt, nachdem der Probelauf über die Route ausgeschaltet wurde", async () => {
+    core = await startTestCore();
+    const cookie = await setupAdmin(core);
+    const headers = {
+      cookie: `voltgate_session=${cookie}`,
+      origin: "http://localhost:80",
+      host: "localhost:80",
+    };
+    const put = await core.app.inject({
+      method: "PUT",
+      url: "/api/v1/control/settings",
+      headers,
+      payload: { dryRun: false },
+    });
+    expect(put.statusCode, put.body).toBe(200);
+    const response = await core.app.inject({
+      method: "GET",
+      url: "/api/v1/control/shadow",
+      headers,
+    });
+    expect(response.json<ShadowStatus>()).toMatchObject({
+      dryRun: false,
+      since: null,
+      endedAt: core.clock.now(),
+    });
   });
 });

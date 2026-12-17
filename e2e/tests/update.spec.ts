@@ -41,13 +41,14 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
     config: { releaseUrl: `http://127.0.0.1:${port}/latest`, releaseKey },
   });
   try {
-    await login(page, core, "/settings/system");
+    await login(page, core, "/settings");
     const section = page.getByTestId("system-update");
     await expect(section.getByTestId("update-current")).toHaveText("0.5.0");
     await expect(section.getByTestId("update-latest")).toHaveText("9.9.0");
-    await expect(section.getByTestId("update-notes")).toHaveText(
-      "- Neu: Updates aus der Oberfläche",
-    );
+    await section.getByRole("button", { name: "Release-Hinweise" }).click();
+    const notes = page.getByRole("dialog", { name: "Release-Hinweise 9.9.0" });
+    await expect(notes.getByTestId("update-notes")).toHaveText("- Neu: Updates aus der Oberfläche");
+    await notes.getByRole("button", { name: "Schließen" }).click();
     // Außerhalb von /opt/voltgate gibt es keinen Root-Updater
     await expect(section.getByText("nur im Debian-Paket")).toBeVisible();
     await expect(section.getByTestId("update-install")).toHaveCount(0);

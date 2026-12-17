@@ -9,7 +9,16 @@ export interface ChartSeries {
   values: (number | null)[];
   /** Token-Name ohne Präfix, z. B. `pv`, `grid`, `battery` (Standard `primary`) */
   color?: string;
+  /** Achse: `value` (links, Einheit des Diagramms) oder `percent` (rechts, 0–100 %) */
+  axis?: "value" | "percent";
+  /** Strichelung in Pixeln, z. B. `[5, 4]` */
+  dash?: number[];
+  /** Fläche unter der Linie mit 22 % Deckkraft */
+  fill?: boolean;
 }
+
+/** Deckkraft der Fläche unter einer Linie */
+const FILL_ALPHA = 0.22;
 
 export interface ChartInput {
   /** Zeitpunkte in Millisekunden */
@@ -36,6 +45,7 @@ export function chartConfig(input: ChartInput): {
     series: [{}, ...input.series.map((s) => seriesOf(s, input))],
     axes: axesOf(input),
   };
+  if (hasPercent(input.series)) options.scales = { pct: { auto: false, range: [0, 100] } };
   const data: uPlot.AlignedData = [
     input.timestamps.map((ms) => ms / 1000),
     ...input.series.map((s) => s.values),
@@ -43,25 +53,52 @@ export function chartConfig(input: ChartInput): {
   return { options, data };
 }
 
-function seriesOf(series: ChartSeries, input: ChartInput): uPlot.Series {
-  return { label: series.label, stroke: input.colorOf(series.color ?? "primary"), width: 2 };
+function hasPercent(series: readonly ChartSeries[]): boolean {
+  return series.some((s) => s.axis === "percent");
 }
 
-/** Zeitachse (Stunde:Minute) und Wertachse (Zahl mit Einheit) in der Sprache der Seite */
+function seriesOf(series: ChartSeries, input: ChartInput): uPlot.Series {
+  const color = input.colorOf(series.color ?? "primary");
+  return {
+    label: series.label,
+    stroke: color,
+    width: 2,
+    ...(series.axis === "percent" ? { scale: "pct" } : {}),
+    ...(series.dash ? { dash: series.dash } : {}),
+    ...(series.fill ? { fill: translucent(color, FILL_ALPHA) } : {}),
+  };
+}
+
+/** Farbe mit Deckkraft: Hex direkt mit Alpha, sonst über `color-mix` */
+export function translucent(color: string, alpha: number): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) {
+    return `${color}${Math.round(alpha * 255)
+      .toString(16)
+      .padStart(2, "0")}`;
+  }
+  return `color-mix(in srgb, ${color} ${Math.round(alpha * 100)}%, transparent)`;
+}
+
+/** Zeitachse (Stunde:Minute), Wertachse (Zahl mit Einheit) und bei Bedarf Prozent rechts */
 function axesOf(input: ChartInput): uPlot.Axis[] {
   const time = new Intl.DateTimeFormat(input.locale, { hour: "2-digit", minute: "2-digit" });
   const value = (v: number) => {
     const formatted = formatValue(v, input.unit, input.locale);
     return `${formatted.number} ${formatted.unit}`.trim();
   };
+  const percent = new Intl.NumberFormat(input.locale, { maximumFractionDigits: 0 });
   const common = {
     stroke: input.colorOf("muted"),
-    grid: { stroke: input.colorOf("border"), width: 1 },
+    grid: { stroke: input.colorOf("divider"), width: 1 },
+    ticks: { show: false },
   };
-  return [
+  const axes: uPlot.Axis[] = [
     { ...common, values: (_u, splits) => splits.map((s) => time.format(new Date(s * 1000))) },
     { ...common, size: 70, values: (_u, splits) => splits.map(value) },
   ];
+  if (!hasPercent(input.series)) return axes;
+  const pct: uPlot.Axis = { ...common, scale: "pct", side: 1, size: 50, grid: { show: false } };
+  return [...axes, { ...pct, values: (_u, splits) => splits.map((s) => `${percent.format(s)} %`) }];
 }
 
 export class VoltgateChart extends LitElement {

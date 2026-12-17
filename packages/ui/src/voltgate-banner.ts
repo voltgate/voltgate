@@ -1,4 +1,5 @@
-// Hinweisleiste über einer Seite, z. B. „dry-run aktiv“ (info, warning, danger); `role` je nach Dringlichkeit
+// Hinweisleiste über einer Seite, z. B. „Regelung pausiert“ (info, warning, danger): getönte Fläche mit Rand,
+// Slot `icon` links und `actions` rechts; `role` je nach Dringlichkeit
 import { css, html, LitElement } from "lit";
 import { defineElement } from "./define.js";
 
@@ -10,19 +11,43 @@ export class VoltgateBanner extends LitElement {
 
   static override styles = css`
     :host {
-      --banner-color: var(--voltgate-color-primary);
-      display: block;
-      padding: var(--voltgate-space-2) var(--voltgate-space-3);
-      border-left: 4px solid var(--banner-color);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border: 1px solid var(--voltgate-color-info-border);
       border-radius: var(--voltgate-radius-md);
-      background: var(--voltgate-color-surface);
+      background: var(--voltgate-color-info-bg);
       color: var(--voltgate-color-text);
+      font-size: var(--voltgate-font-size-control);
     }
     :host([variant="warning"]) {
-      --banner-color: var(--voltgate-color-warning);
+      border-color: var(--voltgate-color-warning-border);
+      background: var(--voltgate-color-warning-bg);
     }
     :host([variant="danger"]) {
-      --banner-color: var(--voltgate-color-danger);
+      border-color: var(--voltgate-color-danger-border);
+      background: var(--voltgate-color-danger-subtle);
+    }
+    .icon {
+      display: contents;
+      color: var(--voltgate-color-primary);
+    }
+    :host([variant="warning"]) .icon {
+      color: var(--voltgate-color-warning);
+    }
+    :host([variant="danger"]) .icon {
+      color: var(--voltgate-color-danger);
+    }
+    .text {
+      flex: 1;
+      min-width: 0;
+    }
+    .actions {
+      margin-left: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
   `;
 
@@ -37,7 +62,9 @@ export class VoltgateBanner extends LitElement {
   }
 
   override render() {
-    return html`<slot></slot>`;
+    return html`<span class="icon"><slot name="icon"></slot></span>
+      <div class="text"><slot></slot></div>
+      <span class="actions"><slot name="actions"></slot></span>`;
   }
 }
 

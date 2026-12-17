@@ -3,12 +3,19 @@ import { describe, expect, it } from "vitest";
 import {
   barsOf,
   chartData,
+  csvKeys,
+  dayCsvUrl,
+  DEFAULT_VISIBLE,
   duration,
+  keysOf,
   money,
   percent,
   seriesDefs,
+  sessionFilters,
   sessionQuery,
   shiftDate,
+  startText,
+  toggleSeries,
 } from "../src/model.js";
 
 const t = (key: string, params?: Record<string, string | number>) =>
@@ -20,29 +27,73 @@ const totals = {
 };
 
 describe("Modell der Historie", () => {
-  it("Reihen der Anlage und der Verbraucher", () => {
+  it("Reihen der Anlage und der Verbraucher, PV, Verbrauch und Ladestand sichtbar", () => {
     const defs = seriesDefs(t, [{ id: "wallbox", name: "Wallbox" }]);
-    expect(defs.map((d) => d.key)).toEqual([
+    expect(defs.map((d) => d.id)).toEqual([
+      "pv",
+      "consumption",
+      "soc",
+      "grid",
+      "battery",
+      "consumer:wallbox",
+    ]);
+    expect(defs[0]).toMatchObject({ color: "pv", fill: true });
+    expect(defs[2]).toMatchObject({ axis: "percent", dash: [5, 4], keys: ["battery.soc"] });
+    expect(DEFAULT_VISIBLE).toEqual(["pv", "consumption", "soc"]);
+    expect(keysOf(defs, DEFAULT_VISIBLE)).toEqual([
       "pv.power",
       "grid.power",
       "battery.power",
-      "home.power",
-      "consumer:wallbox.power",
+      "battery.soc",
     ]);
   });
 
-  it("gemeinsame Zeitachse mit Lücken", () => {
+  it("blendet Reihen ein und aus", () => {
+    expect(toggleSeries(DEFAULT_VISIBLE, "soc")).toEqual(["pv", "consumption"]);
+    expect(toggleSeries(["pv"], "grid")).toEqual(["pv", "grid"]);
+  });
+
+  it("gemeinsame Zeitachse mit Lücken; Verbrauch = Netz + PV + Batterie", () => {
+    const point = (ts: number, avg: number) => ({ ts, avg, min: avg, max: avg, energy: null });
     const result: HistorySeries = {
       resolution: "1m",
       series: [
-        { key: "pv.power", points: [{ ts: 1, avg: 10, min: 10, max: 10, energy: null }] },
-        { key: "grid.power", points: [{ ts: 2, avg: -5, min: -5, max: -5, energy: null }] },
+        { key: "pv.power", points: [point(1, 1000), point(2, 2000)] },
+        { key: "grid.power", points: [point(1, 300)] },
+        { key: "battery.power", points: [point(1, -100)] },
       ],
     };
-    const data = chartData(result, seriesDefs(t, []));
+    const defs = seriesDefs(t, []);
+    const data = chartData(result, defs.slice(0, 2));
     expect(data.timestamps).toEqual([1, 2]);
-    expect(data.series[0]).toMatchObject({ color: "pv", values: [10, null] });
-    expect(data.series[1]?.values).toEqual([null, -5]);
+    expect(data.series[0]).toMatchObject({ color: "pv", fill: true, values: [1000, 2000] });
+    expect(data.series[1]).toMatchObject({ color: "home", values: [1200, null] });
+    expect(data.series[1]).not.toHaveProperty("keys");
+  });
+
+  it("CSV des Tages mit allen Reihen im Minutentakt", () => {
+    const url = dayCsvUrl({ from: 1, to: 2 }, csvKeys([{ id: "wb" }]));
+    const params = new URL(url, "http://x").searchParams;
+    expect(url.startsWith("/api/v1/history/series.csv?")).toBe(true);
+    expect(params.get("key")).toBe(
+      "pv.power,grid.power,battery.power,battery.soc,home.power,consumer:wb.power",
+    );
+    expect([params.get("from"), params.get("to"), params.get("resolution")]).toEqual([
+      "1",
+      "2",
+      "1m",
+    ]);
+  });
+
+  it("Filter der Sitzungen: Alle und geregelte Verbraucher", () => {
+    const consumers = [
+      { id: "wb", name: "Wallbox", kind: "charger" },
+      { id: "m", name: "Zähler", kind: "meter" },
+    ];
+    expect(sessionFilters(consumers, "Alle")).toEqual([
+      { value: "", label: "Alle" },
+      { value: "wb", label: "Wallbox" },
+    ]);
   });
 
   it("Balken: Verbrauch aus Eigenversorgung und Netzbezug", () => {
@@ -73,7 +124,12 @@ describe("Modell der Historie", () => {
     expect(plain(percent(0.756, "de"))).toBe("76 %");
     expect(percent(null, "de")).toBe("–");
     expect(plain(money(1.5, "EUR", "de"))).toBe("1,50 €");
-    expect(duration(3_900)).toBe("1:05");
+    expect(duration(3_900, t)).toBe('view-history.duration.hours {"hours":1,"minutes":"05"}');
+    expect(duration(1_500, t)).toBe('view-history.duration.minutes {"minutes":"25"}');
+    const session = { start: Date.UTC(2026, 5, 1, 9) } as Parameters<typeof startText>[0];
+    const env = { locale: "de", timezone: "Europe/Berlin" };
+    expect(startText(session, "day", env)).toBe("11:00");
+    expect(startText(session, "week", env)).toBe("01.06.26, 11:00");
     expect(sessionQuery("wallbox", 1, 2)).toBe("?consumer=wallbox&from=1&to=2");
     expect(sessionQuery("", null, null)).toBe("");
   });

@@ -1,5 +1,6 @@
-// CSV der Sitzungen (RFC 4180, Komma, Punkt als Dezimaltrenner, Zeiten in der Zeitzone des Systems)
-import type { ConsumerSession } from "@voltgate/sdk/schema";
+// CSV der Sitzungen und Messreihen (RFC 4180, Komma, Punkt als Dezimaltrenner, Zeiten in der
+// Zeitzone des Systems)
+import type { ConsumerSession, HistorySeries } from "@voltgate/sdk/schema";
 import { localDateTime } from "./time.js";
 
 const HEADER = [
@@ -44,5 +45,24 @@ export function sessionsCsv(
   currency: string | null,
 ): string {
   const lines = [HEADER.join(","), ...sessions.map((s) => rowOf(s, timezone, currency))];
+  return csvText(lines);
+}
+
+function csvText(lines: readonly string[]): string {
   return `${lines.join("\r\n")}\r\n`;
+}
+
+/** Messreihen als Tabelle: Spalte `time`, danach je Schlüssel der Mittelwert des Intervalls */
+export function seriesCsv(result: HistorySeries, timezone: string): string {
+  const byKey = result.series.map((s) => new Map(s.points.map((p) => [p.ts, p.avg])));
+  const times = [...new Set(result.series.flatMap((s) => s.points.map((p) => p.ts)))].sort(
+    (a, b) => a - b,
+  );
+  const header = ["time", ...result.series.map((s) => s.key)].map(csvField).join(",");
+  const rows = times.map((ts) =>
+    [localDateTime(ts, timezone), ...byKey.map((values) => fixed(values.get(ts) ?? null, 1))]
+      .map(csvField)
+      .join(","),
+  );
+  return csvText([header, ...rows]);
 }

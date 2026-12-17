@@ -1,51 +1,36 @@
-// Einstellungen mit Reitern; ohne Admin-Anmeldung erscheint die Anmeldung
+// Einstellungen als Kartenseite (`#/settings`): links Regelung und Entscheidungen, rechts Update, Backup,
+// Historie, Standort, System und Karten der Addons (Slot `settings.section`); `#/settings/decisions`
+// zeigt das ganze Entscheidungs-Log. Ohne Admin-Anmeldung erscheint die Anmeldung.
 import { css, html, LitElement } from "lit";
-import { navigate, RouteController } from "../../router.js";
+import { RouteController } from "../../router.js";
+import { resolveRoute } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
-import "./addons.js";
-import "./control.js";
-import "./devices.js";
-import "./marketplace.js";
-import "./security.js";
-import "./system.js";
-
-const TABS = [
-  {
-    id: "security",
-    element: () => html`<voltgate-settings-security></voltgate-settings-security>`,
-  },
-  { id: "devices", element: () => html`<voltgate-settings-devices></voltgate-settings-devices>` },
-  { id: "addons", element: () => html`<voltgate-settings-addons></voltgate-settings-addons>` },
-  {
-    id: "marketplace",
-    element: () => html`<voltgate-settings-marketplace></voltgate-settings-marketplace>`,
-  },
-  { id: "control", element: () => html`<voltgate-settings-control></voltgate-settings-control>` },
-  { id: "system", element: () => html`<voltgate-settings-system></voltgate-settings-system>` },
-];
+import { currentTheme, EnvController } from "../../view-context.js";
+import "../../slot-host.js";
+import "../login.js";
+import "./backup-card.js";
+import "./control-card.js";
+import "./decision-log.js";
+import "./decisions-card.js";
+import "./system-card.js";
+import "./system-settings-card.js";
+import "./update-card.js";
 
 export class SettingsPage extends LitElement {
   static override styles = [
     pageStyles,
     css`
-      nav {
-        display: flex;
-        gap: var(--voltgate-space-2);
-        overflow-x: auto;
-        margin-bottom: var(--voltgate-space-4);
-        border-bottom: 1px solid var(--voltgate-color-border);
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+        gap: var(--voltgate-layout-gap);
+        align-items: start;
       }
-      nav a {
-        padding: var(--voltgate-space-2) var(--voltgate-space-3);
-        color: var(--voltgate-color-muted);
-        text-decoration: none;
-        border-bottom: 2px solid transparent;
-        white-space: nowrap;
-      }
-      nav a[aria-current="page"] {
-        color: var(--voltgate-color-text);
-        border-bottom-color: var(--voltgate-color-primary);
+      @media (max-width: 899px) {
+        .cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
     `,
   ];
@@ -54,30 +39,36 @@ export class SettingsPage extends LitElement {
   constructor() {
     super();
     new StoreController(this);
+    new EnvController(this);
   }
 
   override render() {
     if (store.info?.session.scope !== "admin")
       return html`<voltgate-login-page></voltgate-login-page>`;
-    const path = this.route.path;
-    const tab = TABS.find(
-      ({ id }) => path === `/settings/${id}` || path.startsWith(`/settings/${id}/`),
-    );
-    if (!tab) {
-      navigate("/settings/security");
-      return html``;
-    }
-    return html`<h1>${t("shell.settings.title")}</h1>
-      <nav aria-label=${t("shell.settings.title")}>
-        ${TABS.map((entry) => this.tabLink(entry.id, entry === tab))}
-      </nav>
-      ${tab.element()}`;
+    const route = resolveRoute(this.route.path);
+    if (route.kind === "settings" && route.decisions)
+      return html`<voltgate-decision-log></voltgate-decision-log>`;
+    return html`<voltgate-page-header
+        heading=${t("shell.settings.title")}
+        subtitle=${t("shell.settings.subtitle")}
+        theme=${currentTheme()}
+      ></voltgate-page-header>
+      <div class="cols">
+        <div class="stack">
+          <voltgate-control-card></voltgate-control-card>
+          <voltgate-decisions-card></voltgate-decisions-card>
+        </div>
+        <div class="stack">${this.renderSystem()}</div>
+      </div>`;
   }
 
-  private tabLink(id: string, active: boolean) {
-    return html`<a href="#/settings/${id}" aria-current=${active ? "page" : "false"}
-      >${t(`shell.settings.tabs.${id}`)}</a
-    >`;
+  private renderSystem() {
+    return html`<voltgate-update-card></voltgate-update-card>
+      <voltgate-backup-card></voltgate-backup-card>
+      <voltgate-system-settings-card group="history"></voltgate-system-settings-card>
+      <voltgate-system-settings-card group="location"></voltgate-system-settings-card>
+      <voltgate-system-card></voltgate-system-card>
+      <voltgate-slot name="settings.section"></voltgate-slot>`;
   }
 }
 

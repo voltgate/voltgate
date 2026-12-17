@@ -1,4 +1,21 @@
+import type { Page } from "@playwright/test";
 import { ADMIN_PASSWORD, expect, test } from "../helpers/fixtures.js";
+import { isMobile, menuLink, navLink } from "../helpers/session.js";
+
+/** Abmelden: auf dem Desktop im Benutzerblock, auf dem Telefon über „Mehr“ → „Mein Konto“ */
+async function logout(page: Page) {
+  if (isMobile()) {
+    await navLink(page, "Mehr").click();
+    await page.locator('a[href="#/account"]').filter({ visible: true }).click();
+    await expect(page.getByRole("heading", { name: "Mein Konto" })).toBeVisible();
+    await page.getByRole("main").getByRole("button", { name: "Abmelden" }).click();
+    // Danach die Übersicht; „Anmelden“ steht unter „Mehr“
+    await expect(page).toHaveURL(/#\/overview$/);
+    await navLink(page, "Mehr").click();
+    return;
+  }
+  await page.getByRole("button", { name: "Abmelden" }).click();
+}
 
 test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelden", async ({
   page,
@@ -10,16 +27,15 @@ test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelde
   await page.getByLabel("Passwort wiederholen").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Passwort setzen" }).click();
   await expect(page.getByTestId("no-site")).toBeVisible();
-  await expect(
-    page.getByRole("navigation").getByRole("link", { name: "Einstellungen" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/#\/overview$/);
+  await expect(await menuLink(page, "Einstellungen")).toBeVisible();
 
-  await page.getByRole("button", { name: "Abmelden" }).click();
-  await page.getByRole("link", { name: "Anmelden" }).click();
+  await logout(page);
+  await page.getByRole("link", { name: "Anmelden", exact: true }).click();
   await page.getByLabel("Passwort").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByTestId("no-site")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Abmelden" })).toBeVisible();
+  await expect(await menuLink(page, "Einstellungen")).toBeVisible();
 });
 
 test("Setup prüft Länge und Wiederholung des Passworts", async ({ page, core }) => {
@@ -53,13 +69,24 @@ test("mit publicRead=false führt ein Aufruf ohne Login zur Login-Seite", async 
   await expect(page.getByTestId("no-site")).toBeVisible();
 });
 
-test("Einstellungen: Token anlegen und System-Logs sehen", async ({ page, core }) => {
+test("Benutzer: Lesen ohne Anmeldung; Einstellungen: System-Logs im Dialog", async ({
+  page,
+  core,
+}) => {
   await page.request.post(`${core.url}/api/v1/auth/setup`, { data: { password: ADMIN_PASSWORD } });
-  await page.goto(`${core.url}/#/settings/security`);
-  await page.getByLabel("Name").fill("Home Assistant");
-  await page.getByRole("button", { name: "Token anlegen" }).click();
-  await expect(page.getByTestId("new-token")).toContainText("voltgate_");
-  await expect(page.getByText("Home Assistant", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "System" }).click();
-  await expect(page.getByTestId("logs")).toContainText("voltgate started");
+  await page.goto(`${core.url}/#/users`);
+  const publicRead = page.getByRole("switch", { name: "Lesen ohne Anmeldung" });
+  await expect(publicRead).toBeChecked();
+  await publicRead.click();
+  await expect(publicRead).not.toBeChecked();
+  await expect
+    .poll(async () => (await page.request.get(`${core.url}/api/v1/settings/security`)).json())
+    .toEqual({ publicRead: false });
+
+  await page.goto(`${core.url}/#/settings`);
+  await page.getByTestId("system-info").getByRole("button", { name: "Anzeigen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Logs" });
+  await expect(dialog.getByTestId("logs")).toContainText("voltgate started");
+  await dialog.getByRole("button", { name: "Schließen" }).first().click();
+  await expect(dialog).toHaveCount(0);
 });

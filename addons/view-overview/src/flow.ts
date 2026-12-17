@@ -1,69 +1,59 @@
-// Energiefluss als SVG: Haus in der Mitte, Knoten der ersten Ebene ringsum, Pfeile mit Richtung
-// und Stärke (Vorzeichen laut docs/capabilities.md), Werte mit Einheit
-import type { LiveNode, SiteLive } from "@voltgate/sdk/schema";
-import { formatValue } from "@voltgate/ui";
+// Energiefluss als SVG („flow_svg“ im Entwurf A): vier feste Knoten um einen Mittelpunkt, PV oben, Netz
+// links (gestrichelt), Verbrauch rechts, Batterie unten. Werte summiert über die Knoten einer Art,
+// Verbrauch als Bilanz wie in den Kennzahlen; ohne PV bzw. Batterie entfällt der Knoten.
+import type { SiteLive } from "@voltgate/sdk/schema";
+import { formatValue, iconParts } from "@voltgate/ui";
 import { css, html, LitElement, nothing, svg } from "lit";
+import { consumptionOf, hasNodes, IDLE_POWER, meanSoc, sumOf } from "./kpis.js";
 
-export type Direction = "in" | "out" | "none";
+export type FlowNodeId = "pv" | "grid" | "consumption" | "battery";
 
-export interface FlowItem extends LiveNode {
-  /** `in`: Energie fließt zum Haus, `out`: vom Haus weg */
-  direction: Direction;
-  width: number;
+export interface FlowNode {
+  id: FlowNodeId;
+  icon: string;
+  /** Farb-Token */
+  tone: string;
+  power: number | null;
+  soc: number | null;
+  /** ↑ bzw. ↓ hinter dem Wert (Netz: Einspeisung ↑, Batterie: Laden ↓) */
+  arrow: "↑" | "↓" | "";
   x: number;
   y: number;
 }
 
-const HUB = { x: 180, y: 150 };
-/** Unter 1 W kein Pfeil */
-const MIN_POWER = 1;
+const WIDTH = 470;
+const HEIGHT = 236;
+const CENTER = { x: WIDTH / 2, y: HEIGHT / 2 };
 
-/** Netz, PV und Batterie liefern bei positiver Leistung ans Haus; Verbraucher nehmen ab */
-export function directionOf(node: Pick<LiveNode, "type" | "power">): Direction {
-  const power = node.power;
-  if (power === null || Math.abs(power) < MIN_POWER) return "none";
-  const supplies = node.type === "grid" || node.type === "producer" || node.type === "storage";
-  return supplies === power > 0 ? "in" : "out";
+/** Pfeil nach oben, wenn Energie vom Haus zum Knoten fließt (Einspeisung, Laden zeigt nach unten) */
+function arrowOf(id: FlowNodeId, power: number | null): FlowNode["arrow"] {
+  if (power === null || Math.abs(power) < IDLE_POWER) return "";
+  if (id === "grid") return power < 0 ? "↑" : "↓";
+  if (id === "battery") return power < 0 ? "↓" : "↑";
+  return "";
 }
 
-/** Netz unten, Erzeuger oben, Speicher links, alles andere rechts */
-function sideOf(node: LiveNode): "top" | "bottom" | "left" | "right" {
-  if (node.type === "grid") return "bottom";
-  if (node.type === "producer") return "top";
-  return node.type === "storage" ? "left" : "right";
-}
-
-const SIDES = {
-  top: (t: number) => ({ x: 60 + 240 * t, y: 40 }),
-  bottom: (t: number) => ({ x: 60 + 240 * t, y: 262 }),
-  left: (t: number) => ({ x: 46, y: 70 + 160 * t }),
-  right: (t: number) => ({ x: 314, y: 70 + 160 * t }),
+const LAYOUT: Record<FlowNodeId, Pick<FlowNode, "icon" | "tone" | "x" | "y">> = {
+  pv: { icon: "sun", tone: "pv", x: CENTER.x, y: 44 },
+  grid: { icon: "grid", tone: "grid", x: 70, y: CENTER.y },
+  consumption: { icon: "home", tone: "home", x: WIDTH - 70, y: CENTER.y },
+  battery: { icon: "battery", tone: "battery", x: CENTER.x, y: HEIGHT - 44 },
 };
 
-/** Netz und seine Kinder mit Position, Richtung und Linienstärke (relativ zur größten Leistung) */
-export function flowItems(live: SiteLive): FlowItem[] {
-  const grid = live.nodes.find((node) => node.type === "grid");
-  if (!grid) return [];
-  const nodes = [grid, ...live.nodes.filter((node) => node.parent === grid.id)];
-  const max = Math.max(1000, ...nodes.map((node) => Math.abs(node.power ?? 0)));
-  return nodes.map((node) => {
-    const side = sideOf(node);
-    const group = nodes.filter((each) => sideOf(each) === side);
-    const index = group.indexOf(node);
-    const position = SIDES[side](group.length === 1 ? 0.5 : index / (group.length - 1));
-    const width = 1.5 + 6 * Math.min(Math.abs(node.power ?? 0) / max, 1);
-    return { ...node, direction: directionOf(node), width, ...position };
-  });
+function flowNode(id: FlowNodeId, power: number | null): FlowNode {
+  return { id, ...LAYOUT[id], power, soc: null, arrow: arrowOf(id, power) };
 }
 
-const COLOR: Record<LiveNode["type"], string> = {
-  grid: "grid",
-  producer: "pv",
-  storage: "battery",
-  consumer: "consumer",
-  measurement: "consumer",
-  circuit: "consumer",
-};
+/** Die Knoten mit Position; Netz und Verbrauch immer, PV und Batterie nur, wenn es sie gibt */
+export function flowNodes(live: SiteLive): FlowNode[] {
+  const nodes: FlowNode[] = [];
+  if (hasNodes(live, "producer")) nodes.push(flowNode("pv", sumOf(live, "producer")));
+  nodes.push(flowNode("grid", sumOf(live, "grid")));
+  nodes.push(flowNode("consumption", consumptionOf(live)));
+  if (hasNodes(live, "storage"))
+    nodes.push({ ...flowNode("battery", sumOf(live, "storage")), soc: meanSoc(live) });
+  return nodes;
+}
 
 export class FlowDiagram extends LitElement {
   static override properties = {
@@ -77,22 +67,21 @@ export class FlowDiagram extends LitElement {
 
   static override styles = css`
     svg {
-      width: 100%;
-      max-width: 520px;
       display: block;
+      width: 100%;
+      max-width: ${WIDTH}px;
       margin: 0 auto;
       font-family: var(--voltgate-font-family);
     }
-    text {
-      fill: var(--voltgate-color-text);
-      font-size: 11px;
-      text-anchor: middle;
-    }
-    text.value {
-      font-weight: 600;
-    }
-    text.muted {
+    .label {
       fill: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-meta);
+    }
+    .value {
+      fill: var(--voltgate-color-text);
+      font-size: var(--voltgate-font-size-md);
+      font-weight: var(--voltgate-font-weight-heavy);
+      font-variant-numeric: tabular-nums;
     }
   `;
 
@@ -104,54 +93,59 @@ export class FlowDiagram extends LitElement {
   }
 
   override render() {
-    const live = this.live;
-    if (!live) return nothing;
-    return html`<svg viewBox="0 0 360 300" role="img" aria-label=${this.t("view-overview.flow")}>
-      ${flowItems(live).map((item) => this.renderItem(item))} ${this.renderHub(live.home)}
+    if (!this.live) return nothing;
+    const nodes = flowNodes(this.live);
+    return html`<svg
+      viewBox="0 -6 ${WIDTH} ${HEIGHT + 30}"
+      role="img"
+      aria-label=${this.t("view-overview.flow.title")}
+    >
+      ${nodes.map((node) => this.renderLine(node))}
+      <circle cx=${CENTER.x} cy=${CENTER.y} r="7" fill="var(--voltgate-color-text)" />
+      ${nodes.map((node) => this.renderNode(node))}
     </svg>`;
   }
 
-  private renderHub(home: number | null) {
-    return svg`<g data-node="home" data-power=${home ?? ""} style="color: var(--voltgate-color-home)">
-      <circle cx=${HUB.x} cy=${HUB.y} r="30" fill="var(--voltgate-color-surface)" stroke="currentColor" stroke-width="3" />
-      <text x=${HUB.x} y=${HUB.y - 2} class="value">${this.format(home)}</text>
-      <text x=${HUB.x} y=${HUB.y + 13} class="muted">${this.t("view-overview.home")}</text>
+  /** Linie zum Mittelpunkt; das Netz gestrichelt und dünner wie im Entwurf */
+  private renderLine(node: FlowNode) {
+    const grid = node.id === "grid";
+    return svg`<line x1=${node.x} y1=${node.y} x2=${CENTER.x} y2=${CENTER.y}
+      stroke="var(--voltgate-color-${node.tone})" stroke-width=${grid ? 2.5 : 4}
+      stroke-linecap="round" stroke-dasharray=${grid ? "2 7" : "none"} />`;
+  }
+
+  private renderNode(node: FlowNode) {
+    const power = node.power === null ? "" : String(Math.round(node.power));
+    return svg`<g data-node=${node.id} data-power=${power} style="color: var(--voltgate-color-${node.tone})">
+      <circle cx=${node.x} cy=${node.y} r="30" fill="var(--voltgate-color-surface)"
+        stroke="currentColor" stroke-width="3" />
+      <svg x=${node.x - 12} y=${node.y - 12} width="24" height="24" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+        >${iconParts(node.icon)}</svg>
+      ${this.renderText(node)}
     </g>`;
   }
 
-  private renderItem(item: FlowItem) {
-    const color = `color: var(--voltgate-color-${COLOR[item.type]})`;
-    return svg`<g data-node=${item.id} data-direction=${item.direction} data-power=${item.power ?? ""} style=${color}>
-      <line x1=${item.x} y1=${item.y} x2=${HUB.x} y2=${HUB.y} stroke="currentColor"
-        stroke-width=${item.width} stroke-opacity=${item.direction === "none" ? 0.3 : 0.9} />
-      ${item.direction === "none" ? nothing : this.renderArrow(item)}
-      <circle cx=${item.x} cy=${item.y} r="24" fill="var(--voltgate-color-surface)" stroke="currentColor" stroke-width="2" />
-      <text x=${item.x} y=${item.y + 4} class="value">${this.format(item.power)}</text>
-      <text x=${item.x} y=${item.y + 38}>${item.name}</text>
-      ${this.renderSoc(item)}
-    </g>`;
+  /** Oben und unten steht der Text rechts neben dem Kreis, links und rechts darunter */
+  private renderText(node: FlowNode) {
+    const beside = node.x === CENTER.x;
+    const x = beside ? node.x + 42 : node.x;
+    const anchor = beside ? "start" : "middle";
+    const [labelY, valueY] = beside ? [node.y + 5, node.y + 22] : [node.y + 48, node.y + 66];
+    return svg`<text class="label" x=${x} y=${labelY} text-anchor=${anchor}>${this.label(node)}</text>
+      <text class="value" x=${x} y=${valueY} text-anchor=${anchor}>${this.value(node)}</text>`;
   }
 
-  /** Dreieck in der Mitte der Linie, zeigt zum Haus (`in`) oder weg (`out`) */
-  private renderArrow(item: FlowItem) {
-    const [fromX, fromY, toX, toY] =
-      item.direction === "in" ? [item.x, item.y, HUB.x, HUB.y] : [HUB.x, HUB.y, item.x, item.y];
-    const angle = (Math.atan2(toY - fromY, toX - fromX) * 180) / Math.PI;
-    const midX = (fromX + toX) / 2;
-    const midY = (fromY + toY) / 2;
-    return svg`<polygon class="arrow" points="-7,-6 7,0 -7,6" fill="currentColor"
-      transform="translate(${midX} ${midY}) rotate(${angle})" />`;
+  private label(node: FlowNode): string {
+    if (node.id === "battery" && node.soc !== null)
+      return this.t("view-overview.flow.batterySoc", { soc: Math.round(node.soc) });
+    return this.t(`view-overview.flow.${node.id}`);
   }
 
-  private renderSoc(item: FlowItem) {
-    if (item.soc === null || item.soc === undefined) return nothing;
-    const soc = Math.round(item.soc);
-    return svg`<text x=${item.x} y=${item.y + 51} class="muted">${this.t("view-overview.soc", { soc })}</text>`;
-  }
-
-  private format(power: number | null): string {
-    const { number, unit } = formatValue(power, "W", this.locale);
-    return power === null ? number : `${number} ${unit}`;
+  private value(node: FlowNode): string {
+    if (node.power === null) return "–";
+    const { number, unit } = formatValue(Math.abs(node.power), "W", this.locale);
+    return `${number} ${unit}${node.arrow ? ` ${node.arrow}` : ""}`;
   }
 }
 

@@ -91,7 +91,16 @@ test("Historie: Kurve, Tagesenergie, Sitzungen von Wallbox und Steckdose, CSV", 
   // Auch im Zeitraffer hält der Watchdog die Addons nicht für hängend
   expect(core.logs.join("")).not.toMatch(/unresponsive|not ready within/);
 
-  await page.goto(`${core.url}/#/a/view-history`);
+  await page.goto(`${core.url}/#/history`);
+  await expect(page.getByTestId("day-chart")).toBeVisible();
+  // Reihen-Chips: PV, Verbrauch und Batterie % an, Netz aus; ein Klick blendet Netz ein
+  const day = page.locator("view-history-day");
+  const chip = (name: string) => day.getByRole("button", { name, exact: true });
+  await expect(chip("PV")).toHaveAttribute("aria-pressed", "true");
+  await expect(chip("Verbrauch")).toHaveAttribute("aria-pressed", "true");
+  await expect(chip("Netz")).toHaveAttribute("aria-pressed", "false");
+  await chip("Netz").click();
+  await expect(chip("Netz")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("day-chart")).toBeVisible();
   const pv = page.getByTestId("total-pv").locator("dd");
   await expect(pv).toContainText("kWh");
@@ -107,4 +116,29 @@ test("Historie: Kurve, Tagesenergie, Sitzungen von Wallbox und Steckdose, CSV", 
   expect(csv.split("\r\n")[0]).toMatch(/^consumer,name,start,end,duration_s,energy_kwh/);
   expect(csv).toContain("wallbox,");
   expect(csv).toContain("trockner,");
+
+  // Sitzungsfilter per Chip
+  const sessions = page.locator("view-history-sessions");
+  await sessions.getByRole("button", { name: "wallbox", exact: true }).click();
+  await expect(table).toContainText("wallbox");
+  await expect(table).not.toContainText("trockner");
+
+  // CSV des ganzen Tages: Link im Seitenkopf, Minutenwerte aller Reihen
+  const dayCsv = page.getByRole("link", { name: "Ganzen Tag als CSV" });
+  const href = await dayCsv.getAttribute("href");
+  expect(href).toContain("/api/v1/history/series.csv?");
+  const response = await page.request.get(`${core.url}${href}`);
+  expect(response.headers()["content-type"]).toContain("text/csv");
+  expect(response.headers()["content-disposition"]).toMatch(
+    /voltgate-series-\d{4}-\d{2}-\d{2}\.csv/,
+  );
+  const lines = (await response.text()).split("\r\n");
+  expect(lines[0]).toMatch(/^time,pv\.power,grid\.power,battery\.power,battery\.soc,home\.power,/);
+  expect(lines.length).toBeGreaterThan(10);
+
+  // Woche: Balken statt Diagramm, kein CSV des Tages
+  await page.getByRole("radio", { name: "Woche" }).click();
+  await expect(page.getByTestId("energy-bars")).toBeVisible();
+  await expect(dayCsv).toHaveCount(0);
+  await expect(page.getByTestId("day-chart")).toHaveCount(0);
 });

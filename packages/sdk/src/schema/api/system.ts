@@ -14,6 +14,7 @@ export const SystemInfo = Type.Object({
   api: Type.String({ description: "Version der Plattform-API" }),
   setupRequired: Type.Boolean({ description: "Noch kein Admin-Passwort gesetzt" }),
   publicRead: Type.Boolean(),
+  timezone: Type.String({ description: "Zeitzone der Anlage (IANA) aus den Systemeinstellungen" }),
   session: SessionInfo,
 });
 export type SystemInfo = Static<typeof SystemInfo>;

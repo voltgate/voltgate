@@ -1,7 +1,7 @@
 import type { ViewInfo } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import { isAvailable, loadModules, needsPageReload, orderCards } from "../src/addon-loader.js";
-import { pagePath, parsePagePath } from "../src/app-root.js";
+import { pagePath, parsePagePath } from "../src/routes.js";
 
 const view = (addon: string, element: string, extra: Partial<ViewInfo> = {}): ViewInfo => ({
   addon,

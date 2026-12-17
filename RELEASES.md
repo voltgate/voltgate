@@ -1,5 +1,43 @@
 # Releases
 
+## 0.6.0 (17.12.2026)
+
+- Neuer, aufgeräumter Look: Karten, Knöpfe, Etiketten, Hinweise, Modus-Schalter und Formulare sind ruhiger und klarer, hell wie dunkel. Ja/nein-Einstellungen sind jetzt Schalter, die Navigation zeigt einheitliche Symbole
+- Neue Seitenleiste statt der Kopfzeile: „Betrieb“ mit Übersicht, Verlauf und den Seiten deiner Addons, „Verwaltung“ mit Geräten, Benutzern, Addons und Einstellungen (nur angemeldet). Die Leiste lässt sich auf Symbole einklappen und merkt sich das. Darunter schaltest du jederzeit zwischen hell und dunkel um und meldest dich an oder ab
+- Auf dem Telefon führen vier Reiter unten zu Übersicht, deiner ersten Addon-Seite, Verlauf und „Mehr“; dort findest du alle übrigen Seiten, die Verwaltung und die Darstellung. Hell/Dunkel wechselst du auch oben im Seitenkopf
+- Jede Seite hat einen einheitlichen Kopf mit Titel und Kurzbeschreibung; die Uhrzeit neben „Haus“ folgt der Zeitzone deiner Anlage
+- Geräte liegen jetzt unter „Verwaltung → Geräte“ statt in den Einstellungen. Übersicht und Verlauf sind feste Bestandteile von voltgate und lassen sich nicht mehr abschalten. Alte Lesezeichen auf einzelne Seiten führen zur Übersicht
+- Neue Übersicht: oben vier Kennzahlen (PV mit der Prognose für heute, Verbrauch mit dem größten Verbraucher, Batterie mit Ladestand, Netz mit Einspeisung oder Bezug und dem aktuellen Preis), darunter der Energiefluss mit PV, Netz, Verbrauch und Batterie und daneben „Aktiv“: deine geregelten Verbraucher mit Begründung, Leistung und Modus zum Umschalten, dazu was sonst gerade Strom zieht. „Heute“ zeigt Autarkie, Erzeugung, Verbrauch, Netzbezug und Einspeisung des Tages. Die Karten anderer Addons stehen im Raster darunter
+- Den Probelauf zeigt die Übersicht als Pille am Energiefluss und mit „Schattenbetrieb seit N Tagen“ in der Unterzeile statt als Banner. Die bisherige Karte „Verbraucher“ entfällt, ihre Aufgabe übernimmt „Aktiv“
+- Auf dem Telefon kommen zuerst die Kennzahlen als Leiste und „Aktiv“; den Modus wählst du dort über eine Pille, die die Auswahl von unten einblendet. Bestätigungsdialoge erscheinen auf dem Telefon ebenfalls als Sheet
+- Neuer Verlauf: Das Tagesdiagramm zeigt PV als Fläche, den Verbrauch und den Ladestand der Batterie in Prozent auf einer zweiten Achse; Netz, Batterieleistung und einzelne Verbraucher blendest du über Chips dazu. Der Ausschnitt in Sechs-Stunden-Blöcken entfällt. „Ganzen Tag als CSV“ lädt alle Werte des Tages im Minutentakt herunter
+- Die Energie des Zeitraums steht als sechs Kennzahlen nebeneinander (PV-Erzeugung, Verbrauch, Netzbezug, Einspeisung, Autarkie, Kosten); Woche, Monat und Jahr zeigen darunter weiter die Balken. Die Sitzungen filterst du per Chip nach Gerät, die Dauer steht als „4 h 15 min“ und die Spalte „Preis“ entfällt
+- Addons haben eine eigene Seite unter „Verwaltung → Addons“ mit den Reitern Installiert, Marketplace, Strategien und Kataloge. „Installiert“ zeigt deine Addons als Tabelle nach Art (Geräte & Dienste, Funktionen, Ansichten, Sprachen) mit Herkunft, Version, Geräten und Schalter; verfügbare Updates stehen als Hinweis darüber. „Addon hochladen“ und „Nach Updates suchen“ findest du oben im Seitenkopf
+- Die Einstellungen sind eine Seite mit Karten: links Regelung (Probelauf als Schalter, Beenden mit Bestätigung, Takt und Sicherheitsverhalten auf einen Blick, „Bearbeiten“ im Dialog) und die letzten Entscheidungen mit „Alle anzeigen“, rechts Update (Release-Hinweise im Dialog), Backup, Historie, Standort und System (Logs im Dialog). Die Karte Regelung nennt, seit wann der Schattenbetrieb läuft oder an welchem Tag er endete
+- „Benutzer“ unter „Verwaltung“ bündelt „Lesen ohne Anmeldung“ und die API-Tokens für Programme; ein neues Token legst du im Dialog an, die Liste zeigt die letzte Nutzung („vor 3 Stunden“), Widerrufen fragt nach
+- „Mein Konto“ erreichst du über deinen Namen unten in der Seitenleiste bzw. unter „Mehr“: Passwort ändern, Sprache, Farben (Automatisch, Hell, Dunkel) und Abmelden
+- Jedes Addon hat eine eigene Seite mit Einstellungen, Status, Berechtigungen, Version samt Kanal Stabil/Beta und „Entfernen“
+- Im Marketplace suchst du über ein Suchfeld und filterst per Chip nach Art; die Addons stehen als Karten nebeneinander, darunter der Signaturstatus jedes Katalogs. Der Installationsdialog zeigt, was passiert und was das Addon darf, und aktiviert es gleich mit
+- Die Reihenfolge der Strategien legst du jetzt unter „Addons → Strategien“ fest; dort schaltest du Strategien auch an und aus. Kataloge von Dritten verwaltest du im Reiter „Kataloge“
+
+### Für Addon-Autoren
+
+- Neue Theme-Tokens für getönte Flächen (z. B. `--voltgate-color-tint-primary`, `-success-subtle`, `-divider`), Schriftstufen (`--voltgate-font-size-caption` bis `-title`), das Gewicht `--voltgate-font-weight-heavy`, Radien (`-xs`, `-control`, `-modal`) und Layoutmaße (`--voltgate-layout-*`). Die bisherigen Tokens bleiben unverändert
+- `@voltgate/ui`: neu sind `voltgate-icon` (Strich-Icons) und `voltgate-toggle` (Schalter). `voltgate-button` kennt die Variante `link`, `size="sm"` und `icon`, `voltgate-badge` die Variante `consumer`, `voltgate-card` den Slot `actions`, `voltgate-banner` die Slots `icon` und `actions`, `voltgate-mode-switch` `size="sm"`
+- `@voltgate/ui`: neu sind `voltgate-page-header` (Seitenkopf mit Titel, Kurzbeschreibung, Brotkrume, Aktionen und Reitern), `voltgate-tabs` und `voltgate-avatar`; `voltgate-button` wird mit `href` zum Link. Seiten (`page`) zeichnen ihren Kopf selbst mit `voltgate-page-header` und geben `theme=${ctx.theme()}` mit; die Shell zeichnet nur Rahmen und Navigation
+- Feste Routen `#/overview`, `#/history` und `#/devices`; Seiten von Addons bleiben unter `#/a/<addon-id>/…`. `ctx.navigate("/history")` öffnet den Verlauf. `#/a/view-overview` und `#/a/view-history` gibt es nicht mehr
+- `ctx.timezone()` liefert die Zeitzone der Anlage, `GET /api/v1/system/info` das Feld `timezone`
+- `AddonInfo.required` markiert Pflicht-Addons (`view-overview`, `view-history`); Deaktivieren und Entfernen antworten mit 409 `addon-required`
+- `@voltgate/ui`: neu sind `voltgate-kpi` (Kennzahl), `voltgate-device-row` (Zeile eines Geräts mit Farbe der Funktion und Slot `control`) und `voltgate-dialog` (modal, mobil als Sheet); `voltgate-mode-switch` kennt `compact` (Pille) und eine Tönung je Option; `iconParts` zeichnet Icons in eigenen SVGs
+- Karten im Slot `dashboard.card` stehen in einem Raster mit drei Spalten unter den Kennzahlen; `<voltgate-slot>` hat dafür den Eingang `lead` für die erste Zelle
+- `@voltgate/sdk/view` exportiert `dayOf`, `startOfDay`, `endOfDay`, `addDays` und `timeOfDay` für Tage und Uhrzeiten in `ctx.timezone()`
+- `@voltgate/ui`: neu sind `voltgate-chip` (Filter- und Reihen-Chips) und `tableStyles` (Tabellen im neuen Look); `voltgate-chart` zeichnet Reihen mit `axis: "percent"` auf einer zweiten Achse rechts (0–100 %), gestrichelt (`dash`) und mit Fläche (`fill`)
+- `@voltgate/ui`: neu ist `voltgate-search` (Suchfeld); der Griff von `voltgate-sortable-list` ist ein Symbol; `voltgate-button` mit `collapse` zeigt auf dem Telefon nur sein Icon
+- `ShadowStatus.endedAt` (`GET /api/v1/control/shadow`): Ende des letzten Probelaufs, solange keiner läuft; neues Layout-Token `--voltgate-layout-column` (400 px); der Slot `settings.section` steht als Karte in der rechten Spalte der Einstellungen
+- `AddonInfo.strategies` nennt die Ids der Strategien eines Addons, auch wenn es inaktiv ist
+- `GET /api/v1/history/series.csv` liefert Messreihen mit denselben Parametern wie `/api/v1/history/series` als CSV (Spalte `time` in der Zeitzone der Anlage, danach je Schlüssel der Mittelwert)
+- Seiten können in `views[].icon` jedes Symbol von `voltgate-icon` nutzen (`VIEW_ICON_NAMES`). Dafür braucht das Manifest `engines.voltgate` ab `1.0.0-beta.21`. Plattform-API `1.0.0-beta.26`
+
 ## 0.5.0 (16.12.2026)
 
 - Der Marketplace lädt den offiziellen Katalog von voltgate. Sein Index ist signiert; voltgate prüft die Signatur und zeigt einen abgelehnten oder nicht erreichbaren Katalog als Fehler an

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { addonZip } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import { createDevice, login, menuLink, navLink, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 /** Knoten über das Formular des Editors anlegen */
@@ -22,7 +22,7 @@ async function gridPower(page: Page, core: StartedCore, id: string): Promise<str
   const power = detail.datapoints.find(
     (d) => d.capability === "meter.power@1" && d.key === "power",
   );
-  return String(power?.value);
+  return String(Math.round(Number(power?.value)));
 }
 
 test("Anlage: Baum im Editor, Energiefluss in der Übersicht", async ({ page, core }) => {
@@ -45,10 +45,10 @@ test("Anlage: Baum im Editor, Energiefluss in der Übersicht", async ({ page, co
   await expect(page.getByRole("status")).toHaveText("Gespeichert (Version 1).");
 
   // Übersicht: Netz im Energiefluss mit dem Wert des Zählers
-  await page.getByRole("navigation").getByRole("link", { name: "Übersicht" }).click();
-  const flow = page.locator("g[data-node=netz]");
+  await navLink(page, "Übersicht").click();
+  const flow = page.locator("g[data-node=grid]");
   await expect(flow).toBeVisible();
-  await expect(page.locator("g[data-node=home]")).toBeVisible();
+  await expect(page.locator("g[data-node=consumption]")).toBeVisible();
   await expect
     .poll(async () =>
       (await flow.getAttribute("data-power")) === (await gridPower(page, core, grid)) ? "ok" : "",
@@ -75,11 +75,11 @@ test("Views: Karte eines Addons, fehlende Capability, deaktivierte Seite", async
   await expect(page.getByTestId("hello-greeting")).toHaveText("Hallo");
   await expect(page.locator("hello-worker-missing")).toHaveCount(0);
 
-  // Übersicht deaktivieren: der Menüeintrag verschwindet
-  const nav = page.getByRole("navigation").getByRole("link", { name: "Übersicht" });
-  await expect(nav).toBeVisible();
+  // Anlage deaktivieren: der Menüeintrag verschwindet, die Übersicht bleibt
+  const site = await menuLink(page, "Anlage");
+  await expect(site).toBeVisible();
   const disable = sameOrigin(core, { enabled: false });
-  await page.request.put(`${core.url}/api/v1/addons/view-overview/enabled`, disable);
-  await expect(nav).toHaveCount(0);
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Anlage" })).toBeVisible();
+  await page.request.put(`${core.url}/api/v1/addons/view-site/enabled`, disable);
+  await expect(site).toHaveCount(0);
+  await expect(navLink(page, "Übersicht")).toBeVisible();
 });

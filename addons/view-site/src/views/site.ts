@@ -64,19 +64,31 @@ export class SitePage extends LitElement {
     this.conflict = false;
   }
 
+  private offEnv: (() => void) | undefined;
+
   override connectedCallback(): void {
     super.connectedCallback();
+    this.offEnv = this.ctx.onEnvChange(() => this.requestUpdate());
     void this.load();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.offEnv?.();
   }
 
   override render() {
     const t = this.ctx.t;
-    return html`<voltgate-card heading=${t("view-site.title")}>
-      <div class="stack">
-        ${this.site ? this.renderTree() : html`<p class="hint">${t("view-site.loading")}</p>`}
-        ${this.renderActions()} ${this.renderMessages()}
-      </div>
-    </voltgate-card>`;
+    return html`<voltgate-page-header
+        heading=${t("view-site.nav")}
+        theme=${this.ctx.theme()}
+      ></voltgate-page-header>
+      <voltgate-card heading=${t("view-site.title")}>
+        <div class="stack">
+          ${this.site ? this.renderTree() : html`<p class="hint">${t("view-site.loading")}</p>`}
+          ${this.renderActions()} ${this.renderMessages()}
+        </div>
+      </voltgate-card>`;
   }
 
   private renderTree() {

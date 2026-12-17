@@ -21,6 +21,7 @@
     "downgrade": "Eine ältere Version kann nicht über eine neuere installiert werden.",
     "dependency-missing": "Das Addon braucht {dependency} {range}, installiert und aktiv.",
     "dependency-in-use": "Andere aktive Addons bauen auf diesem Addon auf.",
+    "addon-required": "Übersicht und Verlauf sind feste Bestandteile von voltgate und lassen sich nicht abschalten.",
     "confirm-required": "Die Berechtigungen des Addons müssen bestätigt werden.",
     "settings-invalid": "Bitte die markierten Felder prüfen.",
     "upload-not-permitted": "Dieses Addon nimmt keine Dateien an.",

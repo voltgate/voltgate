@@ -1,5 +1,5 @@
 // Modell der Historie ohne DOM: Reihen des Tagesdiagramms, Balken der Energie, Datum blättern,
-// Texte der Sitzungen
+// Texte und Filter der Sitzungen, Links zum CSV
 import type {
   ConsumerSession,
   EnergyBucket,
@@ -12,49 +12,112 @@ export type Translate = (key: string, params?: Record<string, string | number>) 
 
 export const PERIODS: readonly Period[] = ["day", "week", "month", "year"];
 
-/** Reihe des Tagesdiagramms: Schlüssel der Historie, Name und Farb-Token */
+/** Reihe des Tagesdiagramms: Schlüssel der Historie (summiert), Name, Farb-Token und Darstellung */
 export interface SeriesDef {
-  key: string;
+  id: string;
   label: string;
   color: string;
+  keys: readonly string[];
+  axis?: "value" | "percent";
+  dash?: number[];
+  fill?: boolean;
 }
 
-/** Anlage zuerst, dann die Verbraucher (aus der Liste der Verbraucher) */
-export function seriesDefs(t: Translate, consumers: readonly { id: string; name: string }[]) {
-  const site: SeriesDef[] = [
-    { key: "pv.power", label: t("view-history.series.pv"), color: "pv" },
-    { key: "grid.power", label: t("view-history.series.grid"), color: "grid" },
-    { key: "battery.power", label: t("view-history.series.battery"), color: "battery" },
-    { key: "home.power", label: t("view-history.series.home"), color: "home" },
-  ];
+const GRID = "grid.power";
+const PV = "pv.power";
+const BATTERY = "battery.power";
+const SOC = "battery.soc";
+
+/** Standardmäßig sichtbar: PV, Verbrauch und Ladestand */
+export const DEFAULT_VISIBLE = ["pv", "consumption", "soc"];
+
+/** Reihen der Anlage ohne Namen; Verbrauch = Netz + PV + Batterie wie in der Energie-Rechnung */
+const SITE_SERIES: Omit<SeriesDef, "label">[] = [
+  { id: "pv", color: "pv", keys: [PV], fill: true },
+  { id: "consumption", color: "home", keys: [GRID, PV, BATTERY] },
+  { id: "soc", color: "battery", keys: [SOC], axis: "percent", dash: [5, 4] },
+  { id: "grid", color: "grid", keys: [GRID] },
+  { id: "battery", color: "battery", keys: [BATTERY] },
+];
+
+/** Reihen nach dem Entwurf: PV, Verbrauch, Batterie %, dann Netz, Batterie kW und je Verbraucher */
+export function seriesDefs(
+  t: Translate,
+  consumers: readonly { id: string; name: string }[],
+): SeriesDef[] {
+  const site = SITE_SERIES.map((def) => ({ ...def, label: t(`view-history.series.${def.id}`) }));
   const own = consumers.map((c) => ({
-    key: `consumer:${c.id}.power`,
+    id: `consumer:${c.id}`,
     label: c.name,
     color: "consumer",
+    keys: [`consumer:${c.id}.power`],
   }));
   return [...site, ...own];
 }
 
-/** Standardmäßig sichtbar: PV, Netz, Batterie und Haus */
-export const DEFAULT_VISIBLE = ["pv.power", "grid.power", "battery.power", "home.power"];
+/** Reihe ein- bzw. ausblenden */
+export function toggleSeries(visible: readonly string[], id: string): string[] {
+  return visible.includes(id) ? visible.filter((each) => each !== id) : [...visible, id];
+}
+
+/** Schlüssel, die für die sichtbaren Reihen geladen werden müssen (ohne Doppelte) */
+export function keysOf(defs: readonly SeriesDef[], visible: readonly string[]): string[] {
+  const shown = defs.filter((def) => visible.includes(def.id));
+  return [...new Set(shown.flatMap((def) => def.keys))];
+}
+
+/** Alle Reihen des Tages für den CSV-Export */
+export function csvKeys(consumers: readonly { id: string }[]): string[] {
+  return [PV, GRID, BATTERY, SOC, "home.power", ...consumers.map((c) => `consumer:${c.id}.power`)];
+}
+
+/** Link auf das CSV des ganzen Tages (Minutenwerte) */
+export function dayCsvUrl(range: { from: number; to: number }, keys: readonly string[]): string {
+  const params = new URLSearchParams({
+    key: keys.join(","),
+    ...{ from: String(range.from), to: String(range.to), resolution: "1m" },
+  });
+  return `/api/v1/history/series.csv?${params.toString()}`;
+}
+
+export interface ChartSeriesData {
+  label: string;
+  color: string;
+  values: (number | null)[];
+  axis?: "value" | "percent";
+  dash?: number[];
+  fill?: boolean;
+}
 
 export interface ChartData {
   timestamps: number[];
-  series: { label: string; color: string; values: (number | null)[] }[];
+  series: ChartSeriesData[];
 }
 
-/** Gemeinsame Zeitachse aller Reihen; fehlende Werte sind `null` (Lücke) */
+/** Gemeinsame Zeitachse aller Reihen; ohne ersten Schlüssel ist der Wert `null` (Lücke) */
 export function chartData(result: HistorySeries, defs: readonly SeriesDef[]): ChartData {
   const timestamps = [...new Set(result.series.flatMap((s) => s.points.map((p) => p.ts)))].sort(
     (a, b) => a - b,
   );
-  const series = result.series.map((each) => {
-    const def = defs.find((d) => d.key === each.key);
-    const byTs = new Map(each.points.map((p) => [p.ts, p.avg]));
-    const values = timestamps.map((ts) => byTs.get(ts) ?? null);
-    return { label: def?.label ?? each.key, color: def?.color ?? "primary", values };
-  });
+  const byKey = new Map(
+    result.series.map((s) => [s.key, new Map(s.points.map((p) => [p.ts, p.avg]))]),
+  );
+  const series = defs.map(({ id: _id, keys, ...style }) => ({
+    ...style,
+    values: timestamps.map((ts) => sumAt(keys, ts, byKey)),
+  }));
   return { timestamps, series };
+}
+
+/** Summe der Schlüssel; fehlt der erste (z. B. Netz beim Verbrauch), ist es eine Lücke */
+function sumAt(
+  keys: readonly string[],
+  ts: number,
+  byKey: ReadonlyMap<string, ReadonlyMap<number, number | null>>,
+): number | null {
+  const [first, ...rest] = keys.map((key) => byKey.get(key)?.get(ts) ?? null);
+  if (first === null || first === undefined) return null;
+  return rest.reduce<number>((total, value) => total + (value ?? 0), first);
 }
 
 /** Balken eines Abschnitts in Wh; Verbrauch = Eigenversorgung + Netzbezug */
@@ -139,17 +202,36 @@ export function money(value: number | null, currency: string | null, locale: str
   return new Intl.NumberFormat(locale, options).format(value);
 }
 
-/** Dauer in Sekunden als `h:mm` */
-export function duration(seconds: number): string {
+/** Dauer als „4 h 15 min“ bzw. „25 min“ */
+export function duration(seconds: number, t: Translate): string {
   const minutes = Math.floor(seconds / 60);
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  const hours = Math.floor(minutes / 60);
+  const rest = String(minutes % 60).padStart(hours > 0 ? 2 : 1, "0");
+  return hours > 0
+    ? t("view-history.duration.hours", { hours, minutes: rest })
+    : t("view-history.duration.minutes", { minutes: rest });
 }
 
-/** Beginn als Datum und Uhrzeit in der Sprache der Seite (Zeitzone des Browsers) */
-export function startText(session: ConsumerSession, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(
+/** Beginn in der Zeitzone der Anlage: beim Tag nur die Uhrzeit, sonst Datum und Uhrzeit */
+export function startText(
+  session: ConsumerSession,
+  period: string,
+  env: { locale: string; timezone: string },
+): string {
+  const options: Intl.DateTimeFormatOptions =
+    period === "day" ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" };
+  return new Intl.DateTimeFormat(env.locale, { ...options, timeZone: env.timezone }).format(
     new Date(session.start),
   );
+}
+
+/** Filter der Sitzungen: „Alle“ (leer) und je geregeltem Verbraucher */
+export function sessionFilters(
+  consumers: readonly { id: string; name: string; kind: string }[],
+  all: string,
+): { value: string; label: string }[] {
+  const controlled = consumers.filter((c) => c.kind !== "meter");
+  return [{ value: "", label: all }, ...controlled.map((c) => ({ value: c.id, label: c.name }))];
 }
 
 /** Abfrage der Sitzungsliste bzw. des CSV mit den Filtern */

@@ -71,7 +71,8 @@ export const DESCRIPTIONS = {
     "views[].module": "Gebautes Modul, z. B. `dist/views/card.js`",
     "views[].element": "Name des Elements, beginnt mit `<addon-id>-`",
     "views[].label": "Titel; Pflicht für `page`",
-    "views[].icon": "Symbol in der Navigation (`page`)",
+    "views[].icon":
+      "Symbol in der Navigation (`page`): Icon von `voltgate-icon`, Liste `VIEW_ICON_NAMES`",
     "views[].path": "Pfad der Seite unter `#/a/<addon-id>/<path>`",
     "views[].requires": "Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet",
     "views[].order": "Reihenfolge von Seiten und Karten",

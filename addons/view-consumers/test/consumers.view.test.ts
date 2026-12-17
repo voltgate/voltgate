@@ -46,6 +46,7 @@ function context(api = vi.fn(() => Promise.resolve({}))): ViewContext {
       params ? `${key} ${JSON.stringify(params)}` : key,
     locale: () => "de",
     theme: () => "light",
+    timezone: () => "Europe/Berlin",
     onEnvChange: () => () => undefined,
   } as ViewContext;
 }

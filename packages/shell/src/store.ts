@@ -1,5 +1,6 @@
 // Zustand der Shell (Systeminfo, Sprache); Komponenten aktualisieren sich über StoreController
 import type { SystemInfo } from "@voltgate/sdk/schema";
+import { setUiTexts } from "@voltgate/ui";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { api } from "./api.js";
 import { I18n } from "./i18n.js";
@@ -16,6 +17,12 @@ class ShellStore extends EventTarget {
 
   async setLocale(locale: string): Promise<void> {
     await this.i18n.load(locale);
+    // Texte der Bausteine aus @voltgate/ui (auch in Views) in derselben Sprache
+    setUiTexts({
+      themeToggle: t("shell.theme.toggle"),
+      back: t("shell.back"),
+      close: t("shell.close"),
+    });
     this.changed();
   }
 

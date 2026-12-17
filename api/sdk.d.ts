@@ -77,6 +77,10 @@ export declare const AddonInfo: Type.TObject<{
     /** Aktivieren nur mit `confirm: true` (Berechtigungen `history` oder `upload`) */
     confirmRequired: Type.TBoolean;
     hasSettings: Type.TBoolean;
+    /** Fester Bestandteil von voltgate (Übersicht, Verlauf): lässt sich weder deaktivieren noch entfernen */
+    required: Type.TBoolean;
+    /** Ids der Strategien aus dem Manifest, auch bei inaktiven Addons (Reiter „Strategien“) */
+    strategies: Type.TArray<Type.TString>;
     status: Type.TObject<{
         state: Type.TUnion<[Type.TLiteral<"disabled">, Type.TLiteral<"starting">, Type.TLiteral<"running">, Type.TLiteral<"restarting">, Type.TLiteral<"failed">, Type.TLiteral<"stopped">]>;
         /** Letzter Fehler (Start, Absturz, Watchdog) */
@@ -116,6 +120,10 @@ export declare const AddonList: Type.TObject<{
         /** Aktivieren nur mit `confirm: true` (Berechtigungen `history` oder `upload`) */
         confirmRequired: Type.TBoolean;
         hasSettings: Type.TBoolean;
+        /** Fester Bestandteil von voltgate (Übersicht, Verlauf): lässt sich weder deaktivieren noch entfernen */
+        required: Type.TBoolean;
+        /** Ids der Strategien aus dem Manifest, auch bei inaktiven Addons (Reiter „Strategien“) */
+        strategies: Type.TArray<Type.TString>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"disabled">, Type.TLiteral<"starting">, Type.TLiteral<"running">, Type.TLiteral<"restarting">, Type.TLiteral<"failed">, Type.TLiteral<"stopped">]>;
             /** Letzter Fehler (Start, Absturz, Watchdog) */
@@ -159,6 +167,10 @@ export declare const AddonInstallResult: Type.TObject<{
         /** Aktivieren nur mit `confirm: true` (Berechtigungen `history` oder `upload`) */
         confirmRequired: Type.TBoolean;
         hasSettings: Type.TBoolean;
+        /** Fester Bestandteil von voltgate (Übersicht, Verlauf): lässt sich weder deaktivieren noch entfernen */
+        required: Type.TBoolean;
+        /** Ids der Strategien aus dem Manifest, auch bei inaktiven Addons (Reiter „Strategien“) */
+        strategies: Type.TArray<Type.TString>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"disabled">, Type.TLiteral<"starting">, Type.TLiteral<"running">, Type.TLiteral<"restarting">, Type.TLiteral<"failed">, Type.TLiteral<"stopped">]>;
             /** Letzter Fehler (Start, Absturz, Watchdog) */
@@ -1424,6 +1436,8 @@ export declare const MarketplaceInstallResult: Type.TObject<{
         }>;
         confirmRequired: Type.TBoolean;
         hasSettings: Type.TBoolean;
+        required: Type.TBoolean;
+        strategies: Type.TArray<Type.TString>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"disabled">, Type.TLiteral<"starting">, Type.TLiteral<"running">, Type.TLiteral<"restarting">, Type.TLiteral<"failed">, Type.TLiteral<"stopped">]>;
             error: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -1513,6 +1527,7 @@ export declare const SystemInfo: Type.TObject<{
     api: Type.TString;
     setupRequired: Type.TBoolean;
     publicRead: Type.TBoolean;
+    timezone: Type.TString;
     session: Type.TObject<{
         authenticated: Type.TBoolean;
         scope: Type.TUnion<[Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>, Type.TNull]>;
@@ -1554,7 +1569,7 @@ export declare const ViewInfo: Type.TObject<{
     element: Type.TString;
     module: Type.TString;
     label: Type.TOptional<Type.TString>;
-    icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"list">, Type.TLiteral<"chart">, Type.TLiteral<"tree">, Type.TLiteral<"bolt">, Type.TLiteral<"star">]>>;
+    icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"bolt">, Type.TLiteral<"sun">, Type.TLiteral<"battery">, Type.TLiteral<"grid">, Type.TLiteral<"plug">, Type.TLiteral<"car">, Type.TLiteral<"chart">, Type.TLiteral<"addons">, Type.TLiteral<"users">, Type.TLiteral<"user">, Type.TLiteral<"sliders">, Type.TLiteral<"pin">, Type.TLiteral<"clock">, Type.TLiteral<"layers">, Type.TLiteral<"door">, Type.TLiteral<"thermo">, Type.TLiteral<"washer">, Type.TLiteral<"dish">, Type.TLiteral<"lamp">, Type.TLiteral<"snow">, Type.TLiteral<"drop">, Type.TLiteral<"flame">, Type.TLiteral<"monitor">, Type.TLiteral<"radiator">, Type.TLiteral<"fan">, Type.TLiteral<"gauge">, Type.TLiteral<"tag">, Type.TLiteral<"cloud">, Type.TLiteral<"cloudsun">, Type.TLiteral<"shield">, Type.TLiteral<"check">, Type.TLiteral<"plus">, Type.TLiteral<"minus">, Type.TLiteral<"search">, Type.TLiteral<"chev-r">, Type.TLiteral<"chev-l">, Type.TLiteral<"chev-d">, Type.TLiteral<"chev-u">, Type.TLiteral<"arrow-r">, Type.TLiteral<"arrow-u">, Type.TLiteral<"arrow-d">, Type.TLiteral<"lock">, Type.TLiteral<"unlock">, Type.TLiteral<"eye">, Type.TLiteral<"key">, Type.TLiteral<"download">, Type.TLiteral<"upload">, Type.TLiteral<"refresh">, Type.TLiteral<"power">, Type.TLiteral<"star">, Type.TLiteral<"store">, Type.TLiteral<"wifi">, Type.TLiteral<"more">, Type.TLiteral<"x">, Type.TLiteral<"info">, Type.TLiteral<"alert">, Type.TLiteral<"grip">, Type.TLiteral<"logout">, Type.TLiteral<"globe">, Type.TLiteral<"calendar">, Type.TLiteral<"list">, Type.TLiteral<"tiles">, Type.TLiteral<"fuse">, Type.TLiteral<"sparkle">, Type.TLiteral<"code">, Type.TLiteral<"moon">, Type.TLiteral<"tablet">, Type.TLiteral<"phone">, Type.TLiteral<"edit">, Type.TLiteral<"trash">, Type.TLiteral<"filter">, Type.TLiteral<"link">, Type.TLiteral<"bell">, Type.TLiteral<"leaf">, Type.TLiteral<"pause">, Type.TLiteral<"sort">, Type.TLiteral<"menu">, Type.TLiteral<"panel-l">, Type.TLiteral<"panel-r">, Type.TLiteral<"box">, Type.TLiteral<"map">, Type.TLiteral<"stairs">, Type.TLiteral<"tree">]>>;
     path: Type.TOptional<Type.TString>;
     requires: Type.TArray<Type.TString>;
     order: Type.TInteger;
@@ -1571,7 +1586,7 @@ export declare const ViewList: Type.TObject<{
         element: Type.TString;
         module: Type.TString;
         label: Type.TOptional<Type.TString>;
-        icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"list">, Type.TLiteral<"chart">, Type.TLiteral<"tree">, Type.TLiteral<"bolt">, Type.TLiteral<"star">]>>;
+        icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"bolt">, Type.TLiteral<"sun">, Type.TLiteral<"battery">, Type.TLiteral<"grid">, Type.TLiteral<"plug">, Type.TLiteral<"car">, Type.TLiteral<"chart">, Type.TLiteral<"addons">, Type.TLiteral<"users">, Type.TLiteral<"user">, Type.TLiteral<"sliders">, Type.TLiteral<"pin">, Type.TLiteral<"clock">, Type.TLiteral<"layers">, Type.TLiteral<"door">, Type.TLiteral<"thermo">, Type.TLiteral<"washer">, Type.TLiteral<"dish">, Type.TLiteral<"lamp">, Type.TLiteral<"snow">, Type.TLiteral<"drop">, Type.TLiteral<"flame">, Type.TLiteral<"monitor">, Type.TLiteral<"radiator">, Type.TLiteral<"fan">, Type.TLiteral<"gauge">, Type.TLiteral<"tag">, Type.TLiteral<"cloud">, Type.TLiteral<"cloudsun">, Type.TLiteral<"shield">, Type.TLiteral<"check">, Type.TLiteral<"plus">, Type.TLiteral<"minus">, Type.TLiteral<"search">, Type.TLiteral<"chev-r">, Type.TLiteral<"chev-l">, Type.TLiteral<"chev-d">, Type.TLiteral<"chev-u">, Type.TLiteral<"arrow-r">, Type.TLiteral<"arrow-u">, Type.TLiteral<"arrow-d">, Type.TLiteral<"lock">, Type.TLiteral<"unlock">, Type.TLiteral<"eye">, Type.TLiteral<"key">, Type.TLiteral<"download">, Type.TLiteral<"upload">, Type.TLiteral<"refresh">, Type.TLiteral<"power">, Type.TLiteral<"star">, Type.TLiteral<"store">, Type.TLiteral<"wifi">, Type.TLiteral<"more">, Type.TLiteral<"x">, Type.TLiteral<"info">, Type.TLiteral<"alert">, Type.TLiteral<"grip">, Type.TLiteral<"logout">, Type.TLiteral<"globe">, Type.TLiteral<"calendar">, Type.TLiteral<"list">, Type.TLiteral<"tiles">, Type.TLiteral<"fuse">, Type.TLiteral<"sparkle">, Type.TLiteral<"code">, Type.TLiteral<"moon">, Type.TLiteral<"tablet">, Type.TLiteral<"phone">, Type.TLiteral<"edit">, Type.TLiteral<"trash">, Type.TLiteral<"filter">, Type.TLiteral<"link">, Type.TLiteral<"bell">, Type.TLiteral<"leaf">, Type.TLiteral<"pause">, Type.TLiteral<"sort">, Type.TLiteral<"menu">, Type.TLiteral<"panel-l">, Type.TLiteral<"panel-r">, Type.TLiteral<"box">, Type.TLiteral<"map">, Type.TLiteral<"stairs">, Type.TLiteral<"tree">]>>;
         path: Type.TOptional<Type.TString>;
         requires: Type.TArray<Type.TString>;
         order: Type.TInteger;
@@ -3310,6 +3325,7 @@ export type ControlSummary = Static<typeof ControlSummary>;
 export declare const ShadowStatus: Type.TObject<{
     dryRun: Type.TBoolean;
     since: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    endedAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
     days: Type.TInteger;
     decisions: Type.TInteger;
     guide: Type.TString;
@@ -3775,6 +3791,7 @@ export * from "./api/marketplace.js";
 export * from "./catalog.js";
 export * from "./site.js";
 export * from "./site-nodes.js";
+export * from "./view-icons.js";
 export * from "./control.js";
 export * from "./control-settings.js";
 export * from "./strategy.js";
@@ -4342,8 +4359,8 @@ export declare const StrategyDef: Type.TObject<{
 export type StrategyDef = Static<typeof StrategyDef>;
 export declare const ViewSlot: Type.TUnion<[Type.TLiteral<"page">, Type.TLiteral<"dashboard.card">, Type.TLiteral<"consumer.actions">, Type.TLiteral<"storage.actions">, Type.TLiteral<"device.detail">, Type.TLiteral<"settings.section">]>;
 export type ViewSlot = Static<typeof ViewSlot>;
-/** Symbole der Navigation für Seiten (`page`) */
-export declare const ViewIcon: Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"list">, Type.TLiteral<"chart">, Type.TLiteral<"tree">, Type.TLiteral<"bolt">, Type.TLiteral<"star">]>;
+/** Symbole der Navigation für Seiten (`page`): Icons von `voltgate-icon`, dazu der alte Name `tree` */
+export declare const ViewIcon: Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"bolt">, Type.TLiteral<"sun">, Type.TLiteral<"battery">, Type.TLiteral<"grid">, Type.TLiteral<"plug">, Type.TLiteral<"car">, Type.TLiteral<"chart">, Type.TLiteral<"addons">, Type.TLiteral<"users">, Type.TLiteral<"user">, Type.TLiteral<"sliders">, Type.TLiteral<"pin">, Type.TLiteral<"clock">, Type.TLiteral<"layers">, Type.TLiteral<"door">, Type.TLiteral<"thermo">, Type.TLiteral<"washer">, Type.TLiteral<"dish">, Type.TLiteral<"lamp">, Type.TLiteral<"snow">, Type.TLiteral<"drop">, Type.TLiteral<"flame">, Type.TLiteral<"monitor">, Type.TLiteral<"radiator">, Type.TLiteral<"fan">, Type.TLiteral<"gauge">, Type.TLiteral<"tag">, Type.TLiteral<"cloud">, Type.TLiteral<"cloudsun">, Type.TLiteral<"shield">, Type.TLiteral<"check">, Type.TLiteral<"plus">, Type.TLiteral<"minus">, Type.TLiteral<"search">, Type.TLiteral<"chev-r">, Type.TLiteral<"chev-l">, Type.TLiteral<"chev-d">, Type.TLiteral<"chev-u">, Type.TLiteral<"arrow-r">, Type.TLiteral<"arrow-u">, Type.TLiteral<"arrow-d">, Type.TLiteral<"lock">, Type.TLiteral<"unlock">, Type.TLiteral<"eye">, Type.TLiteral<"key">, Type.TLiteral<"download">, Type.TLiteral<"upload">, Type.TLiteral<"refresh">, Type.TLiteral<"power">, Type.TLiteral<"star">, Type.TLiteral<"store">, Type.TLiteral<"wifi">, Type.TLiteral<"more">, Type.TLiteral<"x">, Type.TLiteral<"info">, Type.TLiteral<"alert">, Type.TLiteral<"grip">, Type.TLiteral<"logout">, Type.TLiteral<"globe">, Type.TLiteral<"calendar">, Type.TLiteral<"list">, Type.TLiteral<"tiles">, Type.TLiteral<"fuse">, Type.TLiteral<"sparkle">, Type.TLiteral<"code">, Type.TLiteral<"moon">, Type.TLiteral<"tablet">, Type.TLiteral<"phone">, Type.TLiteral<"edit">, Type.TLiteral<"trash">, Type.TLiteral<"filter">, Type.TLiteral<"link">, Type.TLiteral<"bell">, Type.TLiteral<"leaf">, Type.TLiteral<"pause">, Type.TLiteral<"sort">, Type.TLiteral<"menu">, Type.TLiteral<"panel-l">, Type.TLiteral<"panel-r">, Type.TLiteral<"box">, Type.TLiteral<"map">, Type.TLiteral<"stairs">, Type.TLiteral<"tree">]>;
 export type ViewIcon = Static<typeof ViewIcon>;
 /**
  * Web Component für einen Slot. Seiten (`page`) brauchen `label` und erscheinen in der Navigation
@@ -4355,7 +4372,7 @@ export declare const ViewDef: Type.TObject<{
     module: Type.TString;
     element: Type.TString;
     label: Type.TOptional<Type.TString>;
-    icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"list">, Type.TLiteral<"chart">, Type.TLiteral<"tree">, Type.TLiteral<"bolt">, Type.TLiteral<"star">]>>;
+    icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"bolt">, Type.TLiteral<"sun">, Type.TLiteral<"battery">, Type.TLiteral<"grid">, Type.TLiteral<"plug">, Type.TLiteral<"car">, Type.TLiteral<"chart">, Type.TLiteral<"addons">, Type.TLiteral<"users">, Type.TLiteral<"user">, Type.TLiteral<"sliders">, Type.TLiteral<"pin">, Type.TLiteral<"clock">, Type.TLiteral<"layers">, Type.TLiteral<"door">, Type.TLiteral<"thermo">, Type.TLiteral<"washer">, Type.TLiteral<"dish">, Type.TLiteral<"lamp">, Type.TLiteral<"snow">, Type.TLiteral<"drop">, Type.TLiteral<"flame">, Type.TLiteral<"monitor">, Type.TLiteral<"radiator">, Type.TLiteral<"fan">, Type.TLiteral<"gauge">, Type.TLiteral<"tag">, Type.TLiteral<"cloud">, Type.TLiteral<"cloudsun">, Type.TLiteral<"shield">, Type.TLiteral<"check">, Type.TLiteral<"plus">, Type.TLiteral<"minus">, Type.TLiteral<"search">, Type.TLiteral<"chev-r">, Type.TLiteral<"chev-l">, Type.TLiteral<"chev-d">, Type.TLiteral<"chev-u">, Type.TLiteral<"arrow-r">, Type.TLiteral<"arrow-u">, Type.TLiteral<"arrow-d">, Type.TLiteral<"lock">, Type.TLiteral<"unlock">, Type.TLiteral<"eye">, Type.TLiteral<"key">, Type.TLiteral<"download">, Type.TLiteral<"upload">, Type.TLiteral<"refresh">, Type.TLiteral<"power">, Type.TLiteral<"star">, Type.TLiteral<"store">, Type.TLiteral<"wifi">, Type.TLiteral<"more">, Type.TLiteral<"x">, Type.TLiteral<"info">, Type.TLiteral<"alert">, Type.TLiteral<"grip">, Type.TLiteral<"logout">, Type.TLiteral<"globe">, Type.TLiteral<"calendar">, Type.TLiteral<"list">, Type.TLiteral<"tiles">, Type.TLiteral<"fuse">, Type.TLiteral<"sparkle">, Type.TLiteral<"code">, Type.TLiteral<"moon">, Type.TLiteral<"tablet">, Type.TLiteral<"phone">, Type.TLiteral<"edit">, Type.TLiteral<"trash">, Type.TLiteral<"filter">, Type.TLiteral<"link">, Type.TLiteral<"bell">, Type.TLiteral<"leaf">, Type.TLiteral<"pause">, Type.TLiteral<"sort">, Type.TLiteral<"menu">, Type.TLiteral<"panel-l">, Type.TLiteral<"panel-r">, Type.TLiteral<"box">, Type.TLiteral<"map">, Type.TLiteral<"stairs">, Type.TLiteral<"tree">]>>;
     path: Type.TOptional<Type.TString>;
     requires: Type.TOptional<Type.TArray<Type.TString>>;
     order: Type.TOptional<Type.TInteger>;
@@ -4932,7 +4949,7 @@ export declare const AddonManifest: Type.TObject<{
         module: Type.TString;
         element: Type.TString;
         label: Type.TOptional<Type.TString>;
-        icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"list">, Type.TLiteral<"chart">, Type.TLiteral<"tree">, Type.TLiteral<"bolt">, Type.TLiteral<"star">]>>;
+        icon: Type.TOptional<Type.TUnion<[Type.TLiteral<"home">, Type.TLiteral<"bolt">, Type.TLiteral<"sun">, Type.TLiteral<"battery">, Type.TLiteral<"grid">, Type.TLiteral<"plug">, Type.TLiteral<"car">, Type.TLiteral<"chart">, Type.TLiteral<"addons">, Type.TLiteral<"users">, Type.TLiteral<"user">, Type.TLiteral<"sliders">, Type.TLiteral<"pin">, Type.TLiteral<"clock">, Type.TLiteral<"layers">, Type.TLiteral<"door">, Type.TLiteral<"thermo">, Type.TLiteral<"washer">, Type.TLiteral<"dish">, Type.TLiteral<"lamp">, Type.TLiteral<"snow">, Type.TLiteral<"drop">, Type.TLiteral<"flame">, Type.TLiteral<"monitor">, Type.TLiteral<"radiator">, Type.TLiteral<"fan">, Type.TLiteral<"gauge">, Type.TLiteral<"tag">, Type.TLiteral<"cloud">, Type.TLiteral<"cloudsun">, Type.TLiteral<"shield">, Type.TLiteral<"check">, Type.TLiteral<"plus">, Type.TLiteral<"minus">, Type.TLiteral<"search">, Type.TLiteral<"chev-r">, Type.TLiteral<"chev-l">, Type.TLiteral<"chev-d">, Type.TLiteral<"chev-u">, Type.TLiteral<"arrow-r">, Type.TLiteral<"arrow-u">, Type.TLiteral<"arrow-d">, Type.TLiteral<"lock">, Type.TLiteral<"unlock">, Type.TLiteral<"eye">, Type.TLiteral<"key">, Type.TLiteral<"download">, Type.TLiteral<"upload">, Type.TLiteral<"refresh">, Type.TLiteral<"power">, Type.TLiteral<"star">, Type.TLiteral<"store">, Type.TLiteral<"wifi">, Type.TLiteral<"more">, Type.TLiteral<"x">, Type.TLiteral<"info">, Type.TLiteral<"alert">, Type.TLiteral<"grip">, Type.TLiteral<"logout">, Type.TLiteral<"globe">, Type.TLiteral<"calendar">, Type.TLiteral<"list">, Type.TLiteral<"tiles">, Type.TLiteral<"fuse">, Type.TLiteral<"sparkle">, Type.TLiteral<"code">, Type.TLiteral<"moon">, Type.TLiteral<"tablet">, Type.TLiteral<"phone">, Type.TLiteral<"edit">, Type.TLiteral<"trash">, Type.TLiteral<"filter">, Type.TLiteral<"link">, Type.TLiteral<"bell">, Type.TLiteral<"leaf">, Type.TLiteral<"pause">, Type.TLiteral<"sort">, Type.TLiteral<"menu">, Type.TLiteral<"panel-l">, Type.TLiteral<"panel-r">, Type.TLiteral<"box">, Type.TLiteral<"map">, Type.TLiteral<"stairs">, Type.TLiteral<"tree">]>>;
         path: Type.TOptional<Type.TString>;
         requires: Type.TOptional<Type.TArray<Type.TString>>;
         order: Type.TOptional<Type.TInteger>;
@@ -7315,6 +7332,10 @@ export declare const Location: Type.TObject<{
 }>;
 export type Location = Static<typeof Location>;
 
+// ── schema/view-icons.d.ts ──
+export declare const VIEW_ICON_NAMES: readonly ["home", "bolt", "sun", "battery", "grid", "plug", "car", "chart", "addons", "users", "user", "sliders", "pin", "clock", "layers", "door", "thermo", "washer", "dish", "lamp", "snow", "drop", "flame", "monitor", "radiator", "fan", "gauge", "tag", "cloud", "cloudsun", "shield", "check", "plus", "minus", "search", "chev-r", "chev-l", "chev-d", "chev-u", "arrow-r", "arrow-u", "arrow-d", "lock", "unlock", "eye", "key", "download", "upload", "refresh", "power", "star", "store", "wifi", "more", "x", "info", "alert", "grip", "logout", "globe", "calendar", "list", "tiles", "fuse", "sparkle", "code", "moon", "tablet", "phone", "edit", "trash", "filter", "link", "bell", "leaf", "pause", "sort", "menu", "panel-l", "panel-r", "box", "map", "stairs", "tree"];
+export type ViewIconName = (typeof VIEW_ICON_NAMES)[number];
+
 // ── slots.d.ts ──
 /** Slot einer Leistungs- oder Preisreihe (gleiche Form wie `ImageSlot`) */
 export interface ValueSlot {
@@ -7813,7 +7834,7 @@ export interface StartedVoltgate {
     password: string;
     /** Installierte Version des Addons, z. B. `1.0.0-dev.1` */
     version: string;
-    /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/settings/addons` */
+    /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/addons` */
     login(page: Page, hash?: string): Promise<void>;
     /** REST-API im Namen der (angemeldeten) Seite */
     api(page: Page): VoltgateApi;
@@ -7863,6 +7884,8 @@ export interface ViewContextOptions {
     api?: ApiResponder | Record<string, unknown>;
     locale?: string;
     theme?: Theme;
+    /** Zeitzone der Anlage; Standard `Europe/Berlin` */
+    timezone?: string;
     /** Flache Texte (`<addon>.key` → Text); ohne: Schlüssel mit Parametern als JSON */
     messages?: Messages;
     /** Snapshot je WS-Thema, den ein neues Abo sofort bekommt */
@@ -8047,6 +8070,7 @@ import type { ViewSlot } from "./schema/manifest.js";
 import type { SettingValue } from "./schema/settings-schema.js";
 import type { SiteNode } from "./schema/site.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export type Theme = "light" | "dark";
 export interface ViewApiInit {
     method?: "GET" | "POST" | "PUT" | "DELETE";
@@ -8080,6 +8104,8 @@ export interface ViewContext {
     readonly t: (key: string, params?: Record<string, string | number>) => string;
     readonly locale: () => string;
     theme(): Theme;
+    /** Zeitzone der Anlage (IANA, z. B. `Europe/Berlin`) für Uhrzeiten und Tagesgrenzen */
+    timezone(): string;
     /** Sprache oder Darstellung haben sich geändert. Liefert die Abmeldung */
     onEnvChange(callback: () => void): () => void;
 }

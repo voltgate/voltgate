@@ -35,7 +35,7 @@ export interface StartedVoltgate {
   password: string;
   /** Installierte Version des Addons, z. B. `1.0.0-dev.1` */
   version: string;
-  /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/settings/addons` */
+  /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/addons` */
   login(page: Page, hash?: string): Promise<void>;
   /** REST-API im Namen der (angemeldeten) Seite */
   api(page: Page): VoltgateApi;

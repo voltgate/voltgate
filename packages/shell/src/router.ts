@@ -1,8 +1,10 @@
-// Hash-Router: `#/`, `#/settings/security`, später `#/a/<addon-id>/…` für Seiten-Addons
+// Hash-Router: feste Routen wie `#/overview` und `#/devices`, Seiten-Addons unter `#/a/<addon-id>/…`
+// (Zuordnung in routes.ts); ohne Hash gilt `#/overview`
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { START_PATH } from "./routes.js";
 
 export function currentPath(): string {
-  return location.hash.replace(/^#/, "") || "/";
+  return location.hash.replace(/^#/, "") || START_PATH;
 }
 
 export function navigate(path: string): void {

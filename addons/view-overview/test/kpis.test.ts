@@ -1,0 +1,139 @@
+import type { LiveNode, SiteLive } from "@voltgate/sdk/schema";
+import { describe, expect, it } from "vitest";
+import { forecastSeries, mergeDatapoints, priceSeries } from "../src/datapoints.js";
+import { kpisOf, type KpiInput } from "../src/kpis.js";
+
+const FORMAT = {
+  power: (w: number) => `${w} W`,
+  energy: (wh: number) => `${wh} Wh`,
+  price: (ct: number) => `${ct} ct`,
+};
+const H = 3_600_000;
+/** 2026-04-18 12:00 in Berlin (UTC+2) */
+const NOON = Date.UTC(2026, 3, 18, 10);
+
+function node(id: string, type: LiveNode["type"], power: number | null, extra = {}): LiveNode {
+  return { id, type, name: id, parent: "netz", power, quality: "good", ...extra };
+}
+
+function input(nodes: LiveNode[], extra: Partial<KpiInput> = {}): KpiInput {
+  const grid = { ...node("netz", "grid", 0), parent: null };
+  const all = nodes.some((each) => each.type === "grid") ? nodes : [grid, ...nodes];
+  const live: SiteLive = { ts: NOON, home: null, nodes: all };
+  return { live, forecasts: [], prices: null, timezone: "Europe/Berlin", ...extra };
+}
+
+function byId(kpis: ReturnType<typeof kpisOf>) {
+  return Object.fromEntries(kpis.map((kpi) => [kpi.id, kpi]));
+}
+
+describe("kpisOf", () => {
+  it("Einspeisung mit Preis, PV aus mehreren Erzeugern, Batterie lädt", () => {
+    const kpis = byId(
+      kpisOf(
+        input(
+          [
+            { ...node("netz", "grid", -400), parent: null },
+            node("dach", "producer", 4000),
+            node("carport", "producer", 2700),
+            node("akku", "storage", -1200, { soc: 64 }),
+          ],
+          { prices: [{ start: NOON - H, end: NOON + H, value: 24.8 }] },
+        ),
+        FORMAT,
+      ),
+    );
+    expect(kpis.pv).toMatchObject({ value: 6700, note: null });
+    expect(kpis.grid).toMatchObject({
+      value: 400,
+      note: { key: "view-overview.kpi.note.exportPrice", params: { price: "24.8 ct" } },
+    });
+    expect(kpis.battery).toMatchObject({
+      value: 64,
+      unit: "%",
+      note: { key: "view-overview.kpi.note.charging", params: { power: "1200 W" } },
+    });
+    expect(kpis.consumption?.value).toBe(-400 + 6700 - 1200);
+  });
+
+  it("Bezug ohne Tarif, Batterie entlädt bzw. ruht, ohne Batterie keine Kachel", () => {
+    const base = [{ ...node("netz", "grid", 800), parent: null }];
+    const discharge = byId(kpisOf(input([...base, node("a", "storage", 500)]), FORMAT));
+    expect(discharge.grid?.note).toEqual({ key: "view-overview.kpi.note.import", params: {} });
+    expect(discharge.battery?.note?.key).toBe("view-overview.kpi.note.discharging");
+    const idle = byId(kpisOf(input([...base, node("a", "storage", 0.3)]), FORMAT));
+    expect(idle.battery?.note).toEqual({ key: "view-overview.kpi.note.idle", params: {} });
+    expect(kpisOf(input(base), FORMAT).map((kpi) => kpi.id)).toEqual(["consumption", "grid"]);
+  });
+
+  it("Verbrauch zählt verschachtelte Verbraucher nicht doppelt und nennt den größten der ersten Ebene", () => {
+    const kpis = byId(
+      kpisOf(
+        input([
+          { ...node("netz", "grid", 5100), parent: null },
+          node("kreis", "circuit", null),
+          { ...node("wallbox", "consumer", 3700), parent: "kreis" },
+          { ...node("auto", "consumer", 3700), parent: "wallbox" },
+          node("trockner", "consumer", 0),
+        ]),
+        FORMAT,
+      ),
+    );
+    expect(kpis.consumption).toMatchObject({
+      value: 5100,
+      note: { params: { home: "1400 W", name: "wallbox", power: "3700 W" } },
+    });
+  });
+
+  it("ohne laufende Verbraucher kein Zusatz beim Verbrauch", () => {
+    const kpis = byId(kpisOf(input([node("trockner", "consumer", 0)]), FORMAT));
+    expect(kpis.consumption?.note).toBeNull();
+  });
+
+  it("Prognose: Summe der Geräte für den ganzen heutigen Tag in der Zeitzone der Anlage", () => {
+    // 2 kW von 00:00 bis 01:00 Berliner Zeit (22:00 UTC am Vortag) zählt, 23:30–00:30 nur halb
+    const midnight = Date.UTC(2026, 3, 17, 22);
+    const roof = [
+      { start: midnight, end: midnight + H, value: 2000 },
+      { start: midnight + 23.5 * H, end: midnight + 24.5 * H, value: 2000 },
+    ];
+    const carport = [{ start: NOON, end: NOON + H, value: 1000 }];
+    const kpis = byId(
+      kpisOf(input([node("dach", "producer", 0)], { forecasts: [roof, carport] }), FORMAT),
+    );
+    expect(kpis.pv?.note).toEqual({
+      key: "view-overview.kpi.note.forecast",
+      params: { energy: "4000 Wh" },
+    });
+  });
+});
+
+describe("Datenpunkte", () => {
+  it("führt Snapshot und Änderungen zusammen und liest Prognose und Preise", () => {
+    const entry = (device: string, capability: string, value: unknown) => ({
+      device,
+      capability,
+      key: "slots",
+      value,
+      ts: 0,
+      quality: "good" as const,
+    });
+    let points = mergeDatapoints(undefined, {
+      datapoints: [
+        entry("b-plane", "forecast.pv@1", [{ start: 0, end: H, power: 1000 }]),
+        entry("tibber", "tariff.prices@1", [{ start: 0, end: H, price: 30 }]),
+      ],
+    });
+    points = mergeDatapoints(points, {
+      datapoints: [
+        entry("a-plane", "forecast.pv@1", [{ start: 0, end: H, power: 500 }, { bad: 1 }]),
+      ],
+    });
+    expect(forecastSeries(points)).toEqual([
+      [{ start: 0, end: H, value: 500 }],
+      [{ start: 0, end: H, value: 1000 }],
+    ]);
+    expect(priceSeries(points)).toEqual([{ start: 0, end: H, value: 30 }]);
+    expect(priceSeries(undefined)).toBeNull();
+  });
+});

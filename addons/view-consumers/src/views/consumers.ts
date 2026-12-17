@@ -34,14 +34,36 @@ export class ConsumersPage extends LitElement {
     this.addEventListener("consumer-back", () => (this.selected = null));
   }
 
+  private offEnv: (() => void) | undefined;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.offEnv = this.ctx.onEnvChange(() => this.requestUpdate());
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.offEnv?.();
+  }
+
   override render() {
     const list = this.live.value;
     const selected = list?.consumers.find((consumer) => consumer.id === this.selected);
-    if (selected)
-      return html`<view-consumers-detail
-        .ctx=${this.ctx}
-        .consumer=${selected}
-      ></view-consumers-detail>`;
+    return html`<voltgate-page-header
+        heading=${this.ctx.t("view-consumers.title")}
+        theme=${this.ctx.theme()}
+      ></voltgate-page-header>
+      ${selected ? this.renderDetail(selected) : this.renderList(list)}`;
+  }
+
+  private renderDetail(consumer: ConsumerStatus) {
+    return html`<view-consumers-detail
+      .ctx=${this.ctx}
+      .consumer=${consumer}
+    ></view-consumers-detail>`;
+  }
+
+  private renderList(list: ConsumerList | undefined) {
     return html`<div class="stack">
       ${
         list?.dryRun

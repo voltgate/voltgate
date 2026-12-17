@@ -1,0 +1,164 @@
+// Reiter „Kataloge“: Liste mit Herkunft und Signaturstatus, neu laden, fremde Kataloge mit URL und
+// Public Key hinzufügen (nach Bestätigung „von Dritten“) und entfernen
+import type { CatalogInfo, CatalogList } from "@voltgate/sdk/schema";
+import type { BadgeVariant } from "@voltgate/ui";
+import { css, html, LitElement, nothing } from "lit";
+import { api } from "../../api.js";
+import { errorText } from "../../errors.js";
+import { StoreController, t } from "../../store.js";
+import { pageStyles } from "../../styles.js";
+import { cardStyles } from "../../card-styles.js";
+
+const STATE_VARIANT: Record<CatalogInfo["state"], BadgeVariant> = {
+  ok: "success",
+  error: "danger",
+  unknown: "neutral",
+};
+
+export class AddonsCatalogs extends LitElement {
+  static override properties = {
+    catalogs: { state: true },
+    accepted: { state: true },
+    error: { state: true },
+  };
+  static override styles = [
+    pageStyles,
+    cardStyles,
+    css`
+      .li .t {
+        overflow-wrap: anywhere;
+      }
+      textarea {
+        font: inherit;
+        font-family: var(--voltgate-font-family-mono);
+        min-height: 4rem;
+        padding: var(--voltgate-space-2);
+        border-radius: var(--voltgate-radius-control);
+        border: 1px solid var(--voltgate-color-border);
+        background: var(--voltgate-color-surface);
+        color: var(--voltgate-color-text);
+      }
+    `,
+  ];
+  declare catalogs: CatalogInfo[];
+  declare accepted: boolean;
+  declare error: string;
+
+  constructor() {
+    super();
+    new StoreController(this);
+    this.catalogs = [];
+    this.accepted = false;
+    this.error = "";
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    void this.run(() => this.request("POST", "/api/v1/catalogs/refresh"));
+  }
+
+  override render() {
+    const refresh = () => void this.run(() => this.request("POST", "/api/v1/catalogs/refresh"));
+    return html`<div class="stack">
+      <voltgate-card heading=${t("shell.marketplace.catalogs")}>
+        <voltgate-button slot="actions" size="sm" icon="refresh" @click=${refresh}
+          >${t("shell.marketplace.refresh")}</voltgate-button
+        >
+        <div class="list" data-testid="catalogs">
+          ${this.catalogs.map((catalog) => this.renderCatalog(catalog))}
+        </div>
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      </voltgate-card>
+      <voltgate-card heading=${t("shell.marketplace.addCatalog")}
+        >${this.renderAddForm()}</voltgate-card
+      >
+    </div>`;
+  }
+
+  private renderCatalog(catalog: CatalogInfo) {
+    return html`<div class="li" data-catalog=${catalog.id}>
+      <span class="di"><voltgate-icon name="shield" size="16"></voltgate-icon></span>
+      <div class="t">
+        ${this.renderBadges(catalog)}
+        <small
+          >${catalog.url} · ${t("shell.marketplace.keyId", { keyId: catalog.keyId ?? "–" })}</small
+        >
+        ${catalog.error ? html`<small class="error" data-testid="catalog-error">${catalog.error}</small>` : nothing}
+      </div>
+      ${catalog.tier === "official" ? nothing : this.renderRemove(catalog)}
+    </div>`;
+  }
+
+  private renderBadges(catalog: CatalogInfo) {
+    return html`<span class="row">
+      <span class="name">${catalog.id}</span>
+      <voltgate-badge variant=${catalog.tier === "official" ? "info" : "danger"}
+        >${t(`core.addon.tier.${catalog.tier}`)}</voltgate-badge
+      >
+      <voltgate-badge variant=${STATE_VARIANT[catalog.state]} data-testid="catalog-state"
+        >${t(`shell.marketplace.state.${catalog.state}`, { entries: catalog.entries })}</voltgate-badge
+      >
+    </span>`;
+  }
+
+  private renderRemove(catalog: CatalogInfo) {
+    const remove = () =>
+      void this.run(async () => {
+        await api(`/api/v1/catalogs/${catalog.id}`, { method: "DELETE" });
+        await this.request("GET", "/api/v1/catalogs");
+      });
+    return html`<voltgate-button variant="danger" size="sm" @click=${remove}
+      >${t("shell.marketplace.removeCatalog")}</voltgate-button
+    >`;
+  }
+
+  private renderAddForm() {
+    return html`<form @submit=${this.add}>
+      <p class="warning" role="note">${t("shell.marketplace.catalogWarning")}</p>
+      <label>${t("shell.marketplace.catalogUrl")} <input name="url" type="url" required /></label>
+      <label
+        >${t("shell.marketplace.publicKey")} <textarea name="publicKey" required></textarea>
+      </label>
+      <label class="inline">
+        <input type="checkbox" name="accept" @change=${this.onAccept} />
+        ${t("shell.marketplace.acceptCatalog")}
+      </label>
+      <voltgate-button type="submit" variant="primary" ?disabled=${!this.accepted}
+        >${t("shell.marketplace.add")}</voltgate-button
+      >
+    </form>`;
+  }
+
+  private onAccept(event: Event): void {
+    this.accepted = (event.target as HTMLInputElement).checked;
+  }
+
+  private add(event: SubmitEvent): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const data = new FormData(form);
+    const body = { url: data.get("url"), publicKey: data.get("publicKey"), confirm: true };
+    void this.run(async () => {
+      await api<CatalogInfo>("/api/v1/catalogs", { method: "POST", body });
+      form.reset();
+      this.accepted = false;
+      await this.request("GET", "/api/v1/catalogs");
+    });
+  }
+
+  private async request(method: "GET" | "POST", path: string): Promise<void> {
+    this.catalogs = (await api<CatalogList>(path, { method })).catalogs;
+  }
+
+  /** Fehlergrenze der Aktionen: Meldung auf der Karte */
+  private async run(action: () => Promise<void>): Promise<void> {
+    try {
+      this.error = "";
+      await action();
+    } catch (err) {
+      this.error = errorText(err);
+    }
+  }
+}
+
+customElements.define("voltgate-addons-catalogs", AddonsCatalogs);

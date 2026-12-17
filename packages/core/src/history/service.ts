@@ -23,7 +23,7 @@ import type { CoreLogger } from "../logger.js";
 import type { SystemSettingsService } from "../settings/system-settings.js";
 import type { SiteService } from "../site/service.js";
 import { Aggregator } from "./aggregate.js";
-import { sessionsCsv } from "./csv.js";
+import { seriesCsv, sessionsCsv } from "./csv.js";
 import { energyReport } from "./energy.js";
 import { HistoryRepo } from "./history-repo.js";
 import { importHistory } from "./import.js";
@@ -148,6 +148,12 @@ export class HistoryService {
     const all = [...open, ...stored.filter((record) => !ids.has(record.id))];
     const sessions = all.sort((a, b) => b.start - a.start).map((record) => toSession(record, now));
     return { currency: this.tariff(now).currency, sessions };
+  }
+
+  /** CSV der Messreihen mit Dateinamen nach dem Tag des Beginns */
+  seriesCsv(query: SeriesQuery): { csv: string; day: string } {
+    const timezone = this.opts.system.timezone();
+    return { csv: seriesCsv(this.series(query), timezone), day: dayOf(query.from, timezone) };
   }
 
   sessionsCsv(query: SessionQuery): string {

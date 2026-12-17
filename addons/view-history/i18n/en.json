@@ -2,6 +2,9 @@
   "name": "History",
   "description": "History of PV, grid, battery, home and consumers, energy per day, week, month and year with autarky, and consumer sessions with CSV export",
   "nav": "History",
+  "title": "History",
+  "subtitle": "Power, energy and sessions",
+  "dayCsv": "Whole day as CSV",
   "periodLabel": "Period",
   "period": {
     "day": "Day",
@@ -12,21 +15,21 @@
   "previous": "Previous",
   "next": "Next",
   "hour": "{hour}",
+  "duration": {
+    "hours": "{hours} h {minutes} min",
+    "minutes": "{minutes} min"
+  },
   "noData": "No values for this period.",
   "series": {
     "pv": "PV",
+    "consumption": "Consumption",
+    "soc": "Battery %",
     "grid": "Grid",
-    "battery": "Battery",
-    "home": "Home"
+    "battery": "Battery kW"
   },
   "day": {
     "title": "Power",
-    "series": "Shown values",
-    "windowLabel": "Window",
-    "window": {
-      "all": "Whole day",
-      "hours": "{from}–{to} h"
-    }
+    "series": "Shown values"
   },
   "energy": {
     "title": "Energy",
@@ -36,22 +39,20 @@
     "gridExport": "Feed-in",
     "self": "Self-supply",
     "autarky": "Autarky",
-    "selfConsumption": "Self-consumption",
     "cost": "Cost"
   },
   "sessions": {
     "title": "Sessions",
     "filter": "Consumer",
     "all": "All",
-    "csv": "Download as CSV",
+    "csv": "CSV",
     "empty": "No sessions in this period.",
     "running": "running",
-    "consumer": "Consumer",
+    "consumer": "Device",
     "start": "Start",
     "duration": "Duration",
     "energy": "Energy",
     "solar": "Solar",
-    "cost": "Cost",
-    "price": "Price"
+    "cost": "Cost"
   }
 }

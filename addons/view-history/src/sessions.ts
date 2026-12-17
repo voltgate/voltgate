@@ -1,4 +1,4 @@
-// Sitzungen der Verbraucher im gewählten Zeitraum mit Filter nach Verbraucher und CSV-Export
+// Sitzungen der Verbraucher im gewählten Zeitraum: Filter per Chip, Tabelle und CSV-Export
 import type {
   ConsumerSession,
   ConsumerStatus,
@@ -6,12 +6,13 @@ import type {
   SessionList,
 } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
-import { formatValue } from "@voltgate/ui";
+import { formatValue, tableStyles } from "@voltgate/ui";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
-import { duration, money, percent, sessionQuery, startText } from "./model.js";
+import { duration, money, percent, sessionFilters, sessionQuery, startText } from "./model.js";
 import { historyStyles } from "./styles.js";
 
-const COLUMNS = ["consumer", "start", "duration", "energy", "solar", "cost", "price"] as const;
+const COLUMNS = ["consumer", "start", "duration", "energy", "solar", "cost"] as const;
+const TEXT_COLUMNS: readonly string[] = ["consumer", "start", "duration"];
 
 export class HistorySessions extends LitElement {
   static override properties = {
@@ -22,7 +23,7 @@ export class HistorySessions extends LitElement {
     list: { state: true },
     error: { state: true },
   };
-  static override styles = historyStyles;
+  static override styles = [historyStyles, tableStyles];
   declare ctx: ViewContext;
   declare report: EnergyReport;
   declare consumers: ConsumerStatus[];
@@ -44,10 +45,10 @@ export class HistorySessions extends LitElement {
   }
 
   override render() {
-    const t = this.ctx.t;
-    return html`<voltgate-card heading=${t("view-history.sessions.title")}>
+    return html`<voltgate-card heading=${this.ctx.t("view-history.sessions.title")}>
+      ${this.renderDownload()}
       <div class="stack">
-        <div class="toolbar">${this.renderFilter()} ${this.renderDownload()}</div>
+        ${this.renderFilter()}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         ${this.renderTable()}
       </div>
@@ -60,27 +61,30 @@ export class HistorySessions extends LitElement {
 
   private renderFilter() {
     const t = this.ctx.t;
-    const controlled = this.consumers.filter((c) => c.kind !== "meter");
-    return html`<label class="hint">
-      ${t("view-history.sessions.filter")}
-      <select
-        data-testid="session-filter"
-        @change=${(e: Event) => (this.consumer = (e.target as HTMLSelectElement).value)}
-      >
-        <option value="">${t("view-history.sessions.all")}</option>
-        ${controlled.map((c) => html`<option value=${c.id} ?selected=${c.id === this.consumer}>${c.name}</option>`)}
-      </select>
-    </label>`;
+    const filters = sessionFilters(this.consumers, t("view-history.sessions.all"));
+    return html`<div class="chips" role="group" aria-label=${t("view-history.sessions.filter")}>
+      ${filters.map(
+        (filter) =>
+          html`<voltgate-chip
+            data-filter=${filter.value}
+            ?selected=${filter.value === this.consumer}
+            @click=${() => (this.consumer = filter.value)}
+            >${filter.label}</voltgate-chip
+          >`,
+      )}
+    </div>`;
   }
 
   /** Download über einen Link (gleiche Herkunft, Sitzungs-Cookie) */
   private renderDownload() {
-    return html`<a
-      class="download"
+    return html`<voltgate-button
+      slot="actions"
+      variant="secondary"
+      size="sm"
+      icon="download"
       data-testid="sessions-csv"
       href=${`/api/v1/history/sessions.csv${this.query()}`}
-      download="voltgate-sessions.csv"
-      >${this.ctx.t("view-history.sessions.csv")}</a
+      >${this.ctx.t("view-history.sessions.csv")}</voltgate-button
     >`;
   }
 
@@ -90,11 +94,11 @@ export class HistorySessions extends LitElement {
       return html`<p class="hint" data-testid="no-sessions">
         ${this.ctx.t("view-history.sessions.empty")}
       </p>`;
-    return html`<div class="table">
-      <table data-testid="sessions">
+    return html`<div class="table-wrap">
+      <table class="table" data-testid="sessions">
         <thead>
           <tr>
-            ${COLUMNS.map((c) => html`<th class=${c === "consumer" || c === "start" ? "" : "number"}>${this.ctx.t(`view-history.sessions.${c}`)}</th>`)}
+            ${COLUMNS.map((c) => html`<th class=${TEXT_COLUMNS.includes(c) ? "" : "num"}>${this.ctx.t(`view-history.sessions.${c}`)}</th>`)}
           </tr>
         </thead>
         <tbody>
@@ -105,23 +109,20 @@ export class HistorySessions extends LitElement {
   }
 
   private renderRow(session: ConsumerSession) {
+    const t = this.ctx.t;
     const locale = this.ctx.locale();
+    const env = { locale, timezone: this.ctx.timezone() };
     const energy = formatValue(session.energy, "Wh", locale, 2);
-    const currency = this.list?.currency ?? null;
-    const price =
-      session.avgPrice === null
-        ? "–"
-        : `${formatValue(session.avgPrice, "", locale, 1).number} ct/kWh`;
+    const running = session.end === null;
     return html`<tr data-consumer=${session.consumer}>
-      <td>
-        ${session.name}${session.end === null ? html` <voltgate-badge variant="success">${this.ctx.t("view-history.sessions.running")}</voltgate-badge>` : nothing}
+      <td class="strong">
+        ${session.name}${running ? html` <voltgate-badge variant="success">${t("view-history.sessions.running")}</voltgate-badge>` : nothing}
       </td>
-      <td>${startText(session, locale)}</td>
-      <td class="number">${duration(session.duration)}</td>
-      <td class="number">${energy.number} ${energy.unit}</td>
-      <td class="number">${percent(session.solarShare, locale)}</td>
-      <td class="number">${money(session.cost, currency, locale)}</td>
-      <td class="number">${price}</td>
+      <td>${startText(session, this.report.period, env)}</td>
+      <td>${duration(session.duration, t)}</td>
+      <td class="num">${energy.number} ${energy.unit}</td>
+      <td class="num">${percent(session.solarShare, locale)}</td>
+      <td class="num">${money(session.cost, this.list?.currency ?? null, locale)}</td>
     </tr>`;
   }
 

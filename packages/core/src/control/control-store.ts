@@ -21,6 +21,7 @@ const SETTINGS_KEY = "control.settings";
 const CONSUMERS_KEY = "control.consumers";
 const ORDER_KEY = "control.order";
 const SHADOW_KEY = "control.shadowSince";
+const SHADOW_ENDED_KEY = "control.shadowEnded";
 
 /** Standardmodus eines neuen Verbrauchers */
 export const DEFAULT_MODE: ConsumerMode = "smart";
@@ -58,6 +59,16 @@ export class ControlStore {
   setShadowSince(ts: number | null): void {
     if (ts === null) this.repo.delete(SHADOW_KEY);
     else this.repo.set(SHADOW_KEY, ts);
+  }
+
+  /** Ende des letzten Probelaufs [ms], solange keiner läuft */
+  shadowEnded(): number | null {
+    return this.repo.get<number | null>(SHADOW_ENDED_KEY, null);
+  }
+
+  setShadowEnded(ts: number | null): void {
+    if (ts === null) this.repo.delete(SHADOW_ENDED_KEY);
+    else this.repo.set(SHADOW_ENDED_KEY, ts);
   }
 
   mode(id: string): ConsumerMode {

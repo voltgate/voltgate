@@ -221,6 +221,9 @@ export const ShadowStatus = Type.Object({
   since: Type.Union([Type.Number(), Type.Null()], {
     description: "Beginn des laufenden Probelaufs [ms], ohne Probelauf null",
   }),
+  endedAt: Type.Union([Type.Number(), Type.Null()], {
+    description: "Ende des letzten Probelaufs [ms], solange keiner läuft",
+  }),
   days: Type.Integer({ minimum: 0, description: "Volle Tage seit `since`" }),
   decisions: Type.Integer({
     minimum: 0,

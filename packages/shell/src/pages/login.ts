@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { formText } from "../form.js";
 import { errorText } from "../errors.js";
 import { currentPath, navigate } from "../router.js";
+import { START_PATH } from "../routes.js";
 import { store, StoreController, t } from "../store.js";
 import { pageStyles } from "../styles.js";
 
@@ -48,7 +49,7 @@ export class LoginPage extends LitElement {
     try {
       await api("/api/v1/auth/login", { method: "POST", body: { password } });
       await store.refresh();
-      if (currentPath() === "/login") navigate("/");
+      if (currentPath() === "/login") navigate(START_PATH);
     } catch (err) {
       this.error = errorText(err);
     } finally {

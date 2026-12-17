@@ -1,6 +1,7 @@
 // Slot-Host `<voltgate-slot name="…">`: rendert die Elemente der Views eines Slots, setzt `ctx` und weitere
 // Properties und begrenzt Fehler auf das einzelne Element. Dashboard-Karten lassen sich (als Admin)
-// per Drag-and-Drop anordnen; die Reihenfolge speichert der Core in `dashboard.order`.
+// per Drag-and-Drop anordnen; die Reihenfolge speichert der Core in `dashboard.order`. `dashboard.card`
+// legt die Karten in ein Raster mit drei Spalten; die erste Zelle füllt die Seite über den Eingang `lead`.
 import type { ViewInfo, ViewSlot } from "@voltgate/sdk/schema";
 import type { ReorderDetail } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
@@ -26,6 +27,18 @@ export class VoltgateSlot extends LitElement {
     .bar {
       display: flex;
       justify-content: flex-end;
+      margin-bottom: calc(-1 * var(--voltgate-space-2));
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--voltgate-layout-gap);
+      align-items: start;
+    }
+    @media (max-width: 899px) {
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
     .error {
       color: var(--voltgate-color-danger);
@@ -68,10 +81,17 @@ export class VoltgateSlot extends LitElement {
 
   override render() {
     const views = this.views();
-    if (views.length === 0) return nothing;
-    return html`${this.renderBar()}
-    ${this.arranging ? this.renderArrange(views) : views.map((view) => this.renderView(view))}
+    const grid = this.name === "dashboard.card";
+    if (views.length === 0 && !grid) return nothing;
+    const cards = views.map((view) => this.renderView(view));
+    return html`${views.length > 0 ? this.renderBar() : nothing}
+    ${this.arranging ? this.renderArrange(views) : grid ? this.renderGrid(cards) : cards}
     ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}`;
+  }
+
+  /** Raster der Dashboard-Karten; der Eingang `lead` (z. B. „Heute“ der Übersicht) steht vorn */
+  private renderGrid(cards: unknown[]) {
+    return html`<div class="grid"><slot name="lead"></slot>${cards}</div>`;
   }
 
   /** Views des Slots; Seiten nur für Addon und Pfad */
@@ -85,7 +105,7 @@ export class VoltgateSlot extends LitElement {
     const canArrange = this.name === "dashboard.card" && store.info?.session.scope === "admin";
     if (!canArrange) return nothing;
     return html`<div class="bar">
-      <voltgate-button @click=${() => (this.arranging = !this.arranging)}
+      <voltgate-button variant="link" size="sm" @click=${() => (this.arranging = !this.arranging)}
         >${t(this.arranging ? "shell.dashboard.done" : "shell.dashboard.arrange")}</voltgate-button
       >
     </div>`;

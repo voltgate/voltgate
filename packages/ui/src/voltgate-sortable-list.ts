@@ -4,6 +4,7 @@
 import { html, LitElement, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { defineElement } from "./define.js";
+import "./voltgate-icon.js";
 
 export interface ReorderDetail {
   order: string[];
@@ -66,14 +67,14 @@ export class VoltgateSortableList<T = unknown> extends LitElement {
       class="voltgate-sort-handle"
       aria-label=${this.handleLabel}
       aria-pressed=${this.grabbed === key}
-      style="touch-action:none;cursor:grab;font:inherit;background:none;border:none;padding:var(--voltgate-space-2);color:var(--voltgate-color-muted)"
+      style="display:inline-flex;touch-action:none;cursor:grab;font:inherit;background:none;border:none;padding:var(--voltgate-space-2);color:var(--voltgate-color-muted)"
       @pointerdown=${(event: PointerEvent) => this.startDrag(event, key)}
       @pointermove=${(event: PointerEvent) => this.moveDrag(event)}
       @pointerup=${() => this.endDrag()}
       @pointercancel=${() => this.endDrag()}
       @keydown=${(event: KeyboardEvent) => this.onKey(event, key)}
     >
-      ⋮⋮
+      <voltgate-icon name="grip" size="18"></voltgate-icon>
     </button>`;
   }
 

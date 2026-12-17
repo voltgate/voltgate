@@ -15,6 +15,7 @@ export * from "./routes.js";
 export * from "./rpc-channel.js";
 export * from "./capabilities.js";
 export * from "./real-floor.js";
+export * from "./required-addons.js";
 export * from "./minisign.js";
 export * from "./platform.js";
 export * from "../time.js";

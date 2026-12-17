@@ -39,20 +39,21 @@ Danach in voltgate:
 - Admin-Passwort festlegen.
 - Geräte-Addons installieren. Das Paket bringt nur die Ansichten und Strategien mit; Treiber wie
   `goe`, `lg-ess`, `shelly`, `tapo` und `tibber` kommen aus dem Marketplace. Am einfachsten über
-  **Einstellungen → Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe
+  **Verwaltung → Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe
   „Im Marketplace“ und installiert das Addon bei der Auswahl. Shellys und das LG ESS erscheinen unter
   „Gefunden im Netzwerk“ mit dem Vorschlag „Addon installieren“. Solange der offizielle Katalog noch
   nicht online ist, die ZIPs aus dem Repository `voltgate-addons` (`npm run release` erzeugt sie
-  unter `dist/addons/`) unter **Einstellungen → Addons** hochladen.
+  unter `dist/addons/`) unter **Verwaltung → Addons** mit „Addon hochladen“ hochladen.
 - In der Ansicht **Anlage** den Baum aufbauen: Netzanschluss, PV, Speicher, Wallbox, Steckdosen
   und Haus. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der
   Import später die richtige Zuordnung vor.
 - Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery`,
-  `strategy-plan`; mitgeliefert, unter **Einstellungen → Addons** aktivieren) und `notify` für
+  `strategy-plan`; mitgeliefert, unter **Verwaltung → Addons → Strategien** aktivieren) und `notify` für
   Benachrichtigungen (Marketplace).
 - Unter **Einstellungen → Regelung** bleibt „Probelauf (dry-run)“ eingeschaltet. voltgate liest dann
   alle Werte, entscheidet und protokolliert, sendet aber keine Befehle. Die Übersicht zeigt
-  solange die Karte „Schattenbetrieb“ mit der Zahl der Tage und Entscheidungen.
+  solange die Pille „Probelauf“ und in der Unterzeile „Schattenbetrieb seit N Tagen“ mit einem Link
+  auf diese Checkliste.
 
 ## 2. Zähler für den Schattenbetrieb
 
@@ -62,7 +63,7 @@ verwenden: Er liest die Pulse-Bridge direkt im lokalen Netz. Nach der Umstellung
 
 ## 3. Mindestens 7 Tage beobachten
 
-Unter **Einstellungen → Regelung → Entscheidungs-Log** steht für jeden Verbraucher, was voltgate tun
+Unter **Einstellungen → Entscheidungen → Alle anzeigen** steht für jeden Verbraucher, was voltgate tun
 würde und warum. Mit evcc vergleichen:
 
 - Lade-Start und -Stopp der Wallbox bei PV-Überschuss, Phasenwechsel, Mindeststrom
@@ -75,9 +76,9 @@ Anlage oder Strategie. Abweichungen, die gewollt sind (z. B. eine andere Priorit
 ## 4. Historie importieren (optional)
 
 Das Addon `evcc-import` übernimmt den Verlauf aus der `evcc.db`. Es ist nicht mitgeliefert:
-unter **Einstellungen → Marketplace** installieren oder als ZIP (`evcc-import-<version>.zip`, erzeugt mit
-`npm run release` im Repository `voltgate-addons`) unter **Einstellungen → Addons**
-hochladen. Beim Aktivieren fragt voltgate nach zwei Berechtigungen: Historie schreiben und Dateien
+unter **Verwaltung → Addons → Marketplace** installieren oder als ZIP (`evcc-import-<version>.zip`, erzeugt mit
+`npm run release` im Repository `voltgate-addons`) unter **Verwaltung → Addons** mit „Addon
+hochladen“ laden. Beim Aktivieren fragt voltgate nach zwei Berechtigungen: Historie schreiben und Dateien
 hochladen.
 
 1. Die Datenbank vom Pi auf den eigenen Rechner kopieren, evcc darf dabei weiterlaufen:
@@ -153,12 +154,12 @@ zeigten, auf die neue Adresse umstellen.
 
 ## 7. Probelauf beenden
 
-Unter **Einstellungen → Regelung** „Probelauf (dry-run)“ ausschalten. voltgate sendet ab dem nächsten
-Regelzyklus Befehle an die Geräte. Die Karte „Schattenbetrieb“ in der Übersicht verschwindet.
+Unter **Einstellungen → Regelung** den Schalter „Probelauf (dry-run)“ ausschalten und bestätigen. voltgate sendet ab dem nächsten
+Regelzyklus Befehle an die Geräte. In der Übersicht steht dann „Regelung aktiv“, der Hinweis auf den Schattenbetrieb verschwindet.
 
 ## 8. Die ersten 24 Stunden beobachten
 
-Das Addon „Benachrichtigungen“ (`notify`) aus dem Marketplace installieren, aktivieren und unter **Einstellungen → Geräte**
+Das Addon „Benachrichtigungen“ (`notify`) aus dem Marketplace installieren, aktivieren und unter **Verwaltung → Geräte**
 mindestens einen Kanal (ntfy, Telegram oder Webhook) mit den Ereignissen „Gerät nicht
 erreichbar“, „Regelung pausiert“ und „Addon ausgefallen“ anlegen. Dann am ersten sonnigen Tag
 prüfen:

@@ -47,7 +47,13 @@ const SESSIONS: SessionList = {
   ],
 };
 
-const CONSUMERS = { dryRun: false, consumers: [] } as unknown as ConsumerList;
+const CONSUMERS = {
+  dryRun: false,
+  consumers: [
+    { id: "wallbox", name: "Wallbox", kind: "charger" },
+    { id: "meter", name: "Zähler", kind: "meter" },
+  ],
+} as unknown as ConsumerList;
 
 function context(api: ReturnType<typeof vi.fn>): ViewContext {
   return {
@@ -62,6 +68,7 @@ function context(api: ReturnType<typeof vi.fn>): ViewContext {
       params ? `${key} ${JSON.stringify(params)}` : key,
     locale: () => "de",
     theme: () => "light",
+    timezone: () => "Europe/Berlin",
     onEnvChange: () => () => undefined,
   } as ViewContext;
 }
@@ -96,19 +103,73 @@ async function mount(api = fakeApi()) {
 const inner = (el: HistoryPage, selector: string) => el.shadowRoot?.querySelector(selector);
 
 describe("Seite Historie", () => {
-  it("zeigt Tagesdiagramm, Energie und Sitzungen", async () => {
+  it("zeigt Tagesdiagramm mit Standardreihen, Energie und Sitzungen", async () => {
     const { el, api } = await mount();
     expect(api).toHaveBeenCalledWith("/api/v1/history/energy?period=day");
-    const day = inner(el, "view-history-day");
-    expect(day?.shadowRoot?.querySelector("voltgate-chart")).toBeTruthy();
+    const day = inner(el, "view-history-day")?.shadowRoot;
+    expect(day?.querySelector("voltgate-chart")).toBeTruthy();
+    const selected = [...(day?.querySelectorAll("voltgate-chip[selected]") ?? [])];
+    expect(selected.map((c) => c.getAttribute("data-series"))).toEqual([
+      "pv",
+      "consumption",
+      "soc",
+    ]);
+    expect(api).toHaveBeenCalledWith(
+      `/api/v1/history/series?key=${encodeURIComponent("pv.power,grid.power,battery.power,battery.soc")}&from=${FROM}&to=${FROM + 86_400_000}&resolution=1m`,
+    );
     const energy = inner(el, "view-history-energy")?.shadowRoot;
+    const tiles = [...(energy?.querySelectorAll(".tiles > div") ?? [])];
+    expect(tiles.map((tile) => tile.getAttribute("data-testid"))).toEqual(
+      ["pv", "consumption", "gridImport", "gridExport", "autarky", "cost"].map((k) => `total-${k}`),
+    );
     const autarky = energy?.querySelector('[data-testid="total-autarky"] dd')?.textContent ?? "";
     expect(autarky.replace(/\s/gu, " ")).toBe("80 %");
+    expect(energy?.querySelector('[data-testid="energy-bars"]')).toBeNull();
     const sessions = inner(el, "view-history-sessions")?.shadowRoot;
     expect(sessions?.querySelectorAll("tbody tr")).toHaveLength(1);
+    const heads = [...(sessions?.querySelectorAll("th") ?? [])].map((th) => th.textContent?.trim());
+    expect(heads).not.toContain("view-history.sessions.price");
+    expect(heads).toHaveLength(6);
     const csv = sessions?.querySelector('[data-testid="sessions-csv"]');
     expect(csv?.getAttribute("href")).toBe(
       `/api/v1/history/sessions.csv?from=${FROM}&to=${FROM + 86_400_000}`,
+    );
+    el.remove();
+  });
+
+  it("CSV des ganzen Tages nur bei „Tag“, Balken nur bei Woche, Monat und Jahr", async () => {
+    const { el } = await mount();
+    const dayCsv = inner(el, '[data-testid="day-csv"]');
+    expect(dayCsv?.getAttribute("slot")).toBe("actions");
+    expect(dayCsv?.getAttribute("href")).toContain("/api/v1/history/series.csv?");
+    expect(dayCsv?.getAttribute("href")).toContain(encodeURIComponent("consumer:wallbox.power"));
+    inner(el, "voltgate-mode-switch")?.dispatchEvent(
+      new CustomEvent("voltgate-change", { detail: { value: "week" } }),
+    );
+    await settle(el);
+    expect(inner(el, '[data-testid="day-csv"]')).toBeNull();
+    const energy = inner(el, "view-history-energy")?.shadowRoot;
+    expect(energy?.querySelector('[data-testid="energy-bars"]')).toBeTruthy();
+    el.remove();
+  });
+
+  it("blendet Reihen per Chip ein und filtert Sitzungen", async () => {
+    const { el, api } = await mount();
+    const day = inner(el, "view-history-day")?.shadowRoot;
+    (day?.querySelector('voltgate-chip[data-series="grid"]') as HTMLElement).click();
+    await settle(el);
+    const keys = encodeURIComponent("pv.power,grid.power,battery.power,battery.soc");
+    expect(api).toHaveBeenLastCalledWith(expect.stringContaining(`key=${keys}&`));
+    expect(day?.querySelector('voltgate-chip[data-series="grid"]')?.hasAttribute("selected")).toBe(
+      true,
+    );
+    const sessions = inner(el, "view-history-sessions")?.shadowRoot;
+    const filters = [...(sessions?.querySelectorAll("voltgate-chip") ?? [])];
+    expect(filters.map((c) => c.getAttribute("data-filter"))).toEqual(["", "wallbox"]);
+    (filters[1] as HTMLElement).click();
+    await settle(el);
+    expect(api).toHaveBeenCalledWith(
+      `/api/v1/history/sessions?consumer=wallbox&from=${FROM}&to=${FROM + 86_400_000}`,
     );
     el.remove();
   });

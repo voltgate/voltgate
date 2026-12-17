@@ -14,12 +14,6 @@
       "label": "view-consumers.nav",
       "icon": "list",
       "order": 10
-    },
-    {
-      "slot": "dashboard.card",
-      "module": "views/card.js",
-      "element": "view-consumers-card",
-      "order": 100
     }
   ]
 }

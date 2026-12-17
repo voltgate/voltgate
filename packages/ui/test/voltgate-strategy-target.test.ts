@@ -30,6 +30,7 @@ function fakeCtx(api: (path: string, init?: ViewApiInit) => unknown): ViewContex
     t: (key) => key,
     locale: () => "de",
     theme: () => "light",
+    timezone: () => "Europe/Berlin",
     onEnvChange: () => () => undefined,
   };
 }

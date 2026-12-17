@@ -1,4 +1,5 @@
-// Modaler Bestätigungsdialog; `ask` erfüllt sich mit true (bestätigt) oder false (abgebrochen)
+// Modaler Bestätigungsdialog auf Basis von `voltgate-dialog` (mobil als Sheet); `ask` erfüllt sich mit
+// true (bestätigt) oder false (abgebrochen, auch über Escape oder „Schließen“)
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { t } from "./store.js";
 
@@ -10,67 +11,107 @@ export interface ConfirmRequest {
 }
 
 export class ConfirmDialog extends LitElement {
-  static override properties = { request: { state: true } };
+  static override properties = { request: { state: true }, open: { state: true } };
   static override styles = css`
-    dialog {
-      max-width: min(480px, calc(100vw - 2 * var(--voltgate-space-4)));
-      border: 1px solid var(--voltgate-color-border);
-      border-radius: var(--voltgate-radius-lg);
-      background: var(--voltgate-color-surface);
-      color: var(--voltgate-color-text);
-      padding: var(--voltgate-space-4);
+    voltgate-dialog > :first-child {
+      margin-top: 0;
     }
-    dialog::backdrop {
-      background: rgb(0 0 0 / 50%);
-    }
-    h2 {
-      margin: 0 0 var(--voltgate-space-3);
-      font-size: var(--voltgate-font-size-lg);
-    }
-    .actions {
+    /* Bausteine der Dialoginhalte (Installationsplan, Berechtigungen, Hinweise) */
+    .row {
       display: flex;
       flex-wrap: wrap;
-      justify-content: flex-end;
-      gap: var(--voltgate-space-2);
-      margin-top: var(--voltgate-space-4);
+      align-items: center;
+      gap: 6px;
+    }
+    .muted {
+      color: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-hint);
+    }
+    p.warning {
+      padding: 10px 12px;
+      border: 1px solid var(--voltgate-color-warning-border);
+      border-radius: var(--voltgate-radius-control);
+      background: var(--voltgate-color-warning-bg);
+      font-size: var(--voltgate-font-size-label);
+    }
+    h3.sub {
+      margin: 12px 0 0;
+      font-size: var(--voltgate-font-size-control);
+      font-weight: 600;
+    }
+    .perms {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .perm {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 0;
+      border-top: 1px solid var(--voltgate-color-divider);
+      font-size: var(--voltgate-font-size-control);
+      line-height: 1.35;
+    }
+    .perm:first-child {
+      border-top: 0;
+    }
+    .perm voltgate-icon {
+      color: var(--voltgate-color-muted);
+    }
+    .perm small {
+      display: block;
+      color: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-hint);
     }
   `;
   declare request: ConfirmRequest | undefined;
+  declare open: boolean;
   private resolve: ((confirmed: boolean) => void) | undefined;
+
+  constructor() {
+    super();
+    this.open = false;
+  }
 
   async ask(request: ConfirmRequest): Promise<boolean> {
     this.resolve?.(false);
     this.request = request;
+    this.open = true;
     await this.updateComplete;
-    this.renderRoot.querySelector("dialog")?.showModal();
     return new Promise((resolve) => (this.resolve = resolve));
   }
 
   override render() {
     const request = this.request;
-    return html`<dialog @close=${() => this.finish(false)}>
+    return html`<voltgate-dialog
+      ?open=${this.open}
+      width="480"
+      heading=${request?.heading ?? ""}
+      @voltgate-close=${() => this.finish(false)}
+    >
       ${request ? this.renderBody(request) : nothing}
-    </dialog>`;
+    </voltgate-dialog>`;
   }
 
   private renderBody(request: ConfirmRequest) {
-    return html`<h2>${request.heading}</h2>
-      ${request.body}
-      <div class="actions">
-        <voltgate-button @click=${() => this.finish(false)}>${t("shell.cancel")}</voltgate-button>
-        <voltgate-button
-          variant=${request.danger ? "danger" : "primary"}
-          data-testid="confirm"
-          @click=${() => this.finish(true)}
-          >${request.confirm}</voltgate-button
-        >
-      </div>`;
+    return html`${request.body}
+      <voltgate-button slot="actions" @click=${() => this.finish(false)}
+        >${t("shell.cancel")}</voltgate-button
+      >
+      <voltgate-button
+        slot="actions"
+        variant=${request.danger ? "danger" : "primary"}
+        data-testid="confirm"
+        @click=${() => this.finish(true)}
+        >${request.confirm}</voltgate-button
+      >`;
   }
 
   private finish(confirmed: boolean): void {
     const resolve = this.resolve;
     this.resolve = undefined;
-    this.renderRoot.querySelector("dialog")?.close();
+    this.open = false;
     resolve?.(confirmed);
   }
 }

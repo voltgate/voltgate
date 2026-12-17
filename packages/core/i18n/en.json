@@ -21,6 +21,7 @@
     "downgrade": "An older version cannot replace a newer one.",
     "dependency-missing": "The addon needs {dependency} {range}, installed and active.",
     "dependency-in-use": "Other active addons depend on this addon.",
+    "addon-required": "Overview and history are a fixed part of voltgate and cannot be turned off.",
     "confirm-required": "The addon's permissions must be confirmed.",
     "settings-invalid": "Please check the highlighted fields.",
     "upload-not-permitted": "This addon does not accept files.",

@@ -151,8 +151,8 @@ for (const template of ["device", "strategy", "locale"] as const) {
     const project = await preparedProject(template);
     const dev = await startDevCli(project.dir);
     try {
-      await login(page, dev.url, "#/settings/addons");
-      await expect(page.locator(`li[data-addon=${project.id}]`)).toBeVisible();
+      await login(page, dev.url, "#/addons");
+      await expect(page.locator(`tr[data-addon=${project.id}]`)).toBeVisible();
       await expect
         .poll(async () => (await addonInfo(page, dev.url, project.id)).enabled)
         .toBe(true);

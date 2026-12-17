@@ -36,7 +36,7 @@ test("Gerät aus dem Marketplace: Addon installieren, dann das Formular ausfüll
 
     // Plan mit der Upload-Berechtigung bestätigen
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByTestId("plan")).toContainText("Nimmt Dateien bis 1 MB an");
+    await expect(dialog).toContainText("Nimmt Dateien bis 1 MB an");
     await dialog.getByRole("button", { name: "Installieren" }).click();
 
     // Danach das Formular des Typs

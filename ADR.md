@@ -202,12 +202,13 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-010: Herstellerneutrales Paket, Geräte-Addons aus dem Marketplace
 
-**Status:** Akzeptiert (Plan E21)
+**Status:** Akzeptiert (Plan E21, ergänzt am 2026-12-17)
 **Datum:** 2026-12-16
 
 **Entscheidung:**
 
 - Das .deb bringt nur herstellerneutrale Addons mit: die vier Views (aktiv) und die drei Strategien (installiert, inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`.
+- `view-overview` und `view-history` sind Pflicht: Sie lassen sich weder deaktivieren noch entfernen (409 `addon-required`); der Core aktiviert sie beim Start, falls sie deaktiviert sind. `AddonInfo.required` zeigt das an.
 - Geräte- und Dienst-Addons gibt es über den Marketplace oder als ZIP; der Simulator ist nur für Entwicklung und Tests.
 - Ein Build des Cores, der ZIPs aus dem Addons-Repo holt, ist verworfen (→ ADR-002).
 
@@ -360,7 +361,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 **Konsequenzen:**
 
 - Der Core enthält keinen Code für ein bestimmtes Fremdsystem.
-- Die Übersicht zeigt „Schattenbetrieb seit N Tagen“.
+- Die Übersicht zeigt „Schattenbetrieb seit N Tagen“ (seit 0.6.0 in der Unterzeile des Seitenkopfs, mit Link zur Checkliste).
 
 ---
 
@@ -580,7 +581,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 
 ## ADR-029: UI-Vertrag: Slots, Web Components, Import Map
 
-**Status:** Akzeptiert (Plan E8)
+**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -589,31 +590,37 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 - Der Core erzeugt eine Import Map mit den geteilten Modulen `lit`, `@voltgate/ui` und `@voltgate/sdk/view`.
 - Theme-Tokens sind CSS-Variablen und wirken durchs Shadow DOM. Die Standard-Views sind selbst mitgelieferte View-Addons.
 - Elemente einer View heißen `<addon-id>-…`.
+- Seiten zeichnen ihren Kopf selbst mit `voltgate-page-header`; die Shell nimmt Slots auf und zeichnet nur Rahmen und Navigation (2026-12-17).
 
 **Konsequenzen:**
 
-- `lit@3` und `@voltgate/ui` gehören zur API (→ ADR-005).
+- `lit@3` und `@voltgate/ui` gehören zur API (→ ADR-005), darunter `voltgate-page-header` und `voltgate-icon`.
 - Weil die Standard-Views Addons sind, zeigt sich früh, ob der Vertrag reicht.
 
 ---
 
 ## ADR-030: UI-Technik
 
-**Status:** Akzeptiert (Plan E9)
+**Status:** Akzeptiert (Plan E9, ergänzt am 2026-12-17)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eigenen `ReactiveController` (`LiveController`), der `ctx.subscribe` kapselt; `@lit-labs/signals` wird nicht genutzt (Polyfill nicht für Produktion gedacht). uPlot für Zeitreihen, der Energiefluss ist eigenes SVG. Hash-Router; Seiten-Addons erhalten `#/a/<addon-id>/…`.
 
+- Kernseiten haben feste Routen (`#/overview`, `#/history`, `#/devices`, `#/addons` mit `#/addons/<reiter>` und `#/addons/<addon-id>`, `#/settings` mit `#/settings/decisions`, `#/users`, `#/account`, `#/more`); Pflicht-Views sind nur dort erreichbar. Seiten fremder Addons bleiben unter `#/a/<addon-id>/…` (2026-12-17).
+- Navigation in zwei Gruppen: „Betrieb“ (Übersicht, Verlauf, Seiten der Addons) für alle, „Verwaltung“ (Geräte, Benutzer, Addons, Einstellungen) nur für den Admin. Mobil vier Reiter und „Mehr“.
+- Alte Routen werden nicht weitergeleitet; Unbekanntes führt zur Übersicht.
+
 **Konsequenzen:**
 
 - Addon-Autoren können die Standard-Views als Vorlage nehmen.
+- Lesezeichen auf `#/a/view-overview`, `#/a/view-history` und die alten Reiter `#/settings/<reiter>` landen in der Übersicht.
 
 ---
 
 ## ADR-031: `@voltgate/ui` als Standardlösung
 
-**Status:** Akzeptiert (2026-12-16)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-17)
 **Datum:** 2026-12-16
 
 **Entscheidung:**
@@ -622,6 +629,9 @@ Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eige
 - Farben, Abstände und Schriften nur über Theme-Tokens, keine festen Farbwerte in Shell und Views.
 - Aufnahmeregel: Braucht eine zweite View denselben Baustein, wandert er nach `@voltgate/ui`.
 - Eine bewusste Abweichung in einer mitgelieferten View wird als ADR festgehalten.
+- Abgeleitete Tönungen (z. B. `tint-primary`, `success-subtle`, `divider`), Schriftstufen, das Gewicht 700, Radien und Layoutmaße (`layout-*`) sind eigene Tokens, hell und dunkel (Entwurf A „Klar“, 2026-12-17).
+- Innenmaße von Bausteinen in `@voltgate/ui` und der Rahmen-Elemente der Shell (Seitenleiste, mobile Reiter, Benutzerblock) dürfen feste Werte sein. Seiten in Shell und Views setzen Abstände nur über Tokens (`space-*`, `layout-*`).
+- Touch-Ziele sind mindestens 40 px hoch (`layout-touch`), umgesetzt über `@media (pointer: coarse)`.
 
 **Konsequenzen:**
 

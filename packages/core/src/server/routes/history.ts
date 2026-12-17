@@ -10,6 +10,7 @@ import {
   SessionList,
   SessionQuery,
 } from "@voltgate/sdk/schema";
+import type { FastifyReply } from "fastify";
 import Type from "typebox";
 import type { CoreContext } from "../../context.js";
 import type { App } from "../types.js";
@@ -37,13 +38,28 @@ export function historyRoutes(app: App, ctx: CoreContext): void {
   csvRoute(app, ctx);
 }
 
+const CSV = Type.String({ description: "text/csv" });
+
 function csvRoute(app: App, ctx: CoreContext): void {
-  const csv = Type.String({ description: "text/csv" });
-  const schema = { tags: TAGS, querystring: SessionQuery, response: { 200: csv, ...errors } };
+  const schema = { tags: TAGS, querystring: SessionQuery, response: { 200: CSV, ...errors } };
   app.get("/api/v1/history/sessions.csv", { config: READ, schema }, async (request, reply) =>
-    reply
-      .type("text/csv; charset=utf-8")
-      .header("content-disposition", 'attachment; filename="voltgate-sessions.csv"')
-      .send(ctx.history.sessionsCsv(request.query)),
+    sendCsv(reply, "voltgate-sessions.csv", ctx.history.sessionsCsv(request.query)),
   );
+  seriesCsvRoute(app, ctx);
+}
+
+function seriesCsvRoute(app: App, ctx: CoreContext): void {
+  const schema = { tags: TAGS, querystring: SeriesQuery, response: { 200: CSV, ...errors } };
+  app.get("/api/v1/history/series.csv", { config: READ, schema }, async (request, reply) => {
+    const { csv, day } = ctx.history.seriesCsv(request.query);
+    return sendCsv(reply, `voltgate-series-${day}.csv`, csv);
+  });
+}
+
+/** Download als Anhang; der Dateiname kommt nur aus festen Teilen und dem berechneten Tag */
+function sendCsv(reply: FastifyReply, filename: string, csv: string) {
+  return reply
+    .type("text/csv; charset=utf-8")
+    .header("content-disposition", `attachment; filename="${filename}"`)
+    .send(csv);
 }

@@ -1,6 +1,6 @@
 {
   "name": "Verbraucher",
-  "description": "Verbraucher mit Modus, Leistung, Begründung der Regelung, Priorität und Regelparametern; dazu eine Karte für die Übersicht",
+  "description": "Verbraucher mit Modus, Leistung, Begründung der Regelung, Priorität und Regelparametern",
   "nav": "Verbraucher",
   "title": "Verbraucher",
   "controlled": "Geregelt (nach Priorität)",
@@ -29,7 +29,6 @@
   "off": "Aus",
   "unknown": "Unbekannt",
   "actions": "Strategien",
-  "cardTitle": "Verbraucher",
   "details": "Details",
   "manualUntil": "{state} (Handschaltung) · zurück zu {mode} um {time}",
   "manualKeep": "{state} (Handschaltung) · bleibt bis zur nächsten Änderung",

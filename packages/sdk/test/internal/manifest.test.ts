@@ -112,6 +112,19 @@ describe("parseManifest", () => {
     ).toHaveLength(2);
   });
 
+  it("kennt die Symbole des Entwurfs und die alten Namen", () => {
+    const page = (icon: string) => ({
+      slot: "page",
+      module: "v.js",
+      element: "hello-page",
+      label: "hello.p",
+      icon,
+    });
+    for (const icon of ["plug", "tree", "sliders", "star"])
+      expect(parseManifest(manifest({ views: [page(icon)] })).views?.[0]?.icon).toBe(icon);
+    expect(errorOf(manifest({ views: [page("unbekannt")] })).details.field).toBe("views[0].icon");
+  });
+
   it.each([
     [{ id: "Hello" }, "id"],
     [{ version: "1.0" }, "version"],

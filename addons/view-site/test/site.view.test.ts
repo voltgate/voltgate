@@ -17,7 +17,12 @@ function context(site: Site, put = vi.fn()): ViewContext {
   };
   const api = (path: string, init?: { method?: string; body?: unknown }) =>
     init?.method === "PUT" ? put(init.body) : Promise.resolve(responses[path]);
-  return { api, t: (key: string) => key } as unknown as ViewContext;
+  return {
+    api,
+    t: (key: string) => key,
+    theme: () => "light",
+    onEnvChange: () => () => undefined,
+  } as unknown as ViewContext;
 }
 
 async function mount(ctx: ViewContext): Promise<SitePage> {

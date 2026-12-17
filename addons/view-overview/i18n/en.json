@@ -1,13 +1,57 @@
 {
   "name": "Overview",
-  "description": "Start page with the energy flow of the site and the cards of other addons",
+  "description": "Start page with key figures, energy flow, controlled consumers, today and the cards of other addons",
   "nav": "Overview",
-  "flow": "Energy flow",
-  "home": "Home",
+  "subtitle": "{date} · {time}",
+  "kpis": "Key figures",
+  "kpi": {
+    "pv": "PV",
+    "consumption": "Consumption",
+    "battery": "Battery",
+    "grid": "Grid",
+    "note": {
+      "forecast": "Forecast today {energy}",
+      "consumption": "Home {home} · {name} {power}",
+      "charging": "charging at {power}",
+      "discharging": "discharging at {power}",
+      "idle": "idle",
+      "export": "Feed-in",
+      "import": "Import",
+      "exportPrice": "Feed-in · {price}",
+      "importPrice": "Import · {price}"
+    }
+  },
+  "flow": {
+    "title": "Energy flow",
+    "pv": "PV",
+    "grid": "Grid",
+    "consumption": "Consumption",
+    "battery": "Battery",
+    "batterySoc": "Battery {soc} %"
+  },
+  "status": {
+    "active": "Control active",
+    "dryRun": "Dry run"
+  },
   "noSite": "No site set up yet. Without a grid connection in the site tree there is no energy flow.",
   "setupSite": "Set up site",
-  "soc": "{soc} %",
-  "dryRun": "Dry run: control sends no commands.",
-  "shadow": "Shadow operation for {days} days · decisions (24 h): {decisions}",
-  "guide": "Migration checklist"
+  "dryRun": "Dry run",
+  "shadow": "Shadow operation for {days} days",
+  "guide": "Migration checklist",
+  "active": {
+    "title": "Active",
+    "all": "All devices",
+    "empty": "No controlled consumers yet.",
+    "mode": "Mode of {name}",
+    "others": "Also on: {list}"
+  },
+  "today": {
+    "title": "Today",
+    "until": "until {time}",
+    "autarky": "Self-sufficiency",
+    "pv": "PV generation",
+    "consumption": "Consumption",
+    "gridImport": "Grid import",
+    "gridExport": "Feed-in"
+  }
 }

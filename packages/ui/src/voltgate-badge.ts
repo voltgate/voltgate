@@ -1,8 +1,8 @@
-// Kleines Etikett für Status und Stufen (neutral, info, success, warning, danger)
+// Kleines Etikett für Status und Stufen: getönte Fläche ohne Rand (neutral, info, success, warning, danger, consumer)
 import { css, html, LitElement } from "lit";
 import { defineElement } from "./define.js";
 
-export type BadgeVariant = "neutral" | "info" | "success" | "warning" | "danger";
+export type BadgeVariant = "neutral" | "info" | "success" | "warning" | "danger" | "consumer";
 
 export class VoltgateBadge extends LitElement {
   static override properties = { variant: { type: String, reflect: true } };
@@ -10,26 +10,37 @@ export class VoltgateBadge extends LitElement {
 
   static override styles = css`
     :host {
-      --badge-color: var(--voltgate-color-muted);
-      display: inline-block;
-      padding: 0 var(--voltgate-space-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
       border-radius: var(--voltgate-radius-full);
-      border: 1px solid var(--badge-color);
-      color: var(--badge-color);
-      font-size: var(--voltgate-font-size-sm);
-      line-height: 1.6;
+      background: var(--voltgate-color-neutral-subtle);
+      color: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-badge);
+      font-weight: var(--voltgate-font-weight-bold);
+      line-height: 1.45;
+      white-space: nowrap;
     }
     :host([variant="info"]) {
-      --badge-color: var(--voltgate-color-primary);
+      background: var(--voltgate-color-tint-primary);
+      color: var(--voltgate-color-primary);
     }
     :host([variant="success"]) {
-      --badge-color: var(--voltgate-color-success);
+      background: var(--voltgate-color-success-subtle);
+      color: var(--voltgate-color-success);
     }
     :host([variant="warning"]) {
-      --badge-color: var(--voltgate-color-warning);
+      background: var(--voltgate-color-warning-subtle);
+      color: var(--voltgate-color-warning);
     }
     :host([variant="danger"]) {
-      --badge-color: var(--voltgate-color-danger);
+      background: var(--voltgate-color-danger-subtle);
+      color: var(--voltgate-color-danger);
+    }
+    :host([variant="consumer"]) {
+      background: var(--voltgate-color-consumer-subtle);
+      color: var(--voltgate-color-consumer);
     }
   `;
 

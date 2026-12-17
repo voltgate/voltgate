@@ -91,7 +91,10 @@ describe("Addon-API", () => {
   it("verlangt die Bestätigung auch bei permissions.history = write", async () => {
     const ctx = await adminCore();
     const zip = zipAddon(HELLO_DIST, { permissions: { history: "write" } });
-    expect((await upload(ctx, zip)).json().addon.confirmRequired).toBe(true);
+    const installed = (await upload(ctx, zip)).json().addon;
+    expect(installed.confirmRequired).toBe(true);
+    // Strategien aus dem Manifest stehen auch am inaktiven Addon
+    expect(installed).toMatchObject({ enabled: false, strategies: ["hello"] });
     const refused = await enable(ctx, "hello-worker");
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toMatchObject({

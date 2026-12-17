@@ -29,7 +29,7 @@ systemctl status voltgate            # Dienst; ist Port 80 belegt, läuft voltga
 sudo voltgate reset-password         # Admin-Passwort zurücksetzen
 ```
 
-Updates installiert voltgate aus der Oberfläche (Einstellungen → System → Update), geprüft per
+Updates installiert voltgate aus der Oberfläche (Einstellungen → Update), geprüft per
 Signatur und mit automatischem Rollback. Ablauf und Aufbau: [docs/architecture.md](docs/architecture.md).
 
 ## Lizenz

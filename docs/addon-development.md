@@ -80,16 +80,20 @@ Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18
 
 ### Slots
 
-| Slot               | Ort in der Shell                     | Properties am Element |
-| ------------------ | ------------------------------------ | --------------------- |
-| `page`             | eigene Seite unter `#/a/<id>/<path>` | `ctx`                 |
-| `dashboard.card`   | Karte in der Übersicht               | `ctx`                 |
-| `consumer.actions` | Aktionen eines Verbrauchers          | `ctx`, `consumer`     |
-| `storage.actions`  | Aktionen eines Speichers             | `ctx`, `storage`      |
-| `device.detail`    | Detailseite eines Geräts             | `ctx`, `device`       |
-| `settings.section` | Abschnitt in den Einstellungen       | `ctx`                 |
+| Slot               | Ort in der Shell                                          | Properties am Element |
+| ------------------ | --------------------------------------------------------- | --------------------- |
+| `page`             | eigene Seite unter `#/a/<id>/<path>`                      | `ctx`                 |
+| `dashboard.card`   | Karte in der Übersicht (Raster)                           | `ctx`                 |
+| `consumer.actions` | Aktionen eines Verbrauchers                               | `ctx`, `consumer`     |
+| `storage.actions`  | Aktionen eines Speichers                                  | `ctx`, `storage`      |
+| `device.detail`    | Detailseite eines Geräts                                  | `ctx`, `device`       |
+| `settings.section` | Karte in den Einstellungen (rechte Spalte unter „System“) | `ctx`                 |
 
 Elemente heißen `<addon-id>-…`. lit, `@voltgate/ui` und `@voltgate/sdk/view` stellt die Shell über eine Import Map bereit; die CLI bündelt sie nicht mit.
+
+Karten im Slot `dashboard.card` legt der Slot-Host `<voltgate-slot>` in ein Raster mit drei Spalten (mobil eine). Die Seite, die den Slot einbettet, kann die erste Zelle über den Eingang `lead` füllen (`<voltgate-slot name="dashboard.card"><my-card slot="lead"></my-card></voltgate-slot>`); die Übersicht setzt dort „Heute“.
+
+Die Shell zeichnet nur Rahmen und Navigation. Eine Seite (`page`) zeichnet ihren Kopf selbst mit `voltgate-page-header` (Titel, Kurzbeschreibung, Aktionen) und gibt `theme=${ctx.theme()}` mit, damit der Knopf Hell/Dunkel auf dem Telefon das richtige Symbol zeigt. Seiten fremder Addons stehen in der Navigation unter „Betrieb“, für alle sichtbar. Übersicht (`#/overview`) und Verlauf (`#/history`) sind feste Routen der Pflicht-Addons `view-overview` und `view-history`; sie lassen sich weder deaktivieren noch entfernen (409 `addon-required`). Geräte liegen unter `#/devices` („Verwaltung → Geräte“, nur für den Admin).
 
 ### Texte (i18n)
 
@@ -167,7 +171,7 @@ Verwende nie `Date.now()` oder globale Timer, sondern `ctx.clock.now()`, `ctx.cl
 | `views[].module`                       | Text (1–200 Zeichen)                                                                                 | ja      | Gebautes Modul, z. B. `dist/views/card.js`                                                              |
 | `views[].element`                      | Text, Muster `^[a-z][a-z0-9]*-[a-z0-9-]+$`                                                           | ja      | Name des Elements, beginnt mit `<addon-id>-`                                                            |
 | `views[].label`                        | i18n-Schlüssel                                                                                       |         | Titel; Pflicht für `page`                                                                               |
-| `views[].icon`                         | `home`, `list`, `chart`, `tree`, `bolt`, `star`                                                      |         | Symbol in der Navigation (`page`)                                                                       |
+| `views[].icon`                         | einer von 84 festen Werten                                                                           |         | Symbol in der Navigation (`page`): Icon von `voltgate-icon`, Liste `VIEW_ICON_NAMES`                    |
 | `views[].path`                         | Text, Muster `^[a-z0-9-]{1,40}$`                                                                     |         | Pfad der Seite unter `#/a/<addon-id>/<path>`                                                            |
 | `views[].requires`                     | Liste (≤ 10) von Capability-ID                                                                       |         | Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet                                      |
 | `views[].order`                        | Ganzzahl (0–1000)                                                                                    |         | Reihenfolge von Seiten und Karten                                                                       |
@@ -333,12 +337,50 @@ Jede View bekommt die Property `ctx` (`ViewContext` aus `@voltgate/sdk/view`):
 | `addon`                              | `{id, settings}` des eigenen Addons, ohne Secrets                                                                                                                             |
 | `subscribe(topic, filter, callback)` | WebSocket-Thema abonnieren (`site.live`, `datapoints`, …); zuerst kommt der Snapshot. Liefert die Abmeldung                                                                   |
 | `api(path, init?)`                   | `/api/v1/…` direkt, sonst eine eigene Route (`status` → `/api/v1/addons/<id>/routes/status`); `init.upload` sendet eine Datei (z. B. an `/api/v1/addons/<id>/uploads?name=…`) |
-| `navigate(path)`                     | Navigation der Shell, z. B. `/a/view-site`                                                                                                                                    |
+| `navigate(path)`                     | Navigation der Shell, z. B. `/history`, `/devices` oder `/a/view-site`                                                                                                        |
 | `t(key, params?)`                    | Übersetzung in die Sprache der Shell                                                                                                                                          |
 | `locale()`, `theme()`                | Sprache und Darstellung (`light`, `dark`)                                                                                                                                     |
 | `onEnvChange(callback)`              | Sprache oder Darstellung haben sich geändert                                                                                                                                  |
+| `timezone()`                         | Zeitzone der Anlage (IANA, z. B. `Europe/Berlin`) für Tage und Uhrzeiten                                                                                                      |
+
+Für Tage und Uhrzeiten in der Zeitzone der Anlage exportiert `@voltgate/sdk/view` `dayOf`, `startOfDay`, `endOfDay`, `addDays` und `timeOfDay` (z. B. `timeOfDay(live.ts, ctx.timezone())`), dazu `slotEnergy` und `sumSlots` für Prognosen und Preise. Mit `iconParts(name)` aus `@voltgate/ui` zeichnest du ein Icon in einem eigenen SVG.
 
 `LiveController` abonniert ein Thema, solange das Element eingehängt ist, und rendert bei jedem Ereignis neu. `apiErrorText(ctx, err)` macht aus einem API-Fehler einen lesbaren Text. Für Formulare, Diagramme und Schalter gibt es Komponenten in `@voltgate/ui` (`voltgate-form`, `voltgate-chart`, `voltgate-mode-switch`, `voltgate-banner`), die nur die Theme-Tokens verwenden.
+
+### Bausteine aus `@voltgate/ui`
+
+Nutze die Bausteine, bevor du eigene baust (→ ADR-031). Sie sehen in der Shell und in deinem Addon gleich aus und folgen hell und dunkel dem Theme.
+
+| Element                | Wichtige Eigenschaften                                                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `voltgate-page-header` | `heading`, `subtitle`, `back-href`/`back-label` (Brotkrume), `theme`; Slots `actions` und `tabs`; Ereignis `voltgate-theme-toggle`                                                                        |
+| `voltgate-tabs`        | `tabs` (`{href, label, active}`), `label`; Reiter als Links mit `aria-current="page"`                                                                                                                     |
+| `voltgate-avatar`      | `initials` (sonst Icon `user`), `size` (Standard 32), `tone` (Farb-Token, Standard `primary`)                                                                                                             |
+| `voltgate-kpi`         | `icon`, `tone` (Farb-Token), `label`, `value`, `note`; `variant="strip"` für die mobile Kennzahlen-Leiste                                                                                                 |
+| `voltgate-device-row`  | `fn` (`grid`, `producer`, `storage`, `consumer`, `measurement`, `service`), `icon`, `name`, `status`, `power`; Slot `control`                                                                             |
+| `voltgate-dialog`      | `open`, `heading`, `width` (Standard 640); Slot `actions`; mobil als Sheet; Ereignis `voltgate-close`                                                                                                     |
+| `voltgate-card`        | `heading`; Slot `actions` rechts im Kopf, Inhalt im Standard-Slot                                                                                                                                         |
+| `voltgate-button`      | `variant` (`primary`, `secondary`, `danger`, `link`), `size="sm"`, `icon` (Name eines Icons), `type="submit"`, `href` (Link im Stil der Schaltfläche), `collapse` (mit `icon`: unter 900 px nur das Icon) |
+| `voltgate-badge`       | `variant` (`neutral`, `info`, `success`, `warning`, `danger`, `consumer`)                                                                                                                                 |
+| `voltgate-banner`      | `variant` (`info`, `warning`, `danger`); Slots `icon` und `actions`                                                                                                                                       |
+| `voltgate-toggle`      | Schalter mit `role="switch"`: `checked`, `disabled`, `label` (Name für Screenreader); Ereignis `voltgate-change` mit `{checked}`                                                                          |
+| `voltgate-mode-switch` | `options` (mit `tone` je Option), `value`, `label`, `size="sm"` für Zeilen, `compact` (Pille, Auswahl als Sheet); Ereignis `voltgate-change` mit `{value}`                                                |
+| `voltgate-icon`        | `name`, `size` (Standard 20), `stroke` (Standard 2); Strich-Icon im 24er-Raster in `currentColor`, die Namen stehen in `ICON_NAMES`                                                                       |
+| `voltgate-form`        | Formular aus einem Settings-Schema; ja/nein-Felder erscheinen als Schalter                                                                                                                                |
+| `voltgate-chip`        | Filter oder Reihe: `selected`, `color` (Farb-Token: Rand und Text in der Farbe); `role="button"` mit `aria-pressed`, auf Klick reagierst du selbst                                                        |
+| `voltgate-search`      | Suchfeld mit Lupe: `value`, `placeholder`, `label` (`aria-label`); das `input`-Ereignis des Felds kommt durch                                                                                             |
+| `voltgate-chart`       | `timestamps`, `series` (`label`, `values`, `color`, `axis: "percent"` für die Achse 0–100 % rechts, `dash`, `fill` für eine Fläche), `unit`, `height`                                                     |
+
+Tabellen bekommen ihr Aussehen über `tableStyles` aus `@voltgate/ui` in den `styles` deines Elements: `<table class="table">`, Gruppenzeilen `<tr class="grp">`, Zahlen in `.num` (rechtsbündig), fette Zellen in `.strong`, breite Tabellen in `<div class="table-wrap">`.
+
+Tokens sind CSS-Variablen `--voltgate-<gruppe>-<name>`:
+
+- Farben (`color-*`): `bg`, `surface`, `surface-sunken`, `border`, `divider`, `text`, `muted`, `placeholder`, `primary`, `on-primary`, `tint-primary`, `focus-ring`, `success`/`warning`/`danger` mit `-subtle` für getönte Flächen, `info-bg`/`info-border`, `warning-bg`/`warning-border`, `danger-border`, `note-bg`, `neutral-subtle`, `neutral-strong`, `control-off`, `checkbox-border`, `disabled-text`, `overlay` und die Energiefarben `pv`, `grid`, `battery`, `home`, `consumer` (mit `consumer-subtle`)
+- Abstände `space-1` bis `space-6` (4–32 px) und Layoutmaße `layout-gap`, `layout-page-x`, `layout-column` (400 px, schmale Kartenspalte), `layout-touch` (40 px Mindesthöhe für Touch-Ziele)
+- Radien `radius-xs`, `-sm`, `-control`, `-md` (Karten), `-modal`, `-lg`, `-full`
+- Schrift `font-family`, `font-family-mono`, Stufen `font-size-caption` (11 px) bis `font-size-title` (24 px) und `size-sm`, `-md`, `-lg`, `-xl`, Gewichte `font-weight-normal`, `-bold` (600), `-heavy` (700)
+
+Seiten (`page`) wählen ihr Symbol in der Navigation mit `views[].icon` aus denselben Namen wie `voltgate-icon` (`VIEW_ICON_NAMES` in `@voltgate/sdk/schema`). Ein Manifest mit den neuen Namen braucht `engines.voltgate` ab `1.0.0-beta.21`; ältere voltgate-Versionen lehnen es ab. Die alten Namen `home`, `list`, `chart`, `tree`, `bolt` und `star` gelten weiter.
 
 ## Tutorial: Gerät (`device`)
 
@@ -349,7 +391,7 @@ Ziel: Eine Steckdose mit HTTP-API meldet ihren Zustand und ihre Leistung und lä
 3. `src/client.ts`: Passe `status()` und `switch(on)` an die API deines Geräts an. Setze Timeouts (`AbortSignal.timeout`), damit ein hängendes Gerät den Worker nicht blockiert.
 4. `src/device.ts`: `polledDevice` fragt alle 5 s ab und meldet Fehler automatisch über `ctx.status("error", …)`. Der Befehl `set` schaltet und fragt sofort neu ab, denn der Core wartet auf den gemeldeten Zustand (`confirms` in `switch@1`).
 5. `test/fake-device.ts` ist ein HTTP-Fake des Geräts. `test/device.test.ts` startet das Addon im Worker-Harness gegen den Fake: Werte, Befehl, Ausfall und Verbindungstest.
-6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Lege unter Einstellungen → Geräte ein Gerät „my-plug“ mit dieser Adresse an, ordne es im Anlagenbaum als Verbraucher zu und schalte es in der Verbraucher-Ansicht.
+6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Lege unter Verwaltung → Geräte ein Gerät „my-plug“ mit dieser Adresse an, ordne es im Anlagenbaum als Verbraucher zu und schalte es in der Verbraucher-Ansicht.
 
 Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es in der Inbox. Lege das Gerät mit der IP aus `service.addresses[0]` als `config.host` an (nicht mit dem mDNS-Hostnamen): Daran erkennt die Inbox angelegte Geräte und blendet sie aus.
 
@@ -372,7 +414,7 @@ Ziel: Eine Karte in der Übersicht zeigt Netz, PV und Hausverbrauch.
 2. `voltgate-addon.json`: `views` enthält die Karte im Slot `dashboard.card` mit `requires: ["meter.power@1"]`. `module` nennt die gebaute Datei; `src/views/card.ts` wird zu `views/card.js`.
 3. `src/views/card.ts`: Ein Lit-Element `my-card-card` abonniert mit `LiveController` das Thema `site.live` und rendert die Werte. Texte kommen aus `ctx.t`, Farben und Abstände aus den Tokens (`var(--voltgate-…)`).
 4. `test/card.view.test.ts` rendert die Karte mit `renderView` in happy-dom, mit einem Snapshot für `site.live` und den Texten aus `i18n/`.
-5. In `npm run dev` erscheint die Karte in der Übersicht. Jede Änderung lädt die Seite neu.
+5. In `npm run dev` erscheint die Karte in der Übersicht unter den Kennzahlen, im Raster mit drei Spalten neben „Heute“ (mobil untereinander). Der Admin ordnet die Karten über „Anordnen“. Jede Änderung lädt die Seite neu.
 
 ## Tutorial: Sprachpaket (`locale`)
 
@@ -435,7 +477,7 @@ Einreichen:
 2. Öffne einen Pull Request im Katalog-Repo `voltgate-catalog` mit `addons/<id>.yaml`. Bei einem Update ergänzt du die neue Version im bestehenden Eintrag.
 3. Der Check im Katalog lädt die ZIP, prüft `sha256`, Manifest, Lizenz (OSI), `engines.voltgate`, Abhängigkeiten und Berechtigungen und kommentiert das Ergebnis. Nach dem Review signiert der Katalog den neuen Index.
 
-Zum Ausprobieren ohne Katalog lädt ein Admin die ZIP unter Einstellungen → Addons hoch (Stufe `local`).
+Zum Ausprobieren ohne Katalog lädt ein Admin die ZIP unter Verwaltung → Addons mit „Addon hochladen“ hoch (Stufe `local`).
 
 ### Mehrere Addons in einem Repository
 

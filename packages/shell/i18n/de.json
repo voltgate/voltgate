@@ -1,7 +1,19 @@
 {
   "appName": "voltgate",
   "nav": {
-    "settings": "Einstellungen"
+    "overview": "Übersicht",
+    "history": "Verlauf",
+    "devices": "Geräte",
+    "users": "Benutzer",
+    "addons": "Addons",
+    "settings": "Einstellungen",
+    "more": "Mehr",
+    "run": "Betrieb",
+    "admin": "Verwaltung",
+    "label": "Navigation",
+    "tabs": "Reiter",
+    "collapse": "Leiste einklappen",
+    "expand": "Leiste ausklappen"
   },
   "loading": "Lädt …",
   "loadFailed": "Laden fehlgeschlagen: {message}",
@@ -22,14 +34,7 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "tabs": {
-      "security": "Sicherheit",
-      "devices": "Geräte",
-      "addons": "Addons",
-      "system": "System",
-      "control": "Regelung",
-      "marketplace": "Marketplace"
-    }
+    "subtitle": "Regelung und System · gilt für das ganze Haus"
   },
   "security": {
     "password": "Passwort ändern",
@@ -40,48 +45,50 @@
     "change": "Passwort ändern",
     "publicRead": "Lesen ohne Anmeldung",
     "publicReadHint": "Übersicht und Werte sind im Heimnetz ohne Passwort sichtbar. Ändern braucht immer eine Anmeldung.",
-    "tokens": "API-Tokens",
     "tokensHint": "Für Home Assistant, Skripte und andere Programme (Header „Authorization: Bearer …“).",
     "tokenName": "Name",
     "tokenScope": "Berechtigung",
     "create": "Token anlegen",
     "created": "Neues Token – wird nur jetzt angezeigt:",
     "revoke": "Widerrufen",
-    "noTokens": "Keine Tokens angelegt.",
-    "lastUsed": "zuletzt genutzt {time}",
-    "neverUsed": "nie genutzt"
+    "noTokens": "Keine Tokens angelegt."
   },
   "system": {
-    "info": "Information",
     "version": "Version",
-    "api": "API",
-    "uptime": "Laufzeit",
+    "uptime": {
+      "label": "Laufzeit",
+      "days": "{days} Tage {hours} h",
+      "day": "1 Tag {hours} h",
+      "hours": "{hours} h {minutes} min",
+      "minutes": "{minutes} min"
+    },
     "logs": "Logs",
     "refresh": "Aktualisieren",
     "noLogs": "Keine Einträge.",
-    "general": "Allgemein",
-    "saved": "Gespeichert."
+    "saved": "Gespeichert.",
+    "title": "System",
+    "versionValue": "{version} · API {api}",
+    "showLogs": "Anzeigen"
   },
   "theme": {
     "label": "Darstellung",
     "auto": "Automatisch",
     "light": "Hell",
-    "dark": "Dunkel"
+    "dark": "Dunkel",
+    "toggle": "Hell oder dunkel"
   },
   "language": "Sprache",
   "save": "Speichern",
   "back": "Zurück",
   "cancel": "Abbrechen",
   "addons": {
-    "title": "Installierte Addons",
     "empty": "Noch keine Addons installiert.",
     "enabled": "Aktiv",
     "enable": "Aktivieren",
     "settings": "Einstellungen",
-    "settingsOf": "Einstellungen: {name}",
     "saved": "Gespeichert.",
-    "remove": "Löschen",
-    "removeTitle": "{name} löschen?",
+    "remove": "Entfernen",
+    "removeTitle": "{name} entfernen?",
     "removeIntro": "Das Addon und seine Einstellungen werden entfernt.",
     "confirmTitle": "{name} aktivieren?",
     "confirmIntro": "Das Addon erhält diese Berechtigungen:",
@@ -94,7 +101,51 @@
     "updated": "{name} wurde von {previous} auf {version} aktualisiert.",
     "update": "Aktualisieren auf {version}",
     "updateTitle": "{name} aktualisieren?",
-    "channel": "Kanal"
+    "channel": "Kanal",
+    "pageTitle": "Addons",
+    "subtitle": "Geräte, Funktionen und Ansichten erweitern",
+    "tabs": {
+      "installed": "Installiert",
+      "marketplace": "Marketplace",
+      "strategies": "Strategien",
+      "catalogs": "Kataloge"
+    },
+    "checkUpdates": "Nach Updates suchen",
+    "updateOne": "1 Update verfügbar:",
+    "updateMany": "{count} Updates verfügbar:",
+    "updateNow": "Aktualisieren",
+    "updateBadge": "Update {version}",
+    "column": {
+      "addon": "Addon",
+      "origin": "Herkunft",
+      "version": "Version",
+      "devices": "Geräte",
+      "enabled": "Aktiv"
+    },
+    "category": {
+      "device": "Geräte & Dienste",
+      "function": "Funktionen",
+      "view": "Ansichten",
+      "locale": "Sprachen"
+    },
+    "origin": {
+      "bundled": "Mitgeliefert",
+      "local": "Lokal",
+      "official": "Offiziell",
+      "community": "Community",
+      "third-party": "Von Dritten"
+    },
+    "required": "fester Bestandteil",
+    "deviceOne": "1 Gerät",
+    "deviceMany": "{count} Geräte",
+    "status": "Status",
+    "versionTitle": "Version",
+    "installedVersion": "Installiert",
+    "available": "Verfügbar",
+    "permissions": "Berechtigungen",
+    "noPermissions": "Keine besonderen Berechtigungen.",
+    "removeCard": "Entfernen",
+    "notFound": "Dieses Addon ist nicht installiert."
   },
   "devices": {
     "title": "Geräte",
@@ -152,11 +203,8 @@
   },
   "control": {
     "title": "Regelung",
-    "saved": "Gespeichert.",
     "decisions": "Entscheidungs-Log",
     "noDecisions": "Noch keine Entscheidungen.",
-    "dryRunActive": "Probelauf (dry-run) aktiv: Die Regelung entscheidet und protokolliert, sendet aber keine Befehle.",
-    "cycle": "Zyklen: {count} · letzte Dauer {duration} ms · übersprungen {skipped}",
     "filter": "Verbraucher",
     "allConsumers": "Alle",
     "refresh": "Aktualisieren",
@@ -167,12 +215,6 @@
       "available": "verfügbar {value}",
       "battery": "Batterie {value} ({soc} %)"
     },
-    "strategies": "Strategien",
-    "noStrategies": "Keine Strategie aktiv. Strategien kommen aus Funktions-Addons, z. B. „Strategie Strompreis“.",
-    "strategiesHint": "Widersprechen sich Vorgaben für dasselbe Gerät, gilt die Strategie weiter oben. Der Modus An/Aus eines Verbrauchers steht immer darüber.",
-    "moveStrategy": "Priorität der Strategie ändern",
-    "strategyTargets": "{count} Ziele aktiv",
-    "strategyStopped": "Addon läuft nicht",
     "directive": {
       "text": "Vorgabe {strategy} für {target}: {action} bis {time}",
       "force-on": "Einschalten",
@@ -183,20 +225,48 @@
         "hold": "Speicher halten",
         "charge": "Speicher aus dem Netz laden"
       }
+    },
+    "edit": "Bearbeiten",
+    "editTitle": "Regelung bearbeiten",
+    "recent": "Entscheidungen (24 h)",
+    "showAll": "Alle anzeigen",
+    "shadowSince": "Schattenbetrieb seit {date}.",
+    "shadowEnded": "Schattenbetrieb beendet am {date}.",
+    "endDryRunTitle": "Probelauf beenden?",
+    "endDryRunBody": "Ab jetzt schaltet voltgate deine Geräte nach Regelung und Strategien.",
+    "endDryRun": "Probelauf beenden",
+    "facts": {
+      "cycle": "Zyklus",
+      "cycleValue": "{seconds} s",
+      "duration": "letzte Dauer {ms} ms",
+      "skipped": "{count} übersprungen",
+      "stale": "Ohne Netzwerte",
+      "staleValue": "nach {seconds} s sicherer Zustand je Gerät",
+      "startup": "Nach Neustart",
+      "startupValue": "schalten erst nach {count} Zyklen",
+      "manual": "Handschaltung (Standard)",
+      "manualValue": "Modus mit Ablauf bis 00:00 · Wallboxen: bleibt"
+    },
+    "column": {
+      "time": "Zeit",
+      "inputs": "Eingänge",
+      "decisions": "Entscheidungen"
     }
   },
   "backup": {
     "title": "Backup",
-    "hint": "Die Konfiguration enthält Anlage, Geräte, Addons und Einstellungen. Secrets bleiben verschlüsselt und lassen sich nur mit dem Schlüssel dieser Installation (secret.key) öffnen.",
-    "export": "Konfiguration exportieren",
-    "history": "Historie herunterladen",
-    "import": "Konfiguration importieren",
+    "hint": "Geräte, Anlage, Addons und Einstellungen. Secrets bleiben verschlüsselt.",
+    "export": "Exportieren",
+    "history": "Historie",
+    "import": "Importieren",
     "preview": "Das Backup enthält {nodes} Knoten und {devices} Geräte. Der Import ersetzt Anlage, Geräte und Einstellungen.",
     "missing": "Fehlende Addons (deren Geräte werden nicht übernommen): {addons}",
     "secrets": "Die Secrets lassen sich mit dem Schlüssel dieser Installation nicht öffnen. Zugangsdaten müssen neu eingegeben werden.",
     "apply": "Jetzt importieren",
     "restart": "Importiert. Starte voltgate neu, damit die Konfiguration gilt.",
-    "invalidFile": "Die Datei ist kein gültiges JSON."
+    "invalidFile": "Die Datei ist kein gültiges JSON.",
+    "importTitle": "Konfiguration importieren",
+    "file": "Backup-Datei (JSON)"
   },
   "update": {
     "title": "Update",
@@ -215,10 +285,10 @@
       "installing": "Update auf {version} wird installiert …",
       "verifying": "{version} startet, voltgate wartet auf die Rückmeldung …",
       "done": "Aktualisiert auf {version}."
-    }
+    },
+    "notesOf": "Release-Hinweise {version}"
   },
   "marketplace": {
-    "title": "Addons finden",
     "catalogs": "Kataloge",
     "refresh": "Kataloge neu laden",
     "state": {
@@ -236,13 +306,7 @@
     "add": "Hinzufügen",
     "search": "Suche",
     "category": "Kategorie",
-    "allCategories": "Alle Kategorien",
-    "categories": {
-      "device": "Geräte",
-      "function": "Funktionen",
-      "view": "Ansichten",
-      "locale": "Sprachpakete"
-    },
+    "allCategories": "Alle",
     "channel": "Kanal",
     "channels": {
       "stable": "Stabil",
@@ -263,8 +327,57 @@
       "install": "{id} {version} wird installiert ({tier})",
       "update": "{id} wird von {previous} auf {version} aktualisiert ({tier})",
       "enable": "{id} {version} wird aktiviert",
-      "requiredBy": "– wird für {requiredBy} mitinstalliert"
+      "requiredBy": "Wird für {requiredBy} mitinstalliert"
     },
-    "done": "{name} ist installiert und aktiv."
+    "done": "{name} ist installiert und aktiv.",
+    "searchPlaceholder": "Addons suchen, z. B. Wechselrichter",
+    "catalogLine": "Katalog {name}",
+    "installAndEnable": "Installieren und aktivieren",
+    "whatHappens": "Was passiert",
+    "mayDo": "Das Addon darf",
+    "noPermissions": "Keine besonderen Berechtigungen",
+    "noDependencies": "Keine weiteren Addons nötig",
+    "versionOf": "Version {version}"
+  },
+  "user": {
+    "admin": "Admin",
+    "role": "Admin",
+    "anonymous": "Nicht angemeldet",
+    "readOnly": "Nur lesen"
+  },
+  "house": {
+    "chip": "Haus"
+  },
+  "close": "Schließen",
+  "more": {
+    "appearance": "Darstellung"
+  },
+  "strategies": {
+    "title": "Reihenfolge",
+    "empty": "Keine Strategie installiert. Strategien kommen aus Funktions-Addons, z. B. „Strategie Strompreis“.",
+    "hint": "Widersprechen sich Vorgaben für dasselbe Gerät, gilt die obere Strategie. Der Modus An oder Aus eines Geräts geht immer vor.",
+    "move": "Priorität der Strategie ändern",
+    "targets": "{count} Ziele aktiv",
+    "stopped": "Addon läuft nicht",
+    "inactive": "Addon inaktiv",
+    "enabled": "{name} aktiv"
+  },
+  "users": {
+    "subtitle": "Wer voltgate nutzt und was er schalten darf",
+    "anonymous": "Ohne Anmeldung",
+    "tokens": "Programme (API-Tokens)",
+    "addToken": "Token",
+    "tokenTitle": "Neues Token",
+    "done": "Fertig",
+    "lastUsed": "zuletzt {time}",
+    "neverUsed": "noch nie benutzt",
+    "revokeTitle": "Token „{name}“ widerrufen?",
+    "revokeBody": "Programme mit diesem Token haben danach keinen Zugriff mehr."
+  },
+  "account": {
+    "title": "Mein Konto",
+    "subtitle": "für jeden Benutzer",
+    "role": "Rolle",
+    "colors": "Farben"
   }
 }

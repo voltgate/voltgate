@@ -11,6 +11,7 @@ export * from "./api/marketplace.js";
 export * from "./catalog.js";
 export * from "./site.js";
 export * from "./site-nodes.js";
+export * from "./view-icons.js";
 export * from "./control.js";
 export * from "./control-settings.js";
 export * from "./strategy.js";
