@@ -33,7 +33,7 @@ function writeViewAddon(dir: string, id: string): void {
 /** Mitgelieferte Pflicht-Views und ein weiteres View-Addon, alle laut bundled.json inaktiv */
 function bundledDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "voltgate-required-"));
-  for (const id of ["view-overview", "view-history", "view-site"]) writeViewAddon(dir, id);
+  for (const id of ["view-overview", "view-history", "view-extra"]) writeViewAddon(dir, id);
   writeFileSync(join(dir, "bundled.json"), JSON.stringify({ enabled: [] }));
   return dir;
 }
@@ -54,7 +54,7 @@ describe("Pflicht-Addons", () => {
     const { core } = await adminCore();
     expect(core.ctx.addons.info("view-overview").enabled).toBe(true);
     expect(core.ctx.addons.info("view-history").enabled).toBe(true);
-    expect(core.ctx.addons.info("view-site").enabled).toBe(false);
+    expect(core.ctx.addons.info("view-extra").enabled).toBe(false);
     const warnings = core.logs.filter((line) => line.includes("required addon enabled"));
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toContain("level=warn");
@@ -66,7 +66,11 @@ describe("Pflicht-Addons", () => {
     const required = Object.fromEntries(
       response.json().addons.map((a: { id: string; required: boolean }) => [a.id, a.required]),
     );
-    expect(required).toEqual({ "view-overview": true, "view-history": true, "view-site": false });
+    expect(required).toEqual({
+      "view-overview": true,
+      "view-history": true,
+      "view-extra": false,
+    });
   });
 
   it("lehnt Deaktivieren und Entfernen mit 409 addon-required ab", async () => {
@@ -89,7 +93,7 @@ describe("Pflicht-Addons", () => {
     expect(core.ctx.addons.info("view-history").enabled).toBe(true);
     const other = await core.app.inject({
       method: "PUT",
-      url: "/api/v1/addons/view-site/enabled",
+      url: "/api/v1/addons/view-extra/enabled",
       headers,
       payload: { enabled: true },
     });

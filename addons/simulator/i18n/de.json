@@ -41,6 +41,7 @@
     "sim-grid": "Simulierter Netzzähler",
     "sim-pv": "Simulierte PV-Anlage",
     "sim-battery": "Simulierte Batterie",
+    "sim-ess": "Simuliertes Speichersystem",
     "sim-charger": "Simulierte Wallbox",
     "sim-switch": "Simulierte Steckdose",
     "sim-house": "Simulierter Hausverbrauch",
@@ -57,6 +58,7 @@
     "fault": "Unbekannter Fehlermodus (none, stale, timeout)"
   },
   "typeHelp": {
+    "sim-ess": "Wechselrichter mit PV und Batterie an einer Verbindung",
     "sim-tariff": "Viertelstundenpreise für heute und morgen aus einem Tagesprofil",
     "sim-forecast": "Stündliche PV-Prognose für heute und morgen aus dem Szenario (Wetter und PV-Leistung), mit einstellbarem Fehler"
   }

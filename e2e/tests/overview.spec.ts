@@ -1,45 +1,26 @@
 // Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten, Moduswechsel in „Aktiv“,
-// mobil die Modus-Pille als Sheet, Anordnen der Karten anderer Addons
+// mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen der Karten anderer Addons
 import type { Page } from "@playwright/test";
-import type { SiteNode } from "@voltgate/sdk/schema";
-import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addonZip } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, isMobile, login, sameOrigin } from "../helpers/session.js";
+import { createAsset, isMobile, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 /** Sonniger Junitag, 11 Uhr Ortszeit */
 const START = new Date(2026, 5, 21, 11, 0).toISOString();
 test.use({ coreArgs: ["--time-scale", "60", "--start-time", START] });
 
-const node = (id: string, type: SiteNode["type"], device: string, capability: string) => ({
-  id,
-  type,
-  name: id === "trockner" ? "Trockner" : id,
-  parent: type === "grid" ? null : "netz",
-  device,
-  capability,
-  settings: {},
-});
-
-/** Netz, PV, Batterie, Hauslast und ein Trockner */
+/** Netz, PV, Batterie, Hauslast und ein Trockner (schaltbar) */
 async function plant(page: Page, core: StartedCore) {
-  const ids = {
-    grid: await createDevice(page, core, "sim-grid", "Netzzähler"),
-    pv: await createDevice(page, core, "sim-pv", "Dach", { kwp: 6 }),
-    battery: await createDevice(page, core, "sim-battery", "Speicher"),
-    house: await createDevice(page, core, "sim-house", "Hauslast"),
-    dryer: await createDevice(page, core, "sim-switch", "Trockner", { power: 1000 }),
-  };
-  await voltgateApi(page, core.url).put("/api/v1/site", {
-    version: 0,
-    nodes: [
-      node("netz", "grid", ids.grid, "meter.power@1"),
-      node("pv", "producer", ids.pv, "meter.power@1"),
-      node("akku", "storage", ids.battery, "battery@1"),
-      node("haus", "consumer", ids.house, "meter.power@1"),
-      node("trockner", "consumer", ids.dryer, "switch@1"),
-    ],
+  const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+  await createAsset(page, core, sim("sim-grid", "Netzzähler"), { function: "grid", name: "Netz" });
+  await createAsset(page, core, sim("sim-pv", "Dach", { kwp: 6 }), { function: "producer" });
+  await createAsset(page, core, sim("sim-battery", "Speicher"), {
+    ...{ function: "storage", switchable: true },
+  });
+  await createAsset(page, core, sim("sim-house", "Hauslast"), { function: "consumer" });
+  await createAsset(page, core, sim("sim-switch", "Trockner", { power: 1000 }), {
+    ...{ function: "consumer", switchable: true },
   });
 }
 
@@ -78,6 +59,14 @@ test("Moduswechsel in „Aktiv“ ändert den Verbraucher", async ({ page, core 
     await row.getByRole("radio", { name: "An" }).click();
   }
   await expect.poll(() => mode(page, core)).toBe("on");
+});
+
+test("„Alle Geräte“ in „Aktiv“ führt zur Geräteliste", async ({ page, core }) => {
+  await login(page, core, "/login");
+  await plant(page, core);
+  await page.getByTestId("active").getByRole("button", { name: "Alle Geräte" }).click();
+  await expect(page).toHaveURL(/#\/devices$/);
+  await expect(page.locator("[data-asset=trockner]")).toBeVisible();
 });
 
 test("der Admin ordnet die Karten anderer Addons unter den Kennzahlen", async ({ page, core }) => {

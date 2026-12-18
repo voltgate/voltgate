@@ -22,6 +22,10 @@ class ShellStore extends EventTarget {
       themeToggle: t("shell.theme.toggle"),
       back: t("shell.back"),
       close: t("shell.close"),
+      decrease: t("shell.decrease"),
+      increase: t("shell.increase"),
+      maxPhase: t("shell.maxPhase"),
+      phaseEstimated: t("shell.phaseEstimated"),
     });
     this.changed();
   }

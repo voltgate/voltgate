@@ -416,3 +416,48 @@ describe("allocate mit Vorgaben der Strategien", () => {
     });
   });
 });
+
+describe("allocate: Grenzen, die gegriffen haben (limiting)", () => {
+  const garage = (a: number): Headrooms => new Map([["kreis", { name: "Garage", w: Infinity, a }]]);
+
+  it("Modus „An“: Wallbox auf die Grenze gekürzt, Schaltgerät über der Grenze zurückgeregelt", () => {
+    const box = { ...wallbox(), mode: "on" as const, path: ["kreis"] };
+    const plant = new Plant([box]);
+    plant.headrooms = garage(10);
+    const result = plant.cycle();
+    expect(result.decisions[0]).toMatchObject({ action: "on", value: 10 });
+    expect(result.limiting).toEqual(["kreis"]);
+    const oven = new Plant([{ ...plug("ofen", 4000), mode: "on" as const, path: ["kreis"] }]);
+    oven.headrooms = garage(16);
+    const over = oven.cycle();
+    expect(over.violations).toEqual([{ consumer: "ofen", node: "kreis" }]);
+    expect(over.limiting).toEqual(["kreis"]);
+  });
+
+  it("Smart: gekürzter Ladestrom und verhindertes Einschalten; die Entscheidungen bleiben gleich", () => {
+    const box = { ...wallbox({ onDelay: 0 }), path: ["kreis"] };
+    const plant = new Plant([box]);
+    plant.headrooms = garage(10);
+    plant.surplus = 20_000;
+    const capped = plant.cycle();
+    expect(capped.decisions[0]).toMatchObject({ action: "on", value: 10 });
+    expect(capped.limiting).toEqual(["kreis"]);
+    const heater = new Plant([{ ...plug("heizer", 4000), path: ["kreis"] }]);
+    heater.headrooms = garage(16);
+    heater.surplus = 10_000;
+    const prevented = heater.cycle();
+    expect(reasonOf(prevented, "heizer")).toBe("core.reason.circuitLimit");
+    expect(prevented.limiting).toEqual(["kreis"]);
+  });
+
+  it("leer, wenn keine Grenze die Entscheidung bestimmt", () => {
+    const box = { ...wallbox({ onDelay: 0 }), path: ["kreis"] };
+    const plant = new Plant([box, { ...plug("lampe", 100, { onDelay: 0 }), path: ["kreis"] }]);
+    plant.headrooms = garage(16);
+    plant.surplus = 5600; // 8 A auf drei Phasen, unter der Grenze
+    const result = plant.cycle();
+    expect(result.decisions[0]).toMatchObject({ action: "on", value: 8 });
+    expect(result.limiting).toEqual([]);
+    expect(new Plant([plug("frei", 1000)]).cycle().limiting).toEqual([]);
+  });
+});

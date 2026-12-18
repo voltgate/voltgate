@@ -30,7 +30,7 @@ import type { EventHub } from "../server/events.js";
 import type { SiteService } from "../site/service.js";
 import { allocate, needOf, type AllocConsumer, type AllocResult } from "./allocator.js";
 import { batteryDecisions } from "./battery.js";
-import { limitNames } from "./circuits.js";
+import { limitLoads, limitNames } from "./circuits.js";
 import { applyDecision, initialState, observe, type ConsumerState } from "./consumer-state.js";
 import { consumersOf, type ControlConsumer } from "./consumers.js";
 import { ControlStore } from "./control-store.js";
@@ -176,15 +176,28 @@ export class ControlService {
     return { consumer, settings: this.store.consumerSettings(id) };
   }
 
-  /** Wirkt im nächsten Zyklus; beendet eine Handschaltung, gegenläufige Entscheidungen warten 2 s */
+  /**
+   * Wirkt im nächsten Zyklus; beendet eine Handschaltung, gegenläufige Entscheidungen warten 2 s.
+   * Ohne „Schalten erlauben“ (Art `meter`) 409 `switching-not-allowed`.
+   */
   setMode(id: string, mode: ConsumerMode): ConsumerStatus {
-    this.findStatus(id);
+    if (this.findStatus(id).kind === "meter")
+      throw new HttpError(409, "switching-not-allowed", `Switching ${id} is not allowed`, { id });
     this.store.setMode(id, mode);
     this.manual.cancel(id);
     if (mode !== "smart") this.writer.hold(id, mode, this.opts.clock.now() + HOLD_AFTER_MODE_MS);
     this.opts.logger.info("consumer mode changed", { consumer: id, mode });
     this.publishConsumers();
     return this.findStatus(id);
+  }
+
+  /** „Schalten erlauben“ eines Verbrauchers aus: Modus „Aus“, Handschaltung beenden, kein Befehl */
+  disableSwitching(id: string): void {
+    if (!consumersOf(this.opts.site.get().nodes, this.store).some((c) => c.node.id === id)) return;
+    this.store.setMode(id, "off");
+    this.manual.cancel(id);
+    this.opts.logger.info("consumer mode changed", { consumer: id, mode: "off" });
+    this.publishConsumers();
   }
 
   saveConsumerSettings(id: string, settings: SettingValues): ConsumerDetail {
@@ -409,7 +422,8 @@ export class ControlService {
     const base = { cycle: this.cycleNo, ts: cycle.image.ts, dryRun: cycle.settings.dryRun };
     const inputs = cycleInputs(cycle, result.available);
     this.log.add({ ...base, inputs, ...strategies, decisions });
-    this.summary = { ...base, inputs, decisions, ...strategies, pause };
+    const limits = result.active ? limitLoads(cycle.nodes, cycle.image, result.limiting) : [];
+    this.summary = { ...base, inputs, decisions, ...strategies, pause, limits };
     this.opts.events.publish(CONTROL_TOPIC, this.summary);
     this.publishConsumers();
   }

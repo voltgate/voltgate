@@ -15,6 +15,9 @@ export const SystemInfo = Type.Object({
   setupRequired: Type.Boolean({ description: "Noch kein Admin-Passwort gesetzt" }),
   publicRead: Type.Boolean(),
   timezone: Type.String({ description: "Zeitzone der Anlage (IANA) aus den Systemeinstellungen" }),
+  houseName: Type.Union([Type.String(), Type.Null()], {
+    description: "Name des Hauses aus den Systemeinstellungen, null ohne Namen",
+  }),
   session: SessionInfo,
 });
 export type SystemInfo = Static<typeof SystemInfo>;

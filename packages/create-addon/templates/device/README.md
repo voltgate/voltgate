@@ -15,8 +15,10 @@ und misst (`GET /status`, `POST /switch`). Passe `src/client.ts` an dein Gerät 
 
 `npm run dev` baut und installiert das Addon bei jeder Änderung in `src/`, `i18n/` und
 `voltgate-addon.json` neu. Melde dich mit dem beim Start ausgegebenen Passwort an und lege das Gerät
-unter Verwaltung → Geräte an: eine echte Steckdose oder das Fake-Gerät aus `npm run fake`
-(Adresse `127.0.0.1`, Port `8099`).
+unter Geräte → „Gerät hinzufügen“ in drei Schritten an: unter „Hersteller“ dieses Addon wählen, die
+Verbindung eintragen (eine echte Steckdose oder das Fake-Gerät aus `npm run fake`, Adresse
+`127.0.0.1`, Port `8099`) und mit „Weiter“ testen, zuletzt einordnen: Name, Raum, Funktion
+„Verbraucher“ und „Schalten erlauben“.
 
 ## Aufbau
 

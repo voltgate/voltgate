@@ -68,6 +68,7 @@ export {
   timeOfDay,
   weekday,
 } from "./time.js";
+export { sunTimes, type SunTimes } from "./sun.js";
 
 export interface AddonSettings {
   get<T extends SettingValue = SettingValue>(key: string): T | undefined;

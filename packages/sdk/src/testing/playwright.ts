@@ -4,7 +4,13 @@
 import type { Page } from "@playwright/test";
 import { voltgateApi, type VoltgateApi } from "./playwright-api.js";
 
-export { siteNode, voltgateApi, type NewDevice, type VoltgateApi } from "./playwright-api.js";
+export {
+  voltgateApi,
+  type NewAsset,
+  type NewDevice,
+  type NewHouse,
+  type VoltgateApi,
+} from "./playwright-api.js";
 
 /** Einstellungen des Cores nur für Tests (in Produktion wirkungslos) */
 export interface VoltgateTestSettings {

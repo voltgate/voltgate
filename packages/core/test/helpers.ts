@@ -10,7 +10,8 @@ import { withDefaults, type ConfigFile } from "../src/config.js";
 import { type Core, type CoreOverrides, createCore } from "../src/core.js";
 import type { AppOptions } from "../src/server/app.js";
 import type { MdnsBrowser } from "../src/devices/mdns.js";
-import type { MdnsService } from "@voltgate/sdk/schema";
+import type { AssetFn } from "@voltgate/sdk/internal";
+import type { CircuitSettings, MdnsService } from "@voltgate/sdk/schema";
 import { CATALOG_PUB, FakeCatalog } from "./catalog/fixture.js";
 
 export interface TestCore extends Core {
@@ -159,4 +160,52 @@ export async function waitFor(
     if (performance.now() > deadline) throw new Error("Bedingung nicht erfüllt");
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+/** Gerät für `seedHouse`; ohne Namen heißt es wie seine Kennung */
+export interface SeedAsset {
+  id: string;
+  device: string;
+  function: AssetFn;
+  name?: string;
+  circuit?: string | null;
+  room?: string | null;
+  switchable?: boolean;
+  settings?: Record<string, unknown>;
+}
+
+/** Stromkreis für `seedHouse`; Zähler ist die Kennung eines Messpunkt-Geräts */
+export interface SeedCircuit {
+  id: string;
+  parent?: string | null;
+  maxCurrent?: number;
+  maxPower?: number;
+  meter?: string;
+}
+
+/**
+ * Legt Geräte (an vorhandenen Verbindungen), Stromkreise und Netzgrenzen direkt in der Datenbank an,
+ * ohne Prüfung gegen die Capabilities, und leitet den Baum neu ab
+ */
+export function seedHouse(
+  core: Core,
+  assets: SeedAsset[],
+  house: { circuits?: SeedCircuit[]; grid?: CircuitSettings } = {},
+): void {
+  const repo = core.ctx.house.repo;
+  const circuits = (house.circuits ?? []).map((c, sort) => ({
+    ...{ id: c.id, name: c.id, parent: c.parent ?? null, meter: c.meter ?? null, sort },
+    ...{ maxCurrent: c.maxCurrent ?? null, maxPower: c.maxPower ?? null },
+  }));
+  for (const circuit of circuits) repo.insertCircuit({ ...circuit, meter: null });
+  assets.forEach((a, index) =>
+    core.ctx.assets.repo.insert({
+      ...{ id: a.id, device: a.device, function: a.function, name: a.name ?? a.id, icon: null },
+      ...{ room: a.room ?? null, circuit: a.circuit ?? null, switchable: a.switchable ?? false },
+      ...{ settings: a.settings ?? {}, sort: circuits.length + index, created: 0 },
+    }),
+  );
+  for (const circuit of circuits.filter((c) => c.meter !== null)) repo.updateCircuit(circuit);
+  if (house.grid) repo.setGrid(house.grid);
+  core.ctx.site.refresh();
 }

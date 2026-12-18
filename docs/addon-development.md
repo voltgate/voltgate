@@ -54,9 +54,13 @@ Jeder Datenpunkt hat eine Qualität: `good`, `stale` (seit `staleAfter` Sekunden
 
 Leistungen werden immer in W gemeldet. Am Netz bedeutet positiv Bezug, an der Batterie positiv Entladen, Erzeuger und Verbraucher melden Werte ≥ 0. Details in [capabilities.md](capabilities.md#vorzeichen).
 
-### Anlagenbaum und Regelzyklus
+### Geräte, Anlagenbaum und Regelzyklus
 
-Der Nutzer ordnet Geräte im Anlagenbaum Knoten zu: Netz, Erzeuger, Speicher, Verbraucher und Stromkreise. Der Core regelt in einem Zyklus (Standard alle 10 s, in `voltgate-addon dev` alle 2 s):
+Eine Verbindung (`/api/v1/devices`, z. B. ein Shelly oder ein Wechselrichter) liefert Datenpunkte. Der Nutzer legt an ihr ein oder mehrere Geräte (`/api/v1/assets`) mit einer Funktion an: Netz, Erzeuger, Speicher, Verbraucher, Messpunkt oder Dienst (Tarif, Prognose). Jedes Gerät hat einen Raum und einen Stromkreis; Stromkreise und Netzgrenzen gehören zum Haus (`/api/v1/house`). Daraus leitet der Core den Anlagenbaum ab (`GET /api/v1/site`, nur lesend): Netz als Wurzel, darunter Stromkreise und Geräte. Die Knoten-IDs sind die IDs der Geräte bzw. Stromkreise; ohne Netz-Gerät heißt die Wurzel `grid`.
+
+Verbraucher mit Schalter oder Wallbox schaltet voltgate nur mit „Schalten erlauben“; Speicher dürfen immer schalten. Ohne Erlaubnis ist ein Verbraucher im Baum nur Messung (`meter.power@1`, Art `meter`), Vorgaben an ihn werden verworfen, und steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`) über die API enden mit 409 `switching-not-allowed`.
+
+Der Core regelt in einem Zyklus (Standard alle 10 s, in `voltgate-addon dev` alle 2 s):
 
 1. Datenpunkte lesen und das Prozessabbild bauen
 2. Strategien befragen (`strategy.evaluate`, parallel, Timeout 2 s)
@@ -64,6 +68,16 @@ Der Nutzer ordnet Geräte im Anlagenbaum Knoten zu: Netz, Erzeuger, Speicher, Ve
 4. Sicherheitsregeln anwenden, dann schalten
 
 Mehr dazu in [architecture.md](architecture.md#regelzyklus).
+
+### Gerät hinzufügen
+
+Nutzer legen Geräte im Dialog „Gerät hinzufügen“ (`#/devices/new`) in drei Schritten an. Erst der letzte Schritt speichert etwas: Verbindung und Geräte entstehen zusammen in einem Aufruf (`POST /api/v1/assets` mit `device` = `{ addon, type, name, config }`).
+
+1. **Gerät:** „Gefunden im Netzwerk“ zeigt, was `discover.identify` bzw. `discover.scan` erkannt hat, „Hersteller“ die installierten Addons mit Gerätetypen (bei mehreren Typen eine Auswahl, mit `description` und `recommended`) und „Im Marketplace“ die Gerätetypen nicht installierter Addons. Ein Fund übernimmt Typ, Name und `config` des erkannten Geräts.
+2. **Verbindung:** Name und das Formular aus `devices[].config`. „Weiter“ ruft `device.test` auf und geht erst bei `ok: true` weiter; die Meldung (`message`) steht danach im Kopf von Schritt 3. Ohne eigenen `test` im Gerätetyp gilt die Verbindung als geprüft, sobald die Config gültig ist.
+3. **Einordnen:** je Gerät Name, Raum, Funktion, Stromkreis und „Schalten erlauben“. Welche Funktionen wählbar sind, bestimmt `provides`: Erzeuger und Messpunkt brauchen `meter.power@1`, Speicher `battery@1`, Verbraucher einen Schalter (`switch@1`, `charger@1`) oder `meter.power@1`, und jede Capability nutzt nur ein Gerät. Liefert ein Typ z. B. `meter.power@1` und `battery@1`, legt der Nutzer daran eine PV-Anlage und eine Hausbatterie an („Weiteres Gerät dieser Verbindung“).
+
+Dieselbe Seite 2 dient im Gerätedetail als „Verbindung bearbeiten“.
 
 ### Vorgaben
 
@@ -84,9 +98,9 @@ Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18
 | ------------------ | --------------------------------------------------------- | --------------------- |
 | `page`             | eigene Seite unter `#/a/<id>/<path>`                      | `ctx`                 |
 | `dashboard.card`   | Karte in der Übersicht (Raster)                           | `ctx`                 |
-| `consumer.actions` | Aktionen eines Verbrauchers                               | `ctx`, `consumer`     |
-| `storage.actions`  | Aktionen eines Speichers                                  | `ctx`, `storage`      |
-| `device.detail`    | Detailseite eines Geräts                                  | `ctx`, `device`       |
+| `consumer.actions` | Karte „Strategien“ im Gerätedetail eines Verbrauchers     | `ctx`, `consumer`     |
+| `storage.actions`  | Karte „Strategien“ im Gerätedetail eines Speichers        | `ctx`, `storage`      |
+| `device.detail`    | Karte „Verbindung“ im Gerätedetail (`#/devices/<id>`)     | `ctx`, `device`       |
 | `settings.section` | Karte in den Einstellungen (rechte Spalte unter „System“) | `ctx`                 |
 
 Elemente heißen `<addon-id>-…`. lit, `@voltgate/ui` und `@voltgate/sdk/view` stellt die Shell über eine Import Map bereit; die CLI bündelt sie nicht mit.
@@ -175,7 +189,7 @@ Verwende nie `Date.now()` oder globale Timer, sondern `ctx.clock.now()`, `ctx.cl
 | `views[].path`                         | Text, Muster `^[a-z0-9-]{1,40}$`                                                                     |         | Pfad der Seite unter `#/a/<addon-id>/<path>`                                                            |
 | `views[].requires`                     | Liste (≤ 10) von Capability-ID                                                                       |         | Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet                                      |
 | `views[].order`                        | Ganzzahl (0–1000)                                                                                    |         | Reihenfolge von Seiten und Karten                                                                       |
-| `discovery`                            | Objekt                                                                                               |         | Geräte finden für die Inbox                                                                             |
+| `discovery`                            | Objekt                                                                                               |         | Geräte finden für „Gefunden im Netzwerk“                                                                |
 | `discovery.mdns`                       | Liste (≤ 20) von Text, Muster `^_[a-z0-9-]{1,40}\._(tcp\|udp)$`                                      |         | mDNS-Service-Typen; Treffer gehen an `discover.identify`                                                |
 | `discovery.scan`                       | ja/nein                                                                                              |         | Das Addon sucht selbst (`discover.scan`)                                                                |
 | `settings`                             | [Settings-Schema](#referenz-settings-schema)                                                         |         | Formular für die Settings des Addons                                                                    |
@@ -220,18 +234,18 @@ Gemeinsame Eigenschaften aller Felder:
 
 Feldtypen:
 
-| `type`      | Weitere Eigenschaften (`?` = optional)                                                                                   | Wert und Darstellung                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `string`    | `default`?: Text<br>`minLength`?: Ganzzahl (≥ 0)<br>`maxLength`?: Ganzzahl (1–10000)<br>`pattern`?: Text (≤ 200 Zeichen) | Text                                                                                |
-| `number`    | `default`?: Zahl<br>`unit`?: Text (≤ 16 Zeichen)<br>`min`?: Zahl<br>`max`?: Zahl<br>`step`?: Zahl (> 0)                  | Zahl mit Einheit und Grenzen                                                        |
-| `boolean`   | `default`?: ja/nein                                                                                                      | Schalter                                                                            |
-| `select`    | `options`: Liste (1–50) von Objekt<br>`default`?: Text                                                                   | Auswahl; Wert ist `value` der Option                                                |
-| `secret`    | –                                                                                                                        | Verschlüsselt gespeichert, in API-Antworten als `{"set": true}` maskiert            |
-| `host`      | `default`?: Text                                                                                                         | Hostname, IPv4 oder IPv6 ohne Schema und Port                                       |
-| `duration`  | `default`?: Zahl<br>`min`?: Zahl<br>`max`?: Zahl                                                                         | Dauer in Sekunden                                                                   |
-| `list`      | `item`: `string`, `number`, `host`<br>`default`?: Liste von Text oder Zahl<br>`maxItems`?: Ganzzahl (1–100)              | Liste von Texten, Zahlen oder Hosts                                                 |
-| `deviceRef` | `capability`: Text, Muster `^[a-z][a-z0-9.-]*@[0-9]+$`                                                                   | Geräte-ID eines Geräts mit der Capability                                           |
-| `nodeRef`   | `nodeType`: `consumer`, `storage`, `producer`, `circuit`<br>`multiple`?: ja/nein                                         | Knoten-ID im Anlagenbaum (mit `multiple` eine Liste); der Core prüft beim Speichern |
+| `type`      | Weitere Eigenschaften (`?` = optional)                                                                                   | Wert und Darstellung                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `string`    | `default`?: Text<br>`minLength`?: Ganzzahl (≥ 0)<br>`maxLength`?: Ganzzahl (1–10000)<br>`pattern`?: Text (≤ 200 Zeichen) | Text                                                                                                                     |
+| `number`    | `default`?: Zahl<br>`unit`?: Text (≤ 16 Zeichen)<br>`min`?: Zahl<br>`max`?: Zahl<br>`step`?: Zahl (> 0)                  | Zahl mit Einheit und Grenzen                                                                                             |
+| `boolean`   | `default`?: ja/nein                                                                                                      | Schalter                                                                                                                 |
+| `select`    | `options`: Liste (1–50) von Objekt<br>`default`?: Text                                                                   | Auswahl; Wert ist `value` der Option                                                                                     |
+| `secret`    | –                                                                                                                        | Verschlüsselt gespeichert, in API-Antworten als `{"set": true}` maskiert                                                 |
+| `host`      | `default`?: Text                                                                                                         | Hostname, IPv4 oder IPv6 ohne Schema und Port                                                                            |
+| `duration`  | `default`?: Zahl<br>`min`?: Zahl<br>`max`?: Zahl                                                                         | Dauer in Sekunden                                                                                                        |
+| `list`      | `item`: `string`, `number`, `host`<br>`default`?: Liste von Text oder Zahl<br>`maxItems`?: Ganzzahl (1–100)              | Liste von Texten, Zahlen oder Hosts                                                                                      |
+| `deviceRef` | `capability`: Text, Muster `^[a-z][a-z0-9.-]*@[0-9]+$`                                                                   | Geräte-ID eines Geräts mit der Capability                                                                                |
+| `nodeRef`   | `nodeType`: `consumer`, `storage`, `producer`, `circuit`<br>`multiple`?: ja/nein                                         | ID eines Geräts bzw. Stromkreises im abgeleiteten Anlagenbaum (mit `multiple` eine Liste); der Core prüft beim Speichern |
 
 <!-- /gen-docs:settings -->
 
@@ -337,13 +351,16 @@ Jede View bekommt die Property `ctx` (`ViewContext` aus `@voltgate/sdk/view`):
 | `addon`                              | `{id, settings}` des eigenen Addons, ohne Secrets                                                                                                                             |
 | `subscribe(topic, filter, callback)` | WebSocket-Thema abonnieren (`site.live`, `datapoints`, …); zuerst kommt der Snapshot. Liefert die Abmeldung                                                                   |
 | `api(path, init?)`                   | `/api/v1/…` direkt, sonst eine eigene Route (`status` → `/api/v1/addons/<id>/routes/status`); `init.upload` sendet eine Datei (z. B. an `/api/v1/addons/<id>/uploads?name=…`) |
-| `navigate(path)`                     | Navigation der Shell, z. B. `/history`, `/devices` oder `/a/view-site`                                                                                                        |
+| `navigate(path)`                     | Navigation der Shell, z. B. `/history`, `/devices`, `/devices/<id>` oder `/a/<addon-id>`                                                                                      |
 | `t(key, params?)`                    | Übersetzung in die Sprache der Shell                                                                                                                                          |
 | `locale()`, `theme()`                | Sprache und Darstellung (`light`, `dark`)                                                                                                                                     |
 | `onEnvChange(callback)`              | Sprache oder Darstellung haben sich geändert                                                                                                                                  |
 | `timezone()`                         | Zeitzone der Anlage (IANA, z. B. `Europe/Berlin`) für Tage und Uhrzeiten                                                                                                      |
+| `houseName()`                        | Name des Hauses aus „Haus › Standort“, `null` ohne Namen (ab Plattform-API `1.0.0-beta.28`)                                                                                   |
 
-Für Tage und Uhrzeiten in der Zeitzone der Anlage exportiert `@voltgate/sdk/view` `dayOf`, `startOfDay`, `endOfDay`, `addDays` und `timeOfDay` (z. B. `timeOfDay(live.ts, ctx.timezone())`), dazu `slotEnergy` und `sumSlots` für Prognosen und Preise. Mit `iconParts(name)` aus `@voltgate/ui` zeichnest du ein Icon in einem eigenen SVG.
+Das Thema `control` liefert je Zyklus die `ControlSummary`; `limits` nennt darin für den Netzanschluss und jeden Stromkreis mit Grenze die Last (`w`, `a`, `currents` L1–L3 aus `meter.power@1`, sonst `null`) und ob die Grenze gekürzt oder ein Einschalten verhindert hat (`limiting`), ohne Netzwert und in der Pause eine leere Liste (ab Plattform-API `1.0.0-beta.29`).
+
+Für Tage und Uhrzeiten in der Zeitzone der Anlage exportiert `@voltgate/sdk/view` `dayOf`, `startOfDay`, `endOfDay`, `addDays` und `timeOfDay` (z. B. `timeOfDay(live.ts, ctx.timezone())`), dazu `slotEnergy` und `sumSlots` für Prognosen und Preise. `sunTimes(day, lat, lon, timezone)` liefert Sonnenauf- und -untergang eines Tages als `{sunrise, sunset}` in ms (Rechnung nach dem Solar Calculator der NOAA, etwa eine Minute genau), bei Polartag oder Polarnacht `null`; die Funktion gibt es auch in `@voltgate/sdk/worker` und `@voltgate/sdk`, im Worker mit Breite und Länge aus `ctx.location()`. Mit `iconParts(name)` aus `@voltgate/ui` zeichnest du ein Icon in einem eigenen SVG.
 
 `LiveController` abonniert ein Thema, solange das Element eingehängt ist, und rendert bei jedem Ereignis neu. `apiErrorText(ctx, err)` macht aus einem API-Fehler einen lesbaren Text. Für Formulare, Diagramme und Schalter gibt es Komponenten in `@voltgate/ui` (`voltgate-form`, `voltgate-chart`, `voltgate-mode-switch`, `voltgate-banner`), die nur die Theme-Tokens verwenden.
 
@@ -351,25 +368,32 @@ Für Tage und Uhrzeiten in der Zeitzone der Anlage exportiert `@voltgate/sdk/vie
 
 Nutze die Bausteine, bevor du eigene baust (→ ADR-031). Sie sehen in der Shell und in deinem Addon gleich aus und folgen hell und dunkel dem Theme.
 
-| Element                | Wichtige Eigenschaften                                                                                                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `voltgate-page-header` | `heading`, `subtitle`, `back-href`/`back-label` (Brotkrume), `theme`; Slots `actions` und `tabs`; Ereignis `voltgate-theme-toggle`                                                                        |
-| `voltgate-tabs`        | `tabs` (`{href, label, active}`), `label`; Reiter als Links mit `aria-current="page"`                                                                                                                     |
-| `voltgate-avatar`      | `initials` (sonst Icon `user`), `size` (Standard 32), `tone` (Farb-Token, Standard `primary`)                                                                                                             |
-| `voltgate-kpi`         | `icon`, `tone` (Farb-Token), `label`, `value`, `note`; `variant="strip"` für die mobile Kennzahlen-Leiste                                                                                                 |
-| `voltgate-device-row`  | `fn` (`grid`, `producer`, `storage`, `consumer`, `measurement`, `service`), `icon`, `name`, `status`, `power`; Slot `control`                                                                             |
-| `voltgate-dialog`      | `open`, `heading`, `width` (Standard 640); Slot `actions`; mobil als Sheet; Ereignis `voltgate-close`                                                                                                     |
-| `voltgate-card`        | `heading`; Slot `actions` rechts im Kopf, Inhalt im Standard-Slot                                                                                                                                         |
-| `voltgate-button`      | `variant` (`primary`, `secondary`, `danger`, `link`), `size="sm"`, `icon` (Name eines Icons), `type="submit"`, `href` (Link im Stil der Schaltfläche), `collapse` (mit `icon`: unter 900 px nur das Icon) |
-| `voltgate-badge`       | `variant` (`neutral`, `info`, `success`, `warning`, `danger`, `consumer`)                                                                                                                                 |
-| `voltgate-banner`      | `variant` (`info`, `warning`, `danger`); Slots `icon` und `actions`                                                                                                                                       |
-| `voltgate-toggle`      | Schalter mit `role="switch"`: `checked`, `disabled`, `label` (Name für Screenreader); Ereignis `voltgate-change` mit `{checked}`                                                                          |
-| `voltgate-mode-switch` | `options` (mit `tone` je Option), `value`, `label`, `size="sm"` für Zeilen, `compact` (Pille, Auswahl als Sheet); Ereignis `voltgate-change` mit `{value}`                                                |
-| `voltgate-icon`        | `name`, `size` (Standard 20), `stroke` (Standard 2); Strich-Icon im 24er-Raster in `currentColor`, die Namen stehen in `ICON_NAMES`                                                                       |
-| `voltgate-form`        | Formular aus einem Settings-Schema; ja/nein-Felder erscheinen als Schalter                                                                                                                                |
-| `voltgate-chip`        | Filter oder Reihe: `selected`, `color` (Farb-Token: Rand und Text in der Farbe); `role="button"` mit `aria-pressed`, auf Klick reagierst du selbst                                                        |
-| `voltgate-search`      | Suchfeld mit Lupe: `value`, `placeholder`, `label` (`aria-label`); das `input`-Ereignis des Felds kommt durch                                                                                             |
-| `voltgate-chart`       | `timestamps`, `series` (`label`, `values`, `color`, `axis: "percent"` für die Achse 0–100 % rechts, `dash`, `fill` für eine Fläche), `unit`, `height`                                                     |
+| Element                 | Wichtige Eigenschaften                                                                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `voltgate-page-header`  | `heading`, `subtitle`, `back-href`/`back-label` (Brotkrume), `theme`; Slots `actions` und `tabs`; Ereignis `voltgate-theme-toggle`                                                                        |
+| `voltgate-tabs`         | `tabs` (`{href, label, active}`), `label`; Reiter als Links mit `aria-current="page"`                                                                                                                     |
+| `voltgate-avatar`       | `initials` (sonst Icon `user`), `size` (Standard 32), `tone` (Farb-Token, Standard `primary`)                                                                                                             |
+| `voltgate-kpi`          | `icon`, `tone` (Farb-Token), `label`, `value`, `note`; `variant="strip"` für die mobile Kennzahlen-Leiste                                                                                                 |
+| `voltgate-device-row`   | `fn` (`grid`, `producer`, `storage`, `consumer`, `measurement`, `service`), `icon`, `name`, `status`, `power`; Slot `control`                                                                             |
+| `voltgate-dialog`       | `open`, `heading`, `width` (Standard 640); Slot `actions`; mobil als Sheet, mit `full` über die ganze Höhe; Ereignis `voltgate-close`                                                                     |
+| `voltgate-card`         | `heading`; Slot `actions` rechts im Kopf, Inhalt im Standard-Slot                                                                                                                                         |
+| `voltgate-button`       | `variant` (`primary`, `secondary`, `danger`, `link`), `size="sm"`, `icon` (Name eines Icons), `type="submit"`, `href` (Link im Stil der Schaltfläche), `collapse` (mit `icon`: unter 900 px nur das Icon) |
+| `voltgate-badge`        | `variant` (`neutral`, `info`, `success`, `warning`, `danger`, `consumer`)                                                                                                                                 |
+| `voltgate-banner`       | `variant` (`info`, `warning`, `danger`); Slots `icon` und `actions`                                                                                                                                       |
+| `voltgate-toggle`       | Schalter mit `role="switch"`: `checked`, `disabled`, `label` (Name für Screenreader); Ereignis `voltgate-change` mit `{checked}`                                                                          |
+| `voltgate-mode-switch`  | `options` (mit `tone` je Option), `value`, `label`, `size="sm"` für Zeilen, `compact` (Pille, Auswahl als Sheet); Ereignis `voltgate-change` mit `{value}`                                                |
+| `voltgate-icon`         | `name`, `size` (Standard 20), `stroke` (Standard 2); Strich-Icon im 24er-Raster in `currentColor`, die Namen stehen in `ICON_NAMES`                                                                       |
+| `voltgate-form`         | Formular aus einem Settings-Schema; ja/nein-Felder erscheinen als Schalter                                                                                                                                |
+| `voltgate-chip`         | Filter oder Reihe: `selected`, `color` (Farb-Token: Rand und Text in der Farbe); `role="button"` mit `aria-pressed`, auf Klick reagierst du selbst                                                        |
+| `voltgate-search`       | Suchfeld mit Lupe: `value`, `placeholder`, `label` (`aria-label`); das `input`-Ereignis des Felds kommt durch                                                                                             |
+| `voltgate-chart`        | `timestamps`, `series` (`label`, `values`, `color`, `axis: "percent"` für die Achse 0–100 % rechts, `dash`, `fill` für eine Fläche), `unit`, `height`                                                     |
+| `voltgate-stepper`      | Zähler „− n +“ (`role="spinbutton"`): `value`, `min`, `max`, `label`; Pfeiltasten, Pos1 und Ende; Ereignis `voltgate-change` mit `{value}`                                                                |
+| `voltgate-icon-picker`  | Symbolauswahl als Radiogruppe: `options` (`{value, label}` mit Icon-Namen als `value`), `value`, `label`; Ereignis `voltgate-change` mit `{value}`                                                        |
+| `voltgate-phase-bars`   | Auslastung einer Grenze: `currents` (L1–L3, sonst `null`), `max`, `a` (höchste Phase ohne `currents`), `label`; über 85 % in `danger`                                                                     |
+| `voltgate-lock-note`    | Hinweis mit Schloss: `heading` (fetter Anfang), Text im Standard-Slot                                                                                                                                     |
+| `voltgate-option-tiles` | Auswahl als Kacheln (Radiogruppe): `options` (`{value, label, icon, color, disabled}`), `value`, `label`; gesperrte Kacheln überspringen die Pfeiltasten; Ereignis `voltgate-change` mit `{value}`        |
+| `voltgate-steps`        | Schrittanzeige: `steps` (Beschriftungen), `current` (Index ab 0, `aria-current="step"`), `label`                                                                                                          |
+| `voltgate-bar-list`     | Waagrechte Balken mit Name und Wert: `items` (`{label, value, unit}`), `color` (Farb-Token, Standard `consumer`), `locale`, `decimals`, `label`                                                           |
 
 Tabellen bekommen ihr Aussehen über `tableStyles` aus `@voltgate/ui` in den `styles` deines Elements: `<table class="table">`, Gruppenzeilen `<tr class="grp">`, Zahlen in `.num` (rechtsbündig), fette Zellen in `.strong`, breite Tabellen in `<div class="table-wrap">`.
 
@@ -391,9 +415,9 @@ Ziel: Eine Steckdose mit HTTP-API meldet ihren Zustand und ihre Leistung und lä
 3. `src/client.ts`: Passe `status()` und `switch(on)` an die API deines Geräts an. Setze Timeouts (`AbortSignal.timeout`), damit ein hängendes Gerät den Worker nicht blockiert.
 4. `src/device.ts`: `polledDevice` fragt alle 5 s ab und meldet Fehler automatisch über `ctx.status("error", …)`. Der Befehl `set` schaltet und fragt sofort neu ab, denn der Core wartet auf den gemeldeten Zustand (`confirms` in `switch@1`).
 5. `test/fake-device.ts` ist ein HTTP-Fake des Geräts. `test/device.test.ts` startet das Addon im Worker-Harness gegen den Fake: Werte, Befehl, Ausfall und Verbindungstest.
-6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Lege unter Verwaltung → Geräte ein Gerät „my-plug“ mit dieser Adresse an, ordne es im Anlagenbaum als Verbraucher zu und schalte es in der Verbraucher-Ansicht.
+6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Öffne Geräte → „Gerät hinzufügen“, wähle unter „Hersteller“ dein Addon, trage diese Adresse ein und gehe mit „Weiter“ (Verbindungstest) zu „Einordnen“: als Verbraucher mit „Schalten erlauben“. Im Gerätedetail schaltest du es über den Modus oder unter „Datenpunkte und Befehle“.
 
-Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es in der Inbox. Lege das Gerät mit der IP aus `service.addresses[0]` als `config.host` an (nicht mit dem mDNS-Hostnamen): Daran erkennt die Inbox angelegte Geräte und blendet sie aus.
+Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es unter „Gefunden im Netzwerk“ (Banner über der Geräteliste und Schritt 1 von „Gerät hinzufügen“). Lege das Gerät mit der IP aus `service.addresses[0]` als `config.host` an (nicht mit dem mDNS-Hostnamen): Daran erkennt voltgate angelegte Geräte und blendet sie aus.
 
 ## Tutorial: Strategie (`strategy`)
 
@@ -456,11 +480,11 @@ Weitere Methoden: `test(type, config)`, `removeDevice(id)`, `setSettings(values)
 
 `startVoltgateWithAddon({ addonDir })` aus `@voltgate/sdk/testing/playwright` startet wie `voltgate-addon dev` einen Core mit Simulator und deinem Addon (freier Port) und liefert `url`, `login(page, hash)`, `api(page)` und `stop()`. Dafür braucht das Projekt `@voltgate/cli` und `@playwright/test`.
 
-Weitere Optionen: `addonDirs` installiert zusätzliche lokale Addons (einmal beim Start, ohne Hot-Reload), `simulator: false` lässt den Simulator weg, `timeScale`, `startTime` und `mdnsFile` gehen an den Core (Zeitraffer, Startzeit der Uhr, mDNS-Treffer aus einer JSON-Datei `{services: [...]}` für Tests der Inbox). `api(page)` bzw. `voltgateApi(page, url)` ist ein API-Client mit der Sitzung der Seite: `get`, `post`, `put`, `createDevice({ addon, type, name, config })` und `setSite(nodes)`; Knoten baut `siteNode(id, type, device, capability, parent)`.
+Weitere Optionen: `addonDirs` installiert zusätzliche lokale Addons (einmal beim Start, ohne Hot-Reload), `simulator: false` lässt den Simulator weg, `timeScale`, `startTime` und `mdnsFile` gehen an den Core (Zeitraffer, Startzeit der Uhr, mDNS-Treffer aus einer JSON-Datei `{services: [...]}` für Tests von „Gefunden im Netzwerk“). `api(page)` bzw. `voltgateApi(page, url)` ist ein API-Client mit der Sitzung der Seite: `get`, `post`, `put`, `createDevice({ addon, type, name, config })` (nur die Verbindung), `createAsset({ device, function, name, room, circuit, switchable, settings })` (Gerät an einer vorhandenen Verbindung, `device` = ID, oder an einer neuen, `device` = `{ addon, type, name, config }`) und `setHouse({ grid, floors, rooms, circuits })` (Netzgrenzen, Etagen, Räume und Stromkreise). Geschaltete Verbraucher brauchen `switchable: true`, Speicher dürfen immer schalten.
 
 ### `voltgate-addon dev`
 
-`npm run dev` startet den Core aus `@voltgate/cli` mit einem temporären Datenordner, dem Simulator (Netz, PV mit 8 kWp, Batterie, Wallbox, Steckdose, Haus, Tarif und Prognose), `dryRun` aus und einem Zyklus von 2 s. Dein Addon wird als `local` installiert und aktiviert. Bei jeder Änderung baut die CLI neu und installiert eine Version `<version>-dev.<n>`; der Core startet den Worker neu, die Shell lädt die Seite neu. Optionen: `--port <n>` (Standard 7070) und `--no-simulator`. Log-Zeilen deines Addons und Fehler erscheinen im Terminal.
+`npm run dev` startet den Core aus `@voltgate/cli` mit einem temporären Datenordner, dem Simulator (Netz, PV mit 8 kWp, Batterie, Wallbox, Steckdose, Haus, Tarif und Prognose; Wallbox und Steckdose mit „Schalten erlauben“), `dryRun` aus und einem Zyklus von 2 s. Dein Addon wird als `local` installiert und aktiviert. Bei jeder Änderung baut die CLI neu und installiert eine Version `<version>-dev.<n>`; der Core startet den Worker neu, die Shell lädt die Seite neu. Optionen: `--port <n>` (Standard 7070) und `--no-simulator`. Log-Zeilen deines Addons und Fehler erscheinen im Terminal.
 
 ## Paketieren und Einreichen
 
@@ -489,8 +513,8 @@ Die Ausgabe nennt je neuem Paket den Befehl zum Hochladen, z. B. `gh release cre
 
 Neben der Suche im Marketplace finden Nutzer ein Geräte-Addon dort, wo sie ein Gerät anlegen. Dafür übernimmt der Katalog beim Bauen des Index einen Auszug aus deinem Paket:
 
-- Die Gerätetypen (`devices`: `type`, `name`, `description`, `recommended`, `provides`) erscheinen im Dialog „Gerät hinzufügen“ in der Gruppe „Im Marketplace“, solange dein Addon nicht installiert ist. Wählt der Nutzer einen davon, installiert voltgate dein Addon nach dem Plan und zeigt danach das Formular des Typs.
-- Die mDNS-Typen (`discovery.mdns`) stehen ebenfalls im Index. Findet die Inbox „Gefunden im Netzwerk“ einen Dienst dieses Typs und bedient ihn kein laufendes Addon, schlägt sie dein Addon vor: „Addon installieren“ (aus dem Katalog) bzw. „Addon aktivieren“ (installiert, inaktiv). Dein `discover.identify` läuft erst danach; erkennt es das Gerät, öffnet sich der Dialog vorausgefüllt. `discovery.scan` braucht das laufende Addon und gehört nicht in den Index.
+- Die Gerätetypen (`devices`: `type`, `name`, `description`, `recommended`, `provides`) erscheinen in Schritt 1 von „Gerät hinzufügen“ unter „Im Marketplace“, solange dein Addon nicht installiert ist. Wählt der Nutzer einen davon, installiert voltgate dein Addon nach dem Plan und geht mit dem Formular des Typs zu Schritt 2.
+- Die mDNS-Typen (`discovery.mdns`) stehen ebenfalls im Index. Findet voltgate unter „Gefunden im Netzwerk“ einen Dienst dieses Typs und bedient ihn kein laufendes Addon, schlägt sie dein Addon vor: „Addon installieren“ (aus dem Katalog) bzw. „Addon aktivieren“ (installiert, inaktiv). Dein `discover.identify` läuft erst danach; erkennt es das Gerät, geht es mit vorbelegtem Schritt 2 weiter. `discovery.scan` braucht das laufende Addon und gehört nicht in den Index.
 - Vor der Installation hat voltgate deine Texte nicht. Name und Beschreibung jedes Gerätetyps kommen deshalb aus `i18n/de.json` und `i18n/en.json` in den Index (gekürzt auf 200 bzw. 2000 Zeichen). Beide Sprachen sind Pflicht: Fehlt der Name eines Gerätetyps in einer davon, meldet der Katalog-Check `W102`, und der Dialog zeigt nur den Schlüssel.
 
 Maßgeblich ist `devices` im Manifest, nicht die Kategorie `device`. Auch Addons wie Benachrichtigungskanäle erscheinen so im Dialog.

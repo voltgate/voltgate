@@ -10,6 +10,8 @@ export * from "./api/views.js";
 export * from "./api/marketplace.js";
 export * from "./catalog.js";
 export * from "./site.js";
+export * from "./asset.js";
+export * from "./house.js";
 export * from "./site-nodes.js";
 export * from "./view-icons.js";
 export * from "./control.js";

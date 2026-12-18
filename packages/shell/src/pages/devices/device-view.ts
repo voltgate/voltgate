@@ -6,9 +6,9 @@ import type {
   DeviceState,
   Quality,
 } from "@voltgate/sdk/schema";
-import type { BadgeVariant } from "@voltgate/ui";
+import { formatValue, type BadgeVariant } from "@voltgate/ui";
 import { html, nothing, type TemplateResult } from "lit";
-import { t } from "../../store.js";
+import { store, t } from "../../store.js";
 
 export const QUALITY_VARIANT: Record<Quality, BadgeVariant> = {
   good: "success",
@@ -60,6 +60,14 @@ export function valueTemplate(entry: DatapointEntry, def?: DatapointDef): Templa
     ></voltgate-value>`;
   }
   return html`<span>${valueText(entry, def)}</span>`;
+}
+
+/** Wert als Text mit Einheit, z. B. für Zeilen ohne Elemente („28,4 ct/kWh“) */
+export function valuePlain(entry: DatapointEntry, def?: DatapointDef): string {
+  if (typeof entry.value !== "number" || def?.type === "enum") return valueText(entry, def);
+  const decimals = entry.unit === "A" || entry.unit === "ct/kWh" ? 1 : undefined;
+  const value = formatValue(entry.value, entry.unit ?? "", store.i18n.locale, decimals);
+  return `${value.number} ${value.unit}`.trim();
 }
 
 /** Badge nur bei schlechter Qualität; `good` braucht keinen Hinweis */

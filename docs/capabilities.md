@@ -127,33 +127,49 @@ zählt auch für `requires` von Views, z. B. die Preiskarte von Tibber.
 Im Strategie-Abbild kommt der Tarif vom ersten Gerät mit Preisen. Die PV-Prognose ist die Summe
 aller Geräte mit `forecast.pv@1` (z. B. eine Instanz `forecast-solar-plane` pro Dachfläche).
 
-## Beispiele: Geräte in der Anlage
+## Beispiele: Geräte an Verbindungen
 
-Ein Gerät darf mehrere Knoten bedienen, aber jede Capability nur an einem Knoten. Die Beispiele
-stammen aus den Addons `lg-ess` und `goe` im Repository `voltgate-addons` (Marketplace).
+Eine Verbindung (ein Gerätetyp eines Addons, `/api/v1/devices`) kann mehrere Geräte bedienen
+(`/api/v1/assets`), jedes mit einer Funktion: Netz, Erzeuger, Speicher, Verbraucher, Messpunkt oder
+Dienst. Jede Capability einer Verbindung gehört höchstens einem Gerät:
 
-**LG ESS (ein Gerät an zwei Knoten, dazu ein Netzzähler):**
+| Funktion | belegt |
+|---|---|
+| Netz, Erzeuger, Messpunkt | `meter.power@1` |
+| Speicher | `battery@1`, `battery.control@1` |
+| Verbraucher | `charger@1` bzw. `switch@1` (Wallbox vor Schalter) und `meter.power@1` |
+| Dienst | die ganze Verbindung (nur Tarif, Prognose und andere anlagenweite Capabilities) |
 
-| Knoten | Gerät (Typ) | Capability | Wert |
+Verbraucher mit `switch@1` bzw. `charger@1` schaltet voltgate nur mit „Schalten erlauben“. Ohne
+Erlaubnis liest die Regelung sie nur über `meter.power@1` (Art `meter`), sendet keinen Befehl und
+verwirft Vorgaben von Strategien. Speicher dürfen immer schalten. Steuernde Befehle über die API
+(`switch@1`, `charger@1`, `charger.phases@1` zum Verbraucher, `battery.control@1` zum Speicher)
+enden ohne Verbraucher mit Erlaubnis bzw. ohne Speicher an der Verbindung mit 409
+`switching-not-allowed`. Die Beispiele stammen aus den Addons
+`lg-ess` und `goe` im Repository `voltgate-addons` (Marketplace).
+
+**LG ESS (eine Verbindung mit zwei Geräten, dazu ein Netzzähler):**
+
+| Gerät | Verbindung (Typ) | Capability | Wert |
 |---|---|---|---|
-| Netzanschluss | `lg-ess-grid` | `meter.power@1` | Netz, positiv = Bezug (aus `direction.is_grid_selling_`) |
+| Netz | `lg-ess-grid` | `meter.power@1` | Netz, positiv = Bezug (aus `direction.is_grid_selling_`) |
 | Erzeuger „PV“ | `lg-ess-home-8-10` bzw. `lg-ess-home-15` | `meter.power@1` | PV-Leistung |
-| Speicher | dasselbe Gerät | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`) |
+| Speicher | dieselbe Verbindung | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`) |
 
-`battery.control@1` gehört zum selben Gerät (ab Firmware-Build 7430). `lg-ess-grid` ist ein eigenes
-Gerät, weil das ESS-Gerät `meter.power@1` schon für die PV-Leistung verwendet; beide Geräte teilen
-sich im Addon Anmeldung und Abfrage. Misst ein anderer Zähler das Netz (z. B. Tibber Pulse), entfällt
-`lg-ess-grid`.
+`battery.control@1` gehört zum Speicher derselben Verbindung (ab Firmware-Build 7430).
+`lg-ess-grid` ist eine eigene Verbindung, weil der Erzeuger `meter.power@1` der ESS-Verbindung schon
+belegt; beide teilen sich im Addon Anmeldung und Abfrage. Misst ein anderer Zähler das Netz (z. B.
+Tibber Pulse), entfällt `lg-ess-grid`.
 
-**go-e Charger (ein Gerät an einem Knoten):**
+**go-e Charger (eine Verbindung mit einem Gerät):**
 
-| Knoten | Gerät (Typ) | Capability | Wert |
+| Gerät | Verbindung (Typ) | Capability | Wert |
 |---|---|---|---|
 | Verbraucher „Wallbox“ | `goe-charger` | `charger@1` | Status aus `car`, Freigabe `frc`, Strom `amp` (`mca`/`ama` als Grenzen) |
 
-Dasselbe Gerät liefert `charger.phases@1` (`psm`: 1 = einphasig, 2 = dreiphasig) und
-`meter.power@1` (`nrg[11]` in W, `eto` in Wh); die Regelung liest Phasen und Leistung über den
-Knoten „Wallbox“ mit.
+Dieselbe Verbindung liefert `charger.phases@1` (`psm`: 1 = einphasig, 2 = dreiphasig) und
+`meter.power@1` (`nrg[11]` in W, `eto` in Wh); beide gehören zum Verbraucher „Wallbox“, die
+Regelung liest Phasen und Leistung über ihn mit.
 
 ## Addon-Capabilities
 

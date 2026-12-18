@@ -3,7 +3,7 @@
 import type { DashboardSettings, ViewInfo, ViewList, ViewSlot } from "@voltgate/sdk/schema";
 import { api } from "./api.js";
 import { errorText } from "./errors.js";
-import { subscribe } from "./ws.js";
+import { afterSnapshot, subscribe } from "./ws.js";
 
 /** Lädt ein Modul; austauschbar für Tests */
 export type ModuleImporter = (url: string) => Promise<unknown>;
@@ -86,14 +86,11 @@ class ViewStore extends EventTarget {
   watch(onError: (err: unknown) => void): void {
     if (this.unsubscribe.length > 0) return;
     // Das erste Ereignis ist der Snapshot; erst Änderungen danach laden neu
-    const afterSnapshot = () => {
-      let seen = false;
-      return () => {
-        if (seen) void this.refresh().catch(onError);
-        seen = true;
-      };
-    };
-    this.unsubscribe = [subscribe("addons", afterSnapshot()), subscribe("site", afterSnapshot())];
+    const refresh = () => void this.refresh().catch(onError);
+    this.unsubscribe = [
+      subscribe("addons", afterSnapshot(refresh)),
+      subscribe("site", afterSnapshot(refresh)),
+    ];
   }
 
   forSlot(slot: ViewSlot): ViewInfo[] {

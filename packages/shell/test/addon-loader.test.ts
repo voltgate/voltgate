@@ -47,7 +47,7 @@ describe("addon-loader", () => {
   });
 
   it("bildet Seitenpfade hin und zurück", () => {
-    expect(pagePath({ addon: "view-site" })).toBe("/a/view-site");
+    expect(pagePath({ addon: "solar-page" })).toBe("/a/solar-page");
     expect(pagePath({ addon: "x", path: "detail" })).toBe("/a/x/detail");
     expect(parsePagePath("/a/x/detail")).toEqual({ addon: "x", path: "detail" });
     expect(parsePagePath("/settings")).toBeUndefined();

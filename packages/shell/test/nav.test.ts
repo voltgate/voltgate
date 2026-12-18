@@ -15,61 +15,64 @@ const page = (addon: string, extra: Partial<ViewInfo> = {}): ViewInfo => ({
 
 const PAGES = [
   page("view-overview", { icon: "home" }),
-  page("view-consumers", { icon: "bolt" }),
+  page("strategy-plan", { icon: "bolt" }),
   page("view-history", { icon: "chart" }),
-  page("view-site", { icon: "tree" }),
+  page("solar-page", { icon: "tree" }),
 ];
 
 const paths = (items: NavItem[]) => items.map((item) => item.path);
 
 describe("navModel", () => {
-  it("zeigt dem Admin Betrieb und Verwaltung mit Zählern", () => {
+  it("zeigt dem Admin Betrieb mit Geräten und Verwaltung mit Zählern", () => {
     const model = navModel({ scope: "admin", pages: PAGES, deviceCount: 16, updateCount: 1 });
     expect(paths(model.run)).toEqual([
       "/overview",
+      "/devices",
       "/history",
-      "/a/view-consumers",
-      "/a/view-site",
+      "/a/strategy-plan",
+      "/a/solar-page",
     ]);
-    expect(paths(model.admin)).toEqual(["/devices", "/users", "/addons", "/settings"]);
+    expect(model.run[1]).toMatchObject({ label: "shell.nav.devices", icon: "plug", count: 16 });
+    expect(paths(model.admin)).toEqual(["/house", "/users", "/addons", "/settings"]);
     expect(model.admin.map((item) => [item.count, item.dot])).toEqual([
-      [16, undefined],
+      [undefined, undefined],
       [undefined, undefined],
       [1, true],
       [undefined, undefined],
     ]);
-    expect(model.admin.map((item) => item.icon)).toEqual(["plug", "users", "addons", "sliders"]);
+    expect(model.admin.map((item) => item.icon)).toEqual(["home", "users", "addons", "sliders"]);
+    expect(model.admin[0]?.label).toBe("shell.nav.house");
   });
 
-  it("zeigt ohne Admin keine Verwaltung", () => {
+  it("zeigt ohne Admin keine Verwaltung, Geräte aber für alle", () => {
     for (const scope of ["read", "control", null] as const) {
       const model = navModel({ scope, pages: PAGES, deviceCount: 3, updateCount: 2 });
       expect(model.admin).toEqual([]);
-      expect(model.run).toHaveLength(4);
+      expect(model.run).toHaveLength(5);
+      expect(model.run[1]).toMatchObject({ path: "/devices", count: 3 });
     }
   });
 
-  it("bildet vier mobile Reiter mit der ersten Addon-Seite", () => {
-    const model = navModel({ scope: "read", pages: PAGES, deviceCount: 0, updateCount: 0 });
-    expect(paths(model.mobile)).toEqual(["/overview", "/a/view-consumers", "/history", "/more"]);
-  });
-
-  it("nimmt ohne Addon-Seiten Geräte für den Admin, sonst entfällt der Reiter", () => {
-    const required = PAGES.filter((view) => view.addon.startsWith("view-o"));
-    const admin = navModel({ scope: "admin", pages: required, deviceCount: 0, updateCount: 0 });
-    expect(paths(admin.mobile)).toEqual(["/overview", "/devices", "/history", "/more"]);
-    const read = navModel({ scope: "read", pages: [], deviceCount: 0, updateCount: 0 });
-    expect(paths(read.mobile)).toEqual(["/overview", "/history", "/more"]);
+  it("bildet vier mobile Reiter: Übersicht, Geräte, Verlauf, Mehr", () => {
+    for (const pages of [PAGES, []]) {
+      const model = navModel({ scope: "read", pages, deviceCount: 0, updateCount: 0 });
+      expect(paths(model.mobile)).toEqual(["/overview", "/devices", "/history", "/more"]);
+    }
   });
 
   it("übersetzt alte Icon-Namen und setzt ein Symbol für Seiten ohne Icon", () => {
-    const pages = [page("view-site", { icon: "tree" }), page("x", {}), page("y", { icon: "star" })];
+    const pages = [
+      page("solar-page", { icon: "tree" }),
+      page("x", {}),
+      page("y", { icon: "star" }),
+    ];
     const model = navModel({ scope: "read", pages, deviceCount: 0, updateCount: 0 });
-    expect(model.run.slice(2).map((item) => item.icon)).toEqual(["layers", "tiles", "star"]);
-    expect(model.run.map((item) => item.label).slice(0, 3)).toEqual([
+    expect(model.run.slice(3).map((item) => item.icon)).toEqual(["layers", "tiles", "star"]);
+    expect(model.run.map((item) => item.label).slice(0, 4)).toEqual([
       "shell.nav.overview",
+      "shell.nav.devices",
       "shell.nav.history",
-      "view-site.title",
+      "solar-page.title",
     ]);
   });
 });

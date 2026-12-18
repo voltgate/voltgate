@@ -6,9 +6,23 @@ export interface UiTexts {
   back: string;
   /** Schließen eines Dialogs */
   close: string;
+  /** Knöpfe „−“ und „+“ von `voltgate-stepper` */
+  decrease: string;
+  increase: string;
+  /** Einzelner Balken von `voltgate-phase-bars` ohne Phasenwerte und sein Hinweis */
+  maxPhase: string;
+  phaseEstimated: string;
 }
 
-const texts: UiTexts = { themeToggle: "Light or dark", back: "Back", close: "Close" };
+const texts: UiTexts = {
+  themeToggle: "Light or dark",
+  back: "Back",
+  close: "Close",
+  decrease: "Decrease",
+  increase: "Increase",
+  maxPhase: "max. phase",
+  phaseEstimated: "estimated, no phase values",
+};
 
 export function uiTexts(): Readonly<UiTexts> {
   return texts;

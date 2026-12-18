@@ -13,14 +13,16 @@ import {
   type BatteryMode,
   type ChargerMember,
   type Member,
+  type PvMember,
 } from "./model.js";
 import type { Weather } from "./profiles.js";
 import type { Fault, Simulation } from "./simulation.js";
 
 type Args = Record<string, unknown>;
 
+/** Das erste Mitglied trägt die ID des Geräts (Fehlermodus, Routen) */
 interface SimDevice {
-  member: Member;
+  members: Member[];
   command?(capability: string, name: string, args: Args): void;
 }
 
@@ -42,11 +44,11 @@ function createHandle(
   device: SimDevice,
 ): DeviceHandle {
   const configured = (config.fault ?? "none") as Fault;
-  const fault = () => sim.faults.get(device.member.id) ?? configured;
-  const report = reporter(ctx, device.member, fault);
+  const fault = () => sim.faults.get(ctx.id) ?? configured;
+  const report = reporter(ctx, device.members, fault);
   return {
-    start: () => sim.attach(device.member, report),
-    stop: () => sim.detach(device.member.id),
+    start: () => sim.attach(device.members, report),
+    stop: () => sim.detach(device.members),
     command: (capability, name, args) => runCommand(sim, device, fault(), [capability, name, args]),
     test: () =>
       fault() === "timeout"
@@ -69,7 +71,7 @@ function runCommand(
 }
 
 /** Meldet Werte und Status; `stale` meldet nichts, `timeout` nur den Fehler */
-function reporter(ctx: DeviceContext, member: Member, fault: () => Fault): () => void {
+function reporter(ctx: DeviceContext, members: readonly Member[], fault: () => Fault): () => void {
   let reported: "ok" | "error" | null = null;
   return () => {
     const current = fault();
@@ -78,7 +80,7 @@ function reporter(ctx: DeviceContext, member: Member, fault: () => Fault): () =>
     if (state !== reported)
       ctx.status(state, state === "error" ? "simulator.error.timeout" : undefined);
     reported = state;
-    if (state === "ok") PUBLISH[member.kind](ctx, member as never);
+    if (state === "ok") for (const member of members) PUBLISH[member.kind](ctx, member as never);
   };
 }
 
@@ -137,24 +139,17 @@ function batteryCommand(member: BatteryMember, args: Args): void {
 
 /** Baupläne pro Gerätetyp (Schlüssel wie `devices[].type` im Manifest) */
 const BUILDS: Record<string, Build> = {
-  "sim-grid": (id) => ({ member: { ...base(id), kind: "grid" } }),
-  "sim-pv": (id, config) => ({
-    member: {
-      ...base(id),
-      kind: "pv",
-      kwp: num(config, "kwp", 10),
-      weather: config.profile === "scenario" ? null : ((config.profile ?? null) as Weather | null),
-    },
-  }),
+  "sim-grid": (id) => ({ members: [{ ...base(id), kind: "grid" }] }),
+  "sim-pv": (id, config) => ({ members: [pvMember(id, config)] }),
   "sim-house": (id, config) => ({
-    member: { ...base(id), kind: "house", baseLoad: num(config, "baseLoad", 400) },
+    members: [{ ...base(id), kind: "house", baseLoad: num(config, "baseLoad", 400) }],
   }),
   "sim-switch": (id, config) => {
     const member = {
       ...{ ...base(id), kind: "switch" as const, on: false },
       ...{ rated: num(config, "power", 2000), manual: config.manual === true },
     };
-    return { member, command: (_c, _n, args) => void (member.on = args.on === true) };
+    return { members: [member], command: (_c, _n, args) => void (member.on = args.on === true) };
   },
   "sim-charger": (id, config) => {
     const member: ChargerMember = {
@@ -163,17 +158,39 @@ const BUILDS: Record<string, Build> = {
       ...{ current: MIN_CURRENT, maxCurrent: num(config, "maxCurrent", 16), status: "idle" },
       remaining: num(config, "demandKwh", 20) * 1000,
     };
-    return { member, command: (_c, name, args) => chargerCommand(member, name, args) };
+    return { members: [member], command: (_c, name, args) => chargerCommand(member, name, args) };
   },
   "sim-battery": (id, config) => {
-    const member: BatteryMember = {
-      ...base(id),
-      ...{ kind: "battery", capacity: num(config, "capacity", 10000), mode: "normal" },
-      ...{ maxPower: num(config, "maxPower", 5000), soc: num(config, "soc", 50) },
+    const member = batteryMember(id, config);
+    return { members: [member], command: (_c, _n, args) => batteryCommand(member, args) };
+  },
+  // Speichersystem: PV (`meter.power@1`) und Batterie an einer Verbindung
+  "sim-ess": (id, config) => {
+    const battery = batteryMember(`${id}:battery`, config);
+    return {
+      members: [pvMember(id, config), battery],
+      command: (_c, _n, args) => batteryCommand(battery, args),
     };
-    return { member, command: (_c, _n, args) => batteryCommand(member, args) };
   },
 };
+
+function pvMember(id: string, config: SettingValues): PvMember {
+  const weather = config.profile === "scenario" ? null : (config.profile ?? null);
+  return {
+    ...base(id),
+    kind: "pv",
+    kwp: num(config, "kwp", 10),
+    weather: weather as Weather | null,
+  };
+}
+
+function batteryMember(id: string, config: SettingValues): BatteryMember {
+  return {
+    ...base(id),
+    ...{ kind: "battery", capacity: num(config, "capacity", 10000), mode: "normal" },
+    ...{ maxPower: num(config, "maxPower", 5000), soc: num(config, "soc", 50) },
+  };
+}
 
 export function deviceTypes(simulation: () => Simulation): Record<string, DeviceType> {
   return Object.fromEntries(

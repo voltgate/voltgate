@@ -41,6 +41,10 @@
     "autarky": "Autarky",
     "cost": "Cost"
   },
+  "rooms": {
+    "title": "Consumption by room",
+    "rest": "Other"
+  },
   "sessions": {
     "title": "Sessions",
     "filter": "Consumer",

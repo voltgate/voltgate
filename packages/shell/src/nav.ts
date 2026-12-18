@@ -1,8 +1,9 @@
-// Navigation als reine Funktion: Gruppe „Betrieb“ (alle), „Verwaltung“ (nur Admin) und die vier mobilen Reiter
+// Navigation als reine Funktion: Gruppe „Betrieb“ (alle, mit „Geräte“), „Verwaltung“ (nur Admin) und die
+// vier mobilen Reiter Übersicht, Geräte, Verlauf, Mehr
 import { REQUIRED_ADDONS } from "@voltgate/sdk/internal";
 import type { Scope, ViewInfo } from "@voltgate/sdk/schema";
 import { LEGACY_VIEW_ICONS } from "@voltgate/ui";
-import { pagePath, SETTINGS_PATH } from "./routes.js";
+import { DEVICES_PATH, HOUSE_PATH, pagePath, SETTINGS_PATH } from "./routes.js";
 
 export interface NavItem {
   path: string;
@@ -31,6 +32,7 @@ export interface NavInput {
 }
 
 const OVERVIEW: NavItem = { path: "/overview", label: "shell.nav.overview", icon: "home" };
+const DEVICES: NavItem = { path: DEVICES_PATH, label: "shell.nav.devices", icon: "plug" };
 const HISTORY: NavItem = { path: "/history", label: "shell.nav.history", icon: "chart" };
 const MORE: NavItem = { path: "/more", label: "shell.nav.more", icon: "menu" };
 
@@ -40,9 +42,9 @@ function pageItem(view: ViewInfo): NavItem {
 }
 
 /** „Verwaltung“ (nur Admin) */
-function adminItems(deviceCount: number, updateCount: number): NavItem[] {
+function adminItems(updateCount: number): NavItem[] {
   return [
-    { path: "/devices", label: "shell.nav.devices", icon: "plug", count: deviceCount },
+    { path: HOUSE_PATH, label: "shell.nav.house", icon: "home" },
     { path: "/users", label: "shell.nav.users", icon: "users" },
     {
       ...{ path: "/addons", label: "shell.nav.addons", icon: "addons" },
@@ -54,13 +56,12 @@ function adminItems(deviceCount: number, updateCount: number): NavItem[] {
 
 export function navModel(input: NavInput): NavModel {
   const pages = input.pages.filter((view) => !REQUIRED_ADDONS.includes(view.addon)).map(pageItem);
-  const admin = input.scope === "admin" ? adminItems(input.deviceCount, input.updateCount) : [];
-  // Reiter 2: erste Addon-Seite, sonst „Geräte“ für den Admin (bis T2), sonst entfällt er
-  const second = pages[0] ?? admin[0];
+  const admin = input.scope === "admin" ? adminItems(input.updateCount) : [];
+  const devices = { ...DEVICES, count: input.deviceCount };
   return {
-    run: [OVERVIEW, HISTORY, ...pages],
+    run: [OVERVIEW, devices, HISTORY, ...pages],
     admin,
-    mobile: [OVERVIEW, ...(second ? [second] : []), HISTORY, MORE],
+    mobile: [OVERVIEW, devices, HISTORY, MORE],
   };
 }
 

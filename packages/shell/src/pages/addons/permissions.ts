@@ -1,4 +1,4 @@
-// Texte der Berechtigungen eines Addons für Bestätigungsdialoge (Addons, Marketplace, Inbox)
+// Texte der Berechtigungen eines Addons für Bestätigungsdialoge (Addons, Marketplace, „Gerät hinzufügen“)
 import type { AddonInfo } from "@voltgate/sdk/schema";
 import { t } from "../../store.js";
 

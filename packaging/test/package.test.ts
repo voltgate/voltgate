@@ -28,10 +28,8 @@ const BUNDLED_ADDONS = [
   "strategy-battery",
   "strategy-plan",
   "strategy-tariff",
-  "view-consumers",
   "view-history",
   "view-overview",
-  "view-site",
 ];
 
 describe.each(["arm64", "amd64"])("Paket %s", (arch) => {

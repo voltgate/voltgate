@@ -1,68 +1,375 @@
+// Geräte: Liste nach Raum mit Filtern, Suche, Modus und Reihenfolge; Gerätedetail mit Regelung,
+// Strategien, Befehlen und „Schalten erlauben“; „Gerät hinzufügen“ in drei Schritten (auch zwei
+// Geräte an einer Verbindung); Einordnen einer Verbindung; Lesen ohne Anmeldung; mobil Karten je
+// Raum mit Modus-Pille und die Schritte als Vollbild-Sheet
+import type { Page } from "@playwright/test";
+import type { ConsumerList } from "@voltgate/sdk/schema";
+import { voltgateApi, type VoltgateApi } from "@voltgate/sdk/testing/playwright";
+import { addDialog, continueToPlace, pickMaker } from "../helpers/add-device.js";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import { createDevice, isMobile, login, sameOrigin } from "../helpers/session.js";
+import type { StartedCore } from "../helpers/start-core.js";
 
-test("Geräte: Simulator-Anlage anlegen, Live-Werte, Schalten mit Bestätigung", async ({
+const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+
+/**
+ * Haus mit KG (Keller) und EG (Garage); Netz ohne Raum, Wallbox in der Garage, im Keller der
+ * Trockner (schaltbar) und die Pumpe (nur messen)
+ */
+async function plant(page: Page, core: StartedCore): Promise<VoltgateApi> {
+  const api = voltgateApi(page, core.url);
+  await api.setHouse({
+    floors: { count: 2, basement: true },
+    rooms: [
+      { name: "Keller", floor: "kg", icon: "box" },
+      { name: "Garage", floor: "eg", icon: "car" },
+    ],
+  });
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  await api.createAsset({
+    ...{ device: sim("sim-charger", "Wallbox"), function: "consumer", name: "Wallbox" },
+    ...{ room: "garage", switchable: true },
+  });
+  await api.createAsset({
+    ...{ device: sim("sim-switch", "Trockner", { power: 2000 }), function: "consumer" },
+    ...{ name: "Trockner", room: "keller", switchable: true },
+  });
+  await api.createAsset({
+    ...{ device: sim("sim-switch", "Pumpe", { power: 400 }), function: "consumer" },
+    ...{ name: "Pumpe", room: "keller" },
+  });
+  return api;
+}
+
+async function consumer(api: VoltgateApi, id: string) {
+  const { consumers } = await api.get<ConsumerList>("/api/v1/consumers");
+  return consumers.find((each) => each.id === id);
+}
+
+/** Geregelte Verbraucher nach Priorität */
+async function order(api: VoltgateApi): Promise<string[]> {
+  const { consumers } = await api.get<ConsumerList>("/api/v1/consumers");
+  const controlled = consumers.filter((each) => ["wallbox", "trockner"].includes(each.id));
+  return controlled.sort((a, b) => a.priority - b.priority).map((each) => each.id);
+}
+
+const groupsOf = (page: Page) =>
+  page
+    .getByTestId("device-table")
+    .locator("tr.grp")
+    .evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset.group));
+
+test("Geräteliste: Gruppen nach Raum, Filter, Suche, Modus und Reihenfolge", async ({
   page,
   core,
 }) => {
-  await login(page, core);
+  test.skip(isMobile(), "Tabelle nur auf dem Desktop");
+  await login(page, core, "/login");
+  const api = await plant(page, core);
+  await page.goto(`${core.url}/#/devices`);
+  const table = page.getByTestId("device-table");
 
-  // Erstes Gerät über den Dialog; das aktiviert den Simulator
-  await page.getByRole("button", { name: "Gerät hinzufügen" }).click();
-  await page.getByLabel("Gerätetyp").selectOption({ label: "Simulierter Netzzähler" });
-  await expect(page.getByLabel("Name")).toHaveValue("Simulierter Netzzähler");
-  await page.getByLabel("Name").fill("Netz");
-  await page.getByRole("button", { name: "Verbindung testen" }).click();
-  await expect(page.getByTestId("test-result")).toHaveText("Simuliertes Gerät bereit.");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  const power = page.locator("[data-capability='meter.power@1'] [data-key=power] voltgate-value");
-  await expect(power).toBeVisible();
-  await page.getByRole("button", { name: "Zurück" }).click();
+  // Räume von unten nach oben, dann „Ohne Raum“; Leistung live, „Nur Messen“ mit Schloss
+  await expect.poll(() => groupsOf(page)).toEqual(["keller", "garage", "none"]);
+  await expect(table.locator("tr[data-asset=netz] [data-testid=power]")).toHaveText(/W$/);
+  await expect(table.locator("tr[data-asset=pumpe]")).toContainText("Nur Messen");
 
-  // Weitere Geräte über die API
-  await createDevice(page, core, "sim-pv", "PV", { kwp: 8 });
-  await createDevice(page, core, "sim-battery", "Batterie");
-  await createDevice(page, core, "sim-charger", "Wallbox");
-  const plug = await createDevice(page, core, "sim-switch", "Trockner", { power: 2000 });
-  await createDevice(page, core, "sim-switch", "Pumpe", { power: 400 });
-  await page.reload();
-  const items = page.locator("li[data-device]");
-  await expect(items).toHaveCount(6);
-  for (const item of await items.all()) await expect(item.getByTestId("main-value")).toBeVisible();
+  // Etage, Funktion und Suche
+  await page.getByRole("radiogroup", { name: "Etage" }).getByRole("radio", { name: "KG" }).click();
+  await expect.poll(() => groupsOf(page)).toEqual(["keller"]);
+  await page
+    .getByRole("radiogroup", { name: "Etage" })
+    .getByRole("radio", { name: "Alle" })
+    .click();
+  await page.locator("select[name=fn]").selectOption("grid");
+  await expect(table.locator("tr[data-asset]")).toHaveCount(1);
+  await page.locator("select[name=fn]").selectOption("all");
+  await page.getByLabel("Gerät oder Typ suchen").fill("pump");
+  await expect(table.locator("tr[data-asset]")).toHaveCount(1);
+  await expect(table.locator("tr[data-asset=pumpe]")).toBeVisible();
+  await page.getByLabel("Gerät oder Typ suchen").fill("");
 
-  // Schalten per API: bestätigt innerhalb von 2 s
-  const started = Date.now();
-  const command = { capability: "switch@1", name: "set", args: { on: true } };
-  const response = await page.request.post(
-    `${core.url}/api/v1/devices/${plug}/commands`,
-    sameOrigin(core, command),
+  // Modus direkt in der Liste
+  await table.locator("tr[data-asset=trockner]").getByRole("radio", { name: "An" }).click();
+  await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("on");
+
+  // Reihenfolge: den ersten geregelten Verbraucher per Tastatur nach unten schieben
+  const before = await order(api);
+  await page.getByRole("button", { name: "Reihenfolge" }).click();
+  const dialog = page.getByRole("dialog", { name: "Reihenfolge der geregelten Verbraucher" });
+  const handle = dialog.locator(`li[data-id=${before[0]}] .voltgate-sort-handle`);
+  await handle.focus();
+  await handle.press("Space");
+  await handle.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await dialog.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => order(api)).toEqual([before[1], before[0]]);
+
+  // Der Name führt ins Detail
+  await table.locator("tr[data-asset=trockner]").getByRole("link", { name: "Trockner" }).click();
+  await expect(page).toHaveURL(/#\/devices\/trockner$/);
+  await expect(page.getByRole("heading", { name: "Trockner", level: 1 })).toBeVisible();
+});
+
+test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ aus", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  const api = await plant(page, core);
+  await api.put("/api/v1/addons/strategy-tariff/enabled", { enabled: true, confirm: true });
+  await page.goto(`${core.url}/#/devices/trockner`);
+  await expect(page.getByRole("heading", { name: "Trockner", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("pill")).toContainText("Smart");
+
+  // Regelung bearbeiten: Nennleistung setzen
+  const control = page.getByTestId("control");
+  await expect(control.getByTestId("priority")).toContainText("von 2");
+  await control.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: "Regelung: Trockner" });
+  await edit.getByLabel("Nennleistung").fill("1000");
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(control.getByTestId("threshold")).toContainText("W");
+  await expect(control.getByTestId("threshold")).not.toContainText("gelernt");
+
+  // Karte „Strategien“ mit der View des Strompreis-Addons
+  await expect(page.getByTestId("strategies").getByTestId("tariff-summary")).toBeVisible();
+
+  // Befehl an die Verbindung, solange Schalten erlaubt ist
+  const connection = page.getByTestId("connection");
+  await connection.getByText("Datenpunkte und Befehle").click();
+  await connection.getByRole("button", { name: "Schalten" }).click();
+  await expect(connection.getByRole("status")).toContainText("Bestätigt nach");
+
+  // Verbindung bearbeiten: Formular des Typs, Speichern über PUT
+  await connection.getByRole("button", { name: "Bearbeiten" }).click();
+  const connectionDialog = page.getByRole("dialog", { name: "Verbindung bearbeiten" });
+  await expect(connectionDialog.getByLabel("Name")).toHaveValue("Trockner");
+  await connectionDialog.getByLabel("Name").fill("Trockner-Steckdose");
+  await connectionDialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(connectionDialog).toHaveCount(0);
+  const { devices } = await api.get<{ devices: { name: string }[] }>("/api/v1/devices");
+  expect(devices.map((each) => each.name)).toContain("Trockner-Steckdose");
+
+  // „Schalten erlauben“ aus: Rückfrage, dann „Nur Messen“, Modus „Aus“, Befehle gesperrt
+  await page.getByTestId("switchable").click();
+  const confirm = page.getByRole("dialog", { name: "Schalten nicht mehr erlauben?" });
+  await confirm.getByRole("button", { name: "Nicht mehr erlauben" }).click();
+  await expect(page.getByTestId("now")).toContainText("Nur Messen.");
+  await expect(page.getByTestId("pill")).toHaveText("Nur Messen");
+  await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("off");
+  await expect(connection).toContainText("Steuernde Befehle gibt es nur mit „Schalten erlauben“.");
+  await expect(page.getByTestId("strategies")).toHaveCount(0);
+});
+
+interface AssetRow {
+  id: string;
+  device: string;
+  function: string;
+  room: string | null;
+  switchable: boolean;
+}
+
+async function assetsOf(api: VoltgateApi): Promise<AssetRow[]> {
+  return (await api.get<{ assets: AssetRow[] }>("/api/v1/assets")).assets;
+}
+
+test("Gerät hinzufügen: Simulator-Steckdose in drei Schritten", async ({ page, core }) => {
+  test.skip(isMobile(), "Schrittanzeige nur auf dem Desktop");
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  await api.setHouse({
+    floors: { count: 2, basement: true },
+    rooms: [{ name: "Keller", floor: "kg", icon: "box" }],
+  });
+  await page.goto(`${core.url}/#/devices`);
+  await page.getByRole("link", { name: "Gerät hinzufügen" }).click();
+  const dialog = addDialog(page);
+  const current = dialog.locator("voltgate-steps li[aria-current=step]");
+  await expect(current).toHaveText("1 · Gerät");
+
+  // Schritt 2: Name und Test; „Weiter“ öffnet Schritt 3 mit dem Testergebnis
+  await pickMaker(page, "Simulator", "Simulierte Steckdose");
+  await expect(current).toHaveText("2 · Verbindung");
+  await expect(page.getByLabel("Name")).toHaveValue("Simulierte Steckdose");
+  await page.getByLabel("Name").fill("Truhe");
+  await dialog.getByRole("button", { name: "Verbindung testen" }).click();
+  await expect(dialog.getByTestId("test-result")).toHaveText("Simuliertes Gerät bereit.");
+  let form = await continueToPlace(page);
+  await expect(current).toHaveText("3 · Einordnen");
+  await expect(form.getByTestId("connection-head")).toContainText(
+    "Truhe · Simuliertes Gerät bereit.",
   );
-  expect(await response.json()).toMatchObject({ confirmed: true });
-  expect(Date.now() - started).toBeLessThan(2_000);
 
-  // Detailansicht zeigt den neuen Zustand; Ausschalten über den Befehl in der UI
-  await page.locator(`li[data-device=${plug}]`).getByRole("button", { name: "Trockner" }).click();
-  const on = page.locator("[data-capability='switch@1'] [data-key=on]");
-  await expect(on).toHaveText("An");
-  await page.getByRole("button", { name: "Schalten" }).click();
-  await expect(page.getByRole("status")).toContainText("Bestätigt nach");
-  await expect(on).toHaveText("Aus");
+  // Zurück behält die Werte der Verbindung
+  await form.getByRole("button", { name: "Zurück" }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Truhe");
+  form = await continueToPlace(page);
+  await form.getByLabel("Raum").selectOption({ label: "Keller" });
+  await form.getByRole("radio", { name: "Verbraucher" }).click();
+  await form.getByRole("switch", { name: "Schalten erlauben" }).click();
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+
+  await expect(page).toHaveURL(/#\/devices\/truhe$/);
+  await expect(page.getByRole("heading", { name: "Truhe", level: 1 })).toBeVisible();
+  const truhe = (await assetsOf(api)).find((each) => each.id === "truhe");
+  expect(truhe).toMatchObject({ function: "consumer", room: "keller", switchable: true });
+});
+
+test("Gerät hinzufügen: PV-Anlage und Hausbatterie an einer Verbindung", async ({ page, core }) => {
+  await login(page, core, "/devices/new");
+  const api = voltgateApi(page, core.url);
+  await pickMaker(page, "Simulator", "Simuliertes Speichersystem");
+  await page.getByLabel("Name").fill("Wechselrichter");
+  const form = await continueToPlace(page);
+
+  const first = form.locator("[data-block='0']");
+  await first.getByLabel("Name").fill("PV-Anlage");
+  await first.getByRole("radio", { name: "Erzeuger" }).click();
+  await form.getByRole("button", { name: "Weiteres Gerät dieser Verbindung (Speicher)" }).click();
+  const second = form.locator("[data-block='1']");
+  await expect(second.getByRole("radio", { name: "Speicher" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await second.getByLabel("Name").fill("Hausbatterie");
+  await form.getByRole("button", { name: "2 Geräte anlegen" }).click();
+
+  await expect(page).toHaveURL(/#\/devices\/pv-anlage$/);
+  await expect(page.getByTestId("connection")).toContainText("Hausbatterie");
+  const assets = await assetsOf(api);
+  const pv = assets.find((each) => each.id === "pv-anlage");
+  const battery = assets.find((each) => each.id === "hausbatterie");
+  expect(pv).toMatchObject({ function: "producer" });
+  expect(battery).toMatchObject({ function: "storage", device: pv?.device });
+});
+
+test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ page, core }) => {
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  await api.setHouse({
+    floors: { count: 2, basement: true },
+    rooms: [{ name: "Keller", floor: "kg", icon: "box" }],
+  });
+  const device = await createDevice(page, core, "sim-switch", "Steckdose", { power: 150 });
+  await page.goto(`${core.url}/#/devices`);
+  const connection = page.locator(`[data-device=${device}]`);
+  await expect(connection).toContainText("Steckdose");
+  await connection.getByRole("button", { name: "Einordnen" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Einordnen: Steckdose" });
+  const form = dialog.getByTestId("asset-form");
+  await expect(form).toContainText("Kann:");
+  await form.getByLabel("Name").fill("Gefrierschrank");
+  await form.getByLabel("Raum").selectOption({ label: "Keller" });
+  await form.getByRole("radio", { name: "Verbraucher" }).click();
+  await form.getByRole("switch", { name: "Schalten erlauben" }).click();
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(page.locator("[data-asset=gefrierschrank]")).toBeVisible();
+  await expect(page.locator(`[data-device=${device}]`)).toHaveCount(0);
+  const assets = await api.get<{ assets: { id: string; room: string; switchable: boolean }[] }>(
+    "/api/v1/assets",
+  );
+  expect(assets.assets.find((each) => each.id === "gefrierschrank")).toMatchObject({
+    room: "keller",
+    switchable: true,
+  });
+});
+
+test("ohne Anmeldung: Liste und Detail ohne Admin-Aktionen und ohne Modus-Schalter", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  await plant(page, core);
+  await page.context().clearCookies();
+  await page.goto(`${core.url}/#/devices`);
+  await page.reload();
+
+  const row = page.locator("[data-asset=trockner]");
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("radio")).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /^Modus von/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Gerät hinzufügen" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reihenfolge" })).toHaveCount(0);
+
+  await page.goto(`${core.url}/#/devices/trockner`);
+  await expect(page.getByTestId("now")).toBeVisible();
+  await expect(page.getByTestId("now").getByRole("radio")).toHaveCount(0);
+  await expect(page.getByTestId("switchable").getByRole("switch")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Bearbeiten" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Gerät entfernen" })).toHaveCount(0);
+});
+
+test("mobil: Karten je Raum, Modus-Pille als Sheet, Zeile öffnet das Detail", async ({
+  page,
+  core,
+}) => {
+  test.skip(!isMobile(), "Karten nur auf dem Telefon");
+  await login(page, core, "/login");
+  const api = await plant(page, core);
+  await page.goto(`${core.url}/#/devices`);
+
+  const cellar = page.locator("voltgate-card[data-group=keller]");
+  await expect(cellar.locator("voltgate-device-row")).toHaveCount(2);
+  const dryer = cellar.locator("voltgate-device-row[data-asset=trockner]");
+  await dryer.getByRole("button", { name: /^Modus von Trockner/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Modus von Trockner" });
+  await sheet.getByRole("radio", { name: "An" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("on");
+
+  await cellar
+    .locator("voltgate-device-row[data-asset=pumpe]")
+    .click({ position: { x: 40, y: 20 } });
+  await expect(page).toHaveURL(/#\/devices\/pumpe$/);
+  await expect(page.getByTestId("now")).toContainText("Nur Messen.");
+});
+
+test("mobil: „Gerät hinzufügen“ als Vollbild-Sheet mit „Schritt n von 3“", async ({
+  page,
+  core,
+}) => {
+  test.skip(!isMobile(), "Sheet nur auf dem Telefon");
+  await login(page, core, "/devices/new");
+  const dialog = addDialog(page);
+  await expect(dialog).toHaveAttribute("full", "");
+  await expect(dialog.getByTestId("step-of")).toHaveText("Schritt 1 von 3");
+  await pickMaker(page, "Simulator", "Simulierte Steckdose");
+  await expect(dialog.getByTestId("step-of")).toHaveText("Schritt 2 von 3");
+  await dialog.getByTestId("sheet-back").click();
+  await expect(dialog.getByTestId("step-of")).toHaveText("Schritt 1 von 3");
+  await dialog.getByTestId("sheet-back").click();
+  await expect(page).toHaveURL(/#\/devices$/);
+  await expect(dialog).toHaveCount(0);
 });
 
 test.describe("im Zeitraffer", () => {
   test.use({ coreArgs: ["--time-scale", "10"] });
 
-  test("Geräte: Fehlermodus stale zeigt veraltete Werte", async ({ page, core }) => {
-    await login(page, core);
-    const id = await createDevice(page, core, "sim-house", "Haus");
-    await page.reload();
-    const item = page.locator(`li[data-device=${id}]`);
-    await expect(item.getByTestId("main-value").locator("voltgate-value")).toBeVisible();
-    await expect(item.locator("[data-quality]")).toHaveCount(0);
+  test("Gerätedetail: Fehlermodus stale zeigt veraltete Werte", async ({ page, core }) => {
+    await login(page, core, "/login");
+    const api = voltgateApi(page, core.url);
+    const house = await api.createAsset({
+      ...{ device: sim("sim-house", "Hauslast"), function: "consumer", name: "Haus" },
+    });
+    await page.goto(`${core.url}/#/devices/${house.id}`);
+    const connection = page.getByTestId("connection");
+    await connection.getByText("Datenpunkte und Befehle").click();
+    const power = connection.locator("[data-capability='meter.power@1'] [data-key=power]");
+    await expect(power.locator("voltgate-value")).toBeVisible();
+    await expect(power.locator("[data-quality]")).toHaveCount(0);
 
     const stale = sameOrigin(core, { config: { fault: "stale" } });
-    expect((await page.request.put(`${core.url}/api/v1/devices/${id}`, stale)).ok()).toBe(true);
+    const put = await page.request.put(`${core.url}/api/v1/devices/${house.device}`, stale);
+    expect(put.ok()).toBe(true);
     // 30 s ohne Meldung sind im Zeitraffer 3 s
-    await expect(item.locator("[data-quality=stale]")).toHaveText("Veraltet", { timeout: 10_000 });
+    await expect(power.locator("[data-quality=stale]")).toHaveText("Veraltet", {
+      timeout: 10_000,
+    });
   });
 });

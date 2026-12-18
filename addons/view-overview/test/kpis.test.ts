@@ -71,7 +71,7 @@ describe("kpisOf", () => {
       kpisOf(
         input([
           { ...node("netz", "grid", 5100), parent: null },
-          node("kreis", "circuit", null),
+          node("kreis", "circuit", null, { quality: null }),
           { ...node("wallbox", "consumer", 3700), parent: "kreis" },
           { ...node("auto", "consumer", 3700), parent: "wallbox" },
           node("trockner", "consumer", 0),
@@ -83,6 +83,26 @@ describe("kpisOf", () => {
       value: 5100,
       note: { params: { home: "1400 W", name: "wallbox", power: "3700 W" } },
     });
+  });
+
+  it("ein Kreis mit Zähler ist eine Ebene wie früher der Messpunkt; der Netzknoten `grid` ohne Gerät", () => {
+    const kpis = byId(
+      kpisOf(
+        input([
+          { ...node("grid", "grid", 4000), parent: null },
+          { ...node("uv", "circuit", 2500), parent: "grid" },
+          { ...node("plug", "consumer", 2000), parent: "uv" },
+          { ...node("wallbox", "consumer", 1500), parent: "grid" },
+        ]),
+        FORMAT,
+      ),
+    );
+    expect(kpis.consumption).toMatchObject({
+      value: 4000,
+      note: { params: { home: "2500 W", name: "wallbox", power: "1500 W" } },
+    });
+    const noMeter = input([{ ...node("grid", "grid", null), parent: null, quality: null }]);
+    expect(byId(kpisOf(noMeter, FORMAT)).consumption).toMatchObject({ value: null, note: null });
   });
 
   it("ohne laufende Verbraucher kein Zusatz beim Verbrauch", () => {

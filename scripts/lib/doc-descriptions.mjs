@@ -76,7 +76,7 @@ export const DESCRIPTIONS = {
     "views[].path": "Pfad der Seite unter `#/a/<addon-id>/<path>`",
     "views[].requires": "Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet",
     "views[].order": "Reihenfolge von Seiten und Karten",
-    discovery: "Geräte finden für die Inbox",
+    discovery: "Geräte finden für „Gefunden im Netzwerk“",
     "discovery.mdns": "mDNS-Service-Typen; Treffer gehen an `discover.identify`",
     "discovery.scan": "Das Addon sucht selbst (`discover.scan`)",
     settings: "Formular für die Settings des Addons",
@@ -102,7 +102,8 @@ export const DESCRIPTIONS = {
     duration: "Dauer in Sekunden",
     list: "Liste von Texten, Zahlen oder Hosts",
     deviceRef: "Geräte-ID eines Geräts mit der Capability",
-    nodeRef: "Knoten-ID im Anlagenbaum (mit `multiple` eine Liste); der Core prüft beim Speichern",
+    nodeRef:
+      "ID eines Geräts bzw. Stromkreises im abgeleiteten Anlagenbaum (mit `multiple` eine Liste); der Core prüft beim Speichern",
   },
   rpc: {
     "core.kv.get": "Wert aus dem KV-Speicher des Addons lesen (`ctx.kv.get`)",

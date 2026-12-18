@@ -1,5 +1,5 @@
 // Core mit einem Fake-Katalog als offiziellem Katalog (config.json: catalogUrl, catalogKey) für
-// Marketplace, Dialog „Gerät hinzufügen“ und Inbox
+// Marketplace und Dialog „Gerät hinzufügen“
 import {
   DEMO_RELEASES,
   FakeCatalogServer,

@@ -55,13 +55,19 @@ export function consumptionOf(live: SiteLive): number | null {
   return grid + (sumOf(live, "producer") ?? 0) + (sumOf(live, "storage") ?? 0);
 }
 
-/** Verbraucher ohne Verbraucher oder Messpunkt über sich (Stromkreise zählen nicht als Ebene) */
+/** Messpunkt bzw. Stromkreis mit Zähler (Messwert vorhanden): gemessene Ebene */
+export function isMetered(node: LiveNode): boolean {
+  if (node.type === "measurement") return true;
+  return node.type === "circuit" && node.quality !== null;
+}
+
+/** Verbraucher ohne Verbraucher oder Messung über sich (Stromkreise ohne Zähler zählen nicht als Ebene) */
 export function topConsumers(live: SiteLive): LiveNode[] {
   const byId = new Map(live.nodes.map((node) => [node.id, node]));
   const nested = (node: LiveNode): boolean => {
     const parent = node.parent === null ? undefined : byId.get(node.parent);
     if (!parent) return false;
-    return parent.type === "consumer" || parent.type === "measurement" || nested(parent);
+    return parent.type === "consumer" || isMetered(parent) || nested(parent);
   };
   return live.nodes.filter((node) => node.type === "consumer" && !nested(node));
 }

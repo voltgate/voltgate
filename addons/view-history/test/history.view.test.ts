@@ -11,7 +11,19 @@ import type { HistoryPage } from "../src/views/history.js";
 const FROM = Date.UTC(2026, 5, 1, 22);
 const totals = {
   ...{ gridImport: 1000, gridExport: 2000, pv: 6000, batteryCharge: 0, batteryDischarge: 0 },
-  ...{ consumption: 5000, consumers: {}, cost: null },
+  ...{ consumption: 5000, consumers: { wallbox: 3000, truhe: 500 }, cost: null },
+};
+
+/** Geräte und Räume: Wallbox in der Garage, Truhe im Keller */
+const HOUSE = {
+  assets: [
+    { id: "wallbox", room: "garage" },
+    { id: "truhe", room: "keller" },
+  ],
+  rooms: [
+    { id: "keller", name: "Keller" },
+    { id: "garage", name: "Garage" },
+  ],
 };
 
 function report(period: string, date: string): EnergyReport {
@@ -69,12 +81,15 @@ function context(api: ReturnType<typeof vi.fn>): ViewContext {
     locale: () => "de",
     theme: () => "light",
     timezone: () => "Europe/Berlin",
+    houseName: () => null,
     onEnvChange: () => () => undefined,
   } as ViewContext;
 }
 
-function fakeApi() {
+function fakeApi(house = HOUSE) {
   return vi.fn((path: string) => {
+    if (path === "/api/v1/assets") return Promise.resolve({ assets: house.assets });
+    if (path === "/api/v1/house") return Promise.resolve({ rooms: house.rooms });
     if (path.startsWith("/api/v1/history/energy")) {
       const period = /period=(\w+)/.exec(path)?.[1] ?? "day";
       const date = /date=([\d-]+)/.exec(path)?.[1] ?? "2026-06-02";
@@ -172,6 +187,30 @@ describe("Seite Historie", () => {
       `/api/v1/history/sessions?consumer=wallbox&from=${FROM}&to=${FROM + 86_400_000}`,
     );
     el.remove();
+  });
+
+  it("Verbrauch nach Raum: Räume absteigend und „Übrige“, ohne Räume keine Karte", async () => {
+    const { el, api } = await mount();
+    expect(api).toHaveBeenCalledWith("/api/v1/assets");
+    expect(api).toHaveBeenCalledWith("/api/v1/house");
+    const rooms = inner(el, "view-history-rooms")?.shadowRoot;
+    expect(rooms?.querySelector("voltgate-card")?.getAttribute("heading")).toBe(
+      "view-history.rooms.title",
+    );
+    const list = rooms?.querySelector("voltgate-bar-list") as
+      (HTMLElement & { items: { label: string; value: number }[] }) | null;
+    expect(list?.items).toEqual([
+      { label: "Garage", value: 3, unit: "kWh" },
+      { label: "Keller", value: 0.5, unit: "kWh" },
+      { label: "view-history.rooms.rest", value: 1.5, unit: "kWh" },
+    ]);
+    el.remove();
+
+    const empty = await mount(fakeApi({ assets: [], rooms: [] }));
+    expect(
+      inner(empty.el, "view-history-rooms")?.shadowRoot?.querySelector("voltgate-card"),
+    ).toBeNull();
+    empty.el.remove();
   });
 
   it("blättert zum Vortag und wechselt auf den Monat", async () => {

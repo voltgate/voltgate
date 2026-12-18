@@ -64,9 +64,12 @@ function setup() {
   const directives: AppliedDirective[] = [];
   const collect = vi.fn(async (): Promise<AppliedDirective[]> => directives);
   const strategies: DirectiveSource = { collect, storageTargets: () => new Set(["speicher"]) };
-  const site: Site = { version: 1, nodes: NODES };
+  const site: Site = { nodes: NODES };
   const service = new ControlService({
-    ...{ settings: new SettingsRepo(db), site: { get: () => site } as never },
+    ...{
+      settings: new SettingsRepo(db),
+      site: { get: () => site } as never,
+    },
     ...{ devices: devices as never, events: new EventHub(), clock, strategies },
     logger: createLogger({ level: "info", now: () => clock.now(), sink: { out() {}, err() {} } }),
   });

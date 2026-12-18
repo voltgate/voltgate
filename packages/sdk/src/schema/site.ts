@@ -1,4 +1,5 @@
-// Anlagenbaum: Netz als Wurzel, darunter Erzeuger, Speicher, Verbraucher, Messpunkte und Stromkreise
+// Anlagenbaum: Netz als Wurzel, darunter Erzeuger, Speicher, Verbraucher, Messpunkte und Stromkreise.
+// Der Core leitet ihn aus Geräten (`asset.ts`) und Stromkreisen (`house.ts`) ab.
 import Type, { type Static } from "typebox";
 import { CapabilityId, Quality } from "./capabilities.js";
 
@@ -48,27 +49,11 @@ export const SiteNode = Type.Object(
 );
 export type SiteNode = Static<typeof SiteNode>;
 
-/** Ganzer Baum; `version` steigt bei jedem Speichern (optimistisches Sperren) */
+/** Abgeleiteter Baum aus Geräten, Stromkreisen und Netzgrenzen (nur lesen) */
 export const Site = Type.Object({
-  version: Type.Integer({ minimum: 0 }),
-  nodes: Type.Array(SiteNode, { maxItems: 200 }),
+  nodes: Type.Array(SiteNode),
 });
 export type Site = Static<typeof Site>;
-
-/** Speichern verlangt die Version, auf der die Änderung beruht */
-export const SitePutBody = Type.Object(
-  { version: Type.Integer({ minimum: 0 }), nodes: Type.Array(SiteNode, { maxItems: 200 }) },
-  { additionalProperties: false },
-);
-export type SitePutBody = Static<typeof SitePutBody>;
-
-/** Fehler eines Knotens in `details.issues` von `site-invalid` */
-export const SiteIssue = Type.Object({
-  node: Type.String(),
-  field: Type.String(),
-  code: Type.String(),
-});
-export type SiteIssue = Static<typeof SiteIssue>;
 
 /** Aktueller Wert eines Knotens; Leistung mit Vorzeichen laut docs/capabilities.md */
 export const LiveNode = Type.Object({

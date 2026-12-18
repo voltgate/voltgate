@@ -1,8 +1,9 @@
-// Backup der Konfiguration: Anlage, Geräte, Addons (Liste und Settings), Ziele der Strategien und
-// Einstellungen (Regelung, Verbraucher, Dashboard, System, Sicherheit) als versioniertes JSON. Secrets bleiben
-// mit `secret.key` verschlüsselt. Der Import ersetzt alles in einer Transaktion; die Dienste
-// übernehmen die neue Konfiguration nach einem Neustart.
-import { HttpError } from "@voltgate/sdk/internal";
+// Backup der Konfiguration: Haus, Geräte, Verbindungen, Addons (Liste und Settings), Ziele der
+// Strategien und Einstellungen (Regelung, Verbraucher, Dashboard, System, Sicherheit) als versioniertes
+// JSON. Secrets bleiben mit `secret.key` verschlüsselt. Der Import ersetzt alles in einer Transaktion;
+// die Dienste übernehmen die neue Konfiguration nach einem Neustart. Version 1 (Anlagenbaum) wird
+// über `convertSite` umgewandelt wie bei der Migration 007.
+import { convertSite, HttpError, storedSwitchable } from "@voltgate/sdk/internal";
 import {
   CONFIG_BACKUP_FORMAT,
   CONFIG_BACKUP_VERSION,
@@ -12,7 +13,10 @@ import {
   type ConfigBackup,
   type ConfigImportResult,
 } from "@voltgate/sdk/schema";
+import { AssetRepo } from "../assets/asset-repo.js";
 import { transaction, type Database } from "../db/database.js";
+import { HouseRepo } from "../house/house-repo.js";
+import { writeConvertedSite } from "../house/migrate-site.js";
 import { SecretBox } from "../secrets/secret-box.js";
 
 /** Einstellungen im Backup; Benutzer, Sitzungen und Tokens gehören nicht dazu */
@@ -30,17 +34,26 @@ const isBackupSetting = (key: string) => BACKUP_SETTING_PREFIXES.some((p) => key
 const parse = (value: unknown) => JSON.parse(String(value)) as Record<string, unknown>;
 
 export function exportConfig(db: Database, created: number, coreVersion: string): ConfigBackup {
-  const site = db.prepare("SELECT nodes FROM site WHERE id = 1").get();
   const addons = (db.prepare("SELECT * FROM addons ORDER BY id").all() as Row[]).map((row) => ({
     ...{ id: String(row.id), version: String(row.version), enabled: Number(row.enabled) === 1 },
     settings: parse(row.settings),
   }));
   const devices = (db.prepare("SELECT * FROM devices ORDER BY id").all() as Row[]).map(deviceOf);
-  const nodes = site ? (JSON.parse(String(site.nodes)) as ConfigBackup["site"]["nodes"]) : [];
   const head = { format: CONFIG_BACKUP_FORMAT, version: CONFIG_BACKUP_VERSION } as const;
   return {
-    ...{ ...head, created, coreVersion, site: { nodes }, addons, devices },
+    ...{ ...head, created, coreVersion, house: houseOf(db), assets: new AssetRepo(db).list() },
+    ...{ addons, devices },
     ...{ strategyTargets: strategyTargetsOf(db), settings: backupSettingsOf(db) },
+  };
+}
+
+function houseOf(db: Database): NonNullable<ConfigBackup["house"]> {
+  const repo = new HouseRepo(db);
+  return {
+    floors: repo.floors(),
+    rooms: repo.rooms(),
+    circuits: repo.circuits(),
+    grid: repo.grid(),
   };
 }
 
@@ -77,7 +90,7 @@ export function previewImport(target: ImportTarget, backup: ConfigBackup): Confi
   const missing = backup.addons.filter((addon) => !installed.has(addon.id));
   const skipped = backup.devices.filter((device) => !installed.has(device.addon));
   return {
-    ...{ applied: false, restartRequired: false, nodes: backup.site.nodes.length },
+    ...{ applied: false, restartRequired: false, ...houseCounts(backup, installed) },
     devices: backup.devices.length - skipped.length,
     skippedDevices: skipped.map((d) => d.id),
     addons: backup.addons.filter((addon) => installed.has(addon.id)).map((a) => a.id),
@@ -85,6 +98,24 @@ export function previewImport(target: ImportTarget, backup: ConfigBackup): Confi
     settings: Object.keys(backup.settings).filter(isBackupSetting),
     secretsReadable: secretsReadable(backup, box),
   };
+}
+
+/** Geräte, Kreise und verworfene Einträge (Geräte bzw. Knoten ohne übernommene Verbindung) */
+function houseCounts(backup: ConfigBackup, installed: Set<string>) {
+  const deviceIds = importedDevices(backup, installed);
+  if (backup.version === 1) {
+    const converted = convertSite(backup.site?.nodes ?? [], deviceIds);
+    const dropped = converted.dropped.map((d) => d.node);
+    return { assets: converted.assets.length, circuits: converted.circuits.length, dropped };
+  }
+  const assets = backup.assets ?? [];
+  const dropped = assets.filter((a) => !deviceIds.has(a.device)).map((a) => a.id);
+  const circuits = backup.house?.circuits.length ?? 0;
+  return { assets: assets.length - dropped.length, circuits, dropped };
+}
+
+function importedDevices(backup: ConfigBackup, installed: Set<string>): Set<string> {
+  return new Set(backup.devices.filter((d) => installed.has(d.addon)).map((d) => d.id));
 }
 
 function checkVersion(backup: ConfigBackup): void {
@@ -113,32 +144,61 @@ function secretsReadable(backup: ConfigBackup, box: SecretBox): boolean {
   }
 }
 
-/** Ersetzt Anlage, Geräte (nur installierter Addons), Addon-Settings und Einstellungen */
-export function importConfig(
-  target: ImportTarget,
-  backup: ConfigBackup,
-  now: number,
-): ConfigImportResult {
+/** Ersetzt Haus, Geräte und Verbindungen (nur installierter Addons), Addon-Settings und Einstellungen */
+export function importConfig(target: ImportTarget, backup: ConfigBackup): ConfigImportResult {
   const { db } = target;
   const preview = previewImport(target, backup);
-  const installed = new Set(preview.addons);
+  // Wie die Vorschau: Addons dieser Installation, nicht nur die im Backup genannten
+  const installed = installedAddons(db);
   transaction(db, () => {
-    replaceSite(db, backup, now);
+    clearHouse(db);
     writeAddons(db, backup.addons, installed);
     db.prepare("DELETE FROM devices").run();
     writeDevices(db, backup.devices, installed);
     writeStrategyTargets(db, backup.strategyTargets ?? [], installed);
     replaceSettings(db, backup.settings);
+    writeHouse(db, backup, installed);
   });
   return { ...preview, applied: true, restartRequired: true };
 }
 
-function replaceSite(db: Database, backup: ConfigBackup, now: number): void {
-  db.prepare(
-    `INSERT INTO site (id, version, nodes, updated) VALUES (1, 1, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET version = site.version + 1, nodes = excluded.nodes,
-     updated = excluded.updated`,
-  ).run(JSON.stringify(backup.site.nodes), now);
+/** Erst Zähler-Verweise lösen, dann Geräte, Kreise, Räume und Etagen löschen */
+function clearHouse(db: Database): void {
+  db.prepare("UPDATE circuits SET meter = NULL").run();
+  for (const table of ["assets", "circuits", "rooms", "floors"])
+    db.prepare(`DELETE FROM ${table}`).run();
+  new HouseRepo(db).setGrid({});
+}
+
+/** Version 1 über `convertSite` (wie die Migration), Version 2 direkt */
+function writeHouse(db: Database, backup: ConfigBackup, installed: Set<string>): void {
+  const created = new Map(
+    backup.devices.filter((d) => installed.has(d.addon)).map((d) => [d.id, d.created]),
+  );
+  if (backup.version === 1) {
+    const converted = convertSite(backup.site?.nodes ?? [], new Set(created.keys()));
+    writeConvertedSite(db, converted, created);
+  } else writeHouseV2(db, backup, new Set(created.keys()));
+}
+
+function writeHouseV2(db: Database, backup: ConfigBackup, devices: Set<string>): void {
+  const house = new HouseRepo(db);
+  const repo = new AssetRepo(db);
+  const { floors = [], rooms = [], circuits = [], grid = {} } = backup.house ?? {};
+  for (const floor of floors) house.insertFloor(floor);
+  for (const room of rooms) house.insertRoom(room);
+  for (const circuit of circuits) house.insertCircuit({ ...circuit, meter: null });
+  const assets = (backup.assets ?? []).filter((asset) => devices.has(asset.device));
+  // Speicher immer mit Erlaubnis, sonst nur Verbraucher (wie beim Anlegen)
+  for (const asset of assets)
+    repo.insert({
+      ...asset,
+      switchable: storedSwitchable(asset.function, asset.switchable, undefined),
+    });
+  const imported = new Set(assets.map((asset) => asset.id));
+  for (const circuit of circuits.filter((c) => c.meter !== null && imported.has(c.meter)))
+    house.updateCircuit(circuit);
+  house.setGrid(grid);
 }
 
 /** Nur installierte Addons */
@@ -149,7 +209,7 @@ function writeAddons(db: Database, addons: readonly BackupAddon[], installed: Se
   }
 }
 
-/** Nur Geräte installierter Addons */
+/** Nur Verbindungen installierter Addons */
 function writeDevices(
   db: Database,
   devices: readonly BackupDevice[],

@@ -18,12 +18,19 @@ export {
   type IconShape,
 } from "./icons.js";
 export { iconParts, VoltgateIcon } from "./voltgate-icon.js";
+export { VoltgateIconPicker, type IconOption } from "./voltgate-icon-picker.js";
 export { VoltgateKpi, type KpiVariant } from "./voltgate-kpi.js";
 export { VoltgateChart, chartConfig, type ChartInput, type ChartSeries } from "./voltgate-chart.js";
 export { VoltgateModeSwitch, type ModeOption } from "./voltgate-mode-switch.js";
 export { VoltgatePageHeader } from "./voltgate-page-header.js";
+export { PHASE_WARN, VoltgatePhaseBars } from "./voltgate-phase-bars.js";
+export { VoltgateBarList, type BarItem } from "./voltgate-bar-list.js";
+export { VoltgateLockNote } from "./voltgate-lock-note.js";
+export { VoltgateOptionTiles, type TileOption } from "./voltgate-option-tiles.js";
 export { VoltgateSearch } from "./voltgate-search.js";
 export { VoltgateSortableList, type ReorderDetail } from "./voltgate-sortable-list.js";
+export { VoltgateStepper } from "./voltgate-stepper.js";
+export { VoltgateSteps } from "./voltgate-steps.js";
 export { VoltgateStrategyTarget } from "./voltgate-strategy-target.js";
 export { VoltgateTabs, type TabLink } from "./voltgate-tabs.js";
 export { tableStyles } from "./table-styles.js";

@@ -53,7 +53,9 @@ test("ohne Anmeldung: nur „Betrieb“, Benutzerblock mit „Anmelden“", asyn
   if (isMobile()) await navLink(page, "Mehr").click();
   await expect(page.getByText("Nicht angemeldet").filter({ visible: true })).toBeVisible();
   await expect(page.getByText("Verwaltung", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Geräte" })).toHaveCount(0);
+  // „Geräte“ gehört zu „Betrieb“ und ist auch ohne Anmeldung da
+  await expect(navLink(page, "Geräte")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Haus", exact: true })).toHaveCount(0);
   const signIn = page
     .getByRole("link", { name: "Anmelden", exact: true })
     .filter({ visible: true });
@@ -74,7 +76,7 @@ test("unbekannte Routen und Pflicht-Views unter #/a/ führen zur Übersicht", as
   await page.goto(`${core.url}/#/`);
   await expect(page).toHaveURL(/#\/overview$/);
   // Die Reiter stehen erst fest, wenn die Views geladen sind
-  await expect(navLink(page, "Verbraucher")).toBeVisible();
+  await expect(navLink(page, "Geräte")).toBeVisible();
   await navLink(page, "Verlauf").click();
   await expect(page).toHaveURL(/#\/history$/);
   await expect(page.getByRole("heading", { name: "Verlauf", level: 1 })).toBeVisible();
@@ -84,15 +86,17 @@ test("mobil: vier Reiter und „Mehr“ mit „Verwaltung“ für den Admin", as
   test.skip(!isMobile(), "Reiter nur auf dem Telefon");
   await login(page, core, "/login");
   const tabs = page.getByRole("navigation", { name: "Reiter" }).getByRole("link");
-  await expect(tabs).toHaveText(["Übersicht", "Verbraucher", "Verlauf", "Mehr"]);
+  await expect(tabs).toHaveText(["Übersicht", "Geräte", "Verlauf", "Mehr"]);
   await expect(page.getByRole("navigation", { name: "Navigation" })).toBeHidden();
 
   await navLink(page, "Mehr").click();
   await expect(page.getByRole("heading", { name: "Mehr", level: 1 })).toBeVisible();
   const main = page.getByRole("main");
   await expect(main.getByText("Verwaltung", { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Anlage" })).toBeVisible();
-  await main.getByRole("link", { name: "Geräte" }).click();
+  await expect(main.getByRole("link", { name: "Haus", exact: true })).toBeVisible();
+  // „Geräte“ ist ein Reiter und steht nicht mehr unter „Verwaltung“
+  await expect(main.getByRole("link", { name: "Geräte" })).toHaveCount(0);
+  await navLink(page, "Geräte").click();
   await expect(page).toHaveURL(/#\/devices$/);
   await expect(page.getByRole("heading", { name: "Geräte", level: 1 })).toBeVisible();
 });

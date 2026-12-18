@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import type { SiteNode } from "@voltgate/sdk/schema";
+import type { AssetFunction } from "@voltgate/sdk/schema";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import { createAsset, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 /** Sonniger Junitag, 11 Uhr Ortszeit; 1 s echte Zeit = 1 min Core-Zeit */
@@ -26,15 +26,7 @@ function apiOf(page: Page, core: StartedCore) {
   };
 }
 
-const node = (id: string, type: SiteNode["type"], device: string, capability: string) => ({
-  id,
-  type,
-  name: id,
-  parent: type === "grid" ? null : "netz",
-  device,
-  capability,
-  settings: {},
-});
+const sim = (type: string, name: string, config = {}) => ({ type, name, config });
 
 /**
  * Netz, PV (3 kWp), Haus und zwei Steckdosen: Trockner 1000 W (Prio 1), Pumpe 2500 W (Prio 2,
@@ -42,25 +34,20 @@ const node = (id: string, type: SiteNode["type"], device: string, capability: st
  */
 async function plant(page: Page, core: StartedCore) {
   const api = apiOf(page, core);
+  const asset = async (device: ReturnType<typeof sim>, fn: AssetFunction, switchable = false) =>
+    (await createAsset(page, core, device, { function: fn, switchable })).device;
   const ids = {
-    grid: await createDevice(page, core, "sim-grid", "Netzzähler"),
-    pv: await createDevice(page, core, "sim-pv", "Dach", { kwp: 3 }),
-    house: await createDevice(page, core, "sim-house", "Hauslast"),
-    dryer: await createDevice(page, core, "sim-switch", "Trockner", { power: 1000 }),
-    pump: await createDevice(page, core, "sim-switch", "Pumpe", { power: 2500, manual: true }),
+    // Der Banner bei Ausfall nennt die Verbindung
+    grid: await asset(sim("sim-grid", "Netzzähler"), "grid"),
+    pv: await asset(sim("sim-pv", "PV", { kwp: 3 }), "producer"),
+    house: await asset(sim("sim-house", "Haus"), "consumer"),
+    dryer: await asset(sim("sim-switch", "Trockner", { power: 1000 }), "consumer", true),
+    pump: await asset(sim("sim-switch", "Pumpe", { power: 2500, manual: true }), "consumer", true),
   };
-  const nodes = [
-    node("netz", "grid", ids.grid, "meter.power@1"),
-    node("pv", "producer", ids.pv, "meter.power@1"),
-    node("haus", "consumer", ids.house, "meter.power@1"),
-    node("trockner", "consumer", ids.dryer, "switch@1"),
-    node("pumpe", "consumer", ids.pump, "switch@1"),
-  ];
-  await api.put("/api/v1/site", { version: 0, nodes });
   await api.put("/api/v1/consumers/trockner", { settings: { nominalPower: 1000 } });
   await api.put("/api/v1/consumers/pumpe", { settings: { nominalPower: 2500 } });
   await api.put("/api/v1/consumers/order", { order: ["trockner", "pumpe"] });
-  return { api, ids, nodes };
+  return { api, ids };
 }
 
 async function switchOn(api: Api, device: string): Promise<unknown> {
@@ -80,7 +67,7 @@ async function charger(api: Api, device: string): Promise<Record<string, unknown
 
 test("Regelung: Prioritäten nach Überschuss, Wallbox regelt den Strom", async ({ page, core }) => {
   await login(page, core, "/login");
-  const { api, ids, nodes } = await plant(page, core);
+  const { api, ids } = await plant(page, core);
   await api.put("/api/v1/control/settings", { dryRun: false });
 
   // ~1,7 kW Überschuss: Prio 1 (1000 W) geht an, Prio 2 (2500 W) wartet
@@ -98,10 +85,9 @@ test("Regelung: Prioritäten nach Überschuss, Wallbox regelt den Strom", async 
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 15_000 }).toBe(true);
 
   // Wallbox mit niedrigster Priorität: Strom zwischen minCurrent und maxCurrent
-  const wallbox = await createDevice(page, core, "sim-charger", "Wallbox");
-  const site = await api.get<{ version: number }>("/api/v1/site");
-  const withCharger = [...nodes, node("wallbox", "consumer", wallbox, "charger@1")];
-  await api.put("/api/v1/site", { version: site.version, nodes: withCharger });
+  const box = sim("sim-charger", "Wallbox");
+  const wallbox = (await createAsset(page, core, box, { function: "consumer", switchable: true }))
+    .device;
   await api.put(`/api/v1/devices/${ids.pv}`, { config: { kwp: 16 } });
   await expect
     .poll(async () => (await charger(api, wallbox)).enabled, { timeout: 15_000 })
@@ -111,18 +97,15 @@ test("Regelung: Prioritäten nach Überschuss, Wallbox regelt den Strom", async 
   expect(current).toBeLessThanOrEqual(16);
 });
 
-test("Regelung: Modus-Umschalter in der Verbraucher-Seite und Entscheidungs-Log", async ({
-  page,
-  core,
-}) => {
+test("Regelung: Modus-Umschalter im Gerätedetail und Entscheidungs-Log", async ({ page, core }) => {
   await login(page, core, "/login");
   const { api, ids } = await plant(page, core);
   await api.put("/api/v1/control/settings", { dryRun: false });
   // Erst den Überschuss-Einschaltvorgang abwarten; „An“ für die Pumpe verbraucht ihn sonst
   await expect.poll(() => switchOn(api, ids.dryer), { timeout: 15_000 }).toBe(true);
 
-  await page.getByRole("navigation").getByRole("link", { name: "Verbraucher" }).click();
-  const pump = page.locator("[data-consumer=pumpe]");
+  await page.goto(`${core.url}/#/devices/pumpe`);
+  const pump = page.getByTestId("now");
   await expect(pump.getByTestId("reason")).toContainText("Wartet auf Überschuss");
   await pump.getByRole("radio", { name: "An" }).click();
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 10_000 }).toBe(true);
@@ -195,8 +178,8 @@ test("Regelung: Handschaltung am Gerät mit Ablauf und „Jetzt Smart“", async
   await api.put("/api/v1/control/settings", { dryRun: false });
   await expect.poll(() => switchOn(api, ids.dryer), { timeout: 15_000 }).toBe(true);
 
-  await page.getByRole("navigation").getByRole("link", { name: "Verbraucher" }).click();
-  const pump = page.locator("[data-consumer=pumpe]");
+  await page.goto(`${core.url}/#/devices/pumpe`);
+  const pump = page.getByTestId("now");
   await expect(pump.getByTestId("reason")).toContainText("Wartet auf Überschuss");
   await api.post(`/api/v1/addons/simulator/routes/switch/${ids.pump}`, { on: true });
   const manual = pump.getByTestId("manual");

@@ -13,7 +13,7 @@ Browser / Home Assistant / Skripte
 │   Watchdog, Backoff, resourceLimits             (optional runtime "process" → Sidecar über stdio) │
 │                                                                                                   │
 │ Geräte-Registry (Capabilities, Datenpunkte + Qualität, Befehle + Bestätigung)  ◄── Discovery (mDNS)│
-│ Anlagenbaum (grid → producer/storage/consumer/measurement/circuit)                                │
+│ Haus (Etagen, Räume, Stromkreise, Netz) + Geräte → Anlagenbaum (abgeleitet, nur lesbar)           │
 │ Regelzyklus 10 s: Einlesen → Prozessabbild → Strategien → Verteilen → Sicherheit → Schreiben      │
 │                   └─ Entscheidungs-Log (24 h RAM) · dry-run                                       │
 │ Historie: RAM-Puffer → history.db (1 min / 15 min / Tag) · Sitzungen → voltgate.db                    │
@@ -46,26 +46,33 @@ Geräte und Dienste der Addons, z. B. LG ESS (HTTPS), Tibber (GraphQL, Pulse Bri
 - Der Katalog selbst liegt im Repo `voltgate-catalog` (YAML je Addon, `check.mjs`, `build-index.mjs`, GitHub Pages). Die Einträge der offiziellen Addons erzeugt `voltgate-addon release` (`releaseAddons` aus `@voltgate/cli`) in den beiden Repos, die Addons enthalten (siehe „Repositories“).
 - Den Manifest-Auszug im Index bildet `catalogExcerpt(manifest, files)` (`@voltgate/sdk/internal`), genutzt vom Katalog-Repo und vom Fake-Katalog der Tests: Felder für Suche und Plan, dazu `devices` (Gerätetypen ohne Config), `discovery.mdns` und je Sprache die Texte des Addons und seiner Gerätetypen (`texts.<lang>.devices`). Diese Felder sind optional, und alle Objekte des Index erlauben zusätzliche Felder; so lesen ältere Cores neue Indizes und neue Cores alte.
 - `GET /api/v1/marketplace/device-types` (`core/src/catalog/device-types.ts`) liefert die Gerätetypen nicht installierter, kompatibler Addons (Kanal `stable`, bei gleicher Id der offizielle Katalog) für den Dialog „Gerät hinzufügen“, dazu die Fehler nicht erreichbarer Kataloge. Ein Katalog ohne Public Key gilt als nicht eingerichtet und erscheint dort nicht. Die Route ist von `GET /api/v1/device-types` (installierte Addons) getrennt, damit ein langsamer Katalog die Geräteseite nicht aufhält. Die Shell installiert über `marketplace-install.ts`, das auch die Marketplace-Seite nutzt.
-- Discovery mit Vorschlägen (`core/src/devices/discovery.ts`, reine Teile in `discovery-suggestions.ts`): Eine mDNS-Suche fragt alle Service-Typen auf einmal ab: die der laufenden Addons, die installierter, inaktiver Addons und die der Katalog-Angebote (`MarketplaceService.discoveryOffers()`, nur aus dem Cache, ohne Netzabruf). Treffer für einen Typ, den ein laufendes Addon bedient, gehen an dessen `discover.identify`; der Eintrag trägt dann `service` (Typ und Name des Dienstes). Für die übrigen Treffer entsteht je passendem Addon ein Vorschlag (`suggestions`: `install` bzw. `enable`). `discover.identify` läuft also erst nach Installation bzw. Aktivierung. Der Core sucht neu, wenn sich die laufenden Addons mit Discovery ändern (`AddonManager.onChanged`) oder die Kataloge andere mDNS-Typen anbieten (`MarketplaceService.onIndexesLoaded`); während einer Suche folgt höchstens eine weitere, und `POST /api/v1/discovery/scan` wartet auf sie. Die Shell sucht nach „Addon installieren“ bzw. „Addon aktivieren“ neu und öffnet den Eintrag mit demselben Addon und Dienst im Dialog „Gerät hinzufügen“.
+- Discovery mit Vorschlägen (`core/src/devices/discovery.ts`, reine Teile in `discovery-suggestions.ts`): Eine mDNS-Suche fragt alle Service-Typen auf einmal ab: die der laufenden Addons, die installierter, inaktiver Addons und die der Katalog-Angebote (`MarketplaceService.discoveryOffers()`, nur aus dem Cache, ohne Netzabruf). Treffer für einen Typ, den ein laufendes Addon bedient, gehen an dessen `discover.identify`; der Eintrag trägt dann `service` (Typ und Name des Dienstes). Für die übrigen Treffer entsteht je passendem Addon ein Vorschlag (`suggestions`: `install` bzw. `enable`). `discover.identify` läuft also erst nach Installation bzw. Aktivierung. Der Core sucht neu, wenn sich die laufenden Addons mit Discovery ändern (`AddonManager.onChanged`) oder die Kataloge andere mDNS-Typen anbieten (`MarketplaceService.onIndexesLoaded`); während einer Suche folgt höchstens eine weitere, und `POST /api/v1/discovery/scan` wartet auf sie. Die Shell sucht nach „Addon installieren“ bzw. „Addon aktivieren“ neu und übernimmt den Eintrag mit demselben Addon und Dienst in Schritt 2 von „Gerät hinzufügen“. Erst der letzte Schritt legt Verbindung und Geräte zusammen an (`POST /api/v1/assets` mit neuer Verbindung).
+
+## Anlagenmodell
+
+- Eine **Verbindung** (`devices`, `/api/v1/devices`) ist eine Instanz eines Gerätetyps eines Addons und liefert Datenpunkte. An ihr hängen ein oder mehrere **Geräte** (`assets`, `/api/v1/assets`) mit Funktion (Netz, Erzeuger, Speicher, Verbraucher, Messpunkt, Dienst), Raum, Stromkreis und „Schalten erlauben“. Jede Capability einer Verbindung gehört höchstens einem Gerät (`reservedCapabilities` in `@voltgate/sdk/internal`).
+- Das **Haus** (`/api/v1/house`) hat Etagen, Räume, Stromkreise (mit Eltern, Grenzen und einem Messpunkt als Zähler) und Netzgrenzen.
+- `site/derive.ts` leitet daraus rein den Anlagenbaum (`SiteNode[]`) ab: Netz-Gerät bzw. der Knoten `grid` als Wurzel mit den Netzgrenzen, darunter Stromkreise und Geräte; Dienste und Zähler sind keine eigenen Knoten. Ein Verbraucher ohne Erlaubnis erscheint mit `meter.power@1` (Art `meter`). `SiteService` rechnet neu, wenn sich Haus, Geräte oder Addons ändern, und veröffentlicht `site`. Regelung, Energiefluss und Historie arbeiten auf diesem Baum wie früher auf dem gespeicherten.
+- Steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`, `battery.control@1`) prüft `AssetService.guardCommand` vor dem Senden, für API und Regelung gleich (409 `switching-not-allowed`).
 
 ## Regelzyklus
 
 `control/cycle.ts` läuft alle `cycleInterval` Sekunden (Standard 10):
 
 1. `readInputs` liest die Datenpunkte mit Qualität und Alterung.
-2. `buildImage` baut das Prozessabbild aus Anlagenbaum, Netz, PV, Batterie und Verbrauchern.
+2. `buildImage` baut das Prozessabbild aus dem abgeleiteten Anlagenbaum (siehe „Anlagenmodell“), Netz, PV, Batterie und Verbrauchern.
 3. `collectDirectives` (`control/strategies.ts`) ruft `strategy.evaluate` aller aktiven Strategien parallel mit einem schreibgeschützten Abbild auf (Timeout 2 s). Gültige Vorgaben werden pro Ziel und Gruppe (Verbraucher bzw. Speicher) nach der Reihenfolge `control.strategyOrder` arbitriert. Fällt eine Strategie aus, fehlen nur ihre Vorgaben.
 4. `allocate` verteilt den Überschuss nach Priorität, unter den Grenzen der Stromkreise und Phasen. Vorgaben (`force-on`, `force-off`, `min-power`) gelten nur im Modus Smart. Die Modi An und Aus gehen immer vor.
 5. `applySafety` prüft Netzausfall, Startphase und nicht erreichbare Geräte. Danach entscheidet `battery.ts` den Modus der Speicher, die Ziel einer Strategie sind (Vorgabe oder `normal`).
-6. `write` schaltet, außer bei dry-run und Handschaltung. Befehle gelten erst als ausgeführt, wenn das Gerät den neuen Zustand meldet.
+6. `write` schaltet, außer bei dry-run und Handschaltung, und Verbraucher nur mit „Schalten erlauben“ (Speicher immer). Befehle gelten erst als ausgeführt, wenn das Gerät den neuen Zustand meldet.
 
 Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
 
 ## Speicher
 
-- `voltgate.db`: Einstellungen, Admin, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Geräte, Anlagenbaum, Sitzungen.
+- `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Admin, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.
 - `history.db`: Messreihen mit 1 min, 15 min und Tag. Nach jedem Zyklus kommt ein Sample in einen 24-h-Ringpuffer im RAM. Der Writer schreibt alle `historyFlushInterval` in einer Transaktion, um die SD-Karte zu schonen.
-- Beide Datenbanken laufen im WAL-Modus. Migrationen sind nummeriert. Eine Datenbank mit einem neueren Schema als dem höchsten bekannten bricht den Start ab („Datenbank stammt von einer neueren Version“).
+- Beide Datenbanken laufen im WAL-Modus. Migrationen sind nummeriert; eine Migration kann nach ihrem SQL in derselben Transaktion `up(db)` ausführen und Hinweise fürs Log liefern (007 wandelt so den alten Baum um). Eine Datenbank mit einem neueren Schema als dem höchsten bekannten bricht den Start ab („Datenbank stammt von einer neueren Version“).
 
 ## Repositories
 
@@ -97,7 +104,7 @@ voltgate-catalog/    addons/<id>.yaml ◄── voltgate-addon release (aus beid
 /var/lib/voltgate-update/          Status des Updaters (root), request/ (root:voltgate 1730), installed.deb
 ```
 
-Das Paket ist herstellerneutral: `app/addons` enthält die vier Views (aktiv) und die drei Strategien (inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`. `view-overview` und `view-history` sind Pflicht (`REQUIRED_ADDONS` in `@voltgate/sdk/internal`): Der Core aktiviert sie beim Start, falls sie deaktiviert sind, und lehnt Deaktivieren und Entfernen mit 409 `addon-required` ab. Die Shell zeigt sie unter den festen Routen `#/overview` und `#/history`. Geräte-Addons kommen aus dem Marketplace. Eine Installation, die Geräte-Addons noch aus einem älteren Paket hat (Quelle `bundled`), behält sie bei Updates mit ihrem Zustand und bekommt neue Versionen aus dem Katalog. Der Simulator wird nur für Entwicklung und Tests nach `packages/core/dist/dev-addons` gebaut (Core-Argument `--bundled-addons-dir`) und nicht ins Paket kopiert.
+Das Paket ist herstellerneutral: `app/addons` enthält die zwei Views (aktiv) und die drei Strategien (inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`. `view-overview` und `view-history` sind Pflicht (`REQUIRED_ADDONS` in `@voltgate/sdk/internal`): Der Core aktiviert sie beim Start, falls sie deaktiviert sind, und lehnt Deaktivieren und Entfernen mit 409 `addon-required` ab. Die Shell zeigt sie unter den festen Routen `#/overview` und `#/history`. Geräte-Addons kommen aus dem Marketplace. Eine Installation, die Geräte-Addons noch aus einem älteren Paket hat (Quelle `bundled`), behält sie bei Updates mit ihrem Zustand und bekommt neue Versionen aus dem Katalog. Der Simulator wird nur für Entwicklung und Tests nach `packages/core/dist/dev-addons` gebaut (Core-Argument `--bundled-addons-dir`) und nicht ins Paket kopiert.
 
 Dazu kommen `release.json` mit `{version, api, publishedAt, notes, assets: [{name, arch, sha256, size}]}` und `release.json.minisig`.
 

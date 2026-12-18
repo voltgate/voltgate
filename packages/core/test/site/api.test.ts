@@ -46,59 +46,40 @@ async function adminCore(file: Record<string, unknown> = {}) {
   return { core: c, api, install };
 }
 
-function node(
-  id: string,
-  type: SiteNode["type"],
-  parent: string | null,
-  extra: Partial<SiteNode> = {},
-): SiteNode {
-  return { id, type, name: id, parent, settings: {}, ...extra };
-}
-
 describe("Anlage über die API", () => {
-  it("speichert mit Version, meldet Konflikte und Fehler pro Knoten", async () => {
+  it("liefert den abgeleiteten Baum nur lesend", async () => {
     const { api } = await adminCore();
-    await api("POST", "/api/v1/devices", {
-      addon: "simulator",
-      type: "sim-grid",
-      name: "Netz",
-      config: {},
+    expect((await api("GET", "/api/v1/site")).json()).toEqual({ nodes: [] });
+    const asset = (type: string, name: string, fn: string) => ({
+      device: { addon: "simulator", type, name, config: {} },
+      assets: [{ function: fn, name }],
     });
-    const nodes = [node("netz", "grid", null, { device: "netz", capability: "meter.power@1" })];
-    expect((await api("GET", "/api/v1/site")).json()).toEqual({ version: 0, nodes: [] });
-    const saved = await api("PUT", "/api/v1/site", { version: 0, nodes });
-    expect(saved.statusCode, saved.body).toBe(200);
-    expect(saved.json().version).toBe(1);
-    const stale = await api("PUT", "/api/v1/site", { version: 0, nodes });
-    expect(stale.statusCode).toBe(409);
-    expect(stale.json()).toMatchObject({ code: "site-conflict", details: { version: 1 } });
-    const invalid = await api("PUT", "/api/v1/site", {
-      version: 1,
-      nodes: [
-        ...nodes,
-        node("pv", "producer", "netz", { device: "fehlt", capability: "meter.power@1" }),
-      ],
+    expect(
+      (await api("POST", "/api/v1/assets", asset("sim-grid", "Netz", "grid"))).statusCode,
+    ).toBe(201);
+    await api("POST", "/api/v1/assets", asset("sim-pv", "PV", "producer"));
+    await api("POST", "/api/v1/house/circuits", {
+      ...{ name: "Garage", parent: null, maxCurrent: 16, maxPower: null, meter: null },
     });
-    expect(invalid.statusCode).toBe(422);
-    expect(invalid.json()).toMatchObject({
-      code: "site-invalid",
-      details: { issues: [{ node: "pv", field: "device", code: "device-unknown" }] },
-    });
+    const nodes = (await api("GET", "/api/v1/site")).json<{ nodes: SiteNode[] }>().nodes;
+    expect(nodes.map((n) => [n.id, n.type, n.parent, n.capability ?? null])).toEqual([
+      ["netz", "grid", null, "meter.power@1"],
+      ["pv", "producer", "netz", "meter.power@1"],
+      ["garage", "circuit", "netz", null],
+    ]);
+    expect(nodes[2]?.settings).toEqual({ maxCurrent: 16 });
+    expect((await api("PUT", "/api/v1/site", { nodes })).statusCode).toBe(404);
   });
 
   it("liefert site.live mit Werten aus dem Simulator und Hausverbrauch", async () => {
     const { api, core: c } = await adminCore();
-    for (const [type, name] of [
-      ["sim-grid", "Netz"],
-      ["sim-pv", "PV"],
-      ["sim-house", "Haus"],
-    ])
-      await api("POST", "/api/v1/devices", { addon: "simulator", type, name, config: {} });
-    const nodes = [
-      node("netz", "grid", null, { device: "netz", capability: "meter.power@1" }),
-      node("pv", "producer", "netz", { device: "pv", capability: "meter.power@1" }),
-    ];
-    await api("PUT", "/api/v1/site", { version: 0, nodes });
+    for (const [type, name, fn] of [
+      ["sim-grid", "Netz", "grid"],
+      ["sim-pv", "PV", "producer"],
+    ] as const) {
+      const device = { addon: "simulator", type, name, config: {} };
+      await api("POST", "/api/v1/assets", { device, assets: [{ function: fn, name }] });
+    }
     const events: SiteLive[] = [];
     const unsubscribe = c.ctx.events.subscribe("site.live", (p) => void events.push(p as SiteLive));
     await waitFor(() => {
@@ -185,13 +166,13 @@ describe("Views und statische Dateien", () => {
 
 describe("Import Map", () => {
   it("enthält geteilte Module und aktive Addons und steht vor allen Skripten", () => {
-    const map = importMap([{ id: "view-site", version: "1.2.0" }], "0.6.0");
+    const map = importMap([{ id: "solar-page", version: "1.2.0" }], "0.6.0");
     expect(map.imports).toEqual({
       lit: "/vendor/0.6.0/lit/index.js",
       "lit/": "/vendor/0.6.0/lit/",
       "@voltgate/ui": "/vendor/0.6.0/voltgate-ui.js",
       "@voltgate/sdk/view": "/vendor/0.6.0/voltgate-sdk-view.js",
-      "addon:view-site/": "/addons/view-site/1.2.0/",
+      "addon:solar-page/": "/addons/solar-page/1.2.0/",
     });
     const html = injectImportMap('<head><script type="module" src="/a.js"></script></head>', {
       imports: { x: "</script>" },

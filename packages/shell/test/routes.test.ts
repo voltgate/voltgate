@@ -24,10 +24,23 @@ describe("resolveRoute", () => {
     expect(resolveRoute("/addons/installed")).toEqual({ kind: "addon", id: "installed" });
   });
 
+  it("führt die Reiter der Seite Haus; ohne Reiter zum Standort", () => {
+    expect(resolveRoute("/house")).toEqual({ kind: "redirect", to: "/house/location" });
+    expect(resolveRoute("/house/location")).toEqual({ kind: "house", tab: "location" });
+    expect(resolveRoute("/house/rooms")).toEqual({ kind: "house", tab: "rooms" });
+    expect(resolveRoute("/house/keller")).toEqual({ kind: "redirect", to: "/overview" });
+  });
+
+  it("öffnet ein Gerät unter /devices/<id> und den Dialog unter /devices/new", () => {
+    expect(resolveRoute("/devices/heizstab")).toEqual({ kind: "device", id: "heizstab" });
+    expect(resolveRoute("/devices/3em-1")).toEqual({ kind: "device", id: "3em-1" });
+    expect(resolveRoute("/devices/new")).toEqual({ kind: "device-new" });
+  });
+
   it("öffnet Seiten anderer Addons unter /a/<addon>/<pfad>", () => {
-    expect(resolveRoute("/a/view-site")).toEqual({
+    expect(resolveRoute("/a/solar-page")).toEqual({
       kind: "addon-page",
-      addon: "view-site",
+      addon: "solar-page",
       path: "",
     });
     expect(resolveRoute("/a/strategy-plan/detail")).toEqual({
@@ -54,10 +67,12 @@ describe("resolveRoute", () => {
       "/settings/unknown",
       "/addons/Bad",
       "/addons/shelly/x",
-      "/devices/x",
+      "/devices/X",
+      "/devices/a/b",
+      "/devices/",
       "/a/Bad",
     ])
       expect(resolveRoute(path), path).toEqual(home);
-    expect(resolveRoute("/a/view-site", ["view-site"])).toEqual(home);
+    expect(resolveRoute("/a/solar-page", ["solar-page"])).toEqual(home);
   });
 });

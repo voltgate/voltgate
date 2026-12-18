@@ -41,6 +41,7 @@
     "sim-grid": "Simulated grid meter",
     "sim-pv": "Simulated PV system",
     "sim-battery": "Simulated battery",
+    "sim-ess": "Simulated storage system",
     "sim-charger": "Simulated wallbox",
     "sim-switch": "Simulated smart plug",
     "sim-house": "Simulated house consumption",
@@ -57,6 +58,7 @@
     "fault": "Unknown fault mode (none, stale, timeout)"
   },
   "typeHelp": {
+    "sim-ess": "Inverter with PV and battery on one connection",
     "sim-tariff": "Quarter-hourly prices for today and tomorrow from a daily profile",
     "sim-forecast": "Hourly PV forecast for today and tomorrow from the scenario (weather and PV power), with an adjustable error"
   }

@@ -1,0 +1,130 @@
+// Modell des Dialogs „Gerät hinzufügen“ ohne DOM: Schritte (Gerät → Verbindung → Einordnen),
+// Übernahme eines Fundes, Hersteller aus den installierten Gerätetypen, Fehler je Block
+import type {
+  DeviceCreateBody,
+  DeviceTestResult,
+  DeviceTypeInfo,
+  DiscoveryEntry,
+} from "@voltgate/sdk/schema";
+
+export type AddStep = 0 | 1 | 2;
+
+/** Gewählter Typ mit Vorbelegung (aus einem Fund, sonst leer) */
+export interface Choice {
+  type: DeviceTypeInfo;
+  name: string;
+  values: Record<string, unknown>;
+  /** Adresse des Fundes für den Kopf in Schritt 3 */
+  host?: string;
+  /** Erfolgreicher Test der aktuellen Werte (beim Zurückgehen aus Schritt 3) */
+  result?: DeviceTestResult;
+}
+
+/** Geprüfte Verbindung aus Schritt 2 */
+export interface Draft {
+  body: DeviceCreateBody;
+  provides: string[];
+  result: DeviceTestResult;
+  host?: string;
+}
+
+export interface AddState {
+  step: AddStep;
+  choice?: Choice;
+  draft?: Draft;
+}
+
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** Typ wählen; ein Fund liefert Name, Config und Adresse */
+export function choiceOf(
+  type: DeviceTypeInfo,
+  translate: Translate,
+  entry?: DiscoveryEntry,
+): Choice {
+  if (!entry) return { type, name: translate(type.name), values: {} };
+  return { type, name: entry.name, values: entry.config, host: entry.host };
+}
+
+export function pick(choice: Choice): AddState {
+  return { step: 1, choice };
+}
+
+/** Schritt 2 ist erst nach einem erfolgreichen Test fertig */
+export function connect(state: AddState, draft: Draft): AddState {
+  if (!state.choice || !draft.result.ok) return state;
+  return { step: 2, choice: state.choice, draft };
+}
+
+/** Einen Schritt zurück; aus Schritt 3 bleiben Name, Werte und Test der Verbindung erhalten */
+export function back(state: AddState): AddState {
+  if (state.step === 2 && state.choice && state.draft) {
+    const { body, result } = state.draft;
+    const choice = { ...state.choice, name: body.name, values: body.config, result };
+    return { step: 1, choice };
+  }
+  return { step: 0 };
+}
+
+/** „Weiter“ in Schritt 2: erst testen, mit erfolgreichem Test weiter */
+export function nextAction(result: DeviceTestResult | undefined): "test" | "next" {
+  return result?.ok === true ? "next" : "test";
+}
+
+/** Gerätetypen eines installierten Addons (Liste „Hersteller“) */
+export interface Maker {
+  addon: string;
+  name: string;
+  types: DeviceTypeInfo[];
+  /** Typnamen, durch Komma getrennt */
+  summary: string;
+  icon: string;
+}
+
+/** Hersteller nach Name; `addonName` liefert den übersetzten Namen des Addons */
+export function makersOf(
+  types: readonly DeviceTypeInfo[],
+  addonName: (addon: string) => string,
+  translate: Translate,
+): Maker[] {
+  const byAddon = new Map<string, DeviceTypeInfo[]>();
+  for (const type of types) byAddon.set(type.addon, [...(byAddon.get(type.addon) ?? []), type]);
+  const makers = [...byAddon].map(([addon, list]) => ({
+    ...{ addon, name: addonName(addon), types: list },
+    ...{ summary: list.map((type) => translate(type.name)).join(", "), icon: makerIcon(list) },
+  }));
+  return makers.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Symbol nach dem, was die Typen können: Wallbox, Speicher, Schalter, Zähler, sonst Dienst */
+const MAKER_ICONS: [string, string][] = [
+  ["charger@1", "car"],
+  ["battery@1", "battery"],
+  ["switch@1", "plug"],
+  ["meter.power@1", "gauge"],
+];
+
+export function makerIcon(types: readonly DeviceTypeInfo[]): string {
+  const provides = new Set(types.flatMap((type) => type.provides));
+  return MAKER_ICONS.find(([capability]) => provides.has(capability))?.[1] ?? "tag";
+}
+
+/** Ausschnitt eines Blocks in Schritt 3, an dem ein Fehler hängen kann */
+export interface BlockRef {
+  fn: string;
+  room: string;
+  circuit: string;
+}
+
+/** Block, zu dem ein Fehler von `POST /api/v1/assets` gehört, sonst `-1` (Fehler unter allen) */
+export function blockOfError(
+  blocks: readonly BlockRef[],
+  code: string,
+  details: Record<string, unknown>,
+): number {
+  const find = (test: (block: BlockRef) => boolean) => blocks.findIndex(test);
+  if (code === "room-not-found") return find((block) => block.room === details.id);
+  if (code === "circuit-not-found") return find((block) => block.circuit === details.id);
+  if (typeof details.function === "string") return find((block) => block.fn === details.function);
+  return -1;
+}

@@ -50,10 +50,10 @@ async function copyShell() {
 // dist/dev-addons (inaktiv; startet mit dem ersten Gerät).
 const BUNDLED = {
   addons: [
-    ...["view-overview", "view-consumers", "view-site", "view-history"],
+    ...["view-overview", "view-history"],
     ...["strategy-tariff", "strategy-battery", "strategy-plan"],
   ],
-  enabled: ["view-overview", "view-consumers", "view-site", "view-history"],
+  enabled: ["view-overview", "view-history"],
   devOnly: ["simulator"],
 };
 

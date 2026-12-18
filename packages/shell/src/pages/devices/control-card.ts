@@ -1,0 +1,239 @@
+// Karte „Regelung“ im Gerätedetail. Verbraucher: Priorität („Nr. 2 von 7“, „Reihenfolge ändern“ →
+// `voltgate-order`), Einschalten ab, Mindestlaufzeit, Ohne Messwerte, Handschaltung und Grenzen auf
+// dem Pfad; „Bearbeiten“ (Admin) mit den Regelparametern. Speicher: nur „Vorrang bis Ladestand“.
+import type {
+  Asset,
+  AssetUpdateBody,
+  ConsumerDetail,
+  ConsumerStatus,
+  SettingValues,
+} from "@voltgate/sdk/schema";
+import { formatValue, type FormErrors, type VoltgateForm } from "@voltgate/ui";
+import { html, LitElement, nothing } from "lit";
+import { api, type ApiError } from "../../api.js";
+import { cardStyles } from "../../card-styles.js";
+import { errorText, guarded } from "../../errors.js";
+import { store, StoreController, t } from "../../store.js";
+import { pageStyles } from "../../styles.js";
+import { formValues, settingsSchema, switchOnThreshold } from "./consumer-model.js";
+import { durationText } from "./device-model.js";
+import { controlledConsumers } from "./order-dialog.js";
+
+const NS = "shell.devices.control";
+
+function watts(value: number): string {
+  const formatted = formatValue(value, "W", store.i18n.locale);
+  return `${formatted.number} ${formatted.unit}`;
+}
+
+export class DeviceControlCard extends LitElement {
+  static override properties = {
+    asset: { attribute: false },
+    consumer: { attribute: false },
+    consumers: { attribute: false },
+    settings: { state: true },
+    editing: { state: true },
+    errors: { state: true },
+    error: { state: true },
+  };
+  static override styles = [pageStyles, cardStyles];
+  declare asset: Asset;
+  declare consumer: ConsumerStatus | undefined;
+  declare consumers: ConsumerStatus[];
+  declare settings: SettingValues | undefined;
+  declare editing: boolean;
+  declare errors: FormErrors;
+  declare error: string;
+
+  constructor() {
+    super();
+    new StoreController(this);
+    Object.assign(this, {
+      consumers: [],
+      settings: undefined,
+      editing: false,
+      errors: {},
+      error: "",
+    });
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.asset.function === "consumer") void this.loadSettings();
+  }
+
+  private admin(): boolean {
+    return store.info?.session.scope === "admin";
+  }
+
+  override render() {
+    const storage = this.asset.function === "storage";
+    return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="control">
+      ${
+        this.admin()
+          ? html`<voltgate-button
+              slot="actions"
+              size="sm"
+              icon="edit"
+              @click=${() => (this.editing = true)}
+              >${t(`${NS}.edit`)}</voltgate-button
+            >`
+          : nothing
+      }
+      ${storage ? this.renderStorage() : this.renderConsumer()}
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${this.editing ? this.renderEdit(storage) : nothing}
+    </voltgate-card>`;
+  }
+
+  private renderStorage() {
+    const soc = this.asset.settings.priorityUntilSoc;
+    return html`<dl class="dl">
+      <dt>${t(`${NS}.priorityUntilSoc`)}</dt>
+      <dd>${typeof soc === "number" ? `${soc} %` : "–"}</dd>
+    </dl>`;
+  }
+
+  private renderConsumer() {
+    const consumer = this.consumer;
+    const settings = this.settings;
+    if (!consumer || !settings) return html`<p class="hint">${t("shell.loading")}</p>`;
+    return html`<dl class="dl">
+      ${this.renderPriority(consumer)}
+      <dt>${t(`${NS}.threshold`)}</dt>
+      <dd data-testid="threshold">${this.thresholdText(consumer, settings)}</dd>
+      <dt>${t(`${NS}.minRuntime`)}</dt>
+      <dd>${durationText(Number(settings.minRuntime ?? 0))}</dd>
+      <dt>${t(`${NS}.safeState`)}</dt>
+      <dd>${t(`core.control.option.safeState.${String(settings.safeState ?? "off")}`)}</dd>
+      <dt>${t(`${NS}.onManual`)}</dt>
+      <dd>${this.manualPolicyText(settings)}</dd>
+      ${this.renderCircuits(consumer)}
+    </dl>`;
+  }
+
+  private renderCircuits(consumer: ConsumerStatus) {
+    if (consumer.circuits.length === 0) return nothing;
+    return html`<dt>${t(`${NS}.circuits`)}</dt>
+      <dd data-testid="circuits">${consumer.circuits.join(", ")}</dd>`;
+  }
+
+  /** „Nr. 2 von 7“ unter den geregelten Verbrauchern, für den Admin mit „Reihenfolge ändern“ */
+  private renderPriority(consumer: ConsumerStatus) {
+    const controlled = controlledConsumers(this.consumers);
+    const index = controlled.findIndex((each) => each.id === consumer.id);
+    if (index < 0) return nothing;
+    const order = () =>
+      this.dispatchEvent(new CustomEvent("voltgate-order", { bubbles: true, composed: true }));
+    return html`<dt>${t(`${NS}.priority`)}</dt>
+      <dd data-testid="priority">
+        ${t(`${NS}.priorityValue`, { n: index + 1, count: controlled.length })}
+        ${
+          this.admin()
+            ? html`<voltgate-button variant="link" size="sm" @click=${order}
+                >${t(`${NS}.changeOrder`)}</voltgate-button
+              >`
+            : nothing
+        }
+      </dd>`;
+  }
+
+  private thresholdText(consumer: ConsumerStatus, settings: SettingValues): string {
+    if (consumer.kind === "charger") return "–";
+    const threshold = switchOnThreshold(settings, consumer.learnedPower);
+    if (threshold === null) return t(`${NS}.unknown`);
+    const learned = typeof settings.nominalPower !== "number";
+    return learned ? t(`${NS}.learned`, { power: watts(threshold) }) : watts(threshold);
+  }
+
+  private manualPolicyText(settings: SettingValues): string {
+    const policy = String(settings.onManual ?? "expire");
+    const text = t(`core.control.option.onManual.${policy}`);
+    if (policy !== "expire") return text;
+    return `${text} · ${t(`${NS}.until`, { time: String(settings.expireAt ?? "00:00") })}`;
+  }
+
+  private renderEdit(storage: boolean) {
+    return html`<voltgate-dialog
+      open
+      width="560"
+      heading=${t(`${NS}.editTitle`, { name: this.asset.name })}
+      @voltgate-close=${() => (this.editing = false)}
+    >
+      ${storage ? this.renderStorageForm() : this.renderConsumerForm()}
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      <voltgate-button slot="actions" variant="primary" @click=${this.save}
+        >${t(`${NS}.save`)}</voltgate-button
+      >
+    </voltgate-dialog>`;
+  }
+
+  private renderConsumerForm() {
+    if (!this.consumer || !this.settings) return nothing;
+    return html`<voltgate-form
+      .schema=${settingsSchema(this.consumer.kind)}
+      .values=${formValues(this.consumer.kind, this.settings)}
+      .errors=${this.errors}
+      .t=${t}
+    ></voltgate-form>`;
+  }
+
+  private renderStorageForm() {
+    const soc = this.asset.settings.priorityUntilSoc;
+    return html`<label
+        >${t(`${NS}.priorityUntilSoc`)}
+        <input
+          name="priorityUntilSoc"
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+          .value=${typeof soc === "number" ? String(soc) : ""}
+      /></label>
+      <p class="hint">${t(`${NS}.priorityUntilSocHelp`)}</p>`;
+  }
+
+  private readonly save = () =>
+    this.asset.function === "storage" ? this.saveStorage() : this.saveConsumer();
+
+  private async saveConsumer(): Promise<void> {
+    const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
+    if (!form?.validate()) return;
+    try {
+      const body = { settings: form.value };
+      const detail = await api<ConsumerDetail>(this.path(), { method: "PUT", body });
+      Object.assign(this, { settings: detail.settings, errors: {}, editing: false, error: "" });
+    } catch (err) {
+      const { code, details } = err as Partial<ApiError>;
+      if (code === "settings-invalid") this.errors = (details?.fields ?? {}) as FormErrors;
+      this.error = errorText(err);
+    }
+  }
+
+  /** „Vorrang bis Ladestand“ in den Settings des Speichers; alle anderen Felder bleiben */
+  private saveStorage(): Promise<void> {
+    return guarded(this, async () => {
+      const input = this.renderRoot.querySelector<HTMLInputElement>("input[name=priorityUntilSoc]");
+      const soc = Number(input?.value ?? "");
+      const { function: fn, name, icon, room, circuit } = this.asset;
+      const settings = { ...this.asset.settings, priorityUntilSoc: soc };
+      const body: AssetUpdateBody = { function: fn, name, room, circuit, settings };
+      if (icon !== null) body.icon = icon as AssetUpdateBody["icon"];
+      await api(`/api/v1/assets/${this.asset.id}`, { method: "PUT", body });
+      this.editing = false;
+      this.dispatchEvent(new Event("voltgate-devices-changed", { bubbles: true, composed: true }));
+    });
+  }
+
+  private path(): string {
+    return `/api/v1/consumers/${this.asset.id}`;
+  }
+
+  private loadSettings(): Promise<void> {
+    return guarded(this, async () => {
+      this.settings = (await api<ConsumerDetail>(this.path())).settings;
+    });
+  }
+}
+
+customElements.define("voltgate-device-control-card", DeviceControlCard);

@@ -1,8 +1,8 @@
-import type { SiteNode } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildImage } from "../../src/control/process-image.js";
 import {
   HELLO_DIST,
+  seedHouse,
   setupAdmin,
   startTestCore,
   waitFor,
@@ -37,7 +37,7 @@ async function setup() {
   });
   await api("PUT", "/api/v1/addons/hello-worker/enabled", { enabled: true, confirm: true });
   await waitFor(() => core!.ctx.addons.host.isRunning("hello-worker"));
-  for (const name of ["Heizstab", "Pumpe"]) {
+  for (const name of ["Heizstab", "Pumpe", "Speicher"]) {
     const created = await api("POST", "/api/v1/devices", {
       addon: "hello-worker",
       type: "hello-switch",
@@ -46,17 +46,15 @@ async function setup() {
     });
     expect(created.statusCode, created.body).toBe(201);
   }
-  const node = (id: string, type: SiteNode["type"], device?: string) => ({
-    ...{ id, type, name: id, parent: type === "grid" ? null : "netz", settings: {} },
-    ...(device ? { device, capability: "switch@1" } : {}),
-  });
-  const nodes = [
-    node("netz", "grid"),
-    node("heizstab", "consumer", "heizstab"),
-    node("pumpe", "consumer", "pumpe"),
-    node("speicher", "storage"),
-  ];
-  expect((await api("PUT", "/api/v1/site", { version: 0, nodes })).statusCode).toBe(200);
+  seedHouse(
+    core,
+    [
+      { id: "heizstab", device: "heizstab", function: "consumer", switchable: true },
+      { id: "pumpe", device: "pumpe", function: "consumer", switchable: true },
+      { id: "speicher", device: "speicher", function: "storage", switchable: true },
+    ],
+    { grid: { maxPower: 11000 } },
+  );
   return { api, core };
 }
 
@@ -66,7 +64,9 @@ function collect(core: TestCore) {
   const read = (device: string, capability: string) =>
     core.ctx.devices.datapoints.entries({ device, capability });
   const image = buildImage(nodes, read, core.clock.now());
-  return core.ctx.strategies.collect({ nodes, image, consumers: [], dryRun: true });
+  return core.ctx.strategies.collect({
+    ...{ nodes, image, consumers: [], dryRun: true },
+  });
 }
 
 describe("Strategien-API", () => {
@@ -110,7 +110,8 @@ describe("Strategien-API", () => {
       config: { partner: ["pumpe"] },
     });
     expect(saved.json()).toMatchObject({ enabled: true, config: { partner: ["pumpe"] } });
-    expect((await api("GET", `${TARGET}/netz`)).json()).toMatchObject({
+    // Netzknoten (aus den Netzgrenzen) ist kein Ziel der Strategie
+    expect((await api("GET", `${TARGET}/grid`)).json()).toMatchObject({
       code: "strategy-target-invalid",
     });
     expect((await api("GET", "/api/v1/strategies")).json().strategies[0].enabledTargets).toEqual([

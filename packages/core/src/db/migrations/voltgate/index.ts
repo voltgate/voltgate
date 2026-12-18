@@ -6,6 +6,8 @@ import devices from "./003_devices.sql?raw";
 import site from "./004_site.sql?raw";
 import strategies from "./005_strategies.sql?raw";
 import catalogs from "./006_catalogs.sql?raw";
+import houseAssets from "./007_house_assets.sql?raw";
+import { migrateSite } from "../../../house/migrate-site.js";
 
 export const VOLTGATE_MIGRATIONS: Migration[] = [
   { version: 1, name: "001_init", sql: init },
@@ -14,4 +16,5 @@ export const VOLTGATE_MIGRATIONS: Migration[] = [
   { version: 4, name: "004_site", sql: site },
   { version: 5, name: "005_strategies", sql: strategies },
   { version: 6, name: "006_catalogs", sql: catalogs },
+  { version: 7, name: "007_house_assets", sql: houseAssets, up: migrateSite },
 ];

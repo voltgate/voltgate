@@ -91,7 +91,9 @@ test("Pflicht-Views: ohne Schalter und ohne Entfernen", async ({ page, core }) =
   const row = page.locator("tr[data-addon=view-overview]");
   await expect(row.getByText("fester Bestandteil")).toBeVisible();
   await expect(row.getByRole("switch")).toHaveCount(0);
-  await expect(page.locator("tr[data-addon=view-site]").getByRole("switch")).toBeChecked();
+  await expect(
+    page.locator("tr[data-addon=strategy-tariff]").getByRole("switch"),
+  ).not.toBeChecked();
 
   await row.getByRole("link", { name: "Einstellungen" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Übersicht");

@@ -1,331 +1,373 @@
-// Geräte (#/devices, nur Admin): Liste mit Capabilities, Zustand und Hauptwert (live über WS `datapoints`),
-// dazu Anlegen (auch mit Gerätetypen aus dem Marketplace), Bearbeiten und die Detailansicht.
-// Nach Anlegen, Ändern und Löschen meldet die Seite `voltgate-devices-changed` (Zähler der Navigation).
+// Geräte (`#/devices`, ab Stufe `read`): Seitenkopf mit Kopfzahlen, „Reihenfolge“ und „Gerät
+// hinzufügen“ (Admin), Banner der Discovery (Admin), Filter nach Etage, Funktion und Suche, Gruppen
+// nach Raum (Tabelle bzw. Karten). `#/devices/new` öffnet darüber den Dialog „Gerät hinzufügen“.
+// Live über `site.live`, `consumers` und `datapoints`.
 import type {
+  Asset,
+  AssetList,
   CapabilityDef,
   CapabilityList,
+  ConsumerList,
+  ConsumerStatus,
   DatapointList,
   DeviceInfo,
   DeviceList,
   DeviceTypeInfo,
   DeviceTypeList,
-  DiscoveryEntry,
-  MarketplaceCatalogError,
-  MarketplaceDeviceType,
-  MarketplaceDeviceTypeList,
+  HouseInfo,
+  LiveNode,
+  SiteLive,
+  StrategyInfo,
+  StrategyList,
 } from "@voltgate/sdk/schema";
-import type { DeviceOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { cardStyles } from "../../card-styles.js";
+import type { ConfirmDialog } from "../../confirm-dialog.js";
+import { guarded } from "../../errors.js";
+import { WideController } from "../../media.js";
+import { RouteController } from "../../router.js";
+import { NEW_DEVICE_PATH } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { currentTheme, EnvController } from "../../view-context.js";
-import { subscribe } from "../../ws.js";
-import "../login.js";
-import "./device-detail.js";
-import "./device-inbox.js";
-import "./device-editor.js";
-import type { InboxAdd } from "./device-inbox.js";
+import { afterSnapshot, subscribe } from "../../ws.js";
+import "../../confirm-dialog.js";
+import "./add-dialog.js";
+import "./asset-form.js";
+import "./device-groups.js";
+import type { DeviceLookups } from "./device-groups.js";
+import { DatapointCache, datapointDef, mainEntry, valuePlain } from "./device-view.js";
+import "./discovery-banner.js";
 import {
-  capabilityName,
-  datapointDef,
-  DatapointCache,
-  mainEntry,
-  qualityBadge,
-  STATE_VARIANT,
-  valueTemplate,
-} from "./device-view.js";
+  filterGroups,
+  floorOptions,
+  groupAssets,
+  headline,
+  headlineText,
+  NO_FILTER,
+  type ListFilter,
+} from "./list-model.js";
+import "./order-dialog.js";
+import { typeNameOf } from "./type-name.js";
 
-type View =
-  | { kind: "list" }
-  | { kind: "add"; preset?: DiscoveryEntry }
-  | { kind: "edit" | "detail"; id: string };
+/** Ereignisse der Gruppen zu einer Verbindung */
+type DeviceEvent = CustomEvent<{ device: DeviceInfo }>;
+
+const LIST_STYLES = css`
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .filters voltgate-search {
+    flex: 1;
+    min-width: 180px;
+  }
+  .filters select {
+    width: auto;
+  }
+`;
 
 export class DevicesPage extends LitElement {
   static override properties = {
+    assets: { state: true },
+    house: { state: true },
     devices: { state: true },
     types: { state: true },
     capabilities: { state: true },
-    offers: { state: true },
-    offerErrors: { state: true },
-    offersError: { state: true },
-    view: { state: true },
+    strategies: { state: true },
+    consumers: { state: true },
+    live: { state: true },
+    filter: { state: true },
+    ordering: { state: true },
+    assigning: { state: true },
     error: { state: true },
   };
-  static override styles = [
-    pageStyles,
-    css`
-      ul.devices {
-        list-style: none;
-        padding: 0;
-        margin: 0 0 var(--voltgate-space-4);
-        display: grid;
-        gap: var(--voltgate-space-3);
-      }
-      ul.devices > li + li {
-        border-top: 1px solid var(--voltgate-color-border);
-        padding-top: var(--voltgate-space-3);
-      }
-      .head,
-      .chips,
-      .value {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--voltgate-space-2);
-      }
-      .chips {
-        margin: var(--voltgate-space-2) 0;
-      }
-      .value {
-        font-size: var(--voltgate-font-size-lg);
-      }
-      button.name {
-        font: inherit;
-        font-weight: 600;
-        padding: 0;
-        border: 0;
-        background: none;
-        color: var(--voltgate-color-primary);
-        cursor: pointer;
-        text-align: left;
-      }
-    `,
-  ];
+  static override styles = [pageStyles, cardStyles, LIST_STYLES];
+  declare assets: Asset[];
+  declare house: HouseInfo | undefined;
   declare devices: DeviceInfo[];
   declare types: DeviceTypeInfo[];
   declare capabilities: CapabilityDef[];
-  declare offers: MarketplaceDeviceType[];
-  declare offerErrors: MarketplaceCatalogError[];
-  /** Fehler der Anfrage nach Marketplace-Typen (nur als Hinweis) */
-  declare offersError: string;
-  declare view: View;
+  declare strategies: StrategyInfo[];
+  declare consumers: ConsumerStatus[];
+  declare live: LiveNode[];
+  declare filter: ListFilter;
+  declare ordering: boolean;
+  /** Verbindung im Dialog „Einordnen“ */
+  declare assigning: DeviceInfo | null;
   declare error: string;
+  private readonly route = new RouteController(this);
+  private readonly media = new WideController(this);
   private readonly cache = new DatapointCache();
-  private unsubscribe: (() => void) | undefined;
+  private unsubscribe: (() => void)[] = [];
 
   constructor() {
     super();
     new StoreController(this);
     new EnvController(this);
-    this.devices = [];
-    this.types = [];
-    this.capabilities = [];
-    this.offers = [];
-    this.offerErrors = [];
-    this.offersError = "";
-    this.view = { kind: "list" };
-    this.error = "";
+    Object.assign(this, { assets: [], house: undefined, devices: [], types: [], capabilities: [] });
+    Object.assign(this, { strategies: [], consumers: [], live: [], filter: NO_FILTER });
+    Object.assign(this, { ordering: false, assigning: null, error: "" });
+    this.addEventListener("voltgate-devices-changed", () => void this.load());
+    this.addEventListener("voltgate-assign", (e) => this.openAssign(e as DeviceEvent));
+    this.addEventListener(
+      "voltgate-remove-connection",
+      (e) => void this.removeConnection(e as DeviceEvent),
+    );
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
-    this.unsubscribe = subscribe("datapoints", (payload) =>
-      this.applyValues(payload as DatapointList),
-    );
+    this.unsubscribe = [
+      // Geräte oder Haus geändert (auch von anderswo): Liste neu laden
+      subscribe(
+        "site",
+        afterSnapshot(() => void this.load()),
+      ),
+      subscribe("site.live", (p) => (this.live = (p as SiteLive).nodes)),
+      subscribe("consumers", (p) => (this.consumers = (p as ConsumerList).consumers)),
+      subscribe("datapoints", (p) => {
+        this.cache.apply((p as DatapointList).datapoints);
+        this.requestUpdate();
+      }),
+    ];
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.unsubscribe?.();
+    for (const stop of this.unsubscribe) stop();
+  }
+
+  private admin(): boolean {
+    return store.info?.session.scope === "admin";
   }
 
   override render() {
-    if (store.info?.session.scope !== "admin")
-      return html`<voltgate-login-page></voltgate-login-page>`;
+    const adding = this.admin() && this.route.path === NEW_DEVICE_PATH;
     return html`${this.renderHeader()}
       <div class="stack">
-        ${this.renderView()}
+        ${this.admin() ? html`<voltgate-discovery-banner></voltgate-discovery-banner>` : nothing}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      </div>`;
+        <voltgate-card>${this.renderFilters()} ${this.renderGroups()}</voltgate-card>
+      </div>
+      ${adding ? html`<voltgate-add-dialog></voltgate-add-dialog>` : nothing} ${this.renderOrder()}
+      ${this.renderAssign()}
+      <voltgate-confirm-dialog></voltgate-confirm-dialog>`;
   }
 
   private renderHeader() {
-    const canAdd = this.types.length > 0 || this.offers.length > 0;
-    const add = html`<voltgate-button
-      slot="actions"
-      variant="primary"
-      icon="plus"
-      ?disabled=${!canAdd}
-      @click=${() => (this.view = { kind: "add" })}
-      >${t("shell.devices.add")}</voltgate-button
-    >`;
-    return html`<voltgate-page-header heading=${t("shell.nav.devices")} theme=${currentTheme()}>
-      ${this.view.kind === "list" ? add : nothing}
+    return html`<voltgate-page-header
+      heading=${t("shell.nav.devices")}
+      subtitle=${headlineText(headline(this.assets), t)}
+      theme=${currentTheme()}
+    >
+      ${this.admin() ? this.renderActions() : nothing}
     </voltgate-page-header>`;
   }
 
-  private renderView() {
-    const view = this.view;
-    if (view.kind === "add" || view.kind === "edit") {
-      return html`<voltgate-device-editor
-        .types=${this.types}
-        .offers=${this.offers}
-        .offerErrors=${this.offerErrors}
-        .device=${view.kind === "edit" ? this.find(view.id) : undefined}
-        .preset=${view.kind === "add" ? view.preset : undefined}
-        .deviceOptions=${this.deviceOptions()}
-        @saved=${(event: CustomEvent<DeviceInfo>) => this.saved(event.detail)}
-        @installed=${() => void this.load()}
-        @close=${() => this.back(view)}
-      ></voltgate-device-editor>`;
-    }
-    const device = view.kind === "detail" ? this.find(view.id) : undefined;
-    return device ? this.renderDetail(device) : this.renderList();
+  private renderActions() {
+    return html`<voltgate-button
+        slot="actions"
+        icon="sort"
+        collapse
+        @click=${() => (this.ordering = true)}
+        >${t("shell.devices.order")}</voltgate-button
+      >
+      <voltgate-button
+        slot="actions"
+        variant="primary"
+        icon="plus"
+        collapse
+        href="#${NEW_DEVICE_PATH}"
+        >${t("shell.devices.add.title")}</voltgate-button
+      >`;
   }
 
-  private renderDetail(device: DeviceInfo) {
-    return html`<voltgate-device-detail
-      .device=${device}
-      .typeName=${this.typeName(device)}
-      .entries=${this.cache.forDevice(device.id)}
-      .capabilities=${this.capabilities}
-      @edit=${() => (this.view = { kind: "edit", id: device.id })}
-      @changed=${this.changed}
-      @close=${() => (this.view = { kind: "list" })}
-    ></voltgate-device-detail>`;
-  }
-
-  private renderList() {
-    return html`<voltgate-device-inbox
-        .types=${this.types}
-        @add=${(event: CustomEvent<InboxAdd>) => void this.addFromInbox(event.detail)}
-      ></voltgate-device-inbox>
-      ${this.renderDevices()}`;
-  }
-
-  private renderDevices() {
-    const canAdd = this.types.length > 0 || this.offers.length > 0;
-    return html`<voltgate-card heading=${t("shell.devices.title")}>
-      ${
-        this.devices.length === 0
-          ? html`<p class="hint">${t("shell.devices.empty")}</p>`
-          : html`<ul class="devices">
-              ${this.devices.map((device) => this.renderDevice(device))}
-            </ul>`
-      }
-      ${canAdd ? nothing : html`<p class="hint">${t("shell.devices.noTypes")}</p>`}
-      ${this.renderOffersError()}
-    </voltgate-card>`;
-  }
-
-  private renderOffersError() {
-    if (!this.offersError) return nothing;
-    return html`<p class="hint" role="note">
-      ${t("shell.devices.offer.failed", { error: this.offersError })}
-    </p>`;
-  }
-
-  private renderDevice(device: DeviceInfo) {
-    const open = () => (this.view = { kind: "detail", id: device.id });
-    return html`<li data-device=${device.id}>
-      <div class="head">
-        <button class="name" @click=${open}>${device.name}</button>
-        <span class="hint">${this.typeName(device)}</span>
-        <voltgate-badge variant=${STATE_VARIANT[device.status.state]} data-testid="state"
-          >${t(`core.device.state.${device.status.state}`)}</voltgate-badge
-        >
-      </div>
-      <div class="chips">
-        ${device.provides.map(
-          (id) => html`<voltgate-badge>${capabilityName(this.capabilities, id)}</voltgate-badge>`,
-        )}
-      </div>
-      ${this.renderMainValue(device)}
-    </li>`;
-  }
-
-  private renderMainValue(device: DeviceInfo) {
-    const entry = mainEntry(this.cache.forDevice(device.id));
-    if (!entry) return html`<p class="hint">${t("shell.devices.noValues")}</p>`;
-    return html`<div class="value" data-testid="main-value">
-      ${valueTemplate(entry, datapointDef(this.capabilities, entry))} ${qualityBadge(entry.quality)}
+  private renderFilters() {
+    const house = this.house;
+    const options = floorOptions(house?.floors ?? [], house?.rooms ?? [], this.assets, t);
+    return html`<div class="filters">
+      ${this.media.wide ? this.renderFloorSwitch(options) : this.renderFloorChips(options)}
+      ${this.renderFunctionSelect()}
+      <voltgate-search
+        label=${t("shell.devices.filter.search")}
+        placeholder=${t("shell.devices.filter.search")}
+        .value=${this.filter.query}
+        @input=${(e: Event) => this.setFilter({ query: (e.target as HTMLInputElement).value })}
+      ></voltgate-search>
+      ${this.media.wide ? html`<span class="hint">${t("shell.devices.filter.grouped")}</span>` : nothing}
     </div>`;
   }
 
-  private find(id: string): DeviceInfo | undefined {
-    return this.devices.find((device) => device.id === id);
+  private renderFloorSwitch(options: { value: string; label: string }[]) {
+    return html`<voltgate-mode-switch
+      size="sm"
+      label=${t("shell.devices.filter.floor")}
+      .options=${options}
+      .value=${this.filter.floor}
+      @voltgate-change=${(e: CustomEvent<{ value: string }>) => this.setFilter({ floor: e.detail.value })}
+    ></voltgate-mode-switch>`;
   }
 
-  private typeName(device: DeviceInfo): string {
-    const type = this.types.find(
-      (each) => each.addon === device.addon && each.type === device.type,
+  private renderFloorChips(options: { value: string; label: string }[]) {
+    return html`<div class="chips" role="group" aria-label=${t("shell.devices.filter.floor")}>
+      ${options.map(
+        (option) =>
+          html`<voltgate-chip
+            ?selected=${option.value === this.filter.floor}
+            @click=${() => this.setFilter({ floor: option.value })}
+            >${option.label}</voltgate-chip
+          >`,
+      )}
+    </div>`;
+  }
+
+  private renderFunctionSelect() {
+    const fns = ["consumer", "producer", "storage", "measurement", "grid", "service"];
+    return html`<select
+      name="fn"
+      aria-label=${t("shell.devices.filter.fn")}
+      @change=${(e: Event) => this.setFilter({ fn: (e.target as HTMLSelectElement).value })}
+    >
+      <option value="all" ?selected=${this.filter.fn === "all"}>
+        ${t("shell.devices.filter.fnAll")}
+      </option>
+      ${fns.map(
+        (fn) =>
+          html`<option value=${fn} ?selected=${fn === this.filter.fn}>
+            ${t(`shell.devices.fn.${fn}`)}
+          </option>`,
+      )}
+    </select>`;
+  }
+
+  private renderGroups() {
+    const house = this.house;
+    if (!house) return html`<p class="hint">${t("shell.loading")}</p>`;
+    const all = groupAssets(this.assets, house.rooms, house.floors, this.devices);
+    if (all.length === 0) return html`<p class="hint">${t("shell.devices.filter.none")}</p>`;
+    const groups = filterGroups(all, this.filter, (id) => this.typeName(id));
+    if (groups.length === 0) return html`<p class="hint">${t("shell.devices.filter.empty")}</p>`;
+    return html`<voltgate-device-groups
+      .groups=${groups}
+      .lookups=${this.lookups()}
+      .wide=${this.media.wide}
+    ></voltgate-device-groups>`;
+  }
+
+  private lookups(): DeviceLookups {
+    return {
+      consumers: new Map(this.consumers.map((each) => [each.id, each])),
+      live: new Map(this.live.map((node) => [node.id, node])),
+      devices: new Map(this.devices.map((device) => [device.id, device])),
+      strategies: this.strategies,
+      scope: store.info?.session.scope ?? null,
+      typeName: (id) => this.typeName(id),
+      serviceValue: (id) => this.serviceValue(id),
+    };
+  }
+
+  private typeName(deviceId: string): string {
+    return typeNameOf(
+      this.devices.find((device) => device.id === deviceId),
+      this.types,
     );
-    return type ? t(type.name) : device.type;
   }
 
-  /** Auswahl für `deviceRef` in Gerätekonfigurationen */
-  private deviceOptions(): DeviceOption[] {
-    return this.devices.map((device) => ({
-      value: device.id,
-      label: device.name,
-      provides: device.provides,
-    }));
+  /** Hauptwert eines Dienstes aus den Datenpunkten (z. B. Strompreis) */
+  private serviceValue(deviceId: string): string {
+    const entry = mainEntry(this.cache.forDevice(deviceId));
+    return entry ? valuePlain(entry, datapointDef(this.capabilities, entry)) : "–";
   }
 
-  private saved(device: DeviceInfo): void {
-    this.view = { kind: "detail", id: device.id };
+  private renderOrder() {
+    return html`<voltgate-order-dialog
+      .consumers=${this.consumers}
+      ?open=${this.ordering}
+      @voltgate-close=${() => (this.ordering = false)}
+    ></voltgate-order-dialog>`;
+  }
+
+  private renderAssign() {
+    const device = this.assigning;
+    if (!device || !this.house) return nothing;
+    return html`<voltgate-dialog
+      open
+      width="640"
+      heading=${t("shell.devices.form.title", { name: device.name })}
+      @voltgate-close=${() => (this.assigning = null)}
+    >
+      <voltgate-asset-form
+        .device=${device}
+        .assets=${this.assets}
+        .rooms=${this.house.rooms}
+        .floors=${this.house.floors}
+        .circuits=${this.house.circuits}
+        .capabilities=${this.capabilities}
+        @voltgate-assets-created=${this.assigned}
+      ></voltgate-asset-form>
+    </voltgate-dialog>`;
+  }
+
+  private setFilter(patch: Partial<ListFilter>): void {
+    this.filter = { ...this.filter, ...patch };
+  }
+
+  private openAssign(event: DeviceEvent): void {
+    this.assigning = event.detail.device;
+  }
+
+  private readonly assigned = () => {
+    this.assigning = null;
     this.changed();
-  }
-
-  /** Neu laden und die Shell informieren (es gibt kein WS-Thema für Geräte) */
-  private readonly changed = () => {
-    void this.load();
-    this.dispatchEvent(new Event("voltgate-devices-changed", { bubbles: true, composed: true }));
   };
 
-  private back(view: View): void {
-    this.view = view.kind === "edit" ? { kind: "detail", id: view.id } : { kind: "list" };
+  /** Verbindung ohne Gerät entfernen (`DELETE /api/v1/devices/:id`) nach Rückfrage */
+  private async removeConnection(event: DeviceEvent): Promise<void> {
+    const { device } = event.detail;
+    const confirmed = await this.confirm().ask({
+      heading: t("shell.devices.removeConnectionTitle", { name: device.name }),
+      body: html`<p>${t("shell.devices.removeConnectionIntro")}</p>`,
+      confirm: t("shell.devices.removeConnection"),
+      danger: true,
+    });
+    if (!confirmed) return;
+    await guarded(this, async () => {
+      await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
+      this.changed();
+    });
   }
 
-  /** Neue Werte übernehmen; ändert sich die Qualität, kann sich auch der Gerätezustand ändern */
-  private applyValues(list: DatapointList): void {
-    if (this.cache.apply(list.datapoints)) void this.loadDevices();
-    this.requestUpdate();
+  private confirm(): ConfirmDialog {
+    const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
+    if (!dialog) throw new Error("confirm dialog not rendered");
+    return dialog;
   }
 
-  /** Dialog vorausgefüllt öffnen; nach Installation bzw. Aktivierung erst Typen und Angebote laden */
-  private async addFromInbox({ entry, reload }: InboxAdd): Promise<void> {
-    if (reload) await this.load();
-    this.view = { kind: "add", preset: entry };
+  /** Neu laden und die Shell informieren (Zähler der Navigation) */
+  private changed(): void {
+    this.dispatchEvent(new Event("voltgate-devices-changed", { bubbles: true, composed: true }));
   }
 
-  /** Geräte und Typen; die Angebote getrennt, damit ein langsamer Katalog die Liste nicht aufhält */
-  private async load(): Promise<void> {
-    await Promise.all([this.loadDevices(), this.loadOffers()]);
-  }
-
-  /** Fehlergrenze: Geräte, Typen und Capabilities laden */
-  private async loadDevices(): Promise<void> {
-    try {
-      const [devices, types, capabilities] = await Promise.all([
+  private load(): Promise<void> {
+    return guarded(this, async () => {
+      const [assets, house, devices, types, capabilities, strategies] = await Promise.all([
+        api<AssetList>("/api/v1/assets"),
+        api<HouseInfo>("/api/v1/house"),
         api<DeviceList>("/api/v1/devices"),
         api<DeviceTypeList>("/api/v1/device-types"),
         api<CapabilityList>("/api/v1/capabilities"),
+        api<StrategyList>("/api/v1/strategies"),
       ]);
-      this.devices = devices.devices;
-      this.types = types.types;
-      this.capabilities = capabilities.capabilities;
-      this.error = "";
-    } catch (err) {
-      this.error = errorText(err);
-    }
-  }
-
-  /** Fehlergrenze: Gerätetypen aus dem Marketplace (ein Fehler ist nur ein Hinweis) */
-  private async loadOffers(): Promise<void> {
-    try {
-      const list = await api<MarketplaceDeviceTypeList>("/api/v1/marketplace/device-types");
-      this.offers = list.types;
-      this.offerErrors = list.errors;
-      this.offersError = "";
-    } catch (err) {
-      this.offers = [];
-      this.offerErrors = [];
-      this.offersError = errorText(err);
-    }
+      Object.assign(this, { assets: assets.assets, house, devices: devices.devices });
+      Object.assign(this, { types: types.types, capabilities: capabilities.capabilities });
+      this.strategies = strategies.strategies;
+    });
   }
 }
 

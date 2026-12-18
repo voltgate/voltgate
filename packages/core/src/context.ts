@@ -10,6 +10,8 @@ import type { I18nRegistry } from "./i18n/registry.js";
 import type { CoreLogger, LogRing } from "./logger.js";
 import type { EventHub } from "./server/events.js";
 import type { SiteService } from "./site/service.js";
+import type { AssetService } from "./assets/asset-service.js";
+import type { HouseService } from "./house/house-service.js";
 import type { ControlService } from "./control/service.js";
 import type { StrategyService } from "./control/strategies.js";
 import type { HistoryService } from "./history/service.js";
@@ -34,7 +36,12 @@ export interface CoreContext {
   i18n: I18nRegistry;
   addons: AddonManager;
   devices: DeviceManager;
+  /** Abgeleiteter Anlagenbaum */
   site: SiteService;
+  /** Etagen, Räume, Stromkreise, Netzgrenzen */
+  house: HouseService;
+  /** Geräte an Verbindungen */
+  assets: AssetService;
   control: ControlService;
   /** Strategien aktiver Addons, Reihenfolge und Config pro Ziel */
   strategies: StrategyService;

@@ -2,6 +2,7 @@
 // `compact`: eine Pille in der Tönung der gewählten Option; sie öffnet die Auswahl als Dialog bzw. Sheet.
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
+import { radioStep } from "./radio-keys.js";
 import type { BadgeVariant } from "./voltgate-badge.js";
 import "./voltgate-dialog.js";
 import "./voltgate-icon.js";
@@ -206,15 +207,12 @@ export class VoltgateModeSwitch extends LitElement {
 
   /** Pfeiltasten wählen die nächste bzw. vorige Option, wie bei Radiogruppen üblich */
   private async onKey(event: KeyboardEvent): Promise<void> {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (step === undefined || this.options.length === 0) return;
-    event.preventDefault();
-    const index = this.options.findIndex((option) => option.value === this.value);
-    const next = this.options[(index + step + this.options.length) % this.options.length];
-    if (!next) return;
-    this.select(next.value);
+    const values = this.options.map((option) => option.value);
+    const next = radioStep(event, values, this.value);
+    if (next === null) return;
+    this.select(next);
     await this.updateComplete;
-    this.renderRoot.querySelector<HTMLButtonElement>(`button[data-value="${next.value}"]`)?.focus();
+    this.renderRoot.querySelector<HTMLButtonElement>(`button[data-value="${next}"]`)?.focus();
   }
 }
 

@@ -15,6 +15,9 @@ const SHELL: MessageCatalog = {
 };
 const LOCALE_KEY = "voltgate.locale";
 
+/** Übersetzung wie `t` aus dem Store; reine Modelle bekommen sie als Parameter */
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+
 export class I18n {
   locale = "en";
   private catalog: MessageCatalog = { ...SHELL };

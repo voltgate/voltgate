@@ -1,0 +1,207 @@
+// Haus: Standort mit Hausname und Sonnenzeiten, Etagen und Räume (Desktop im Panel, mobil im Sheet),
+// Elektrik mit Stromkreis, Auslastung und Baum
+import type { Page } from "@playwright/test";
+import { expect, test } from "../helpers/fixtures.js";
+import { createAsset, isMobile, login, navLink, sameOrigin } from "../helpers/session.js";
+import type { StartedCore } from "../helpers/start-core.js";
+
+/** Zeile einer Etage (`kg`, `eg`, `og` …) bzw. `outside` */
+const row = (page: Page, floor: string) => page.locator(`[data-floor="${floor}"]`);
+
+test("Standort: Hausname im Haus-Chip und in der Übersicht, Sonnenzeiten nach Breite und Länge", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/house");
+  await expect(page).toHaveURL(/#\/house\/location$/);
+  await expect(page.getByTestId("sun")).toContainText("Trag Breite und Länge ein");
+
+  await page.getByLabel("Name des Hauses").fill("Haus Lindenweg");
+  await page.getByLabel("Adresse").fill("Lindenweg 12, 79117 Freiburg");
+  await page.getByLabel("Breitengrad").fill("47.99");
+  await page.getByLabel("Längengrad").fill("7.88");
+  await page.locator("select[name=timezone]").selectOption("Europe/Berlin");
+  await expect(page.getByTestId("sun")).toContainText(/Sonnenaufgang \d\d:\d\d/);
+  await expect(page.getByTestId("sun")).toContainText(/Sonnenuntergang \d\d:\d\d/);
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("status")).toHaveText("Standort gespeichert.");
+
+  if (!isMobile()) await expect(page.getByTestId("house-name")).toHaveText("Haus Lindenweg");
+  await navLink(page, "Übersicht").click();
+  await expect(page.locator('[slot="subtitle"]')).toContainText(/^Haus Lindenweg · /);
+
+  // Nach dem Neuladen steht alles wieder in den Feldern
+  await page.goto(`${core.url}/#/house/location`);
+  await expect(page.getByLabel("Name des Hauses")).toHaveValue("Haus Lindenweg");
+  await expect(page.getByLabel("Adresse")).toHaveValue("Lindenweg 12, 79117 Freiburg");
+});
+
+test("Etagen & Räume: drei Etagen mit Keller, Raum anlegen, umbenennen, Löschen mit Gerät gesperrt", async ({
+  page,
+  core,
+}) => {
+  test.skip(isMobile(), "Panel nur auf dem Desktop");
+  await login(page, core, "/house/rooms");
+  const floors = page.getByTestId("floors");
+  await expect(row(page, "eg")).toContainText("Erdgeschoss");
+
+  // 1 → 3 Etagen, dann „unterste ist Keller“: KG, EG, OG
+  await floors.getByRole("button", { name: "Erhöhen" }).click();
+  await expect(row(page, "og")).toBeVisible();
+  await floors.getByRole("button", { name: "Erhöhen" }).click();
+  await expect(row(page, "og2")).toContainText("2. OG");
+  await floors.getByRole("switch", { name: "unterste ist Keller" }).click();
+  await expect(floors.locator("[data-floor]")).toHaveCount(3);
+  await expect(floors.locator("[data-floor] .fl b")).toHaveText(["OG", "EG", "KG"]);
+
+  // Raum im EG anlegen: Panel rechts
+  await row(page, "eg").getByRole("button", { name: "Raum" }).click();
+  const panel = page.getByTestId("room-panel");
+  await expect(panel).toContainText("Neuer Raum");
+  await panel.getByLabel("Name").fill("Wohnzimmer");
+  await expect(panel.getByLabel("Etage")).toHaveValue("eg");
+  await panel.getByRole("radio", { name: "Wohnen" }).click();
+  await panel.getByRole("button", { name: "Raum anlegen" }).click();
+  const tile = row(page, "eg").locator('[data-room="wohnzimmer"]');
+  await expect(tile).toContainText("Wohnzimmer");
+  await expect(tile).toContainText("0 Geräte");
+  await expect(panel).toContainText("Raum: Wohnzimmer");
+  await expect(panel.getByRole("radio", { name: "Wohnen" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+
+  // Umbenennen und in den Keller verschieben
+  await panel.getByLabel("Name").fill("Hobbyraum");
+  await panel.getByLabel("Etage").selectOption("kg");
+  await panel.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(row(page, "kg").locator('[data-room="wohnzimmer"]')).toContainText("Hobbyraum");
+
+  // Etage umbenennen
+  await row(page, "og").getByRole("button", { name: "Umbenennen" }).click();
+  await page.getByLabel("Name der Etage").fill("Dachgeschoss");
+  await page.getByRole("dialog").getByRole("button", { name: "Übernehmen" }).click();
+  await expect(row(page, "og")).toContainText("Dachgeschoss");
+
+  // Mit einem Gerät im Raum ist „Raum löschen“ gesperrt
+  const sim = { type: "sim-switch", name: "Werkbank", config: { power: 500 } };
+  await createAsset(page, core, sim, { function: "consumer", room: "wohnzimmer" });
+  await page.reload();
+  await row(page, "kg").locator('[data-room="wohnzimmer"]').click();
+  await expect(panel.getByTestId("room-devices")).toContainText("Werkbank");
+  await expect(panel.getByRole("button", { name: "Raum löschen" })).toBeDisabled();
+  await expect(panel).toContainText("Verschiebe erst die Geräte");
+  await expect(row(page, "kg").locator('[data-room="wohnzimmer"]')).toContainText("1 Gerät");
+});
+
+test("mobil: Raum im Sheet anlegen", async ({ page, core }) => {
+  test.skip(!isMobile(), "Sheet nur auf dem Telefon");
+  await login(page, core, "/house/rooms");
+  await row(page, "outside").getByRole("button", { name: "Bereich" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Raum hinzufügen");
+  await sheet.getByLabel("Name").fill("Garten");
+  await expect(sheet.getByRole("radio", { name: "Außen" })).toHaveAttribute("aria-checked", "true");
+  await sheet.getByRole("radio", { name: "EG" }).click();
+  await sheet.getByRole("radio", { name: "Außen" }).click();
+  await sheet.getByRole("radio", { name: "Terrasse" }).click();
+  await sheet.getByRole("button", { name: "Raum anlegen" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(row(page, "outside").locator('[data-room="garten"]')).toContainText("Garten");
+});
+
+test.describe("Elektrik", () => {
+  /** Sonniger Junitag, 11 Uhr Ortszeit; 1 s echte Zeit = 1 min Core-Zeit */
+  const START = new Date(2026, 5, 21, 11, 0).toISOString();
+  test.use({ coreArgs: ["--time-scale", "60", "--start-time", START] });
+
+  /** Netz, PV und eine Wallbox im Modus „An“; Regelung ohne Probelauf */
+  async function plant(page: Page, core: StartedCore) {
+    const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+    await createAsset(page, core, sim("sim-grid", "Netzzähler"), { function: "grid" });
+    await createAsset(page, core, sim("sim-pv", "PV", { kwp: 16 }), { function: "producer" });
+    const box = sim("sim-charger", "Wallbox");
+    await createAsset(page, core, box, { function: "consumer", switchable: true });
+    const put = async (path: string, data: object) => {
+      const response = await page.request.put(`${core.url}${path}`, sameOrigin(core, data));
+      expect(response.ok(), await response.text()).toBe(true);
+    };
+    await put("/api/v1/control/settings", { dryRun: false });
+    await put("/api/v1/consumers/wallbox/mode", { mode: "on" });
+  }
+
+  const circuitRow = (page: Page, id: string) => page.locator(`[data-circuit="${id}"]`);
+
+  async function reasonOf(page: Page, core: StartedCore): Promise<string | undefined> {
+    const response = await page.request.get(`${core.url}/api/v1/consumers/wallbox`);
+    const detail = (await response.json()) as { consumer: { reason: { key: string } | null } };
+    return detail.consumer.reason?.key;
+  }
+
+  test("Kreis anlegen, Wallbox zuordnen, Grenze begrenzt die Wallbox, Baum und Löschen gesperrt", async ({
+    page,
+    core,
+  }) => {
+    test.skip(isMobile(), "Desktop; mobil siehe Sheet");
+    await login(page, core, "/login");
+    await plant(page, core);
+    await page.goto(`${core.url}/#/house/electric`);
+    const grid = page.getByTestId("grid");
+    await expect(grid.getByRole("link", { name: "Netzzähler" })).toHaveAttribute(
+      "href",
+      "#/devices/netzzahler",
+    );
+    await expect(grid).toContainText("ohne Grenze");
+
+    // Kreis „Garage“ mit 6 A je Phase anlegen
+    await page.getByRole("button", { name: "Stromkreis anlegen" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Erst speichern, dann Geräte zuordnen.");
+    await dialog.getByLabel("Name").fill("Garage");
+    await dialog.getByLabel("Strom je Phase (A)").fill("6");
+    await dialog.getByRole("button", { name: "Sichern" }).click();
+    await expect(dialog).toHaveCount(0);
+    const garage = circuitRow(page, "garage");
+    await expect(garage).toContainText("6 A je Phase · keine Geräte");
+
+    // Wallbox zuordnen; danach ist „Löschen“ gesperrt
+    await garage.click();
+    await expect(dialog).toContainText("Stromkreis: Garage");
+    await dialog.locator("select[name=assign]").selectOption("wallbox");
+    await dialog.getByRole("button", { name: "Gerät zuordnen" }).click();
+    await expect(dialog.getByTestId("circuit-devices")).toContainText("Wallbox");
+    await expect(dialog.getByRole("button", { name: "Löschen" })).toBeDisabled();
+    await expect(dialog).toContainText("Nimm erst die Geräte und Unterkreise heraus");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // Die Grenze greift: die Wallbox lädt mit 6 statt 16 A, Badge „voll“
+    await expect(garage).toContainText("Wallbox");
+    await expect(garage.locator("voltgate-badge")).toHaveText("voll", { timeout: 15_000 });
+    await expect(page.getByTestId("tree")).toContainText("Garage");
+    await expect(page.getByTestId("tree").locator('li[data-type="consumer"]')).toContainText(
+      "Wallbox",
+    );
+
+    // Unter dem Mindeststrom bleibt sie aus, mit der Begründung
+    await garage.click();
+    await dialog.getByLabel("Strom je Phase (A)").fill("4");
+    await dialog.getByRole("button", { name: "Sichern" }).click();
+    await expect
+      .poll(() => reasonOf(page, core), { timeout: 15_000 })
+      .toBe("core.reason.circuitLimit");
+  });
+
+  test("mobil: Stromkreis im Sheet anlegen", async ({ page, core }) => {
+    test.skip(!isMobile(), "Sheet nur auf dem Telefon");
+    await login(page, core, "/house/electric");
+    await page.getByRole("button", { name: "Stromkreis anlegen" }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Name").fill("Keller");
+    await sheet.getByLabel("Leistung (kW)").fill("3.5");
+    await sheet.getByRole("button", { name: "Sichern" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(circuitRow(page, "keller")).toContainText("3,5 kW · keine Geräte");
+    await expect(page.getByTestId("tree")).toContainText("Keller");
+  });
+});

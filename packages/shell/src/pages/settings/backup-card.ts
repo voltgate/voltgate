@@ -105,7 +105,7 @@ export class BackupCard extends LitElement {
   private renderPreview(preview: ConfigImportResult) {
     const missing = preview.missingAddons.map((addon) => `${addon.id} ${addon.version}`);
     return html`<div class="stack" data-testid="backup-preview">
-      <p>${t("shell.backup.preview", { nodes: preview.nodes, devices: preview.devices })}</p>
+      <p>${t("shell.backup.preview", { assets: preview.assets, devices: preview.devices })}</p>
       ${missing.length > 0 ? html`<p class="error">${t("shell.backup.missing", { addons: missing.join(", ") })}</p>` : nothing}
       ${preview.secretsReadable ? nothing : html`<p class="error">${t("shell.backup.secrets")}</p>`}
     </div>`;

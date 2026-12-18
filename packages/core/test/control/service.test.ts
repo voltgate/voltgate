@@ -69,7 +69,7 @@ function setup() {
   const settings = new SettingsRepo(db);
   const datapoints = new Datapoints(clock);
   const command = vi.fn(() => Promise.resolve({ confirmed: true, ms: 10 }));
-  const site: Site = { version: 1, nodes: NODES };
+  const site: Site = { nodes: NODES };
   const devices = {
     datapoints,
     command,
@@ -190,10 +190,38 @@ describe("ControlService", () => {
     expect(service.health().cycle.count).toBe(0); // runCycle direkt, nicht über den Takt
   });
 
+  it("meldet die Auslastung der Grenzen über WS, nicht in der Startphase und ohne Netzwert", async () => {
+    const { service, events, datapoints, cycle } = setup();
+    const limited = NODES.map((n) =>
+      n.type === "grid" ? { ...n, settings: { maxCurrent: 35 } } : n,
+    );
+    (service as unknown as { opts: { site: { get: () => Site } } }).opts.site.get = () => ({
+      nodes: limited,
+    });
+    const summaries: { limits: unknown[] }[] = [];
+    events.subscribe("control", (payload) => summaries.push(payload as { limits: unknown[] }));
+    await cycle(); // Startphase
+    expect(summaries.at(-1)?.limits).toEqual([]);
+    await cycle();
+    datapoints.grid = () => 4600;
+    await cycle();
+    expect(summaries.at(-1)?.limits).toEqual([
+      {
+        ...{ node: "netz", maxCurrent: 35, maxPower: null, w: 4600, a: 6.7 },
+        ...{ currents: null, limiting: false },
+      },
+    ]);
+    datapoints.quality.set("zaehler", "stale");
+    datapoints.ts.set("zaehler", 0);
+    await cycle(120_000);
+    await cycle();
+    expect(summaries.at(-1)?.limits).toEqual([]);
+  });
+
   it("wartet ohne Netzwert", async () => {
     const { service } = setup();
     service.saveSettings({ dryRun: false });
-    const noGrid = { version: 1, nodes: NODES.slice(1) };
+    const noGrid = { nodes: NODES.slice(1) };
     // Netzknoten ohne Gerät: keine Verteilung
     (service as unknown as { opts: { site: { get: () => Site } } }).opts.site.get = () => noGrid;
     await service.runCycle();

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import type { SiteNode } from "@voltgate/sdk/schema";
+import type { AssetFunction } from "@voltgate/sdk/schema";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import { createAsset, createDevice, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 /** Winternacht 01:45 Ortszeit (Berlin); 1 s echte Zeit = 1 min Core-Zeit */
@@ -21,10 +21,7 @@ function apiOf(page: Page, core: StartedCore) {
 
 type Api = ReturnType<typeof apiOf>;
 
-const node = (id: string, type: SiteNode["type"], device: string, capability: string) => ({
-  ...{ id, type, name: id, parent: type === "grid" ? null : "netz" },
-  ...{ device, capability, settings: {} },
-});
+const sim = (type: string, name: string, config = {}) => ({ type, name, config });
 
 /** Wert eines Datenpunkts des Geräts */
 async function datapoint(api: Api, device: string, capability: string, key: string) {
@@ -43,21 +40,15 @@ async function plant(page: Page, core: StartedCore) {
   }
   const prices = Array.from({ length: 24 }, (_, hour) => (hour === 2 ? 5 : 30));
   await createDevice(page, core, "sim-tariff", "Tarif", { prices });
+  const asset = async (device: ReturnType<typeof sim>, fn: AssetFunction, switchable = false) =>
+    (await createAsset(page, core, device, { function: fn, switchable })).device;
   const ids = {
-    grid: await createDevice(page, core, "sim-grid", "Netzzähler"),
-    house: await createDevice(page, core, "sim-house", "Hauslast"),
-    heater: await createDevice(page, core, "sim-switch", "Heizstab", { power: 2000 }),
-    battery: await createDevice(page, core, "sim-battery", "Speicher", { soc: 60 }),
-    wallbox: await createDevice(page, core, "sim-charger", "Wallbox"),
+    grid: await asset(sim("sim-grid", "Netz"), "grid"),
+    house: await asset(sim("sim-house", "Haus"), "consumer"),
+    heater: await asset(sim("sim-switch", "Heizstab", { power: 2000 }), "consumer", true),
+    battery: await asset(sim("sim-battery", "Speicher", { soc: 60 }), "storage", true),
+    wallbox: await asset(sim("sim-charger", "Wallbox"), "consumer", true),
   };
-  const nodes = [
-    node("netz", "grid", ids.grid, "meter.power@1"),
-    node("haus", "consumer", ids.house, "meter.power@1"),
-    node("heizstab", "consumer", ids.heater, "switch@1"),
-    node("speicher", "storage", ids.battery, "battery@1"),
-    node("wallbox", "consumer", ids.wallbox, "charger@1"),
-  ];
-  await api.put("/api/v1/site", { version: 0, nodes });
   await api.put("/api/v1/control/settings", { dryRun: false });
   return { api, ids };
 }
@@ -84,14 +75,22 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   await expect
     .poll(() => datapoint(api, ids.heater, "switch@1", "on"), { timeout: 45_000 })
     .toBe(true);
-  await page.getByRole("navigation").getByRole("link", { name: "Verbraucher" }).click();
-  const heater = page.locator("[data-consumer=heizstab]");
+  await page.goto(`${core.url}/#/devices/heizstab`);
+  const heater = page.getByTestId("now");
   await expect(heater.getByTestId("reason")).toContainText("Günstige Stunde (5 ct/kWh)");
   await expect(heater.getByTestId("directive")).toContainText("Vorgabe: Strompreis");
+  await expect(page.getByTestId("pill")).toHaveText("Smart · an");
 
-  // Kurzinfo der Strategie im Detail des Verbrauchers
-  await heater.getByRole("button", { name: "heizstab" }).click();
-  await expect(page.getByTestId("tariff-summary")).toHaveText("Sollzeiten 1 h bis 06:00");
+  // Kurzinfo der Strategie in der Karte „Strategien“ des Geräts
+  await expect(page.getByTestId("strategies").getByTestId("tariff-summary")).toHaveText(
+    "Sollzeiten 1 h bis 06:00",
+  );
+  // Speicher: Slot `storage.actions` im Detail, Pille mit der Strategie
+  await page.goto(`${core.url}/#/devices/speicher`);
+  await expect(page.getByTestId("strategies").getByTestId("battery-summary")).toContainText(
+    "Wallbox",
+  );
+  await expect(page.getByTestId("pill")).toHaveText("Smart · Batterie");
 
   // Speicher: normal, bis die Wallbox lädt; dann halten
   expect(await datapoint(api, ids.battery, "battery.control@1", "mode")).toBe("normal");
@@ -119,5 +118,5 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   await strategies.getByRole("switch", { name: "Strategie Batterie aktiv" }).click();
   await expect(strategies.locator("[data-strategy]")).toHaveCount(2);
   await page.goto(`${core.url}/#/settings/decisions`);
-  await expect(page.getByTestId("decisions")).toContainText("Vorgabe Strompreis für heizstab");
+  await expect(page.getByTestId("decisions")).toContainText("Vorgabe Strompreis für Heizstab");
 });

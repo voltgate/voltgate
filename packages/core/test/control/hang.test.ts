@@ -56,18 +56,12 @@ async function device(api: Api, addon: string, type: string, name: string) {
 async function plant(api: Api) {
   const grid = await device(api, "simulator", "sim-grid", "Zähler");
   const plug = await device(api, "hello-worker", "hello-switch", "Steckdose");
-  const node = { settings: {}, parent: "netz" };
-  const nodes = [
-    { ...node, id: "netz", type: "grid", name: "Netz", parent: null, device: grid },
-    { ...node, id: "plug", type: "consumer", name: "Steckdose", device: plug },
-  ];
-  await api("PUT", "/api/v1/site", {
-    version: 0,
-    nodes: nodes.map((n) => ({
-      ...n,
-      capability: n.type === "grid" ? "meter.power@1" : "switch@1",
-    })),
+  const asset = (id: string, name: string, fn: string, switchable = false) => ({
+    device: { id },
+    assets: [{ function: fn, name, switchable }],
   });
+  await api("POST", "/api/v1/assets", asset(grid, "Netz", "grid"));
+  await api("POST", "/api/v1/assets", asset(plug, "Plug", "consumer", true));
   await api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
   await api("PUT", "/api/v1/consumers/plug/mode", { mode: "on" });
   return plug;

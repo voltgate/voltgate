@@ -6,7 +6,12 @@ import type {
   AddonStatus,
   AddonStatusEntry,
 } from "@voltgate/sdk/schema";
-import { errorMessage, isRequiredAddon, REQUIRED_ADDONS } from "@voltgate/sdk/internal";
+import {
+  errorMessage,
+  isRequiredAddon,
+  REQUIRED_ADDONS,
+  RETIRED_ADDONS,
+} from "@voltgate/sdk/internal";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { EventHub } from "../server/events.js";
@@ -70,6 +75,29 @@ export class AddonManager {
     this.enableRequired();
     for (const addon of this.parts.store.list()) await this.parts.i18n.load(addon);
     await this.parts.host.startAll();
+  }
+
+  /** Entfallene Addons: mitgelieferte entfernen, andere deaktivieren; Fehler nur ins Log */
+  async retire(): Promise<void> {
+    for (const id of RETIRED_ADDONS) {
+      const addon = this.parts.store.find(id);
+      if (!addon) continue;
+      try {
+        await this.retireOne(id, addon.source, addon.enabled);
+      } catch (err) {
+        this.parts.logger.warn("retired addon kept", { addon: id, error: errorMessage(err) });
+      }
+    }
+  }
+
+  private async retireOne(id: string, source: string, enabled: boolean): Promise<void> {
+    if (source === "bundled") {
+      await this.remove(id);
+      this.parts.logger.info("retired addon removed", { addon: id });
+    } else if (enabled) {
+      await this.setEnabled(id, false);
+      this.parts.logger.warn("retired addon disabled", { addon: id, source });
+    }
   }
 
   /** Eine ältere Installation kann Übersicht oder Verlauf deaktiviert haben */

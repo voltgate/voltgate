@@ -2,7 +2,7 @@
 // Benachrichtigungen dazu testet das Repo voltgate-addons (notify).
 import type { Page } from "@playwright/test";
 import type { DecisionList } from "@voltgate/sdk/schema";
-import { siteNode, voltgateApi } from "@voltgate/sdk/testing/playwright";
+import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { expect, test } from "../helpers/fixtures.js";
 import { createDevice, login } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
@@ -21,15 +21,17 @@ async function plant(page: Page, core: StartedCore) {
   const prices = Array.from({ length: 24 }, (_, hour) => (hour === 4 ? 5 : 30));
   await createDevice(page, core, "sim-tariff", "Tarif", { prices });
   await createDevice(page, core, "sim-forecast", "Prognose", { kwp: 1 });
-  const grid = await createDevice(page, core, "sim-grid", "Netzzähler");
-  const house = await createDevice(page, core, "sim-house", "Hauslast");
-  const wallbox = await createDevice(page, core, "sim-charger", "Wallbox");
-  const nodes = [
-    siteNode("netz", "grid", grid, "meter.power@1"),
-    siteNode("haus", "consumer", house, "meter.power@1"),
-    siteNode("wallbox", "consumer", wallbox, "charger@1"),
-  ];
-  await api.put("/api/v1/site", { version: 0, nodes });
+  const sim = (type: string, name: string) => ({ type, name });
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  await api.createAsset({
+    device: sim("sim-house", "Hauslast"),
+    function: "consumer",
+    name: "Haus",
+  });
+  await api.createAsset({
+    ...{ device: sim("sim-charger", "Wallbox"), function: "consumer", name: "Wallbox" },
+    switchable: true,
+  });
   await api.put("/api/v1/control/settings", { dryRun: false });
   return api;
 }
@@ -69,7 +71,8 @@ test("Ladeplan: Wallbox lädt 10 kWh in der günstigen Nachtstunde", async ({ pa
   }
 
   // Kurzinfo im Detail des Verbrauchers
-  await page.getByRole("navigation").getByRole("link", { name: "Verbraucher" }).click();
-  await page.locator("[data-consumer=wallbox]").getByRole("button", { name: "wallbox" }).click();
-  await expect(page.getByTestId("plan-summary")).toContainText("10 kWh bis 07:00 · Ziel erreicht");
+  await page.goto(`${core.url}/#/devices/wallbox`);
+  await expect(page.getByTestId("strategies").getByTestId("plan-summary")).toContainText(
+    "10 kWh bis 07:00 · Ziel erreicht",
+  );
 });

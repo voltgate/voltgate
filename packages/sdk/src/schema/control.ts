@@ -201,6 +201,24 @@ export const ConsumerOrderBody = Type.Object(
 export type ConsumerOrderBody = Static<typeof ConsumerOrderBody>;
 
 /** Zusammenfassung eines Zyklus (WS `control`) */
+/** Auslastung eines Knotens mit Grenze (Netzanschluss oder Stromkreis) im letzten Zyklus */
+export const LimitLoad = Type.Object({
+  node: NodeId,
+  maxCurrent: Type.Union([Type.Number(), Type.Null()], {
+    description: "Grenze je Phase [A], null ohne",
+  }),
+  maxPower: Type.Union([Type.Number(), Type.Null()], { description: "Grenze [W], null ohne" }),
+  w: Type.Number({ description: "Last [W]: gemessen, ohne Zähler die Summe der Kinder" }),
+  a: Type.Number({ description: "Strom der höchsten Phase [A], ohne Phasenwerte geschätzt" }),
+  currents: Type.Union([Type.Array(Type.Number()), Type.Null()], {
+    description: "Ströme L1–L3 [A] aus `meter.power@1` des Knotens, sonst null",
+  }),
+  limiting: Type.Boolean({
+    description: "Die Grenze hat in diesem Zyklus gekürzt oder ein Einschalten verhindert",
+  }),
+});
+export type LimitLoad = Static<typeof LimitLoad>;
+
 export const ControlSummary = Type.Object({
   cycle: Type.Integer(),
   ts: Type.Number(),
@@ -211,6 +229,9 @@ export const ControlSummary = Type.Object({
   batteries: Type.Array(BatteryDecision),
   pause: Type.Union([Reason, Type.Null()], {
     description: "Grund, warum die Regelung nicht verteilt (z. B. Netzwert fehlt), sonst null",
+  }),
+  limits: Type.Array(LimitLoad, {
+    description: "Auslastung je Grenze; leer ohne Netzwert, in der Pause und in der Startphase",
   }),
 });
 export type ControlSummary = Static<typeof ControlSummary>;

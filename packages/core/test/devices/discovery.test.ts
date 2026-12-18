@@ -124,6 +124,8 @@ describe("Discovery", () => {
     expect(created.statusCode, created.body).toBe(201);
     const listed = (await api("GET", "/api/v1/discovery")).json<DiscoveryList>();
     expect(listed.entries.map((e) => e.host)).toEqual(["10.0.0.6"]);
+    // … auch für Abonnenten (Banner über der Geräteliste)
+    expect(events.at(-1)?.entries.map((e) => e.host)).toEqual(["10.0.0.6"]);
 
     const cellar = listed.entries[0];
     const ignored = await api("POST", `/api/v1/discovery/${cellar.id}/ignore`);

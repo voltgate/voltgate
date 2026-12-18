@@ -5,6 +5,15 @@ const RETRY_MS = 3_000;
 
 export type TopicHandler = (payload: unknown) => void;
 
+/** Ruft `action` bei Änderungen nach dem ersten Ereignis (Snapshot) eines Abos auf */
+export function afterSnapshot(action: () => void): TopicHandler {
+  let seen = false;
+  return () => {
+    if (seen) action();
+    seen = true;
+  };
+}
+
 /** Abonniert `topic` (bei `datapoints` mit Filter); der Rückgabewert beendet das Abo */
 export function subscribe(topic: WsTopic, handler: TopicHandler, filter?: WsFilter): () => void {
   const subscription = new TopicSubscription(topic, handler, filter);

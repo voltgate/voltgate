@@ -1,7 +1,7 @@
 // Grenzen von Stromkreisen und Netzanschluss: Spielraum pro Knoten aus der Messung des Knotens
 // bzw. der Summe der Kinder. Die Last der geregelten Verbraucher zählt als frei, weil der Allocator
 // sie neu verteilt; jede Zuteilung belegt danach alle Grenzen auf dem Pfad.
-import { NOMINAL_VOLTAGE, type SiteNode } from "@voltgate/sdk/schema";
+import { NOMINAL_VOLTAGE, type LimitLoad, type SiteNode } from "@voltgate/sdk/schema";
 import { numberOf, readingOf, type ProcessImage } from "./process-image.js";
 
 /** Leistung [W] und Strom pro Phase [A] */
@@ -139,6 +139,36 @@ function chargerLoad(node: SiteNode, image: ProcessImage): Load | null {
   const phases = numberOf(image, node.id, "charger.phases@1", "phases") ?? 3;
   const a = enabled ? current : 0;
   return { w: a * NOMINAL_VOLTAGE * phases, a };
+}
+
+/**
+ * Auslastung jedes Knotens mit Grenze für die Anzeige: Last wie bei den Grenzen (`loadOf`), Ströme
+ * L1–L3 nur aus dem eigenen Zähler; `limiting` aus der Zuteilung dieses Zyklus
+ */
+export function limitLoads(
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+  limiting: readonly string[],
+): LimitLoad[] {
+  return nodes.flatMap((node) => {
+    const limit = limitOf(node);
+    if (!limit) return [];
+    const load = loadOf(node, nodes, image);
+    const round = (value: number) => Math.round(value * 10) / 10;
+    return [
+      {
+        ...{ node: node.id, ...limit, w: Math.round(load.w), a: round(load.a) },
+        ...{ currents: currentsOf(node, image), limiting: limiting.includes(node.id) },
+      },
+    ];
+  });
+}
+
+/** Ströme der Phasen aus `meter.power@1` des Knotens, sonst `null` */
+function currentsOf(node: SiteNode, image: ProcessImage): number[] | null {
+  const currents = readingOf(image, node.id, "meter.power@1", "currents")?.value;
+  if (!Array.isArray(currents) || currents.length === 0) return null;
+  return currents.map((value) => Number(value) || 0);
 }
 
 /** Aktuelle Last eines geregelten Verbrauchers (für `reclaimed`) */

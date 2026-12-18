@@ -6,6 +6,7 @@ import { ICON_NAMES, iconShapes, LEGACY_VIEW_ICONS } from "../src/icons.js";
 import { setUiTexts, uiTexts } from "../src/texts.js";
 import type { VoltgateAvatar } from "../src/voltgate-avatar.js";
 import type { VoltgateBadge } from "../src/voltgate-badge.js";
+import type { VoltgateBarList } from "../src/voltgate-bar-list.js";
 import type { VoltgateButton } from "../src/voltgate-button.js";
 import type { VoltgateDeviceRow } from "../src/voltgate-device-row.js";
 import type { VoltgateDialog } from "../src/voltgate-dialog.js";
@@ -14,9 +15,15 @@ import { chartConfig, translucent } from "../src/voltgate-chart.js";
 import type { VoltgateChip } from "../src/voltgate-chip.js";
 import type { VoltgateSearch } from "../src/voltgate-search.js";
 import type { VoltgateIcon } from "../src/voltgate-icon.js";
+import type { VoltgateIconPicker } from "../src/voltgate-icon-picker.js";
+import type { VoltgateLockNote } from "../src/voltgate-lock-note.js";
 import type { VoltgateModeSwitch } from "../src/voltgate-mode-switch.js";
+import type { VoltgateOptionTiles } from "../src/voltgate-option-tiles.js";
 import type { VoltgatePageHeader } from "../src/voltgate-page-header.js";
+import type { VoltgatePhaseBars } from "../src/voltgate-phase-bars.js";
 import type { VoltgateSortableList } from "../src/voltgate-sortable-list.js";
+import type { VoltgateStepper } from "../src/voltgate-stepper.js";
+import type { VoltgateSteps } from "../src/voltgate-steps.js";
 import type { VoltgateTabs } from "../src/voltgate-tabs.js";
 import type { VoltgateToggle } from "../src/voltgate-toggle.js";
 
@@ -115,6 +122,11 @@ describe("voltgate-dialog", () => {
     expect(el.open).toBe(false);
     expect(closed).toBe(1);
     expect(el.hasAttribute("role")).toBe(false);
+  });
+
+  it("spiegelt full als Attribut (Vollbild-Sheet auf dem Telefon)", async () => {
+    const el = await mount<VoltgateDialog>("voltgate-dialog", (e) => (e.full = true));
+    expect(el.hasAttribute("full")).toBe(true);
   });
 
   it("schließt über die Eigenschaft ohne voltgate-close", async () => {
@@ -519,5 +531,224 @@ describe("voltgate-search", () => {
     input.value = "shelly";
     input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     expect(values).toEqual(["shelly"]);
+  });
+});
+
+describe("voltgate-stepper", () => {
+  const changes = (el: HTMLElement) => {
+    const values: number[] = [];
+    el.addEventListener("voltgate-change", (e) =>
+      values.push((e as CustomEvent<{ value: number }>).detail.value),
+    );
+    return values;
+  };
+
+  it("zählt per Knopf innerhalb der Grenzen und meldet voltgate-change", async () => {
+    const el = await mount<VoltgateStepper>("voltgate-stepper", (e) => {
+      e.value = 1;
+      e.min = 1;
+      e.max = 3;
+      e.label = "Anzahl Etagen";
+    });
+    const values = changes(el);
+    const [minus, plus] = el.shadowRoot!.querySelectorAll<HTMLButtonElement>("button");
+    expect(minus.disabled).toBe(true);
+    plus.click();
+    plus.click();
+    await el.updateComplete;
+    expect(el.value).toBe(3);
+    expect(plus.disabled).toBe(true);
+    plus.click();
+    expect(values).toEqual([2, 3]);
+    const spin = el.shadowRoot!.querySelector("[role=spinbutton]")!;
+    expect(spin.getAttribute("aria-valuenow")).toBe("3");
+    expect(spin.getAttribute("aria-label")).toBe("Anzahl Etagen");
+    expect(minus.getAttribute("aria-label")).toBe(uiTexts().decrease);
+  });
+
+  it("Tastatur: Pfeile zählen, Pos1 und Ende springen an die Grenzen", async () => {
+    const el = await mount<VoltgateStepper>("voltgate-stepper", (e) => {
+      e.value = 2;
+      e.min = 1;
+      e.max = 6;
+    });
+    const values = changes(el);
+    const spin = el.shadowRoot!.querySelector("[role=spinbutton]")!;
+    for (const key of ["ArrowUp", "End", "ArrowRight", "Home", "ArrowDown", "Tab"]) {
+      spin.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    expect(values).toEqual([3, 6, 1]);
+  });
+
+  it("gesperrt: kein Ereignis", async () => {
+    const el = await mount<VoltgateStepper>("voltgate-stepper", (e) => {
+      e.value = 2;
+      e.disabled = true;
+    });
+    const values = changes(el);
+    el.shadowRoot!.querySelectorAll<HTMLButtonElement>("button")[1].click();
+    expect(values).toEqual([]);
+  });
+});
+
+describe("voltgate-icon-picker", () => {
+  const options = ["home", "washer", "box"].map((value) => ({ value, label: `Symbol ${value}` }));
+
+  it("Radiogruppe: Klick und Pfeiltaste wählen, Ereignis voltgate-change", async () => {
+    const el = await mount<VoltgateIconPicker>("voltgate-icon-picker", (e) => {
+      e.options = options;
+      e.value = "home";
+      e.label = "Symbol";
+    });
+    const values: string[] = [];
+    el.addEventListener("voltgate-change", (e) =>
+      values.push((e as CustomEvent<{ value: string }>).detail.value),
+    );
+    const group = el.shadowRoot!.querySelector("[role=radiogroup]")!;
+    expect(group.getAttribute("aria-label")).toBe("Symbol");
+    const radios = el.shadowRoot!.querySelectorAll<HTMLButtonElement>("[role=radio]");
+    expect(radios).toHaveLength(3);
+    expect(radios[0].getAttribute("aria-checked")).toBe("true");
+    expect(radios[1].getAttribute("aria-label")).toBe("Symbol washer");
+    radios[2].click();
+    await el.updateComplete;
+    expect(radios[2].getAttribute("aria-checked")).toBe("true");
+    group.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(values).toEqual(["box", "home"]);
+  });
+
+  it("ohne Wert ist das erste Symbol per Tab erreichbar", async () => {
+    const el = await mount<VoltgateIconPicker>("voltgate-icon-picker", (e) => {
+      e.options = options;
+    });
+    const tabbable = [...el.shadowRoot!.querySelectorAll("[role=radio]")].map((r) =>
+      r.getAttribute("tabindex"),
+    );
+    expect(tabbable).toEqual(["0", "-1", "-1"]);
+  });
+});
+
+describe("voltgate-phase-bars", () => {
+  it("mit Phasenwerten: drei Balken in %, über 85 % rot", async () => {
+    const el = await mount<VoltgatePhaseBars>("voltgate-phase-bars", (e) => {
+      e.currents = [16, 5.2, 0];
+      e.max = 16;
+    });
+    const rows = [...el.shadowRoot!.querySelectorAll(".row")];
+    expect(rows.map((row) => row.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "L1 100 %",
+      "L2 33 %",
+      "L3 0 %",
+    ]);
+    const bars = el.shadowRoot!.querySelectorAll<HTMLElement>(".bar i");
+    expect([...bars].map((bar) => bar.hasAttribute("data-warn"))).toEqual([true, false, false]);
+    expect(bars[1]?.style.width).toBe("33%");
+  });
+
+  it("ohne Phasenwerte: ein Balken „max. Phase“ mit Hinweis, über 100 % gekappt", async () => {
+    const el = await mount<VoltgatePhaseBars>("voltgate-phase-bars", (e) => {
+      e.a = 40;
+      e.max = 35;
+    });
+    const rows = el.shadowRoot!.querySelectorAll(".row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain(uiTexts().maxPhase);
+    expect(rows[0]?.getAttribute("data-pct")).toBe("114");
+    expect(el.shadowRoot!.querySelector<HTMLElement>(".bar i")?.style.width).toBe("100%");
+    expect(el.shadowRoot!.querySelector(".hint")?.textContent).toBe(uiTexts().phaseEstimated);
+  });
+});
+
+describe("voltgate-bar-list", () => {
+  it("Balken relativ zum größten Wert, Werte formatiert, Farbe consumer", async () => {
+    const el = await mount<VoltgateBarList>("voltgate-bar-list", (e) => {
+      e.items = [
+        { label: "Garage", value: 15.7, unit: "kWh" },
+        { label: "Waschküche", value: 4.6, unit: "kWh" },
+        { label: "Übrige", value: 0, unit: "kWh" },
+      ];
+      e.decimals = 1;
+      e.label = "Verbrauch nach Raum";
+    });
+    const items = [...el.shadowRoot!.querySelectorAll("li")];
+    expect(items.map((li) => li.querySelector(".name")!.textContent)).toEqual([
+      "Garage",
+      "Waschküche",
+      "Übrige",
+    ]);
+    expect(items.map((li) => li.querySelector(".value")!.textContent)).toEqual([
+      "15,7 kWh",
+      "4,6 kWh",
+      "0,0 kWh",
+    ]);
+    const widths = items.map((li) => li.querySelector<HTMLElement>(".bar i")!.style.width);
+    expect(widths).toEqual(["100%", "29%", "0%"]);
+    expect(items[0].querySelector<HTMLElement>(".bar i")!.style.background).toContain("consumer");
+    expect(items[1].getAttribute("aria-label")).toBe("Waschküche: 4,6 kWh");
+  });
+
+  it("ohne Einträge eine leere Liste", async () => {
+    const el = await mount<VoltgateBarList>("voltgate-bar-list", () => undefined);
+    expect(el.shadowRoot!.querySelectorAll("li")).toHaveLength(0);
+  });
+});
+
+describe("voltgate-steps", () => {
+  it("erledigt, aktiv mit aria-current und offen", async () => {
+    const el = await mount<VoltgateSteps>("voltgate-steps", (e) => {
+      e.steps = ["1 · Gerät", "2 · Verbindung", "3 · Einordnen"];
+      e.current = 1;
+      e.label = "Schritte";
+    });
+    const items = [...el.shadowRoot!.querySelectorAll("li")];
+    expect(items.map((li) => li.className)).toEqual(["done", "on", ""]);
+    expect(items.map((li) => li.getAttribute("aria-current"))).toEqual(["false", "step", "false"]);
+    expect(items[1].textContent.trim()).toBe("2 · Verbindung");
+    expect(el.shadowRoot!.querySelector("ol")!.getAttribute("aria-label")).toBe("Schritte");
+  });
+});
+
+describe("voltgate-lock-note", () => {
+  it("Schloss, fetter Titel und Text im Slot", async () => {
+    const el = await mount<VoltgateLockNote>("voltgate-lock-note", (e) => {
+      e.heading = "Nur Messen.";
+      e.textContent = "Schalten ist nicht erlaubt.";
+    });
+    expect(el.shadowRoot!.querySelector("voltgate-icon")!.getAttribute("name")).toBe("lock");
+    expect(el.shadowRoot!.querySelector("b")!.textContent).toBe("Nur Messen.");
+    expect(el.shadowRoot!.querySelector("slot")).not.toBeNull();
+  });
+});
+
+describe("voltgate-option-tiles", () => {
+  const options = [
+    { value: "consumer", label: "Verbraucher", icon: "plug", color: "consumer" },
+    { value: "producer", label: "Erzeuger", icon: "sun", color: "pv", disabled: true },
+    { value: "measurement", label: "Messpunkt", icon: "gauge", color: "home" },
+  ];
+
+  it("gesperrte Kacheln sind nicht wählbar, Pfeiltasten überspringen sie", async () => {
+    const el = await mount<VoltgateOptionTiles>("voltgate-option-tiles", (e) => {
+      e.options = options;
+      e.value = "consumer";
+      e.label = "Funktion";
+    });
+    const values: string[] = [];
+    el.addEventListener("voltgate-change", (e) =>
+      values.push((e as CustomEvent<{ value: string }>).detail.value),
+    );
+    const radios = el.shadowRoot!.querySelectorAll<HTMLButtonElement>("[role=radio]");
+    expect(el.shadowRoot!.querySelector("[role=radiogroup]")!.getAttribute("aria-label")).toBe(
+      "Funktion",
+    );
+    expect(radios[1].disabled).toBe(true);
+    radios[1].click();
+    expect(values).toEqual([]);
+    radios[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await el.updateComplete;
+    expect(values).toEqual(["measurement"]);
+    expect(el.value).toBe("measurement");
+    radios[0].click();
+    expect(values).toEqual(["measurement", "consumer"]);
   });
 });

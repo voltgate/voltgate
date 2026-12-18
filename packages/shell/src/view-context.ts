@@ -1,5 +1,5 @@
 // `ViewContext` pro Addon: WS-Abos, API (eigene Routen relativ), Navigation, Texte, Sprache, Darstellung,
-// Zeitzone
+// Zeitzone, Hausname
 import type { SettingValue } from "@voltgate/sdk/schema";
 import type { Theme, ViewApiInit, ViewContext } from "@voltgate/sdk/view";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
@@ -22,6 +22,11 @@ export function currentTheme(): Theme {
 /** Zeitzone der Anlage aus `/system/info`; bis dahin die des Browsers */
 export function timezone(): string {
   return store.info?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** Name des Hauses aus `/system/info`, `null` ohne Namen oder bis zur Antwort */
+export function houseName(): string | null {
+  return store.info?.houseName ?? null;
 }
 
 /** `/…` geht direkt an den Core, sonst an die eigenen Routen des Addons */
@@ -48,6 +53,7 @@ export function createViewContext(
     locale: () => store.i18n.locale,
     theme: currentTheme,
     timezone,
+    houseName,
     onEnvChange: onEnvChange,
   };
 }

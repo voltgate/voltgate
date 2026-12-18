@@ -1,19 +1,10 @@
 import type { Page } from "@playwright/test";
+import type { Site } from "@voltgate/sdk/schema";
+import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addonZip } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, menuLink, navLink, sameOrigin } from "../helpers/session.js";
+import { login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
-
-/** Knoten über das Formular des Editors anlegen */
-async function addNode(page: Page, parent: string, type: string, name: string, device: string) {
-  await page.locator(`[data-add=${parent}]`).click();
-  const editor = page.getByTestId("node-editor");
-  await editor.getByLabel("Art").selectOption({ label: type });
-  await editor.getByLabel("Name").fill(name);
-  await editor.getByLabel("Gerät").selectOption({ label: device });
-  await editor.getByRole("button", { name: "Übernehmen" }).click();
-  await expect(editor).toHaveCount(0);
-}
 
 async function gridPower(page: Page, core: StartedCore, id: string): Promise<string> {
   const detail = (await (await page.request.get(`${core.url}/api/v1/devices/${id}`)).json()) as {
@@ -25,41 +16,57 @@ async function gridPower(page: Page, core: StartedCore, id: string): Promise<str
   return String(Math.round(Number(power?.value)));
 }
 
-test("Anlage: Baum im Editor, Energiefluss in der Übersicht", async ({ page, core }) => {
+test("Anlage: Baum aus Geräten und Kreisen, Energiefluss in der Übersicht", async ({
+  page,
+  core,
+}) => {
   await login(page, core, "/login");
   await expect(page.getByTestId("no-site")).toBeVisible();
-  const grid = await createDevice(page, core, "sim-grid", "Netzzähler");
-  await createDevice(page, core, "sim-pv", "Dach-PV", { kwp: 8 });
-  await createDevice(page, core, "sim-switch", "Trockner", { power: 2000 });
+  const api = voltgateApi(page, core.url);
+  const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+  const grid = await api.createAsset({
+    ...{ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" },
+  });
+  await api.setHouse({
+    grid: { maxCurrent: 35 },
+    circuits: [{ name: "Garage", parent: null, maxCurrent: null, maxPower: 11000, meter: null }],
+  });
+  await api.createAsset({
+    device: sim("sim-pv", "Dach-PV", { kwp: 8 }),
+    function: "producer",
+    name: "PV",
+  });
+  await api.createAsset({
+    ...{ device: sim("sim-switch", "Trockner", { power: 2000 }), function: "consumer" },
+    ...{ name: "Trockner", circuit: "garage", switchable: true },
+  });
 
-  // Editor: Netzanschluss als Wurzel, darunter Erzeuger und Verbraucher
-  await page.getByRole("button", { name: "Anlage einrichten" }).click();
-  await page.getByRole("button", { name: "Netzanschluss anlegen" }).click();
-  const editor = page.getByTestId("node-editor");
-  await editor.getByLabel("Name").fill("Netz");
-  await editor.getByLabel("Gerät").selectOption({ label: "Netzzähler" });
-  await editor.getByRole("button", { name: "Übernehmen" }).click();
-  await addNode(page, "netz", "Erzeuger", "PV", "Dach-PV");
-  await addNode(page, "netz", "Verbraucher", "Trockner", "Trockner");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByRole("status")).toHaveText("Gespeichert (Version 1).");
+  // Abgeleiteter Baum: Netz mit Grenzen als Wurzel, Kreis und Geräte darunter
+  const site = await api.get<Site>("/api/v1/site");
+  expect(site.nodes.map((n) => [n.id, n.type, n.parent, n.capability ?? null])).toEqual([
+    ["netz", "grid", null, "meter.power@1"],
+    ["garage", "circuit", "netz", null],
+    ["pv", "producer", "netz", "meter.power@1"],
+    ["trockner", "consumer", "garage", "switch@1"],
+  ]);
+  expect(site.nodes[0]?.settings).toEqual({ maxCurrent: 35 });
+  const put = await page.request.put(`${core.url}/api/v1/site`, sameOrigin(core, site));
+  expect(put.status()).toBe(404);
 
   // Übersicht: Netz im Energiefluss mit dem Wert des Zählers
-  await navLink(page, "Übersicht").click();
   const flow = page.locator("g[data-node=grid]");
   await expect(flow).toBeVisible();
   await expect(page.locator("g[data-node=consumption]")).toBeVisible();
   await expect
     .poll(async () =>
-      (await flow.getAttribute("data-power")) === (await gridPower(page, core, grid)) ? "ok" : "",
+      (await flow.getAttribute("data-power")) === (await gridPower(page, core, grid.device))
+        ? "ok"
+        : "",
     )
     .toBe("ok");
 });
 
-test("Views: Karte eines Addons, fehlende Capability, deaktivierte Seite", async ({
-  page,
-  core,
-}) => {
+test("Views: Karte eines Addons, fehlende Capability", async ({ page, core }) => {
   await login(page, core, "/login");
   const zip = addonZip("hello-worker");
   const upload = await page.request.post(`${core.url}/api/v1/addons`, {
@@ -74,12 +81,4 @@ test("Views: Karte eines Addons, fehlende Capability, deaktivierte Seite", async
   await page.reload();
   await expect(page.getByTestId("hello-greeting")).toHaveText("Hallo");
   await expect(page.locator("hello-worker-missing")).toHaveCount(0);
-
-  // Anlage deaktivieren: der Menüeintrag verschwindet, die Übersicht bleibt
-  const site = await menuLink(page, "Anlage");
-  await expect(site).toBeVisible();
-  const disable = sameOrigin(core, { enabled: false });
-  await page.request.put(`${core.url}/api/v1/addons/view-site/enabled`, disable);
-  await expect(site).toHaveCount(0);
-  await expect(navLink(page, "Übersicht")).toBeVisible();
 });

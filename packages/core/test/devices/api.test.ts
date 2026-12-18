@@ -40,6 +40,13 @@ async function createDevice(api: Api, type: string, name: string, config: object
   return response.json<DeviceInfo>();
 }
 
+/** Verbraucher mit „Schalten erlauben“ an einer bestehenden Verbindung */
+async function allowSwitching(api: Api, id: string) {
+  const assets = [{ function: "consumer", name: id, switchable: true }];
+  const response = await api("POST", "/api/v1/assets", { device: { id }, assets });
+  expect(response.statusCode, response.body).toBe(201);
+}
+
 async function datapoints(api: Api, id: string): Promise<DatapointEntry[]> {
   return (await api("GET", `/api/v1/devices/${id}`)).json().datapoints;
 }
@@ -86,11 +93,16 @@ describe("Geräte-API mit Simulator", () => {
   it("bestätigt einen Befehl erst mit dem gemeldeten Zustand", async () => {
     const { api } = await adminCore();
     await createDevice(api, "sim-switch", "Plug", { power: 1500 });
-    const command = await api("POST", "/api/v1/devices/plug/commands", {
-      capability: "switch@1",
-      name: "set",
-      args: { on: true },
+    const on = { capability: "switch@1", name: "set", args: { on: true } };
+    // Ohne „Schalten erlauben“ kein Befehl, auch nicht über die API
+    const refused = await api("POST", "/api/v1/devices/plug/commands", on);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({
+      code: "switching-not-allowed",
+      details: { device: "plug", capability: "switch@1" },
     });
+    await allowSwitching(api, "plug");
+    const command = await api("POST", "/api/v1/devices/plug/commands", on);
     expect(command.statusCode, command.body).toBe(200);
     expect(command.json().confirmed).toBe(true);
     expect((await value(api, "plug", "switch@1", "on"))?.value).toBe(true);
@@ -175,6 +187,8 @@ describe("Geräte-API mit Simulator", () => {
     const { api, core } = await adminCore();
     await createDevice(api, "sim-switch", "A");
     await createDevice(api, "sim-switch", "B");
+    await allowSwitching(api, "a");
+    await allowSwitching(api, "b");
     await waitFor(async () => (await datapoints(api, "b")).length === 3);
     const received: unknown[] = [];
     const unsubscribe = core.ctx.events.subscribe("datapoints", (p) => received.push(p), {
@@ -220,6 +234,7 @@ describe("Gerät bei Worker-Absturz", () => {
       config: {},
     });
     expect(created.statusCode, created.body).toBe(201);
+    await allowSwitching(api, "hallo");
     await api("POST", "/api/v1/devices/hallo/commands", {
       capability: "switch@1",
       name: "set",

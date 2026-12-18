@@ -1,6 +1,6 @@
 // Karte eines Marketplace-Eintrags: Name, Kategorie und Version, Herkunft, Hinweis „von Dritten“,
 // Abhängigkeiten, Status mit Grund; „Installieren“ bzw. „Aktualisieren“ meldet `install`.
-// Dazu Texte aus dem Katalog in der Sprache der Shell (auch für Gerätedialog und Inbox).
+// Dazu Texte aus dem Katalog in der Sprache der Shell (auch für „Gerät hinzufügen“).
 import type {
   AddonTier,
   CatalogTexts,
@@ -54,7 +54,7 @@ export function offerAddonName(offer: MarketplaceDeviceType): string {
   return catalogText(offer.texts, (texts) => texts.name) ?? offer.addon;
 }
 
-/** Name des Addons eines Inbox-Vorschlags: aus dem Katalog, sonst der Schlüssel (installiert) */
+/** Name des Addons eines Vorschlags aus „Gefunden im Netzwerk“: aus dem Katalog, sonst der Schlüssel (installiert) */
 export function suggestionAddonName(suggestion: DiscoverySuggestion): string {
   return catalogText(suggestion.texts, (texts) => texts.name) ?? t(suggestion.name);
 }

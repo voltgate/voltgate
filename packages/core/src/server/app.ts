@@ -24,6 +24,8 @@ import { authRoutes } from "./routes/auth.js";
 import { i18nRoutes } from "./routes/i18n.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { siteRoutes } from "./routes/site.js";
+import { assetRoutes } from "./routes/assets.js";
+import { houseRoutes } from "./routes/house.js";
 import { controlRoutes } from "./routes/control.js";
 import { strategyRoutes } from "./routes/strategies.js";
 import { historyRoutes } from "./routes/history.js";
@@ -104,23 +106,30 @@ const OPENAPI = {
   },
 } as const;
 
+/** Routen unter /api/v1 in fester Reihenfolge */
+const API_ROUTES = [
+  systemRoutes,
+  platformRoutes,
+  authRoutes,
+  settingsRoutes,
+  i18nRoutes,
+  addonRoutes,
+  marketplaceRoutes,
+  deviceRoutes,
+  siteRoutes,
+  assetRoutes,
+  houseRoutes,
+  controlRoutes,
+  strategyRoutes,
+  historyRoutes,
+  backupRoutes,
+  discoveryRoutes,
+  viewRoutes,
+  wsRoutes,
+];
+
 function registerRoutes(app: App, ctx: CoreContext): void {
-  systemRoutes(app, ctx);
-  platformRoutes(app, ctx);
-  authRoutes(app, ctx);
-  settingsRoutes(app, ctx);
-  i18nRoutes(app, ctx);
-  addonRoutes(app, ctx);
-  marketplaceRoutes(app, ctx);
-  deviceRoutes(app, ctx);
-  siteRoutes(app, ctx);
-  controlRoutes(app, ctx);
-  strategyRoutes(app, ctx);
-  historyRoutes(app, ctx);
-  backupRoutes(app, ctx);
-  discoveryRoutes(app, ctx);
-  viewRoutes(app, ctx);
-  wsRoutes(app, ctx);
+  for (const routes of API_ROUTES) routes(app, ctx);
   registerAddonFiles(app, ctx);
   registerVendor(app, ctx.config.vendorDir);
 }

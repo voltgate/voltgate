@@ -1,0 +1,224 @@
+// Schritt 2 von „Gerät hinzufügen“ und „Verbindung bearbeiten“: Name der Verbindung, Formular des
+// Gerätetyps (`voltgate-form`) und „Verbindung testen“. Beim Anlegen testet „Weiter“ die Werte und
+// meldet erst nach einem erfolgreichen Test `voltgate-connected` mit dem Entwurf (`Draft`); beim
+// Bearbeiten speichert „Speichern“ über `PUT /api/v1/devices/:id` und meldet `voltgate-saved`.
+import type {
+  DeviceConfig,
+  DeviceInfo,
+  DeviceTestResult,
+  DeviceTypeInfo,
+  SettingsSchema,
+} from "@voltgate/sdk/schema";
+import type { DeviceOption, FormErrors, FormValue, VoltgateForm } from "@voltgate/ui";
+import { css, html, LitElement, nothing } from "lit";
+import { api, ApiError } from "../../api.js";
+import { errorText } from "../../errors.js";
+import { StoreController, t } from "../../store.js";
+import { pageStyles } from "../../styles.js";
+import { nextAction, type Draft } from "./add-model.js";
+
+const translate = (key: string, params?: Record<string, string | number>) => t(key, params);
+
+export class ConnectionForm extends LitElement {
+  static override properties = {
+    type: { attribute: false },
+    device: { attribute: false },
+    name: { attribute: false },
+    values: { attribute: false },
+    result: { attribute: false },
+    host: { attribute: false },
+    deviceOptions: { attribute: false },
+    schema: { state: true },
+    errors: { state: true },
+    busy: { state: true },
+    error: { state: true },
+  };
+  static override styles = [
+    pageStyles,
+    css`
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: var(--voltgate-space-2);
+      }
+      .actions span {
+        display: flex;
+        gap: var(--voltgate-space-2);
+      }
+    `,
+  ];
+  declare type: DeviceTypeInfo;
+  /** Gesetzt beim Bearbeiten, sonst entsteht ein Entwurf für Schritt 3 */
+  declare device: DeviceInfo | undefined;
+  declare name: string;
+  declare values: Record<string, unknown>;
+  /** Ergebnis des letzten Tests der aktuellen Werte */
+  declare result: DeviceTestResult | undefined;
+  /** Adresse eines Fundes, für den Kopf in Schritt 3 */
+  declare host: string | undefined;
+  declare deviceOptions: DeviceOption[];
+  declare schema: SettingsSchema | undefined;
+  declare errors: FormErrors;
+  declare busy: boolean;
+  declare error: string;
+
+  constructor() {
+    super();
+    new StoreController(this);
+    Object.assign(this, { device: undefined, name: "", values: {}, result: undefined });
+    Object.assign(this, { host: undefined, deviceOptions: [], schema: undefined, errors: {} });
+    Object.assign(this, { busy: false, error: "" });
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    const device = this.device;
+    if (!device) {
+      this.schema = this.type.config;
+      return;
+    }
+    void this.run(async () => {
+      const config = await api<DeviceConfig>(`/api/v1/devices/${device.id}/config`);
+      Object.assign(this, { schema: config.schema, values: config.values });
+    });
+  }
+
+  override render() {
+    return html`<form class="stack" data-testid="connection-form" @submit=${this.submit}>
+      ${this.renderType()} ${this.renderName()}
+      ${this.schema ? this.renderForm(this.schema) : nothing} ${this.renderResult()}
+      ${this.renderActions()}
+    </form>`;
+  }
+
+  private renderType() {
+    const description = this.type.description;
+    return html`<div>
+      <strong>${t(this.type.name)}</strong>
+      ${description ? html`<p class="hint" data-testid="type-description">${t(description)}</p>` : nothing}
+    </div>`;
+  }
+
+  private renderName() {
+    return html`<label
+      >${t("shell.devices.name")}
+      <input
+        name="name"
+        maxlength="80"
+        required
+        .value=${this.name}
+        @input=${(event: Event) => (this.name = (event.target as HTMLInputElement).value)}
+      />
+    </label>`;
+  }
+
+  private renderForm(schema: SettingsSchema) {
+    return html`<voltgate-form
+      .schema=${schema}
+      .values=${this.values}
+      .errors=${this.errors}
+      .devices=${this.deviceOptions.filter((option) => option.value !== this.device?.id)}
+      .t=${translate}
+      @voltgate-change=${() => (this.result = undefined)}
+    ></voltgate-form>`;
+  }
+
+  private renderResult() {
+    if (this.error) return html`<p class="error" role="alert">${this.error}</p>`;
+    const result = this.result;
+    if (!result) return nothing;
+    const text = t(result.message.key, result.message.params);
+    return html`<p class=${result.ok ? "success" : "error"} role="status" data-testid="test-result">
+      ${text}
+    </p>`;
+  }
+
+  private renderActions() {
+    const ready = this.name.trim() !== "" && this.schema !== undefined && !this.busy;
+    const editing = this.device !== undefined;
+    return html`<div class="actions">
+      <voltgate-button @click=${this.leave}
+        >${t(editing ? "shell.cancel" : "shell.devices.add.back")}</voltgate-button
+      >
+      <span>
+        <voltgate-button ?disabled=${!ready} @click=${() => void this.test()}
+          >${t("shell.devices.test")}</voltgate-button
+        >
+        <voltgate-button variant="primary" type="submit" ?disabled=${!ready}
+          >${t(editing ? "shell.save" : "shell.devices.add.next")}</voltgate-button
+        >
+      </span>
+    </div>`;
+  }
+
+  /** Formularwerte, oder `undefined`, wenn das Formular Fehler zeigt */
+  private formValues(): Record<string, FormValue> | undefined {
+    const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
+    if (!form) return {};
+    return form.validate() ? form.value : undefined;
+  }
+
+  private async test(): Promise<Record<string, FormValue> | undefined> {
+    const config = this.formValues();
+    if (!config) return undefined;
+    await this.run(async () => {
+      const body = {
+        addon: this.type.addon,
+        type: this.type.type,
+        config,
+        device: this.device?.id,
+      };
+      this.result = await api<DeviceTestResult>("/api/v1/devices/test", { method: "POST", body });
+    });
+    return config;
+  }
+
+  private readonly submit = (event: Event) => {
+    event.preventDefault();
+    void (this.device ? this.save(this.device) : this.next());
+  };
+
+  /** Weiter erst nach einem erfolgreichen Test der aktuellen Werte */
+  private async next(): Promise<void> {
+    const config = nextAction(this.result) === "test" ? await this.test() : this.formValues();
+    const result = this.result;
+    if (!config || !result?.ok) return;
+    const body = { addon: this.type.addon, type: this.type.type, name: this.name.trim(), config };
+    const draft: Draft = { body, provides: this.type.provides, result, host: this.host };
+    this.emit("voltgate-connected", draft);
+  }
+
+  private save(device: DeviceInfo): Promise<void> {
+    const config = this.formValues();
+    if (!config) return Promise.resolve();
+    return this.run(async () => {
+      const body = { name: this.name.trim(), config };
+      const saved = await api<DeviceInfo>(`/api/v1/devices/${device.id}`, { method: "PUT", body });
+      this.emit("voltgate-saved", saved);
+    });
+  }
+
+  private readonly leave = () => this.emit("voltgate-back", undefined);
+
+  private emit(name: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+  }
+
+  /** Fehlergrenze der Aktionen; `settings-invalid` markiert die Felder im Formular */
+  private async run(action: () => Promise<void>): Promise<void> {
+    this.busy = true;
+    try {
+      this.error = "";
+      await action();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "settings-invalid")
+        this.errors = (err.details.fields ?? {}) as FormErrors;
+      this.error = errorText(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+customElements.define("voltgate-connection-form", ConnectionForm);

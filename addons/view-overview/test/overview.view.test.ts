@@ -2,6 +2,7 @@ import type { ConsumerStatus, EnergyReport, ShadowStatus, SiteLive } from "@volt
 import { loadViewMessages, renderView, viewApiError } from "@voltgate/sdk/testing";
 import "@voltgate/ui";
 import { afterEach, describe, expect, it } from "vitest";
+import { othersOn } from "../src/active-card.js";
 import "../src/views/overview.js";
 
 const ADDON = process.cwd().endsWith("addons") ? "view-overview" : "addons/view-overview";
@@ -42,13 +43,22 @@ function info(scope: string | null) {
   return { session: { authenticated: scope !== null, scope } };
 }
 
-function render(options: { dryRun?: boolean; scope?: string | null; api?: object } = {}) {
+function render(
+  options: {
+    dryRun?: boolean;
+    scope?: string | null;
+    api?: object;
+    houseName?: string;
+    live?: SiteLive;
+  } = {},
+) {
   const { dryRun = true, scope = "admin" } = options;
   return renderView(
     "view-overview-page",
     {},
     {
       addon: "view-overview",
+      houseName: options.houseName ?? null,
       messages,
       api: {
         "/api/v1/control/shadow": SHADOW,
@@ -58,7 +68,7 @@ function render(options: { dryRun?: boolean; scope?: string | null; api?: object
         ...options.api,
       },
       live: {
-        "site.live": LIVE,
+        "site.live": options.live ?? LIVE,
         control: { dryRun, pause: null },
         consumers: { dryRun, consumers: [WALLBOX, METER] },
       },
@@ -91,6 +101,18 @@ describe("Übersicht", () => {
     expect(shadow.querySelector("a")?.getAttribute("href")).toBe(GUIDE);
     expect(text(view.query('[slot="subtitle"]'))).toMatch(/^Sa\., 18\. April · 12:40/);
     expect(text(view.query('[data-testid="control-status"]'))).toBe("Probelauf");
+  });
+
+  it("Unterzeile beginnt mit dem Hausnamen, falls gesetzt", async () => {
+    const view = await render({ dryRun: false, houseName: "Haus Lindenweg" });
+    const subtitle = await view.waitFor(() => view.query('[slot="subtitle"]'));
+    await view.waitFor(() => (text(subtitle)?.includes("12:40") ? subtitle : null));
+    expect(text(subtitle)).toBe("Haus Lindenweg · Sa., 18. April · 12:40");
+    const without = await render({ dryRun: false });
+    await without.waitFor(() =>
+      text(without.query('[slot="subtitle"]'))?.includes("12:40") ? true : null,
+    );
+    expect(text(without.query('[slot="subtitle"]'))).toMatch(/^Sa\., 18\. April · 12:40$/);
   });
 
   it("ohne Probelauf: Pille „Regelung aktiv“, kein Hinweis", async () => {
@@ -135,6 +157,44 @@ describe("Übersicht", () => {
       init: { method: "PUT", body: { mode: "on" } },
     });
     expect(text(deep(view.root, '[data-testid="others"]'))).toBe("Außerdem an: Haus 900 W");
+  });
+
+  it("„Alle Geräte“ führt zur Geräteliste", async () => {
+    const view = await render();
+    const active = await view.waitFor(() => deep<HTMLElement>(view.root, '[data-testid="active"]'));
+    const all = [...active.querySelectorAll("voltgate-button")].find(
+      (button) => text(button) === "Alle Geräte",
+    ) as HTMLElement;
+    all.click();
+    expect(view.ctx.navigated).toEqual(["/devices"]);
+  });
+
+  it("ohne Netzanschluss: Hinweis und „Gerät hinzufügen“ öffnet den Dialog", async () => {
+    const view = await render({ live: { ...LIVE, nodes: [] } });
+    const add = await view.waitFor(() =>
+      deep<HTMLElement>(view.root, '[data-testid="add-device"]'),
+    );
+    expect(text(add)).toBe("Gerät hinzufügen");
+    add.click();
+    expect(view.ctx.navigated).toEqual(["/devices/new"]);
+  });
+
+  it("„Außerdem an“: Kreise mit Zähler wie Messpunkte, Kreise ohne Zähler nicht", () => {
+    const node = (id: string, type: "circuit" | "consumer", power: number | null) => ({
+      ...{ id, type, name: id, parent: "grid", power },
+      quality: power === null ? null : ("good" as const),
+    });
+    const live: SiteLive = {
+      ts: NOW,
+      home: null,
+      nodes: [
+        node("uv", "circuit", 2500),
+        node("garage", "circuit", null),
+        node("wb", "consumer", 3700),
+        node("plug", "consumer", 400),
+      ],
+    };
+    expect(othersOn(live, ["wb"], 3).map((n) => n.id)).toEqual(["uv", "plug"]);
   });
 
   it("Aktiv ohne Stufe control: Modus als Text mit Schloss", async () => {

@@ -29,6 +29,7 @@ test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelde
   await expect(page.getByTestId("no-site")).toBeVisible();
   await expect(page).toHaveURL(/#\/overview$/);
   await expect(await menuLink(page, "Einstellungen")).toBeVisible();
+  await expect(await menuLink(page, "Haus")).toBeVisible();
 
   await logout(page);
   await page.getByRole("link", { name: "Anmelden", exact: true }).click();

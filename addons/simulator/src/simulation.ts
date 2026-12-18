@@ -26,15 +26,16 @@ export class Simulation {
     this.timer = this.clock.setInterval(() => this.tick(), intervalS * 1000);
   }
 
-  attach(member: Member, publish: () => void): void {
-    this.plant.add(member);
-    this.publishers.set(member.id, publish);
+  /** Mitglieder eines Geräts (eines, beim Speichersystem PV und Batterie) mit einem Melder */
+  attach(members: readonly Member[], publish: () => void): void {
+    for (const member of members) this.plant.add(member);
+    this.publishers.set(members[0]?.id ?? "", publish);
     this.refresh();
   }
 
-  detach(id: string): void {
-    this.plant.remove(id);
-    this.publishers.delete(id);
+  detach(members: readonly Member[]): void {
+    for (const member of members) this.plant.remove(member.id);
+    this.publishers.delete(members[0]?.id ?? "");
   }
 
   /** Leistungen sofort neu berechnen (ohne Energie), z. B. nach einem Befehl */

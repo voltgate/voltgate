@@ -8,6 +8,7 @@ import type { SiteNode } from "./schema/site.js";
 
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
+export { sunTimes, type SunTimes } from "./sun.js";
 
 export type Theme = "light" | "dark";
 
@@ -46,7 +47,7 @@ export interface ViewContext {
   ): () => void;
   /** `/api/v1/…` direkt, sonst eine eigene Route (`greeting` → `/api/v1/addons/<id>/routes/greeting`) */
   api<T = unknown>(path: string, init?: ViewApiInit): Promise<T>;
-  /** Navigation der Shell, z. B. `/a/view-site` */
+  /** Navigation der Shell, z. B. `/devices/<id>` oder `/a/<addon-id>` */
   navigate(path: string): void;
   /** Übersetzung; darf losgelöst weitergegeben werden (z. B. an `voltgate-form`) */
   readonly t: (key: string, params?: Record<string, string | number>) => string;
@@ -54,6 +55,8 @@ export interface ViewContext {
   theme(): Theme;
   /** Zeitzone der Anlage (IANA, z. B. `Europe/Berlin`) für Uhrzeiten und Tagesgrenzen */
   timezone(): string;
+  /** Name des Hauses aus „Haus › Standort“, `null` ohne Namen (ab Plattform-API 1.0.0-beta.28) */
+  houseName(): string | null;
   /** Sprache oder Darstellung haben sich geändert. Liefert die Abmeldung */
   onEnvChange(callback: () => void): () => void;
 }

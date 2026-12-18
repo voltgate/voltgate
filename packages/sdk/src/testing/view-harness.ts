@@ -20,6 +20,8 @@ export interface ViewContextOptions {
   theme?: Theme;
   /** Zeitzone der Anlage; Standard `Europe/Berlin` */
   timezone?: string;
+  /** Name des Hauses; Standard `null` */
+  houseName?: string | null;
   /** Flache Texte (`<addon>.key` → Text); ohne: Schlüssel mit Parametern als JSON */
   messages?: Messages;
   /** Snapshot je WS-Thema, den ein neues Abo sofort bekommt */
@@ -59,6 +61,7 @@ export function createViewContext(options: ViewContextOptions = {}): FakeViewCon
     locale: () => env.locale,
     theme: () => env.theme,
     timezone: () => options.timezone ?? "Europe/Berlin",
+    houseName: () => options.houseName ?? null,
     ...apiParts(responder(options.api)),
     ...liveParts(new Set(), options.live),
     ...envParts(env, new Set()),

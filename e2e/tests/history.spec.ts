@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import type { SessionList, SiteNode } from "@voltgate/sdk/schema";
+import type { AssetFunction, SessionList } from "@voltgate/sdk/schema";
+import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { expect, test } from "../helpers/fixtures.js";
-import { createDevice, login, sameOrigin } from "../helpers/session.js";
+import { createAsset, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 /** Sonniger Junitag ab 6 Uhr Ortszeit; Zeitraffer 600: 1 s echte Zeit = 10 min, ein Tag = 144 s */
@@ -22,32 +23,40 @@ function apiOf(page: Page, core: StartedCore) {
   };
 }
 
-const node = (id: string, type: SiteNode["type"], device: string, capability: string) => ({
-  ...{ id, type, name: id, parent: type === "grid" ? null : "netz", device, capability },
-  settings: {},
-});
+const sim = (type: string, name: string, config = {}) => ({ type, name, config });
 
-/** Netz, PV 8 kWp, Haus, Trockner (1000 W) und Wallbox; Regelung aktiv, Historie jede Minute */
+/**
+ * Netz, PV 8 kWp, Haus (ohne Raum), Trockner (1000 W, Keller) und Wallbox (Garage); Regelung aktiv,
+ * Historie jede Minute
+ */
 async function plant(page: Page, core: StartedCore) {
   const api = apiOf(page, core);
-  const ids = {
-    grid: await createDevice(page, core, "sim-grid", "Netzzähler"),
-    pv: await createDevice(page, core, "sim-pv", "Dach", { kwp: 8 }),
-    house: await createDevice(page, core, "sim-house", "Hauslast"),
-    dryer: await createDevice(page, core, "sim-switch", "Trockner", { power: 1000 }),
-    wallbox: await createDevice(page, core, "sim-charger", "Wallbox"),
-  };
-  await api.put("/api/v1/settings/system", { historyFlushInterval: 60 });
-  await api.put("/api/v1/site", {
-    version: 0,
-    nodes: [
-      node("netz", "grid", ids.grid, "meter.power@1"),
-      node("pv", "producer", ids.pv, "meter.power@1"),
-      node("haus", "consumer", ids.house, "meter.power@1"),
-      node("trockner", "consumer", ids.dryer, "switch@1"),
-      node("wallbox", "consumer", ids.wallbox, "charger@1"),
+  await voltgateApi(page, core.url).setHouse({
+    floors: { count: 2, basement: true },
+    rooms: [
+      { name: "Keller", floor: "kg", icon: "box" },
+      { name: "Garage", floor: "eg", icon: "car" },
     ],
   });
+  const asset = async (
+    device: ReturnType<typeof sim>,
+    fn: AssetFunction,
+    { switchable = false, room = null as string | null } = {},
+  ) => (await createAsset(page, core, device, { function: fn, switchable, room })).device;
+  await api.put("/api/v1/settings/system", { historyFlushInterval: 60 });
+  const ids = {
+    grid: await asset(sim("sim-grid", "Netz"), "grid"),
+    pv: await asset(sim("sim-pv", "PV", { kwp: 8 }), "producer"),
+    house: await asset(sim("sim-house", "Haus"), "consumer"),
+    dryer: await asset(sim("sim-switch", "Trockner", { power: 1000 }), "consumer", {
+      switchable: true,
+      room: "keller",
+    }),
+    wallbox: await asset(sim("sim-charger", "Wallbox"), "consumer", {
+      switchable: true,
+      room: "garage",
+    }),
+  };
   await api.put("/api/v1/consumers/trockner", { settings: { nominalPower: 1000 } });
   await api.put("/api/v1/control/settings", { dryRun: false });
   return { api, ids };
@@ -55,7 +64,7 @@ async function plant(page: Page, core: StartedCore) {
 
 const consumersOf = (list: SessionList) => new Set(list.sessions.map((s) => s.consumer));
 
-test("Historie: Kurve, Tagesenergie, Sitzungen von Wallbox und Steckdose, CSV", async ({
+test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async ({
   page,
   core,
 }) => {
@@ -105,9 +114,16 @@ test("Historie: Kurve, Tagesenergie, Sitzungen von Wallbox und Steckdose, CSV", 
   const pv = page.getByTestId("total-pv").locator("dd");
   await expect(pv).toContainText("kWh");
   await expect(page.getByTestId("total-autarky").locator("dd")).toContainText("%");
+
+  // Verbrauch nach Raum: beide Räume und „Übrige“ (das Haus steht in keinem Raum)
+  const rooms = page.getByTestId("rooms").locator("li");
+  await expect(rooms).toHaveCount(3);
+  await expect(rooms.filter({ hasText: "Garage" })).toContainText("kWh");
+  await expect(rooms.filter({ hasText: "Keller" })).toContainText("kWh");
+  await expect(rooms.last()).toContainText("Übrige");
   const table = page.getByTestId("sessions");
-  await expect(table).toContainText("wallbox");
-  await expect(table).toContainText("trockner");
+  await expect(table).toContainText("Wallbox");
+  await expect(table).toContainText("Trockner");
 
   const download = page.waitForEvent("download");
   await page.getByTestId("sessions-csv").click();
@@ -119,9 +135,9 @@ test("Historie: Kurve, Tagesenergie, Sitzungen von Wallbox und Steckdose, CSV", 
 
   // Sitzungsfilter per Chip
   const sessions = page.locator("view-history-sessions");
-  await sessions.getByRole("button", { name: "wallbox", exact: true }).click();
-  await expect(table).toContainText("wallbox");
-  await expect(table).not.toContainText("trockner");
+  await sessions.getByRole("button", { name: "Wallbox", exact: true }).click();
+  await expect(table).toContainText("Wallbox");
+  await expect(table).not.toContainText("Trockner");
 
   // CSV des ganzen Tages: Link im Seitenkopf, Minutenwerte aller Reihen
   const dayCsv = page.getByRole("link", { name: "Ganzen Tag als CSV" });

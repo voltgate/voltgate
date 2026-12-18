@@ -109,6 +109,8 @@ export interface AllocResult {
   decisions: Decision[];
   timers: Map<string, ConsumerTimers>;
   violations: LimitViolation[];
+  /** Knoten, deren Grenze in diesem Zyklus gekürzt oder ein Einschalten verhindert hat */
+  limiting: string[];
 }
 
 /** Ergebnis für einen Verbraucher: Entscheidung, belegte Leistung, neue Zeiten */
@@ -138,21 +140,42 @@ export function allocate(input: AllocInput): AllocResult {
   const base = { now: input.now, withheld: withheldCharge(input.batteries), names };
   let available = baseAvailable(input) + reclaimed(input.consumers);
   const start = available;
-  const result: AllocResult = { available: 0, decisions: [], timers: new Map(), violations: [] };
+  const result: AllocResult = {
+    ...{ available: 0, decisions: [], timers: new Map(), violations: [], limiting: [] },
+  };
   for (const consumer of input.consumers) {
     const cap = capOf(consumer.path, headrooms);
     const step = decide(consumer, { ...base, available, cap, batteries: input.batteries });
     available -= step.occupied;
     occupy(consumer.path, headrooms, decidedLoad(consumer, step.decision));
-    collect(result, consumer.id, step);
+    collect(result, consumer, step, cap);
   }
   return { ...result, available: Math.round(start) };
 }
 
-function collect(result: AllocResult, id: string, step: Step): void {
+function collect(result: AllocResult, consumer: AllocConsumer, step: Step, cap: Cap): void {
   result.decisions.push(step.decision);
-  result.timers.set(id, step.timers);
-  if (step.violation) result.violations.push({ consumer: id, node: step.violation });
+  result.timers.set(consumer.id, step.timers);
+  if (step.violation) result.violations.push({ consumer: consumer.id, node: step.violation });
+  const node = limitingNode(consumer, step.decision, cap);
+  if (node !== null && !result.limiting.includes(node)) result.limiting.push(node);
+}
+
+/**
+ * Knoten, dessen Grenze die Entscheidung bestimmt hat: Begründung „Grenze“ (Aus statt An bzw.
+ * verhindertes Einschalten) oder eine Wallbox, deren Strom der Spielraum unter ihr Maximum drückt
+ */
+function limitingNode(consumer: AllocConsumer, decision: Decision, cap: Cap): string | null {
+  if (cap.node === null) return null;
+  if (decision.reason.key === reason("circuitLimit").key) return cap.node;
+  const { charger } = consumer;
+  if (!charger || decision.action !== "on" || decision.value === undefined) return null;
+  const phased = {
+    ...consumer,
+    charger: { ...charger, phases: decision.phases ?? charger.phases },
+  };
+  const capped = chargerCap(phased, cap);
+  return capped < maxCurrentOf(phased) && decision.value >= capped ? cap.node : null;
 }
 
 /** Last nach der Entscheidung: Wallbox mit ihrem Strom, Schaltgerät mit Leistung bzw. Bedarf */

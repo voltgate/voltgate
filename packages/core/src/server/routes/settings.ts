@@ -1,5 +1,5 @@
 // /api/v1/settings/security, /api/v1/settings/dashboard (Kartenreihenfolge) und
-// /api/v1/settings/system (Zeitzone, Standort, Historie)
+// /api/v1/settings/system (Hausname, Adresse, Zeitzone, Standort, Historie)
 import {
   DashboardSettings,
   ErrorResponse,
@@ -28,7 +28,9 @@ function systemSettingsRoutes(app: App, ctx: CoreContext): void {
   const putSchema = { ...schema, body: SystemSettingsBody };
   app.put("/api/v1/settings/system", { config: ADMIN, schema: putSchema }, async (request) => {
     const saved = ctx.system.save(request.body);
-    ctx.logger.info("system settings changed", { ...saved });
+    // Die Adresse ist privat und landet nie im Log
+    const { address, ...logged } = saved;
+    ctx.logger.info("system settings changed", { ...logged, addressSet: address !== undefined });
     return saved;
   });
 }

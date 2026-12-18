@@ -8,7 +8,7 @@ die Regelung. Ein Rückweg zu evcc ist bis zum Schluss möglich.
 ## Checkliste
 
 1. **voltgate installieren und einrichten.** Ist Port 80 belegt (evcc-addons), läuft voltgate automatisch
-   auf Port 8080. Geräte und Anlage einrichten, der Probelauf (`dryRun=true`) ist Standard.
+   auf Port 8080. Haus und Geräte einrichten, der Probelauf (`dryRun=true`) ist Standard.
 2. **Zähler für den Schattenbetrieb:** `tibber-pulse-local` statt `tibber-pulse-cloud` verwenden.
 3. **Mindestens 7 Tage beobachten** und das Entscheidungs-Log von voltgate mit evcc vergleichen.
    Abweichungen begründen oder beheben.
@@ -37,16 +37,21 @@ selbst bleibt auf Port 7070.
 Danach in voltgate:
 
 - Admin-Passwort festlegen.
+- Unter **Verwaltung → Haus → Standort** Name, Breite und Länge sowie die Zeitzone eintragen. Die
+  Zeitzone bestimmt Tage, Tarife und Pläne wie in evcc; Breite und Länge brauchen die PV-Prognose und
+  die Sonnenzeiten. Die Adresse ist optional und nur zur Anzeige.
 - Geräte-Addons installieren. Das Paket bringt nur die Ansichten und Strategien mit; Treiber wie
   `goe`, `lg-ess`, `shelly`, `tapo` und `tibber` kommen aus dem Marketplace. Am einfachsten über
-  **Verwaltung → Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe
+  **Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe
   „Im Marketplace“ und installiert das Addon bei der Auswahl. Shellys und das LG ESS erscheinen unter
   „Gefunden im Netzwerk“ mit dem Vorschlag „Addon installieren“. Solange der offizielle Katalog noch
   nicht online ist, die ZIPs aus dem Repository `voltgate-addons` (`npm run release` erzeugt sie
   unter `dist/addons/`) unter **Verwaltung → Addons** mit „Addon hochladen“ hochladen.
-- In der Ansicht **Anlage** den Baum aufbauen: Netzanschluss, PV, Speicher, Wallbox, Steckdosen
-  und Haus. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der
-  Import später die richtige Zuordnung vor.
+- Unter **Geräte** jede Verbindung einordnen: Netzanschluss, PV, Speicher, Wallbox, Steckdosen
+  und Haus, je mit Raum und Funktion; „Schalten erlauben“ nur für Geräte, die voltgate schalten
+  soll. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der Import
+  später die richtige Zuordnung vor. Priorität, Regelparameter und Strategien stehen auf der Seite
+  des Geräts.
 - Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery`,
   `strategy-plan`; mitgeliefert, unter **Verwaltung → Addons → Strategien** aktivieren) und `notify` für
   Benachrichtigungen (Marketplace).
@@ -71,7 +76,9 @@ würde und warum. Mit evcc vergleichen:
 - Batterie (Halten während des Ladens, Netzladen bei günstigem Strompreis)
 
 Weicht voltgate ab, die Ursache klären: Priorität, Regelparameter des Verbrauchers, Grenzen der
-Anlage oder Strategie. Abweichungen, die gewollt sind (z. B. eine andere Priorität), notieren.
+Anlage oder Strategie. Die Grenzen von Netzanschluss und Stromkreisen stehen unter
+**Verwaltung → Haus → Elektrik**, dort samt Auslastung je Phase und dem Hinweis „voll“, wenn eine
+Grenze gegriffen hat. Abweichungen, die gewollt sind (z. B. eine andere Priorität), notieren.
 
 ## 4. Historie importieren (optional)
 
@@ -159,8 +166,8 @@ Regelzyklus Befehle an die Geräte. In der Übersicht steht dann „Regelung akt
 
 ## 8. Die ersten 24 Stunden beobachten
 
-Das Addon „Benachrichtigungen“ (`notify`) aus dem Marketplace installieren, aktivieren und unter **Verwaltung → Geräte**
-mindestens einen Kanal (ntfy, Telegram oder Webhook) mit den Ereignissen „Gerät nicht
+Das Addon „Benachrichtigungen“ (`notify`) aus dem Marketplace installieren, aktivieren und unter **Geräte → Gerät hinzufügen** (Hersteller
+„Benachrichtigungen“) mindestens einen Kanal (ntfy, Telegram oder Webhook) mit den Ereignissen „Gerät nicht
 erreichbar“, „Regelung pausiert“ und „Addon ausgefallen“ anlegen. Dann am ersten sonnigen Tag
 prüfen:
 

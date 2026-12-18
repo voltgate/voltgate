@@ -71,10 +71,11 @@ function importRoute(app: App, ctx: CoreContext): void {
   const options = { config: ADMIN, schema, bodyLimit: BACKUP_LIMIT };
   app.post("/api/v1/backup/config", options, async (request) => {
     if (request.query.preview) return previewImport(target, request.body);
-    const result = importConfig(target, request.body, ctx.clock.now());
-    const { nodes, devices, missingAddons } = result;
+    const result = importConfig(target, request.body);
+    const { assets, circuits, devices, missingAddons } = result;
     ctx.logger.warn("config imported, restart required", {
-      ...{ nodes, devices, missingAddons: missingAddons.length },
+      ...{ assets, circuits, devices, missingAddons: missingAddons.length },
+      dropped: result.dropped.length,
     });
     return result;
   });

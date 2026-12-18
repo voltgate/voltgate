@@ -1,5 +1,5 @@
-// Karte einer Gruppe der System-Einstellungen: `location` (Zeitzone, Standort) bzw. `history`
-// (Schreibintervall, Aufbewahrung); gespeichert werden nur die Felder der Gruppe
+// Karte „Historie“ der System-Einstellungen (Schreibintervall, Aufbewahrung); gespeichert werden nur
+// diese Felder. Standort und Zeitzone stehen unter „Haus › Standort“.
 import {
   SYSTEM_SETTINGS_SCHEMA,
   type SettingsSchema,
@@ -12,17 +12,14 @@ import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
-export type SystemGroup = "location" | "history";
-
-/** Felder einer Gruppe ohne Gruppenrahmen (die Karte trägt den Titel) */
-export function groupSchema(group: SystemGroup): SettingsSchema {
-  const fields = SYSTEM_SETTINGS_SCHEMA.fields.filter((field) => field.group === group);
+/** Felder der Gruppe `history` ohne Gruppenrahmen (die Karte trägt den Titel) */
+export function historySchema(): SettingsSchema {
+  const fields = SYSTEM_SETTINGS_SCHEMA.fields.filter((field) => field.group === "history");
   return { fields: fields.map(({ group: _group, ...field }) => field) };
 }
 
 export class SystemSettingsCard extends LitElement {
   static override properties = {
-    group: { type: String },
     settings: { state: true },
     errors: { state: true },
     saved: { state: true },
@@ -36,7 +33,6 @@ export class SystemSettingsCard extends LitElement {
       }
     `,
   ];
-  declare group: SystemGroup;
   declare settings: SystemSettings | undefined;
   declare errors: FormErrors;
   declare saved: boolean;
@@ -45,7 +41,6 @@ export class SystemSettingsCard extends LitElement {
   constructor() {
     super();
     new StoreController(this);
-    this.group = "location";
     this.settings = undefined;
     this.errors = {};
     this.saved = false;
@@ -61,8 +56,8 @@ export class SystemSettingsCard extends LitElement {
 
   override render() {
     return html`<voltgate-card
-      heading=${t(`core.system.group.${this.group}`)}
-      data-testid=${`system-${this.group}`}
+      heading=${t("core.system.group.history")}
+      data-testid="system-history"
     >
       ${this.settings ? this.renderForm(this.settings) : html`<p class="hint">${t("shell.loading")}</p>`}
       <div class="actions">
@@ -77,7 +72,7 @@ export class SystemSettingsCard extends LitElement {
 
   private renderForm(settings: SystemSettings) {
     return html`<voltgate-form
-      .schema=${groupSchema(this.group)}
+      .schema=${historySchema()}
       .values=${{ ...settings }}
       .errors=${this.errors}
       .t=${(key: string, params?: Record<string, string | number>) => t(key, params)}
@@ -89,7 +84,7 @@ export class SystemSettingsCard extends LitElement {
   private readonly save = async () => {
     const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
     if (!form?.validate()) return;
-    const empty = groupSchema(this.group).fields.map((field): [string, null] => [field.key, null]);
+    const empty = historySchema().fields.map((field): [string, null] => [field.key, null]);
     const body: Record<string, unknown> = { ...Object.fromEntries(empty), ...form.value };
     await this.run(async () => {
       this.settings = await api<SystemSettings>("/api/v1/settings/system", { method: "PUT", body });

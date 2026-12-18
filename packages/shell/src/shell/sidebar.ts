@@ -80,7 +80,9 @@ export class VoltgateSidebar extends LitElement {
     const time = clockText(new Date(), store.i18n.locale, timezone());
     return html`<div class="house">
       <voltgate-icon name="home" size="16"></voltgate-icon>
-      <span class="name">${t("shell.house.chip")}</span>
+      <span class="name" data-testid="house-name"
+        >${store.info?.houseName ?? t("shell.house.chip")}</span
+      >
       <span class="time" data-testid="clock">${time}</span>
     </div>`;
   }

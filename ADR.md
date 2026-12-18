@@ -202,12 +202,12 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-010: Herstellerneutrales Paket, Geräte-Addons aus dem Marketplace
 
-**Status:** Akzeptiert (Plan E21, ergänzt am 2026-12-17)
+**Status:** Akzeptiert (Plan E21, ergänzt am 2026-12-17 und 2026-12-18)
 **Datum:** 2026-12-16
 
 **Entscheidung:**
 
-- Das .deb bringt nur herstellerneutrale Addons mit: die vier Views (aktiv) und die drei Strategien (installiert, inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`.
+- Das .deb bringt nur herstellerneutrale Addons mit: die zwei Pflicht-Views `view-overview` und `view-history` (aktiv) und die drei Strategien (installiert, inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`. `view-site` und `view-consumers` entfallen (Plan T2, 2026-12-18): Haus, Geräteliste und Gerätedetail sind Seiten der Shell; der Core entfernt die beiden beim Start (Quelle `bundled`) bzw. deaktiviert sie (`RETIRED_ADDONS`).
 - `view-overview` und `view-history` sind Pflicht: Sie lassen sich weder deaktivieren noch entfernen (409 `addon-required`); der Core aktiviert sie beim Start, falls sie deaktiviert sind. `AddonInfo.required` zeigt das an.
 - Geräte- und Dienst-Addons gibt es über den Marketplace oder als ZIP; der Simulator ist nur für Entwicklung und Tests.
 - Ein Build des Cores, der ZIPs aus dem Addons-Repo holt, ist verworfen (→ ADR-002).
@@ -254,20 +254,25 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ---
 
-## ADR-013: Anlagenmodell als Baum, konfiguriert nur über die UI
+## ADR-013: Anlagenmodell aus Geräten abgeleitet, konfiguriert nur über die UI
 
-**Status:** Akzeptiert (Plan E6)
+**Status:** Akzeptiert (Plan E6, neu gefasst am 2026-12-18 mit Teilplan T2 „Haus und Geräte“)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 
-- Ein Baum mit den Knotentypen `grid` (Wurzel), `producer`, `storage`, `consumer`, `measurement` und `circuit`. Jeder Knoten verweist auf Gerät und Capability.
+- Eine Verbindung (`device`, Instanz eines Gerätetyps eines Addons) trägt ein oder mehrere Geräte (`asset`). Ein Gerät hat Name, Symbol, Funktion (`grid`, `producer`, `storage`, `consumer`, `measurement`, `service`), Raum, Stromkreis und „Schalten erlauben“. Jede Capability einer Verbindung gehört höchstens einem Gerät.
+- Etagen, Räume, Stromkreise (Elternkreis, Grenzen, optional ein Messpunkt als Zähler) und die Netzgrenzen gehören zum Haus.
+- Der Anlagenbaum mit den Knotentypen `grid` (Wurzel), `producer`, `storage`, `consumer`, `measurement` und `circuit` wird aus Geräten, Stromkreisen und Netzgrenzen abgeleitet und ist nur lesbar. Knoten-IDs sind die IDs der Geräte bzw. Stromkreise (ein Namensraum); ohne Netz-Gerät heißt die Wurzel `grid`.
 - Konfiguriert wird nur über die UI, gespeichert in SQLite, mit Export und Import als Datei. Eine YAML-Datei gibt es nicht.
 
 **Konsequenzen:**
 
-- Energiefluss und Regelung lesen denselben Baum; Circuit-Grenzen gelten entlang des Pfads.
+- Energiefluss und Regelung lesen denselben abgeleiteten Baum; Circuit-Grenzen gelten entlang des Pfads.
 - Eine gemeinsame Prioritätsliste für alle Verbraucher.
+- Ein Gerät mit mehreren Funktionen (z. B. LG ESS mit PV und Speicher) sind zwei Geräte an einer Verbindung.
+- Bestehende Bäume wandelt die Migration 007 um (→ ADR-019); `PUT /api/v1/site` entfällt.
+- Die Auslastung je Grenze (Netzanschluss und Stromkreise) meldet die Regelung je Zyklus in `ControlSummary.limits` (WS `control`), samt der Angabe, ob die Grenze gekürzt hat.
 
 ---
 
@@ -303,6 +308,7 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 - Fehlende Werte: Bis 60 s nach dem letzten `good`-Netzwert gilt der letzte Zustand, danach der sichere Zustand pro Verbraucher (`off`, `on` oder `hold`, Standard `off`; Wallbox = Pause). Der Modus „An“ bleibt, die Batterie läuft normal.
 - Handschaltung am Gerät: Standard „Modus mit Ablauf“ (bis zum Gegenzustand oder zur eingestellten Zeit, Standard Mitternacht); wählbar „bleibt“ (Standard für Wallboxen) und „ignorieren“.
 - Nach einem Neustart schaltet die Regelung erst nach 2 vollständigen Zyklen. Gegenläufige Befehle werden 2 s unterdrückt.
+- „Schalten erlauben“ (ergänzt am 2026-12-18): Die Erlaubnis gibt es nur für Verbraucher, deren Verbindung `switch@1` oder `charger@1` hat; voltgate schaltet sie nur mit Erlaubnis. Ohne Erlaubnis misst die Regelung nur (Verbraucher mit `meter.power@1`, Art `meter`) und verwirft Vorgaben von Strategien; Modus und steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`) über die API werden mit 409 `switching-not-allowed` abgewiesen, auch für API-Tokens. Neue Verbraucher starten ohne Erlaubnis, die Migration gibt sie denen, die bisher geschaltet wurden. Wer die Erlaubnis wegnimmt, setzt den Modus auf „Aus“ und beendet die Handschaltung, ohne dass ein Befehl gesendet wird. Speicher dürfen immer geschaltet werden (Batteriemodus der Strategien, Rückkehr auf `normal`); ihre Erlaubnis lässt sich nicht abschalten, damit kein Speicher in einem Modus wie `charge` stehen bleibt.
 
 **Konsequenzen:**
 
@@ -372,11 +378,12 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 **Entscheidung:**
 
-- `voltgate.db` für Konfiguration, Addons (KV, Secrets), Geräte, Anlagenbaum und Sitzungen; `history.db` für Messreihen. Beide im WAL-Modus, `node:sqlite` hinter einer Repository-Schicht, ohne ORM.
+- `voltgate.db` für Konfiguration, Addons (KV, Secrets), Verbindungen, Geräte, Haus und Sitzungen; `history.db` für Messreihen. Beide im WAL-Modus, `node:sqlite` hinter einer Repository-Schicht, ohne ORM.
 - Messwerte puffert ein 24-h-Ringpuffer im RAM; geschrieben wird gesammelt alle `historyFlushInterval` (Standard 5 min) in einer Transaktion, um die SD-Karte zu schonen. Stufen `series_1m` (90 Tage), `series_15m` und `energy_day` (unbegrenzt).
 - Nummerierte SQL-Migrationen je Datenbank. Eine Datenbank mit neuerem Schema als dem höchsten bekannten bricht den Start ab.
 - Eine Migration, die in einem Release war, wird nie mehr geändert; jede Änderung ist eine neue Datei `NNN_beschreibung.sql` samt Eintrag in `index.ts`.
 - Eine Migration muss auf einem Snapshot der Vorversion laufen, denn der Rollback spielt nur DB-Snapshots zurück (→ ADR-025).
+- Eine Migration darf nach ihrem SQL in derselben Transaktion eine TypeScript-Funktion `up(db)` ausführen, die Daten umwandelt und Hinweise fürs Log liefert (`MigrationNote[]`, ergänzt am 2026-12-18). Ein Fehler in `up` rollt die ganze Migration zurück. `up` nutzt reine, getestete Funktionen und keine Uhr.
 
 **Konsequenzen:**
 
@@ -581,7 +588,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 
 ## ADR-029: UI-Vertrag: Slots, Web Components, Import Map
 
-**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17)
+**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17 und 2026-12-18)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -591,6 +598,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 - Theme-Tokens sind CSS-Variablen und wirken durchs Shadow DOM. Die Standard-Views sind selbst mitgelieferte View-Addons.
 - Elemente einer View heißen `<addon-id>-…`.
 - Seiten zeichnen ihren Kopf selbst mit `voltgate-page-header`; die Shell nimmt Slots auf und zeichnet nur Rahmen und Navigation (2026-12-17).
+- Die Slots `consumer.actions` (Props `{consumer}`), `storage.actions` (`{storage}`) und `device.detail` (`{device}`) hostet das Gerätedetail der Shell (`#/devices/<id>`), die ersten beiden in der Karte „Strategien“; ohne Views entfällt die Karte (2026-12-18).
 
 **Konsequenzen:**
 
@@ -601,20 +609,20 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 
 ## ADR-030: UI-Technik
 
-**Status:** Akzeptiert (Plan E9, ergänzt am 2026-12-17)
+**Status:** Akzeptiert (Plan E9, ergänzt am 2026-12-17 und 2026-12-18)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eigenen `ReactiveController` (`LiveController`), der `ctx.subscribe` kapselt; `@lit-labs/signals` wird nicht genutzt (Polyfill nicht für Produktion gedacht). uPlot für Zeitreihen, der Energiefluss ist eigenes SVG. Hash-Router; Seiten-Addons erhalten `#/a/<addon-id>/…`.
 
-- Kernseiten haben feste Routen (`#/overview`, `#/history`, `#/devices`, `#/addons` mit `#/addons/<reiter>` und `#/addons/<addon-id>`, `#/settings` mit `#/settings/decisions`, `#/users`, `#/account`, `#/more`); Pflicht-Views sind nur dort erreichbar. Seiten fremder Addons bleiben unter `#/a/<addon-id>/…` (2026-12-17).
-- Navigation in zwei Gruppen: „Betrieb“ (Übersicht, Verlauf, Seiten der Addons) für alle, „Verwaltung“ (Geräte, Benutzer, Addons, Einstellungen) nur für den Admin. Mobil vier Reiter und „Mehr“.
+- Kernseiten haben feste Routen (`#/overview`, `#/history`, `#/devices` mit `#/devices/<id>` und `#/devices/new`, `#/house` mit `#/house/<reiter>`, `#/addons` mit `#/addons/<reiter>` und `#/addons/<addon-id>`, `#/settings` mit `#/settings/decisions`, `#/users`, `#/account`, `#/more`); Pflicht-Views sind nur dort erreichbar. Seiten fremder Addons bleiben unter `#/a/<addon-id>/…` (2026-12-17).
+- Navigation in zwei Gruppen: „Betrieb“ (Übersicht, Geräte, Verlauf, Seiten der Addons) für alle, „Verwaltung“ (Haus, Benutzer, Addons, Einstellungen) nur für den Admin. Mobil vier Reiter (Übersicht, Geräte, Verlauf, Mehr) und „Mehr“ (2026-12-18).
 - Alte Routen werden nicht weitergeleitet; Unbekanntes führt zur Übersicht.
 
 **Konsequenzen:**
 
 - Addon-Autoren können die Standard-Views als Vorlage nehmen.
-- Lesezeichen auf `#/a/view-overview`, `#/a/view-history` und die alten Reiter `#/settings/<reiter>` landen in der Übersicht.
+- Lesezeichen auf `#/a/view-overview`, `#/a/view-history`, `#/a/view-site`, `#/a/view-consumers` und die alten Reiter `#/settings/<reiter>` landen in der Übersicht.
 
 ---
 
@@ -669,7 +677,7 @@ Der Core lieferte für Schemafehler und fachliche Fehler gleichermaßen 400. Cli
 Die Grenze ist das Schema der Schnittstelle selbst (REST-Route, WebSocket-Nachricht, RPC-Methode):
 
 - **400** – die Anfrage verletzt dieses Schema oder ist nicht lesbar: Schemafehler (`validation`), kein JSON, kein ZIP (`zip-invalid`), ungültige WebSocket-Nachricht (`invalid-message`), RPC-Parameter gegen das Schema (`invalid-params`), Wert im KV nicht als JSON darstellbar (`kv-invalid`).
-- **422** – die Anfrage erfüllt dieses Schema, verletzt aber Regeln, die von Zustand oder Definitionen abhängen (Settings-Schema eines Addons, Befehle einer Capability, Anlagenbaum, Manifest, Zeitraum): z. B. `settings-invalid`, `site-invalid`, `strategy-target-invalid`, `range-invalid`, `invalid-range`, `unknown-consumer`, `invalid-session`, `event-invalid`, `backup-version`, `manifest-invalid`, `manifest-missing`, `entry-missing`, `zip-slip`, `capability-unknown`, `command-unknown`, `command-invalid`, `engines-mismatch`. Eigene Prüfungen in Addon-Routen gelten als Regeln des Addons und ergeben ebenfalls 422.
+- **422** – die Anfrage erfüllt dieses Schema, verletzt aber Regeln, die von Zustand oder Definitionen abhängen (Settings-Schema eines Addons, Befehle einer Capability, Geräte und Stromkreise, Manifest, Zeitraum): z. B. `settings-invalid`, `function-invalid`, `circuit-cycle`, `strategy-target-invalid`, `range-invalid`, `invalid-range`, `unknown-consumer`, `invalid-session`, `event-invalid`, `backup-version`, `manifest-invalid`, `manifest-missing`, `entry-missing`, `zip-slip`, `capability-unknown`, `command-unknown`, `command-invalid`, `engines-mismatch`. Eigene Prüfungen in Addon-Routen gelten als Regeln des Addons und ergeben ebenfalls 422.
 - `AddonError` ohne eigenen Status ergibt 422.
 - Konflikte mit dem gespeicherten Zustand bleiben 409, fehlende Objekte 404.
 - Der `code` eines Fehlers ändert sich dabei nicht, nur der Status.

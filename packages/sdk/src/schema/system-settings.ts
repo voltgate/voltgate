@@ -1,4 +1,4 @@
-// Allgemeine Systemeinstellungen (Standort, Historie) als Settings-Schema: Core prüft, UI zeigt
+// Allgemeine Systemeinstellungen (Hausname, Adresse, Standort, Historie) als Settings-Schema: Core prüft, UI zeigt
 // sie mit `voltgate-form`. Schlüssel ohne Punkte (Feldschlüssel), Gruppen `location` und `history`.
 import Type, { type Static } from "typebox";
 import type { SettingsSchema } from "./settings-schema.js";
@@ -10,9 +10,14 @@ export const HISTORY_FLUSH_DEFAULT = 300;
 /** Aufbewahrung der 1-Minuten-Werte [Tage] */
 export const RETENTION_1M_DEFAULT = 90;
 
+/** Höchstlänge von Hausname und Adresse */
+export const HOUSE_NAME_MAX = 80;
+export const ADDRESS_MAX = 200;
+
 /**
  * `timezone` ohne Default im Schema: Es gilt die Zeitzone des Systems. `latitude`/`longitude`
- * sind optional (PV-Prognose ab Phase 12).
+ * sind optional (PV-Prognose ab Phase 12). `houseName` ist öffentlich (Systeminfo), `address`
+ * nur für Admins und nur zur Anzeige.
  */
 export const SYSTEM_SETTINGS_SCHEMA: SettingsSchema = {
   groups: [
@@ -20,6 +25,14 @@ export const SYSTEM_SETTINGS_SCHEMA: SettingsSchema = {
     { id: "history", label: "core.system.group.history" },
   ],
   fields: [
+    {
+      ...{ type: "string", key: "houseName", label: label("houseName"), group: "location" },
+      maxLength: HOUSE_NAME_MAX,
+    },
+    {
+      ...{ type: "string", key: "address", label: label("address"), group: "location" },
+      ...{ maxLength: ADDRESS_MAX, help: label("addressHelp") },
+    },
     {
       ...{ type: "string", key: "timezone", label: label("timezone"), group: "location" },
       ...{ maxLength: 64, help: label("timezoneHelp") },
@@ -45,6 +58,10 @@ export const SYSTEM_SETTINGS_SCHEMA: SettingsSchema = {
 };
 
 export const SystemSettings = Type.Object({
+  houseName: Type.Optional(
+    Type.String({ description: "Name des Hauses, ohne Angabe fehlt das Feld" }),
+  ),
+  address: Type.Optional(Type.String({ description: "Adresse, nur zur Anzeige" })),
   timezone: Type.String({ description: "IANA-Zeitzone, Standard: Zeitzone des Systems" }),
   latitude: Type.Optional(Type.Number()),
   longitude: Type.Optional(Type.Number()),
@@ -54,10 +71,13 @@ export const SystemSettings = Type.Object({
 export type SystemSettings = Static<typeof SystemSettings>;
 
 const Clearable = Type.Optional(Type.Union([Type.Number(), Type.Null()]));
+const ClearableText = Type.Optional(Type.Union([Type.String(), Type.Null()]));
 
-/** Teilmenge; `null` löscht den Standort */
+/** Teilmenge; `null` (bei Texten auch `""`) löscht den Wert */
 export const SystemSettingsBody = Type.Object(
   {
+    houseName: ClearableText,
+    address: ClearableText,
     timezone: Type.Optional(Type.String()),
     latitude: Clearable,
     longitude: Clearable,

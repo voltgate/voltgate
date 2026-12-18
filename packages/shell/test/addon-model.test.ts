@@ -17,7 +17,7 @@ const addon = (id: string, categories: AddonInfo["categories"], update: string |
 describe("Modell der Seite Addons", () => {
   it("gruppiert in fester Reihenfolge und lässt leere Gruppen weg", () => {
     const groups = groupAddons([
-      addon("view-site", ["view"]),
+      addon("solar-page", ["view"]),
       addon("shelly", ["device"]),
       addon("tariff", ["function"]),
       addon("tibber", ["device", "function"]),
@@ -25,7 +25,7 @@ describe("Modell der Seite Addons", () => {
     expect(groups.map((g) => [g.category, g.addons.map((a) => a.id)])).toEqual([
       ["device", ["shelly", "tibber"]],
       ["function", ["tariff"]],
-      ["view", ["view-site"]],
+      ["view", ["solar-page"]],
     ]);
     expect(categoryOf(["locale", "view"])).toBe("view");
     expect(categoryOf([])).toBe("function");

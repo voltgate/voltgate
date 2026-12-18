@@ -17,6 +17,7 @@ export interface Clock {
 // ── index.d.ts ──
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger, LogLevel, LogMethod } from "./logger.js";
+export { sunTimes, type SunTimes } from "./sun.js";
 
 // ── logger.d.ts ──
 export type LogFields = Record<string, string | number | boolean | null | undefined>;
@@ -1528,6 +1529,7 @@ export declare const SystemInfo: Type.TObject<{
     setupRequired: Type.TBoolean;
     publicRead: Type.TBoolean;
     timezone: Type.TString;
+    houseName: Type.TUnion<[Type.TString, Type.TNull]>;
     session: Type.TObject<{
         authenticated: Type.TBoolean;
         scope: Type.TUnion<[Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>, Type.TNull]>;
@@ -1697,7 +1699,6 @@ export declare const WsSiteEvent: Type.TObject<{
     type: Type.TLiteral<"event">;
     topic: Type.TLiteral<"site">;
     payload: Type.TObject<{
-        version: Type.TInteger;
         nodes: Type.TArray<Type.TObject<{
             id: Type.TString;
             type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
@@ -1783,6 +1784,15 @@ export declare const WsControlEvent: Type.TObject<{
             key: Type.TString;
             params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
         }>, Type.TNull]>;
+        limits: Type.TArray<Type.TObject<{
+            node: Type.TString;
+            maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            w: Type.TNumber;
+            a: Type.TNumber;
+            currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+            limiting: Type.TBoolean;
+        }>>;
     }>, Type.TNull]>;
 }>;
 /** Zustand aller Verbraucher, nur bei Änderung */
@@ -1937,7 +1947,6 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
     type: Type.TLiteral<"event">;
     topic: Type.TLiteral<"site">;
     payload: Type.TObject<{
-        version: Type.TInteger;
         nodes: Type.TArray<Type.TObject<{
             id: Type.TString;
             type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
@@ -2019,6 +2028,15 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
             key: Type.TString;
             params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
         }>, Type.TNull]>;
+        limits: Type.TArray<Type.TObject<{
+            node: Type.TString;
+            maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            w: Type.TNumber;
+            a: Type.TNumber;
+            currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+            limiting: Type.TBoolean;
+        }>>;
     }>, Type.TNull]>;
 }>, Type.TObject<{
     type: Type.TLiteral<"event">;
@@ -2189,7 +2207,6 @@ export declare const WS_MESSAGES: {
             type: Type.TLiteral<"event">;
             topic: Type.TLiteral<"site">;
             payload: Type.TObject<{
-                version: Type.TInteger;
                 nodes: Type.TArray<Type.TObject<{
                     id: Type.TString;
                     type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
@@ -2273,6 +2290,15 @@ export declare const WS_MESSAGES: {
                     key: Type.TString;
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>, Type.TNull]>;
+                limits: Type.TArray<Type.TObject<{
+                    node: Type.TString;
+                    maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                    maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                    w: Type.TNumber;
+                    a: Type.TNumber;
+                    currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+                    limiting: Type.TBoolean;
+                }>>;
             }>, Type.TNull]>;
         }>;
         readonly consumersEvent: Type.TObject<{
@@ -2374,11 +2400,102 @@ export declare const WS_MESSAGES: {
     };
 };
 
+// ── schema/asset.d.ts ──
+import Type, { type Static } from "typebox";
+export declare const AssetFunction: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+export type AssetFunction = Static<typeof AssetFunction>;
+export declare const Asset: Type.TObject<{
+    id: Type.TString;
+    device: Type.TString;
+    function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+    name: Type.TString;
+    icon: Type.TUnion<[Type.TString, Type.TNull]>;
+    room: Type.TUnion<[Type.TString, Type.TNull]>;
+    circuit: Type.TUnion<[Type.TString, Type.TNull]>;
+    switchable: Type.TBoolean;
+    capability: Type.TUnion<[Type.TString, Type.TNull]>;
+    settings: Type.TRecord<"^.*$", Type.TUnknown>;
+    sort: Type.TInteger;
+    created: Type.TNumber;
+}>;
+export type Asset = Static<typeof Asset>;
+export declare const AssetList: Type.TObject<{
+    assets: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        device: Type.TString;
+        function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+        name: Type.TString;
+        icon: Type.TUnion<[Type.TString, Type.TNull]>;
+        room: Type.TUnion<[Type.TString, Type.TNull]>;
+        circuit: Type.TUnion<[Type.TString, Type.TNull]>;
+        switchable: Type.TBoolean;
+        capability: Type.TUnion<[Type.TString, Type.TNull]>;
+        settings: Type.TRecord<"^.*$", Type.TUnknown>;
+        sort: Type.TInteger;
+        created: Type.TNumber;
+    }>>;
+}>;
+export type AssetList = Static<typeof AssetList>;
+export declare const AssetParams: Type.TObject<{
+    id: Type.TString;
+}>;
+export type AssetParams = Static<typeof AssetParams>;
+/** Neues Gerät; ohne Angabe ohne Raum, ohne Stromkreis und ohne Erlaubnis */
+export declare const AssetBody: Type.TObject<{
+    switchable: Type.TOptional<Type.TBoolean>;
+    function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+    name: Type.TString;
+    icon: Type.TOptional<Type.TUnion<[Type.TEnum<["home", "bolt", "sun", "battery", "grid", "plug", "car", "chart", "addons", "users", "user", "sliders", "pin", "clock", "layers", "door", "thermo", "washer", "dish", "lamp", "snow", "drop", "flame", "monitor", "radiator", "fan", "gauge", "tag", "cloud", "cloudsun", "shield", "check", "plus", "minus", "search", "chev-r", "chev-l", "chev-d", "chev-u", "arrow-r", "arrow-u", "arrow-d", "lock", "unlock", "eye", "key", "download", "upload", "refresh", "power", "star", "store", "wifi", "more", "x", "info", "alert", "grip", "logout", "globe", "calendar", "list", "tiles", "fuse", "sparkle", "code", "moon", "tablet", "phone", "edit", "trash", "filter", "link", "bell", "leaf", "pause", "sort", "menu", "panel-l", "panel-r", "box", "map", "stairs", "tree"]>, Type.TNull]>>;
+    room: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    circuit: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+}>;
+export type AssetBody = Static<typeof AssetBody>;
+/** Ändern ersetzt alle Felder; „Schalten erlauben“ nur über `PUT …/switchable` */
+export declare const AssetUpdateBody: Type.TObject<{
+    function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+    name: Type.TString;
+    icon: Type.TOptional<Type.TUnion<[Type.TEnum<["home", "bolt", "sun", "battery", "grid", "plug", "car", "chart", "addons", "users", "user", "sliders", "pin", "clock", "layers", "door", "thermo", "washer", "dish", "lamp", "snow", "drop", "flame", "monitor", "radiator", "fan", "gauge", "tag", "cloud", "cloudsun", "shield", "check", "plus", "minus", "search", "chev-r", "chev-l", "chev-d", "chev-u", "arrow-r", "arrow-u", "arrow-d", "lock", "unlock", "eye", "key", "download", "upload", "refresh", "power", "star", "store", "wifi", "more", "x", "info", "alert", "grip", "logout", "globe", "calendar", "list", "tiles", "fuse", "sparkle", "code", "moon", "tablet", "phone", "edit", "trash", "filter", "link", "bell", "leaf", "pause", "sort", "menu", "panel-l", "panel-r", "box", "map", "stairs", "tree"]>, Type.TNull]>>;
+    room: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    circuit: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+}>;
+export type AssetUpdateBody = Static<typeof AssetUpdateBody>;
+export declare const AssetSwitchableBody: Type.TObject<{
+    switchable: Type.TBoolean;
+}>;
+export type AssetSwitchableBody = Static<typeof AssetSwitchableBody>;
+/** Vorhandene Verbindung oder eine neue; alle Geräte entstehen in einer Transaktion */
+export declare const AssetsCreateBody: Type.TObject<{
+    device: Type.TUnion<[Type.TObject<{
+        addon: Type.TString;
+        type: Type.TString;
+        name: Type.TString;
+        config: Type.TRecord<"^.*$", Type.TUnknown>;
+        enabled: Type.TOptional<Type.TBoolean>;
+    }>, Type.TObject<{
+        id: Type.TString;
+    }>]>;
+    assets: Type.TArray<Type.TObject<{
+        switchable: Type.TOptional<Type.TBoolean>;
+        function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+        name: Type.TString;
+        icon: Type.TOptional<Type.TUnion<[Type.TEnum<["home", "bolt", "sun", "battery", "grid", "plug", "car", "chart", "addons", "users", "user", "sliders", "pin", "clock", "layers", "door", "thermo", "washer", "dish", "lamp", "snow", "drop", "flame", "monitor", "radiator", "fan", "gauge", "tag", "cloud", "cloudsun", "shield", "check", "plus", "minus", "search", "chev-r", "chev-l", "chev-d", "chev-u", "arrow-r", "arrow-u", "arrow-d", "lock", "unlock", "eye", "key", "download", "upload", "refresh", "power", "star", "store", "wifi", "more", "x", "info", "alert", "grip", "logout", "globe", "calendar", "list", "tiles", "fuse", "sparkle", "code", "moon", "tablet", "phone", "edit", "trash", "filter", "link", "bell", "leaf", "pause", "sort", "menu", "panel-l", "panel-r", "box", "map", "stairs", "tree"]>, Type.TNull]>>;
+        room: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+        circuit: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+        settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    }>>;
+}>;
+export type AssetsCreateBody = Static<typeof AssetsCreateBody>;
+
 // ── schema/backup.d.ts ──
 import Type, { type Static } from "typebox";
 export declare const CONFIG_BACKUP_FORMAT = "voltgate-config";
-/** Version des Export-Formats; ein Import nimmt nur bekannte Versionen an */
-export declare const CONFIG_BACKUP_VERSION = 1;
+/**
+ * Version des Export-Formats; ein Import nimmt nur bekannte Versionen an. Version 1 (bis 0.6) hat
+ * den Anlagenbaum `site`, Version 2 Haus und Geräte; Version 1 wird beim Import umgewandelt.
+ */
+export declare const CONFIG_BACKUP_VERSION = 2;
 export declare const BackupAddon: Type.TObject<{
     id: Type.TString;
     version: Type.TString;
@@ -2405,13 +2522,58 @@ export declare const BackupStrategyTarget: Type.TObject<{
     config: Type.TRecord<"^.*$", Type.TUnknown>;
 }>;
 export type BackupStrategyTarget = Static<typeof BackupStrategyTarget>;
+/** Etagen, Räume, Stromkreise und Netzgrenzen */
+export declare const BackupHouse: Type.TObject<{
+    floors: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        level: Type.TInteger;
+        name: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>>;
+    rooms: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        name: Type.TString;
+        floor: Type.TUnion<[Type.TString, Type.TNull]>;
+        icon: Type.TString;
+        sort: Type.TInteger;
+    }>>;
+    circuits: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        name: Type.TString;
+        parent: Type.TUnion<[Type.TString, Type.TNull]>;
+        maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        meter: Type.TUnion<[Type.TString, Type.TNull]>;
+        sort: Type.TInteger;
+    }>>;
+    grid: Type.TObject<{
+        maxCurrent: Type.TOptional<Type.TNumber>;
+        maxPower: Type.TOptional<Type.TNumber>;
+    }>;
+}>;
+export type BackupHouse = Static<typeof BackupHouse>;
+/** Gerät wie in der API; `capability` wird beim Import nicht gelesen */
+export declare const BackupAsset: Type.TObject<{
+    function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+    sort: Type.TInteger;
+    circuit: Type.TUnion<[Type.TString, Type.TNull]>;
+    id: Type.TString;
+    name: Type.TString;
+    device: Type.TString;
+    icon: Type.TUnion<[Type.TString, Type.TNull]>;
+    settings: Type.TRecord<"^.*$", Type.TUnknown>;
+    created: Type.TNumber;
+    room: Type.TUnion<[Type.TString, Type.TNull]>;
+    switchable: Type.TBoolean;
+}>;
+export type BackupAsset = Static<typeof BackupAsset>;
 /** Secrets in Addon-Settings und Gerätekonfigurationen bleiben mit `secret.key` verschlüsselt */
 export declare const ConfigBackup: Type.TObject<{
     format: Type.TLiteral<"voltgate-config">;
     version: Type.TInteger;
     created: Type.TNumber;
     coreVersion: Type.TString;
-    site: Type.TObject<{
+    /** Nur Version 1: alter Anlagenbaum */
+    site: Type.TOptional<Type.TObject<{
         nodes: Type.TArray<Type.TObject<{
             id: Type.TString;
             type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
@@ -2421,7 +2583,49 @@ export declare const ConfigBackup: Type.TObject<{
             capability: Type.TOptional<Type.TString>;
             settings: Type.TRecord<"^.*$", Type.TUnknown>;
         }>>;
-    }>;
+    }>>;
+    /** Ab Version 2 */
+    house: Type.TOptional<Type.TObject<{
+        floors: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            level: Type.TInteger;
+            name: Type.TUnion<[Type.TString, Type.TNull]>;
+        }>>;
+        rooms: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            name: Type.TString;
+            floor: Type.TUnion<[Type.TString, Type.TNull]>;
+            icon: Type.TString;
+            sort: Type.TInteger;
+        }>>;
+        circuits: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            name: Type.TString;
+            parent: Type.TUnion<[Type.TString, Type.TNull]>;
+            maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            meter: Type.TUnion<[Type.TString, Type.TNull]>;
+            sort: Type.TInteger;
+        }>>;
+        grid: Type.TObject<{
+            maxCurrent: Type.TOptional<Type.TNumber>;
+            maxPower: Type.TOptional<Type.TNumber>;
+        }>;
+    }>>;
+    /** Ab Version 2 */
+    assets: Type.TOptional<Type.TArray<Type.TObject<{
+        function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
+        sort: Type.TInteger;
+        circuit: Type.TUnion<[Type.TString, Type.TNull]>;
+        id: Type.TString;
+        name: Type.TString;
+        device: Type.TString;
+        icon: Type.TUnion<[Type.TString, Type.TNull]>;
+        settings: Type.TRecord<"^.*$", Type.TUnknown>;
+        created: Type.TNumber;
+        room: Type.TUnion<[Type.TString, Type.TNull]>;
+        switchable: Type.TBoolean;
+    }>>>;
     addons: Type.TArray<Type.TObject<{
         id: Type.TString;
         version: Type.TString;
@@ -2455,7 +2659,9 @@ export declare const ConfigImportResult: Type.TObject<{
     applied: Type.TBoolean;
     /** Die Dienste lesen die Konfiguration beim Start; ein Neustart übernimmt sie */
     restartRequired: Type.TBoolean;
-    nodes: Type.TInteger;
+    assets: Type.TInteger;
+    circuits: Type.TInteger;
+    dropped: Type.TArray<Type.TString>;
     devices: Type.TInteger;
     skippedDevices: Type.TArray<Type.TString>;
     addons: Type.TArray<Type.TString>;
@@ -3267,6 +3473,17 @@ export declare const ConsumerOrderBody: Type.TObject<{
 }>;
 export type ConsumerOrderBody = Static<typeof ConsumerOrderBody>;
 /** Zusammenfassung eines Zyklus (WS `control`) */
+/** Auslastung eines Knotens mit Grenze (Netzanschluss oder Stromkreis) im letzten Zyklus */
+export declare const LimitLoad: Type.TObject<{
+    node: Type.TString;
+    maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    w: Type.TNumber;
+    a: Type.TNumber;
+    currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+    limiting: Type.TBoolean;
+}>;
+export type LimitLoad = Static<typeof LimitLoad>;
 export declare const ControlSummary: Type.TObject<{
     cycle: Type.TInteger;
     ts: Type.TNumber;
@@ -3319,6 +3536,15 @@ export declare const ControlSummary: Type.TObject<{
         key: Type.TString;
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>, Type.TNull]>;
+    limits: Type.TArray<Type.TObject<{
+        node: Type.TString;
+        maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        w: Type.TNumber;
+        a: Type.TNumber;
+        currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+        limiting: Type.TBoolean;
+    }>>;
 }>;
 export type ControlSummary = Static<typeof ControlSummary>;
 /** Schattenbetrieb für die Hinweis-Karte der Übersicht (`GET /api/v1/control/shadow`) */
@@ -3778,6 +4004,117 @@ export declare const HistoryImportResult: Type.TObject<{
 }>;
 export type HistoryImportResult = Static<typeof HistoryImportResult>;
 
+// ── schema/house.d.ts ──
+import Type, { type Static } from "typebox";
+import { CircuitSettings } from "./site.js";
+/** Symbole für Räume; feste Auswahl aus `VIEW_ICON_NAMES` (einzige Stelle, Shell und Core lesen sie) */
+export declare const ROOM_ICONS: readonly ["home", "bolt", "washer", "box", "dish", "lamp", "monitor", "door", "drop", "moon", "star", "car", "sun", "fan", "flame", "snow", "thermo", "stairs"];
+export type RoomIcon = (typeof ROOM_ICONS)[number];
+export declare const RoomIconName: Type.TEnum<["home", "bolt", "washer", "box", "dish", "lamp", "monitor", "door", "drop", "moon", "star", "car", "sun", "fan", "flame", "snow", "thermo", "stairs"]>;
+/** Kennung einer Etage aus ihrer Ebene: `kg` (−1), `eg` (0), `og` (1), `og2` (2) … */
+export declare const FloorId: Type.TString;
+export declare const Floor: Type.TObject<{
+    id: Type.TString;
+    /** −1 = Keller, 0 = Erdgeschoss, 1 = Obergeschoss … */
+    level: Type.TInteger;
+    name: Type.TUnion<[Type.TString, Type.TNull]>;
+}>;
+export type Floor = Static<typeof Floor>;
+export declare const FloorList: Type.TObject<{
+    floors: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        /** −1 = Keller, 0 = Erdgeschoss, 1 = Obergeschoss … */
+        level: Type.TInteger;
+        name: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>>;
+}>;
+export type FloorList = Static<typeof FloorList>;
+export declare const Room: Type.TObject<{
+    id: Type.TString;
+    name: Type.TString;
+    floor: Type.TUnion<[Type.TString, Type.TNull]>;
+    icon: Type.TString;
+    sort: Type.TInteger;
+}>;
+export type Room = Static<typeof Room>;
+export declare const Circuit: Type.TObject<{
+    id: Type.TString;
+    name: Type.TString;
+    parent: Type.TUnion<[Type.TString, Type.TNull]>;
+    maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    meter: Type.TUnion<[Type.TString, Type.TNull]>;
+    sort: Type.TInteger;
+}>;
+export type Circuit = Static<typeof Circuit>;
+/** Grenzen des Netzanschlusses (Hauptsicherung) */
+export declare const GridLimits: Type.TObject<{
+    maxCurrent: Type.TOptional<Type.TNumber>;
+    maxPower: Type.TOptional<Type.TNumber>;
+}>;
+export type GridLimits = CircuitSettings;
+export declare const HouseInfo: Type.TObject<{
+    floors: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        /** −1 = Keller, 0 = Erdgeschoss, 1 = Obergeschoss … */
+        level: Type.TInteger;
+        name: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>>;
+    rooms: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        name: Type.TString;
+        floor: Type.TUnion<[Type.TString, Type.TNull]>;
+        icon: Type.TString;
+        sort: Type.TInteger;
+    }>>;
+    circuits: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        name: Type.TString;
+        parent: Type.TUnion<[Type.TString, Type.TNull]>;
+        maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        meter: Type.TUnion<[Type.TString, Type.TNull]>;
+        sort: Type.TInteger;
+    }>>;
+    grid: Type.TObject<{
+        maxCurrent: Type.TOptional<Type.TNumber>;
+        maxPower: Type.TOptional<Type.TNumber>;
+    }>;
+}>;
+export type HouseInfo = Static<typeof HouseInfo>;
+/** Anzahl der Etagen samt Keller; „unterste ist Keller“ = es gibt die Ebene −1 */
+export declare const FloorsBody: Type.TObject<{
+    count: Type.TInteger;
+    basement: Type.TBoolean;
+}>;
+export type FloorsBody = Static<typeof FloorsBody>;
+export declare const FloorNameBody: Type.TObject<{
+    name: Type.TUnion<[Type.TString, Type.TNull]>;
+}>;
+export type FloorNameBody = Static<typeof FloorNameBody>;
+export declare const FloorParams: Type.TObject<{
+    id: Type.TString;
+}>;
+export type FloorParams = Static<typeof FloorParams>;
+export declare const RoomBody: Type.TObject<{
+    name: Type.TString;
+    floor: Type.TUnion<[Type.TString, Type.TNull]>;
+    icon: Type.TEnum<["home", "bolt", "washer", "box", "dish", "lamp", "monitor", "door", "drop", "moon", "star", "car", "sun", "fan", "flame", "snow", "thermo", "stairs"]>;
+}>;
+export type RoomBody = Static<typeof RoomBody>;
+export declare const CircuitBody: Type.TObject<{
+    name: Type.TString;
+    parent: Type.TUnion<[Type.TString, Type.TNull]>;
+    maxCurrent: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    maxPower: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    meter: Type.TUnion<[Type.TString, Type.TNull]>;
+}>;
+export type CircuitBody = Static<typeof CircuitBody>;
+export declare const HouseParams: Type.TObject<{
+    id: Type.TString;
+}>;
+export type HouseParams = Static<typeof HouseParams>;
+
 // ── schema/index.d.ts ──
 export * from "./api/addons.js";
 export * from "./api/auth.js";
@@ -3790,6 +4127,8 @@ export * from "./api/views.js";
 export * from "./api/marketplace.js";
 export * from "./catalog.js";
 export * from "./site.js";
+export * from "./asset.js";
+export * from "./house.js";
 export * from "./site-nodes.js";
 export * from "./view-icons.js";
 export * from "./control.js";
@@ -6200,9 +6539,8 @@ export declare const SiteNode: Type.TObject<{
     settings: Type.TRecord<"^.*$", Type.TUnknown>;
 }>;
 export type SiteNode = Static<typeof SiteNode>;
-/** Ganzer Baum; `version` steigt bei jedem Speichern (optimistisches Sperren) */
+/** Abgeleiteter Baum aus Geräten, Stromkreisen und Netzgrenzen (nur lesen) */
 export declare const Site: Type.TObject<{
-    version: Type.TInteger;
     nodes: Type.TArray<Type.TObject<{
         id: Type.TString;
         type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
@@ -6215,28 +6553,6 @@ export declare const Site: Type.TObject<{
     }>>;
 }>;
 export type Site = Static<typeof Site>;
-/** Speichern verlangt die Version, auf der die Änderung beruht */
-export declare const SitePutBody: Type.TObject<{
-    version: Type.TInteger;
-    nodes: Type.TArray<Type.TObject<{
-        id: Type.TString;
-        type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
-        name: Type.TString;
-        /** `null` nur beim Netz (Wurzel) */
-        parent: Type.TUnion<[Type.TString, Type.TNull]>;
-        device: Type.TOptional<Type.TString>;
-        capability: Type.TOptional<Type.TString>;
-        settings: Type.TRecord<"^.*$", Type.TUnknown>;
-    }>>;
-}>;
-export type SitePutBody = Static<typeof SitePutBody>;
-/** Fehler eines Knotens in `details.issues` von `site-invalid` */
-export declare const SiteIssue: Type.TObject<{
-    node: Type.TString;
-    field: Type.TString;
-    code: Type.TString;
-}>;
-export type SiteIssue = Static<typeof SiteIssue>;
 /** Aktueller Wert eines Knotens; Leistung mit Vorzeichen laut docs/capabilities.md */
 export declare const LiveNode: Type.TObject<{
     id: Type.TString;
@@ -7302,12 +7618,18 @@ import type { SettingsSchema } from "./settings-schema.js";
 export declare const HISTORY_FLUSH_DEFAULT = 300;
 /** Aufbewahrung der 1-Minuten-Werte [Tage] */
 export declare const RETENTION_1M_DEFAULT = 90;
+/** Höchstlänge von Hausname und Adresse */
+export declare const HOUSE_NAME_MAX = 80;
+export declare const ADDRESS_MAX = 200;
 /**
  * `timezone` ohne Default im Schema: Es gilt die Zeitzone des Systems. `latitude`/`longitude`
- * sind optional (PV-Prognose ab Phase 12).
+ * sind optional (PV-Prognose ab Phase 12). `houseName` ist öffentlich (Systeminfo), `address`
+ * nur für Admins und nur zur Anzeige.
  */
 export declare const SYSTEM_SETTINGS_SCHEMA: SettingsSchema;
 export declare const SystemSettings: Type.TObject<{
+    houseName: Type.TOptional<Type.TString>;
+    address: Type.TOptional<Type.TString>;
     timezone: Type.TString;
     latitude: Type.TOptional<Type.TNumber>;
     longitude: Type.TOptional<Type.TNumber>;
@@ -7315,8 +7637,10 @@ export declare const SystemSettings: Type.TObject<{
     retention1m: Type.TNumber;
 }>;
 export type SystemSettings = Static<typeof SystemSettings>;
-/** Teilmenge; `null` löscht den Standort */
+/** Teilmenge; `null` (bei Texten auch `""`) löscht den Wert */
 export declare const SystemSettingsBody: Type.TObject<{
+    houseName: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    address: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
     timezone: Type.TOptional<Type.TString>;
     latitude: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
     longitude: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
@@ -7353,6 +7677,19 @@ export declare function slotEnergy(slots: readonly ValueSlot[], from: number, to
  * teilen die Zeit; jeder Abschnitt, den mindestens eine Reihe abdeckt, erhält die Summe der Werte.
  */
 export declare function sumSlots(series: readonly (readonly ValueSlot[])[]): ValueSlot[];
+
+// ── sun.d.ts ──
+export interface SunTimes {
+    /** Sonnenaufgang in ms */
+    sunrise: number;
+    /** Sonnenuntergang in ms */
+    sunset: number;
+}
+/**
+ * Sonnenauf- und -untergang am Tag `day` (`YYYY-MM-DD` in `timezone`) bei Breite `lat` und Länge
+ * `lon` (Ost positiv). `null` bei Polartag oder Polarnacht.
+ */
+export declare function sunTimes(day: string, lat: number, lon: number, timezone: string): SunTimes | null;
 
 // ── testing/addon-context.d.ts ──
 import type { Clock } from "../clock.js";
@@ -7781,7 +8118,8 @@ export declare function createTestLogger(base?: LogFields): TestLogger;
 
 // ── testing/playwright-api.d.ts ──
 import type { Page } from "@playwright/test";
-import type { Site, SiteNode } from "../schema/site.js";
+import type { Asset, AssetFunction } from "../schema/asset.js";
+import type { CircuitBody, FloorsBody, GridLimits, HouseInfo, RoomBody } from "../schema/house.js";
 export interface NewDevice {
     /** Standard `simulator` */
     addon?: string;
@@ -7789,24 +8127,44 @@ export interface NewDevice {
     name: string;
     config?: Record<string, unknown>;
 }
+/** Gerät an einer vorhandenen Verbindung (Kennung) oder an einer neuen */
+export interface NewAsset {
+    device: string | NewDevice;
+    function: AssetFunction;
+    /** Kennung des Geräts aus dem Namen (`Wallbox` → `wallbox`) */
+    name: string;
+    room?: string | null;
+    circuit?: string | null;
+    /** „Schalten erlauben“, Standard aus */
+    switchable?: boolean;
+    settings?: Record<string, unknown>;
+}
+/** Teile des Hauses; Räume und Stromkreise werden in dieser Reihenfolge angelegt */
+export interface NewHouse {
+    grid?: GridLimits;
+    floors?: FloorsBody;
+    rooms?: RoomBody[];
+    /** `parent` und `meter` verweisen auf vorher angelegte Kreise bzw. Geräte */
+    circuits?: CircuitBody[];
+}
 export interface VoltgateApi {
     get<T>(path: string): Promise<T>;
     post<T = unknown>(path: string, data: object): Promise<T>;
     put<T = unknown>(path: string, data: object): Promise<T>;
-    /** Legt ein Gerät an und liefert seine Id */
+    /** Legt eine Verbindung an und liefert ihre Id */
     createDevice(device: NewDevice): Promise<string>;
-    /** Ersetzt den Anlagenbaum (auf der aktuellen Version) */
-    setSite(nodes: SiteNode[]): Promise<Site>;
+    /** Legt ein Gerät an (mit neuer Verbindung, wenn `device` ein Objekt ist) */
+    createAsset(asset: NewAsset): Promise<Asset>;
+    /** Setzt Netzgrenzen und Etagen, legt Räume und Stromkreise an */
+    setHouse(house: NewHouse): Promise<HouseInfo>;
 }
 /** API des Cores unter `url` im Namen der angemeldeten Seite */
 export declare function voltgateApi(page: Page, url: string): VoltgateApi;
-/** Knoten des Anlagenbaums; ohne `parent` hängt er am Netzknoten `netz` (das Netz selbst an nichts) */
-export declare function siteNode(id: string, type: SiteNode["type"], device: string, capability: string, parent?: string | null): SiteNode;
 
 // ── testing/playwright.d.ts ──
 import type { Page } from "@playwright/test";
 import { type VoltgateApi } from "./playwright-api.js";
-export { siteNode, voltgateApi, type NewDevice, type VoltgateApi } from "./playwright-api.js";
+export { voltgateApi, type NewAsset, type NewDevice, type NewHouse, type VoltgateApi, } from "./playwright-api.js";
 /** Einstellungen des Cores nur für Tests (in Produktion wirkungslos) */
 export interface VoltgateTestSettings {
     /** Zeitraffer, z. B. 60: 1 s echte Zeit = 1 min Core-Zeit */
@@ -7886,6 +8244,8 @@ export interface ViewContextOptions {
     theme?: Theme;
     /** Zeitzone der Anlage; Standard `Europe/Berlin` */
     timezone?: string;
+    /** Name des Hauses; Standard `null` */
+    houseName?: string | null;
     /** Flache Texte (`<addon>.key` → Text); ohne: Schlüssel mit Parametern als JSON */
     messages?: Messages;
     /** Snapshot je WS-Thema, den ein neues Abo sofort bekommt */
@@ -8071,6 +8431,7 @@ import type { SettingValue } from "./schema/settings-schema.js";
 import type { SiteNode } from "./schema/site.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
+export { sunTimes, type SunTimes } from "./sun.js";
 export type Theme = "light" | "dark";
 export interface ViewApiInit {
     method?: "GET" | "POST" | "PUT" | "DELETE";
@@ -8098,7 +8459,7 @@ export interface ViewContext {
     subscribe(topic: WsTopic, filter: WsFilter | undefined, callback: (payload: unknown) => void): () => void;
     /** `/api/v1/…` direkt, sonst eine eigene Route (`greeting` → `/api/v1/addons/<id>/routes/greeting`) */
     api<T = unknown>(path: string, init?: ViewApiInit): Promise<T>;
-    /** Navigation der Shell, z. B. `/a/view-site` */
+    /** Navigation der Shell, z. B. `/devices/<id>` oder `/a/<addon-id>` */
     navigate(path: string): void;
     /** Übersetzung; darf losgelöst weitergegeben werden (z. B. an `voltgate-form`) */
     readonly t: (key: string, params?: Record<string, string | number>) => string;
@@ -8106,6 +8467,8 @@ export interface ViewContext {
     theme(): Theme;
     /** Zeitzone der Anlage (IANA, z. B. `Europe/Berlin`) für Uhrzeiten und Tagesgrenzen */
     timezone(): string;
+    /** Name des Hauses aus „Haus › Standort“, `null` ohne Namen (ab Plattform-API 1.0.0-beta.28) */
+    houseName(): string | null;
     /** Sprache oder Darstellung haben sich geändert. Liefert die Abmeldung */
     onEnvChange(callback: () => void): () => void;
 }
@@ -8367,6 +8730,7 @@ export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
 export { addDays, atLocalTime, dayOf, endOfDay, parseTimeOfDay, startOfDay, timeOfDay, weekday, } from "./time.js";
+export { sunTimes, type SunTimes } from "./sun.js";
 export interface AddonSettings {
     get<T extends SettingValue = SettingValue>(key: string): T | undefined;
     all(): SettingValues;

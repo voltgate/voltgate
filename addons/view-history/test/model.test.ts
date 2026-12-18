@@ -9,7 +9,9 @@ import {
   duration,
   keysOf,
   money,
+  MAX_ROOMS,
   percent,
+  roomEnergy,
   seriesDefs,
   sessionFilters,
   sessionQuery,
@@ -132,5 +134,60 @@ describe("Modell der Historie", () => {
     expect(startText(session, "week", env)).toBe("01.06.26, 11:00");
     expect(sessionQuery("wallbox", 1, 2)).toBe("?consumer=wallbox&from=1&to=2");
     expect(sessionQuery("", null, null)).toBe("");
+  });
+});
+
+describe("Verbrauch nach Raum", () => {
+  const rooms = ["bad", "garage", "keller", "kueche", "flur", "buero", "dach"].map((id) => ({
+    id,
+    name: id[0].toUpperCase() + id.slice(1),
+  }));
+  const withEnergy = (consumers: Record<string, number>, consumption = 10_000) => ({
+    ...totals,
+    consumption,
+    consumers,
+  });
+
+  it("sortiert absteigend, summiert mehrere Verbraucher eines Raums, Rest als „Übrige“", () => {
+    const assets = [
+      { id: "wallbox", room: "garage" },
+      { id: "werkbank", room: "garage" },
+      { id: "truhe", room: "keller" },
+      { id: "fernseher", room: null },
+    ];
+    const energy = withEnergy({ wallbox: 3000, werkbank: 500, truhe: 4000, fernseher: 700 });
+    expect(roomEnergy(energy, assets, rooms)).toEqual({
+      rooms: [
+        { id: "keller", name: "Keller", wh: 4000 },
+        { id: "garage", name: "Garage", wh: 3500 },
+      ],
+      // Verbraucher ohne Raum und Hauslast gehen in „Übrige“
+      rest: 2500,
+    });
+  });
+
+  it("höchstens sechs Räume, die übrigen zählen zu „Übrige“", () => {
+    const assets = rooms.map((room) => ({ id: `d-${room.id}`, room: room.id }));
+    const consumers = Object.fromEntries(rooms.map((room, i) => [`d-${room.id}`, (i + 1) * 100]));
+    const result = roomEnergy(withEnergy(consumers, 2800), assets, rooms);
+    expect(result?.rooms).toHaveLength(MAX_ROOMS);
+    expect(result?.rooms[0]).toMatchObject({ id: "dach", wh: 700 });
+    expect(result?.rooms.map((room) => room.id)).not.toContain("bad");
+    expect(result?.rest).toBe(100);
+  });
+
+  it("„Übrige“ nie negativ", () => {
+    const result = roomEnergy(
+      withEnergy({ truhe: 900 }, 800),
+      [{ id: "truhe", room: "keller" }],
+      rooms,
+    );
+    expect(result?.rest).toBe(0);
+  });
+
+  it("ohne Räume bzw. ohne Verbraucher in einem Raum `null`", () => {
+    const energy = withEnergy({ truhe: 900 });
+    expect(roomEnergy(energy, [{ id: "truhe", room: "keller" }], [])).toBeNull();
+    expect(roomEnergy(energy, [{ id: "truhe", room: null }], rooms)).toBeNull();
   });
 });

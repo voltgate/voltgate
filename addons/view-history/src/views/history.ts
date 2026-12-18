@@ -1,11 +1,13 @@
 // Seite „Verlauf“: Zeitraum (Tag, Woche, Monat, Jahr) wählen und blättern; darunter das
-// Tagesdiagramm und der CSV-Export des Tages (nur beim Tag), die Energie und die Sitzungen
+// Tagesdiagramm und der CSV-Export des Tages (nur beim Tag), die Energie, der Verbrauch nach Raum
+// und die Sitzungen
 import type { ConsumerList, EnergyReport, Period } from "@voltgate/sdk/schema";
 import { apiErrorText, LiveController, type ViewContext } from "@voltgate/sdk/view";
 import { html, LitElement, nothing } from "lit";
 import "../day.js";
 import "../energy.js";
 import { csvKeys, dayCsvUrl, PERIODS, periodTitle, shiftDate } from "../model.js";
+import "../rooms.js";
 import "../sessions.js";
 import { historyStyles } from "../styles.js";
 
@@ -90,6 +92,7 @@ export class HistoryPage extends LitElement {
         : nothing;
     return html`${day}
       <view-history-energy .ctx=${this.ctx} .report=${report}></view-history-energy>
+      <view-history-rooms .ctx=${this.ctx} .report=${report}></view-history-rooms>
       <view-history-sessions
         .ctx=${this.ctx}
         .report=${report}

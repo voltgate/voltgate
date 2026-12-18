@@ -52,6 +52,8 @@ export interface SafetyResult {
   decisions: Decision[];
   timers: Map<string, ConsumerTimers>;
   violations: LimitViolation[];
+  /** Knoten, deren Grenze gegriffen hat (nur wenn die Verteilung gilt) */
+  limiting: string[];
   /** Grund, warum die Regelung nicht verteilt (Banner), sonst `null` */
   pause: Reason | null;
   /** Sicherer Zustand: Batterien in den Normalbetrieb */
@@ -97,5 +99,5 @@ function keep(consumer: AllocConsumer, why: Reason): Decision {
 
 function empty(input: SafetyInput): Omit<SafetyResult, "decisions" | "pause" | "safe" | "active"> {
   const timers = new Map(input.consumers.map((consumer) => [consumer.id, consumer.timers]));
-  return { available: null, timers, violations: [] };
+  return { available: null, timers, violations: [], limiting: [] };
 }

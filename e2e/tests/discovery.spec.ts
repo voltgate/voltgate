@@ -1,11 +1,13 @@
-// Inbox „Gefunden im Netzwerk“: erkannte Geräte und Vorschläge für Addons aus dem Marketplace bzw.
-// installierte, inaktive Addons (hello-worker mit `_hello._tcp`). Geräte-Addons wie Shelly testet
-// das Repo voltgate-addons.
-import type { Locator, Page } from "@playwright/test";
-import { siteNode, voltgateApi } from "@voltgate/sdk/testing/playwright";
+// Banner über der Geräteliste und „Gefunden im Netzwerk“ in Schritt 1 von „Gerät hinzufügen“:
+// erkannte Geräte (Fund → Schritt 2 vorbelegt → Schritt 3) und Vorschläge für Addons aus dem
+// Marketplace bzw. installierte, inaktive Addons (hello-worker mit `_hello._tcp`). Geräte-Addons wie
+// Shelly testet das Repo voltgate-addons.
+import type { Page } from "@playwright/test";
+import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addDialog, continueToPlace } from "../helpers/add-device.js";
 import { addonZip } from "../helpers/addon-zip.js";
 import { startCatalogCore } from "../helpers/catalog-core.js";
 import { builtAddonZip } from "../helpers/fake-catalog.mjs";
@@ -33,54 +35,63 @@ async function installHello(page: Page, core: StartedCore): Promise<void> {
   await page.reload();
 }
 
-/** Netz, PV (8 kWp) und Haus aus dem Simulator, dazu der Hallo-Schalter als Verbraucher */
-async function plant(page: Page, core: StartedCore, device: string): Promise<void> {
+/** Netz, PV (8 kWp) und Haus aus dem Simulator; der Heizstab mit Nennleistung */
+async function plant(page: Page, core: StartedCore): Promise<void> {
   const api = voltgateApi(page, core.url);
-  const grid = await api.createDevice({ type: "sim-grid", name: "Netzzähler" });
-  const pv = await api.createDevice({ type: "sim-pv", name: "Dach", config: { kwp: 8 } });
-  const house = await api.createDevice({ type: "sim-house", name: "Hauslast" });
-  await api.setSite([
-    siteNode("netz", "grid", grid, "meter.power@1"),
-    siteNode("pv", "producer", pv, "meter.power@1"),
-    siteNode("haus", "consumer", house, "meter.power@1"),
-    siteNode("heizstab", "consumer", device, "switch@1"),
-  ]);
+  const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  await api.createAsset({
+    device: sim("sim-pv", "Dach", { kwp: 8 }),
+    function: "producer",
+    name: "PV",
+  });
+  await api.createAsset({
+    device: sim("sim-house", "Hauslast"),
+    function: "consumer",
+    name: "Haus",
+  });
   await api.put("/api/v1/consumers/heizstab", { settings: { nominalPower: 1500 } });
   await api.put("/api/v1/control/settings", { dryRun: false });
 }
 
-test("Discovery: erkanntes Gerät aus der Inbox hinzufügen, die Regelung schaltet es", async ({
+test("Discovery: erkanntes Gerät in drei Schritten hinzufügen, die Regelung schaltet es", async ({
   page,
   core,
 }) => {
   await login(page, core);
   await installHello(page, core);
 
-  // Suchen: der Treffer kommt aus der mDNS-Datei, hello-worker erkennt ihn über `discover.identify`
-  const inbox = page.locator("voltgate-device-inbox");
-  await inbox.getByRole("button", { name: "Suchen" }).click();
-  const entry = inbox.locator("li[data-entry]");
+  // Banner über der Liste: nach dem Aktivieren sucht der Core selbst, der Treffer kommt aus der
+  // mDNS-Datei, hello-worker erkennt ihn über `discover.identify`
+  const banner = page.getByTestId("discovery-banner");
+  await expect(banner).toContainText("1 neues Gerät im Netzwerk: hallo-flur");
+  await banner.getByRole("link", { name: "Hinzufügen" }).click();
+  await expect(page).toHaveURL(/#\/devices\/new$/);
+  const entry = addDialog(page).getByTestId("found").locator("[data-entry]");
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText("hallo-flur");
-  await expect(entry).toContainText("Hallo-Schalter");
+  await expect(entry).toContainText("127.0.0.1 · Addon Hallo Worker");
 
-  // Hinzufügen öffnet den Dialog vorausgefüllt; danach ist die Inbox leer
+  // Hinzufügen belegt Schritt 2 vor; Schritt 3 legt einen schaltbaren Verbraucher an
   await entry.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(page.getByLabel("Name")).toHaveValue("hallo-flur");
   await page.getByLabel("Name").fill("Heizstab");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  await page.getByRole("button", { name: "Zurück" }).click();
-  await expect(page.locator("li[data-device]")).toContainText("Heizstab");
-  await expect(inbox.getByText("Keine neuen Geräte gefunden.")).toBeVisible();
+  const form = await continueToPlace(page);
+  await expect(form.getByTestId("connection-head")).toContainText("Heizstab · 127.0.0.1");
+  await form.getByRole("switch", { name: "Schalten erlauben" }).click();
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+  await expect(page).toHaveURL(/#\/devices\/heizstab$/);
+  await page.getByRole("link", { name: "Geräte" }).first().click();
+  await expect(page.locator("[data-asset=heizstab]")).toBeVisible();
+  await expect(banner).toHaveCount(0);
 
   // Als Verbraucher in der Anlage: bei Überschuss schaltet die Regelung den Schalter ein
   const api = voltgateApi(page, core.url);
   const { devices } = await api.get<{ devices: { id: string; addon: string }[] }>(
     "/api/v1/devices",
   );
-  const device = devices.find((d) => d.addon === "hello-worker")?.id;
-  expect(device).toBe("heizstab");
-  await plant(page, core, "heizstab");
+  expect(devices.find((d) => d.addon === "hello-worker")?.id).toBe("heizstab");
+  await plant(page, core);
   const on = async () =>
     (await api.get<{ consumer: { on: boolean | null } }>("/api/v1/consumers/heizstab")).consumer.on;
   await expect.poll(on, { timeout: 20_000 }).toBe(true);
@@ -97,15 +108,18 @@ function helloMdnsFile(): string {
   return file;
 }
 
-/** Vorausgefüllter Dialog aus dem erkannten Eintrag: speichern, danach ist die Inbox leer */
-async function saveRecognized(page: Page, inbox: Locator): Promise<void> {
-  await expect(page.locator("select[name=type] option:checked")).toHaveText("Hallo-Schalter");
+/** Schritt 2 aus dem erkannten Eintrag vorbelegt: weiter, als Verbraucher anlegen */
+async function saveRecognized(page: Page): Promise<void> {
+  const connection = addDialog(page).getByTestId("connection-form");
+  await expect(connection).toContainText("Hallo-Schalter");
   await expect(page.getByLabel("Name")).toHaveValue("hallo-flur");
   await expect(page.getByLabel("Host")).toHaveValue("127.0.0.1");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  await page.getByRole("button", { name: "Zurück" }).click();
-  await expect(page.locator("li[data-device]")).toContainText("hallo-flur");
-  await expect(inbox.getByText("Keine neuen Geräte gefunden.")).toBeVisible();
+  const form = await continueToPlace(page);
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+  await expect(page).toHaveURL(/#\/devices\/hallo-flur$/);
+  await page.getByRole("link", { name: "Geräte" }).first().click();
+  await expect(page.locator("[data-asset=hallo-flur]")).toBeVisible();
+  await expect(page.getByTestId("discovery-banner")).toHaveCount(0);
 }
 
 test("Vorschlag: Addon aus dem Marketplace installieren, dann das Gerät anlegen", async ({
@@ -116,23 +130,24 @@ test("Vorschlag: Addon aus dem Marketplace installieren, dann das Gerät anlegen
     args: ["--mdns-file", helloMdnsFile()],
   });
   try {
-    await login(page, core);
+    await login(page, core, "/devices/new");
     // Ohne „Suchen“: nach dem Laden des Katalogs sucht der Core selbst neu
-    const inbox = page.locator("voltgate-device-inbox");
-    const suggestion = inbox.locator("li[data-suggestion]");
+    const found = addDialog(page).getByTestId("found");
+    const suggestion = found.locator("[data-suggestion]");
     await expect(suggestion).toHaveCount(1);
     await expect(suggestion).toContainText("hallo-flur");
     await expect(suggestion).toContainText("127.0.0.1");
     await expect(suggestion).toContainText(
       "braucht Addon „Hallo Worker“ · Marketplace · Offiziell",
     );
-    await expect(inbox.locator("li[data-entry]")).toHaveCount(0);
+    await expect(found.locator("[data-entry]")).toHaveCount(0);
 
     await suggestion.getByRole("button", { name: "Addon installieren" }).click();
-    const dialog = page.getByRole("dialog");
+    // Der Installationsdialog liegt über dem Dialog „Gerät hinzufügen“
+    const dialog = page.getByRole("dialog", { name: "Hallo Worker installieren" });
     await expect(dialog).toContainText("Nimmt Dateien bis 1 MB an");
     await dialog.getByRole("button", { name: "Installieren" }).click();
-    await saveRecognized(page, inbox);
+    await saveRecognized(page);
   } finally {
     await cleanup();
   }
@@ -146,7 +161,7 @@ test("Vorschlag: installiertes, inaktives Addon aktivieren, dann das Gerät anle
     args: ["--mdns-file", helloMdnsFile()],
   });
   try {
-    await login(page, core);
+    await login(page, core, "/devices/new");
     const zip = addonZip("hello-worker");
     const upload = await page.request.post(`${core.url}/api/v1/addons`, {
       data: zip.buffer,
@@ -156,17 +171,16 @@ test("Vorschlag: installiertes, inaktives Addon aktivieren, dann das Gerät anle
     // Hochgeladen über die API: die Seite lädt die Texte des Addons erst neu
     await page.reload();
 
-    const inbox = page.locator("voltgate-device-inbox");
-    await inbox.getByRole("button", { name: "Suchen" }).click();
-    const suggestion = inbox.locator("li[data-suggestion]");
+    const found = addDialog(page).getByTestId("found");
+    await found.getByRole("button", { name: "Suchen" }).click();
+    const suggestion = found.locator("[data-suggestion]");
     await expect(suggestion).toContainText("braucht Addon „Hallo Worker“ · installiert, inaktiv");
     await suggestion.getByRole("button", { name: "Addon aktivieren" }).click();
 
     // Hochgeladen (Stufe lokal): die Upload-Berechtigung bestätigen
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByTestId("permissions")).toContainText("Nimmt Dateien bis 1 MB an");
-    await dialog.getByRole("button", { name: "Aktivieren" }).click();
-    await saveRecognized(page, inbox);
+    await expect(page.getByTestId("permissions")).toContainText("Nimmt Dateien bis 1 MB an");
+    await page.getByTestId("confirm").getByRole("button", { name: "Aktivieren" }).click();
+    await saveRecognized(page);
   } finally {
     await cleanup();
   }

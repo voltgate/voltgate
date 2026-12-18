@@ -17,8 +17,10 @@ import { type CoreLogger, createLogger, LogRing, type LogSink } from "./logger.j
 import { type AppOptions, createApp } from "./server/app.js";
 import { EventHub } from "./server/events.js";
 import type { App } from "./server/types.js";
-import { SiteRepo } from "./site/site-repo.js";
 import { SiteService } from "./site/service.js";
+import { AssetRepo } from "./assets/asset-repo.js";
+import { AssetService } from "./assets/asset-service.js";
+import { HouseService } from "./house/house-service.js";
 import { ControlService } from "./control/service.js";
 import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
@@ -69,7 +71,7 @@ export interface Core {
 /** Öffnet Datenbank und Dienste (ohne HTTP) */
 export function createContext(config: CoreConfig, overrides: CoreOverrides = {}): CoreContext {
   const { clock, logRing, logger } = createLogging(config, overrides);
-  const { db, historyDb } = openDatabases(config, overrides);
+  const { db, historyDb } = openDatabases(config, overrides, logger);
   const settings = new SettingsRepo(db);
   const base = { config, clock, logger, logRing, db, historyDb, settings, startedAt: clock.now() };
   const mdns = overrides.mdns ?? createMdnsBrowser(config, clock, logger);
@@ -168,9 +170,10 @@ function createMarketplace(
 }
 
 /** voltgate.db und history.db auf dem neuesten Schema (bricht bei einem neueren Schema ab) */
-function openDatabases(config: CoreConfig, overrides: CoreOverrides) {
+function openDatabases(config: CoreConfig, overrides: CoreOverrides, logger: CoreLogger) {
   const db = openDb(config, overrides, "voltgate.db");
-  migrate(db, VOLTGATE_MIGRATIONS);
+  const { notes } = migrate(db, VOLTGATE_MIGRATIONS);
+  for (const note of notes) logger[note.level](note.msg, note.fields);
   const historyDb = openDb(config, overrides, "history.db");
   migrate(historyDb, HISTORY_MIGRATIONS);
   return { db, historyDb };
@@ -192,18 +195,37 @@ function createServices(base: ServiceBase) {
   const addons = createAddons({ ...base, events, i18n });
   const devices = createDevices({ ...base, events, addons });
   const { clock, logger, settings } = base;
-  const site = new SiteService({ repo: new SiteRepo(base.db), devices, events, clock, logger });
+  const { house, assets, site } = createHouse(base, devices, events, addons);
   const system = new SystemSettingsService(settings);
   const strategies = createStrategies(base, addons, devices, system);
   const control = new ControlService({
     ...{ settings, site, devices, events, clock, logger, strategies },
   });
+  assets.setControl(control);
   const auth = new AuthService(base.db, clock, settings);
   const bus = new EventBus({ clock, logger });
   const history = createHistory(base, { site, control, devices, system }, bus);
   const discovery = createDiscovery({ ...base, addons, devices, events });
   const services = { auth, events, i18n, addons, devices, site, control, strategies, system };
-  return { ...services, history, discovery, bus };
+  return { ...services, house, assets, history, discovery, bus };
+}
+
+/** Haus, Geräte und der daraus abgeleitete Baum; jede Änderung leitet ihn neu ab */
+function createHouse(
+  base: ServiceBase,
+  devices: CoreContext["devices"],
+  events: CoreContext["events"],
+  addons: CoreContext["addons"],
+) {
+  const { db, clock, logger } = base;
+  const house = new HouseService({ db, assets: new AssetRepo(db), logger });
+  const assets = new AssetService({ db, house: house.repo, devices, clock, logger });
+  const site = new SiteService({ assets: assets.repo, house: house.repo, devices, events, clock });
+  const refresh = () => site.refresh();
+  house.onChanged(refresh);
+  assets.onChanged(refresh);
+  addons.onChanged(refresh);
+  return { house, assets, site };
 }
 
 /** Historie; Beginn und Ende von Sitzungen gehen als Ereignisse auf den Bus */
@@ -240,10 +262,13 @@ function createDiscovery(
   },
 ): DiscoveryService {
   const { addons, devices, events, settings, clock, logger, offers } = deps;
-  return new DiscoveryService({
+  const discovery = new DiscoveryService({
     ...{ addons, browser: deps.mdns, settings, events, clock, logger, offers },
     knownAddresses: () => devices.knownAddresses(),
   });
+  // Eine neue Verbindung ist bekannt: die Liste ohne ihren Treffer veröffentlichen
+  devices.onCreated(() => discovery.publish());
+  return discovery;
 }
 
 /** Datei-Quelle nur außerhalb von Produktion (wie `startTime`) */
@@ -277,9 +302,12 @@ export async function createCore(
 /** Mitgelieferte Addons installieren bzw. aktualisieren, dann aktive Addons starten */
 async function startAddons(ctx: CoreContext): Promise<void> {
   await installBundled(ctx.addons, ctx.config.bundledAddonsDir, ctx.logger);
+  await ctx.addons.retire();
   ctx.devices.start();
   ctx.site.start();
   await ctx.addons.start();
+  ctx.assets.ensureServiceAssets();
+  ctx.site.refresh();
   ctx.marketplace.start();
   ctx.control.start();
   ctx.history.start();

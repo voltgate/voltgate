@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "voltgate WebSocket API",
-    "version": "1.0.0-beta.26"
+    "version": "1.0.0-beta.30"
   },
   "defaultContentType": "application/json",
   "channels": {
@@ -585,14 +585,9 @@
             "payload": {
               "type": "object",
               "required": [
-                "version",
                 "nodes"
               ],
               "properties": {
-                "version": {
-                  "type": "integer",
-                  "minimum": 0
-                },
                 "nodes": {
                   "type": "array",
                   "items": {
@@ -670,8 +665,7 @@
                       }
                     },
                     "additionalProperties": false
-                  },
-                  "maxItems": 200
+                  }
                 }
               }
             }
@@ -857,7 +851,8 @@
                     "decisions",
                     "directives",
                     "batteries",
-                    "pause"
+                    "pause",
+                    "limits"
                   ],
                   "properties": {
                     "cycle": {
@@ -1218,6 +1213,76 @@
                         }
                       ],
                       "description": "Grund, warum die Regelung nicht verteilt (z. B. Netzwert fehlt), sonst null"
+                    },
+                    "limits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "node",
+                          "maxCurrent",
+                          "maxPower",
+                          "w",
+                          "a",
+                          "currents",
+                          "limiting"
+                        ],
+                        "properties": {
+                          "node": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          "maxCurrent": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Grenze je Phase [A], null ohne"
+                          },
+                          "maxPower": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Grenze [W], null ohne"
+                          },
+                          "w": {
+                            "type": "number",
+                            "description": "Last [W]: gemessen, ohne Zähler die Summe der Kinder"
+                          },
+                          "a": {
+                            "type": "number",
+                            "description": "Strom der höchsten Phase [A], ohne Phasenwerte geschätzt"
+                          },
+                          "currents": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Ströme L1–L3 [A] aus `meter.power@1` des Knotens, sonst null"
+                          },
+                          "limiting": {
+                            "type": "boolean",
+                            "description": "Die Grenze hat in diesem Zyklus gekürzt oder ein Einschalten verhindert"
+                          }
+                        }
+                      },
+                      "description": "Auslastung je Grenze; leer ohne Netzwert, in der Pause und in der Startphase"
                     }
                   }
                 },

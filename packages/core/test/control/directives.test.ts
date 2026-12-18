@@ -89,6 +89,13 @@ describe("checkDirective", () => {
       problem: "battery-mode needs a storage with battery.control@1",
     });
   });
+
+  it("verwirft Vorgaben an Verbraucher ohne „Schalten erlauben“ (Art `meter`)", () => {
+    expect(checkDirective(directive({ target: "haus" }), REF, check(["haus"]))).toEqual({
+      ok: false,
+      problem: "force-on needs a switch or charger",
+    });
+  });
 });
 
 describe("arbitrate", () => {

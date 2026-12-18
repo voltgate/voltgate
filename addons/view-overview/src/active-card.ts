@@ -6,7 +6,7 @@ import type { ModeOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { live as current } from "lit/directives/live.js";
 import { powerText } from "./format.js";
-import { IDLE_POWER } from "./kpis.js";
+import { IDLE_POWER, isMetered } from "./kpis.js";
 
 const MODES: readonly ConsumerMode[] = ["off", "smart", "on"];
 const TONES: Record<ConsumerMode, ModeOption["tone"]> = {
@@ -20,10 +20,10 @@ export function controlledConsumers(consumers: readonly ConsumerStatus[]): Consu
   return consumers.filter((each) => each.kind !== "meter").sort((a, b) => a.priority - b.priority);
 }
 
-/** Die größten Messpunkte und ungeregelten Verbraucher mit Leistung, absteigend */
+/** Die größten Messpunkte (auch Kreise mit Zähler) und ungeregelten Verbraucher, absteigend */
 export function othersOn(live: SiteLive | undefined, controlled: readonly string[], limit: number) {
   return (live?.nodes ?? [])
-    .filter((node) => node.type === "measurement" || node.type === "consumer")
+    .filter((node) => isMetered(node) || node.type === "consumer")
     .filter((node) => !controlled.includes(node.id) && (node.power ?? 0) >= IDLE_POWER)
     .sort((a, b) => (b.power ?? 0) - (a.power ?? 0))
     .slice(0, limit);
@@ -92,7 +92,7 @@ export class ActiveCard extends LitElement {
         slot="actions"
         variant="link"
         size="sm"
-        @click=${() => this.ctx.navigate("/a/view-consumers")}
+        @click=${() => this.ctx.navigate("/devices")}
         >${t("view-overview.active.all")}</voltgate-button
       >
       ${controlled.length === 0 ? html`<p>${t("view-overview.active.empty")}</p>` : nothing}

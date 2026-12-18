@@ -88,9 +88,13 @@ function writeRoutes(app: App, ctx: CoreContext): void {
 }
 
 function deleteRoute(app: App, ctx: CoreContext): void {
-  const deleteSchema = { ...params, response: { 200: OkResponse, ...errors } };
+  const deleteSchema = {
+    ...params,
+    description: "Remove a connection together with its devices",
+    response: { 200: OkResponse, ...errors },
+  };
   app.delete("/api/v1/devices/:id", { config: ADMIN, schema: deleteSchema }, async (request) => {
-    await ctx.devices.remove(request.params.id);
+    await ctx.assets.removeDevice(request.params.id);
     return { ok: true as const };
   });
 }

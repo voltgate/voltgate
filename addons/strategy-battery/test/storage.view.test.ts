@@ -30,6 +30,7 @@ function context(api: (path: string, init?: ViewApiInit) => unknown): ViewContex
     locale: () => "de",
     theme: () => "light",
     timezone: () => "Europe/Berlin",
+    houseName: () => null,
     onEnvChange: () => () => undefined,
   };
 }

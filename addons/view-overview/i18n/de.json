@@ -33,8 +33,8 @@
     "active": "Regelung aktiv",
     "dryRun": "Probelauf"
   },
-  "noSite": "Noch keine Anlage eingerichtet. Ohne Netzanschluss im Anlagenbaum gibt es keinen Energiefluss.",
-  "setupSite": "Anlage einrichten",
+  "noSite": "Noch kein Netzanschluss eingerichtet. Ohne Gerät mit der Funktion „Netzanschluss“ gibt es keinen Energiefluss.",
+  "addDevice": "Gerät hinzufügen",
   "dryRun": "Probelauf",
   "shadow": "Schattenbetrieb seit {days} Tagen",
   "guide": "Checkliste für den Umstieg",

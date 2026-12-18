@@ -1,11 +1,14 @@
 // Modell der Historie ohne DOM: Reihen des Tagesdiagramms, Balken der Energie, Datum blättern,
-// Texte und Filter der Sitzungen, Links zum CSV
+// Texte und Filter der Sitzungen, Links zum CSV, Verbrauch nach Raum
 import type {
+  Asset,
   ConsumerSession,
   EnergyBucket,
   EnergyReport,
+  EnergyTotals,
   HistorySeries,
   Period,
+  Room,
 } from "@voltgate/sdk/schema";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -242,4 +245,38 @@ export function sessionQuery(consumer: string, from: number | null, to: number |
   if (to !== null) params.set("to", String(to));
   const query = params.toString();
   return query ? `?${query}` : "";
+}
+
+/** Höchstens so viele Räume, der Rest geht in „Übrige“ */
+export const MAX_ROOMS = 6;
+
+export interface RoomEnergy {
+  /** Räume mit Verbrauchern, absteigend nach Energie [Wh] */
+  rooms: { id: string; name: string; wh: number }[];
+  /** Verbrauch minus Summe der gezeigten Räume [Wh], mindestens 0 */
+  rest: number;
+}
+
+/**
+ * Verbrauch nach Raum aus der Energie je Verbraucher (`totals.consumers`, Schlüssel = Geräte-ID) und
+ * den Räumen der Geräte; `null`, solange kein Verbraucher in einem Raum steht
+ */
+export function roomEnergy(
+  totals: EnergyTotals,
+  assets: readonly Pick<Asset, "id" | "room">[],
+  rooms: readonly Pick<Room, "id" | "name">[],
+): RoomEnergy | null {
+  const byRoom = new Map<string, number>();
+  for (const [id, wh] of Object.entries(totals.consumers)) {
+    const room = assets.find((asset) => asset.id === id)?.room;
+    if (room) byRoom.set(room, (byRoom.get(room) ?? 0) + wh);
+  }
+  const listed = rooms
+    .filter((room) => byRoom.has(room.id))
+    .map((room) => ({ id: room.id, name: room.name, wh: byRoom.get(room.id) ?? 0 }))
+    .sort((a, b) => b.wh - a.wh || a.name.localeCompare(b.name))
+    .slice(0, MAX_ROOMS);
+  if (listed.length === 0) return null;
+  const shown = listed.reduce((sum, room) => sum + room.wh, 0);
+  return { rooms: listed, rest: Math.max(0, totals.consumption - shown) };
 }

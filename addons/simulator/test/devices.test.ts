@@ -1,0 +1,50 @@
+import { createTestDeviceContext, FakeClock } from "@voltgate/sdk/testing";
+import type { SettingValues } from "@voltgate/sdk/worker";
+import { describe, expect, it } from "vitest";
+import { deviceTypes } from "../src/devices.js";
+import { Simulation } from "../src/simulation.js";
+
+const NOON = Date.parse("2026-06-10T12:00:00+02:00");
+
+async function startEss(config: SettingValues) {
+  const clock = new FakeClock(NOON);
+  const simulation = new Simulation(clock);
+  const ctx = createTestDeviceContext({ clock, id: "ess", type: "sim-ess" });
+  const type = deviceTypes(() => simulation)["sim-ess"];
+  const handle = await type.create(ctx, config);
+  await handle.start?.();
+  return { simulation, ctx, handle };
+}
+
+describe("sim-ess", () => {
+  it("meldet PV-Leistung und Batteriewerte über eine Verbindung", async () => {
+    const config = { kwp: 8, profile: "sunny", capacity: 12000, soc: 40, maxPower: 4000 };
+    const { simulation, ctx, handle } = await startEss(config);
+    expect(ctx.latest("meter.power@1").power).toBeGreaterThan(0);
+    expect(ctx.latest("battery@1")).toMatchObject({ soc: 40, capacity: 12000 });
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "normal" });
+    // PV und Batterie sind zwei Mitglieder der Anlage, die PV zählt für die Prognose
+    expect(simulation.plant.size).toBe(2);
+    expect(simulation.plant.pvKwp).toBe(8);
+    await handle.stop?.();
+    expect(simulation.plant.size).toBe(0);
+  });
+
+  it("nimmt battery.control@1 an und meldet den Modus", async () => {
+    const { ctx, handle } = await startEss({ profile: "sunny" });
+    await handle.command?.("battery.control@1", "setMode", { mode: "hold" });
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "hold" });
+    await handle.stop?.();
+  });
+
+  it("Fehlermodus zur Laufzeit gilt für das ganze Gerät", async () => {
+    const { simulation, ctx, handle } = await startEss({ profile: "sunny" });
+    simulation.faults.set("ess", "timeout");
+    simulation.refresh();
+    expect(ctx.statuses.at(-1)?.state).toBe("error");
+    expect(() => handle.command?.("battery.control@1", "setMode", { mode: "hold" })).toThrow(
+      "simulator.error.timeout",
+    );
+    await handle.stop?.();
+  });
+});

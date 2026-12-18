@@ -108,6 +108,16 @@ export class ControlStore {
     this.repo.set(ORDER_KEY, order);
   }
 
+  /** Modus, Parameter, Handschaltung und Priorität entfernter Verbraucher löschen */
+  forget(ids: readonly string[]): void {
+    const all = this.consumers();
+    const kept = Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id)));
+    if (Object.keys(kept).length !== Object.keys(all).length) this.repo.set(CONSUMERS_KEY, kept);
+    const order = this.order();
+    const rest = order.filter((id) => !ids.includes(id));
+    if (rest.length !== order.length) this.setOrder(rest);
+  }
+
   private consumers(): Record<string, StoredConsumer> {
     return this.repo.get<Record<string, StoredConsumer>>(CONSUMERS_KEY, {});
   }

@@ -1,21 +1,28 @@
 // Feste Routen der Shell als reine Funktion: Hash-Pfad → Seite. Pflicht-Views (Übersicht, Verlauf) haben
 // eigene Routen, Seiten anderer Addons laufen unter `#/a/<addon>/<pfad>`; Unbekanntes führt zur Übersicht.
 import { REQUIRED_ADDONS } from "@voltgate/sdk/internal";
-import type { ViewInfo } from "@voltgate/sdk/schema";
+import { NODE_ID_PATTERN, type ViewInfo } from "@voltgate/sdk/schema";
 
 /** Reiter der Seite „Addons“: `#/addons` (Installiert) bzw. `#/addons/<tab>` */
 export const ADDONS_TABS = ["installed", "marketplace", "strategies", "catalogs"] as const;
 export type AddonsTab = (typeof ADDONS_TABS)[number];
+
+/** Reiter der Seite „Haus“ unter `#/house/<tab>` */
+export const HOUSE_TABS = ["location", "rooms", "electric"] as const;
+export type HouseTab = (typeof HOUSE_TABS)[number];
 
 export type Route =
   | { kind: "login" }
   | { kind: "overview" }
   | { kind: "history" }
   | { kind: "devices" }
+  | { kind: "device"; id: string }
+  | { kind: "device-new" }
   | { kind: "more" }
   | { kind: "settings"; decisions: boolean }
   | { kind: "users" }
   | { kind: "account" }
+  | { kind: "house"; tab: HouseTab }
   | { kind: "addons"; tab: AddonsTab }
   | { kind: "addon"; id: string }
   | { kind: "addon-page"; addon: string; path: string }
@@ -23,6 +30,11 @@ export type Route =
 
 export const START_PATH = "/overview";
 export const SETTINGS_PATH = "/settings";
+/** Seite „Haus“; ohne Reiter geht es zum Standort */
+export const HOUSE_PATH = "/house";
+/** Geräteliste; `/devices/<id>` ist ein Gerät, `/devices/new` der Dialog „Gerät hinzufügen“ */
+export const DEVICES_PATH = "/devices";
+export const NEW_DEVICE_PATH = "/devices/new";
 /** Ganzes Entscheidungs-Log (aus der Karte „Entscheidungen“) */
 export const DECISIONS_PATH = "/settings/decisions";
 
@@ -30,14 +42,40 @@ const FIXED: Record<string, Route> = {
   "/login": { kind: "login" },
   "/overview": { kind: "overview" },
   "/history": { kind: "history" },
-  "/devices": { kind: "devices" },
+  [DEVICES_PATH]: { kind: "devices" },
+  [NEW_DEVICE_PATH]: { kind: "device-new" },
   "/more": { kind: "more" },
   [SETTINGS_PATH]: { kind: "settings", decisions: false },
   [DECISIONS_PATH]: { kind: "settings", decisions: true },
   "/users": { kind: "users" },
   "/account": { kind: "account" },
   "/addons": { kind: "addons", tab: "installed" },
+  [HOUSE_PATH]: { kind: "redirect", to: housePath("location") },
 };
+
+/** Pfad eines Reiters der Seite „Haus“ */
+export function housePath(tab: HouseTab): string {
+  return `${HOUSE_PATH}/${tab}`;
+}
+
+/** `/house/<reiter>`, sonst `undefined` */
+function houseRoute(path: string): Route | undefined {
+  const tab = HOUSE_TABS.find((id) => path === housePath(id));
+  return tab ? { kind: "house", tab } : undefined;
+}
+
+/** Seite eines Geräts */
+export function devicePath(id: string): string {
+  return `${DEVICES_PATH}/${id}`;
+}
+
+const DEVICE_ID = new RegExp(NODE_ID_PATTERN);
+
+/** `/devices/<id>` mit gültiger Knoten-ID, sonst `undefined` */
+function deviceRoute(path: string): Route | undefined {
+  const id = path.startsWith(`${DEVICES_PATH}/`) ? path.slice(DEVICES_PATH.length + 1) : "";
+  return DEVICE_ID.test(id) ? { kind: "device", id } : undefined;
+}
 
 /** Pfad eines Reiters der Seite „Addons“ */
 export function addonsTabPath(tab: AddonsTab): string {
@@ -67,8 +105,8 @@ function addonsRoute(path: string): Route | undefined {
 export function resolveRoute(path: string, requiredAddons = REQUIRED_ADDONS): Route {
   const fixed = FIXED[path];
   if (fixed) return fixed;
-  const addons = addonsRoute(path);
-  if (addons) return addons;
+  const section = addonsRoute(path) ?? houseRoute(path) ?? deviceRoute(path);
+  if (section) return section;
   const page = parsePagePath(path);
   if (page && !requiredAddons.includes(page.addon)) return { kind: "addon-page", ...page };
   return { kind: "redirect", to: START_PATH };

@@ -1,6 +1,6 @@
-// Installation aus dem Katalog für Marketplace, Dialog „Gerät hinzufügen“ und Inbox: Plan holen,
+// Installation aus dem Katalog für Marketplace und „Gerät hinzufügen“: Plan holen,
 // im Bestätigungsdialog nach `m_install` zeigen (Herkunft, Version, „Was passiert“, „Das Addon darf“),
-// dann installieren und die Texte neu laden. Dazu das Aktivieren installierter Addons (Addon-Seite und Inbox).
+// dann installieren und die Texte neu laden. Dazu das Aktivieren installierter Addons (Addon-Seite und „Gerät hinzufügen“).
 // Fehler gehen an den Aufrufer (dessen Fehlergrenze).
 import type { AddonInfo, CatalogChannel, InstallPlan, PlanStep } from "@voltgate/sdk/schema";
 import { html, nothing } from "lit";

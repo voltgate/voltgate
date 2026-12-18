@@ -68,11 +68,16 @@ export class DeviceStore {
 
   /** Freie Kennung aus dem Namen: `Wallbox Garage` → `wallbox-garage`, sonst `-2`, `-3` … */
   uniqueId(name: string): string {
-    const base = slug(name);
-    let id = base;
-    for (let n = 2; this.find(id); n++) id = `${base.slice(0, 58)}-${n}`;
-    return id;
+    return uniqueSlug(name, (id) => this.find(id) !== undefined, "device");
   }
+}
+
+/** Freie Kennung aus dem Namen; `taken` meldet belegte Kennungen */
+export function uniqueSlug(name: string, taken: (id: string) => boolean, fallback: string): string {
+  const base = slug(name) || fallback;
+  let id = base;
+  for (let n = 2; taken(id); n++) id = `${base.slice(0, 58)}-${n}`;
+  return id;
 }
 
 function rowValues(device: DeviceRecord): [string, number, number] {
@@ -96,5 +101,5 @@ function slug(name: string): string {
     .replace(/\u00df/g, "ss")
     .toLowerCase();
   const cleaned = ascii.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return cleaned.slice(0, 60) || "device";
+  return cleaned.slice(0, 60);
 }

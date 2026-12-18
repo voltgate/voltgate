@@ -1,0 +1,351 @@
+// Karte „Verbindung“ im Gerätedetail: Addon, Typ, Host (Admin), Version, Zustand, Schalter „aktiv“
+// (Admin), aufklappbar „Datenpunkte und Befehle“ (Befehle ab `control`, steuernde nur mit Erlaubnis),
+// „Auch an dieser Verbindung“, Slot `device.detail`, „+ Weiteres Gerät dieser Verbindung“,
+// „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“.
+import { controlOwner } from "@voltgate/sdk/internal";
+import type {
+  AddonList,
+  Asset,
+  CapabilityDef,
+  DatapointEntry,
+  DeviceConfig,
+  DeviceInfo,
+  DeviceTypeInfo,
+  HouseInfo,
+} from "@voltgate/sdk/schema";
+import { css, html, LitElement, nothing } from "lit";
+import { live } from "lit/directives/live.js";
+import { api } from "../../api.js";
+import { cardStyles } from "../../card-styles.js";
+import type { ConfirmDialog } from "../../confirm-dialog.js";
+import { guarded } from "../../errors.js";
+import { navigate } from "../../router.js";
+import { DEVICES_PATH, devicePath } from "../../routes.js";
+import { store, StoreController, t } from "../../store.js";
+import { pageStyles } from "../../styles.js";
+import "../../confirm-dialog.js";
+import "../../slot-host.js";
+import "./asset-form.js";
+import "./device-command.js";
+import "./connection-form.js";
+import { qualityBadge, STATE_VARIANT, valueTemplate } from "./device-view.js";
+import { typeNameOf } from "./type-name.js";
+
+const NS = "shell.devices.connection";
+
+export class ConnectionCard extends LitElement {
+  static override properties = {
+    device: { attribute: false },
+    asset: { attribute: false },
+    assets: { attribute: false },
+    house: { attribute: false },
+    types: { attribute: false },
+    capabilities: { attribute: false },
+    entries: { attribute: false },
+    addon: { state: true },
+    host: { state: true },
+    dialog: { state: true },
+    error: { state: true },
+  };
+  static override styles = [
+    pageStyles,
+    cardStyles,
+    css`
+      .row {
+        margin-top: 8px;
+      }
+      details {
+        margin-top: 10px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      h4 {
+        margin: 12px 0 6px;
+      }
+      .commands {
+        display: grid;
+        gap: var(--voltgate-space-3);
+        margin-top: var(--voltgate-space-3);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+    `,
+  ];
+  declare device: DeviceInfo;
+  declare asset: Asset;
+  declare assets: Asset[];
+  declare house: HouseInfo;
+  declare types: DeviceTypeInfo[];
+  declare capabilities: CapabilityDef[];
+  declare entries: DatapointEntry[];
+  /** Name und Version des Addons */
+  declare addon: { name: string; version: string } | undefined;
+  declare host: string;
+  /** Offener Dialog: weiteres Gerät bzw. Verbindung bearbeiten */
+  declare dialog: "asset" | "edit" | null;
+  declare error: string;
+
+  constructor() {
+    super();
+    new StoreController(this);
+    Object.assign(this, { assets: [], types: [], capabilities: [], entries: [], addon: undefined });
+    Object.assign(this, { host: "", dialog: null, error: "" });
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    void this.loadMeta();
+  }
+
+  private admin(): boolean {
+    return store.info?.session.scope === "admin";
+  }
+
+  override render() {
+    return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="connection">
+      ${this.admin() && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
+      ${this.renderState()} ${this.renderDatapoints()} ${this.renderSiblings()}
+      <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
+      ${this.admin() ? this.renderActions() : nothing}
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${this.renderDialog()}
+      <voltgate-confirm-dialog></voltgate-confirm-dialog>
+    </voltgate-card>`;
+  }
+
+  private renderEditButton() {
+    return html`<voltgate-button
+      slot="actions"
+      size="sm"
+      icon="edit"
+      @click=${() => (this.dialog = "edit")}
+      >${t("shell.devices.edit")}</voltgate-button
+    >`;
+  }
+
+  private renderFacts() {
+    const facts: [string, string][] = [
+      [t(`${NS}.addon`), this.addon ? t(this.addon.name) : this.device.addon],
+      [t(`${NS}.type`), typeNameOf(this.device, this.types)],
+    ];
+    if (this.host) facts.push([t(`${NS}.host`), this.host]);
+    if (this.addon) facts.push([t(`${NS}.version`), this.addon.version]);
+    return html`<dl class="dl">
+      ${facts.map(
+        ([label, value]) =>
+          html`<dt>${label}</dt>
+            <dd>${value}</dd>`,
+      )}
+    </dl>`;
+  }
+
+  private renderState() {
+    const { state, message } = this.device.status;
+    return html`<div class="row">
+        <voltgate-badge variant=${STATE_VARIANT[state]} data-testid="state"
+          >${t(`core.device.state.${state}`)}</voltgate-badge
+        >
+        ${
+          this.admin()
+            ? html`<voltgate-toggle
+                  data-testid="enabled"
+                  .checked=${live(this.device.enabled)}
+                  label=${t(`${NS}.active`)}
+                  @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) => void this.setEnabled(e.detail.checked)}
+                ></voltgate-toggle
+                ><span class="muted">${t(`${NS}.active`)}</span>`
+            : nothing
+        }
+      </div>
+      ${message ? html`<p class="error" data-testid="status-message">${t(message)}</p>` : nothing}`;
+  }
+
+  private renderDatapoints() {
+    return html`<details>
+      <summary>${t(`${NS}.datapoints`)}</summary>
+      ${this.device.provides.map((id) => this.renderCapability(id))}
+    </details>`;
+  }
+
+  private renderCapability(id: string) {
+    const capability = this.capabilities.find((each) => each.id === id);
+    if (!capability) return html`<h4>${id}</h4>`;
+    return html`<section data-capability=${id}>
+      <h4>${t(capability.name)}</h4>
+      <dl class="dl">
+        ${capability.datapoints.map(
+          (def) =>
+            html`<dt>${t(def.label)}</dt>
+              <dd data-key=${def.key}>${this.renderEntry(id, def.key)}</dd>`,
+        )}
+      </dl>
+      ${this.renderCommands(capability)}
+    </section>`;
+  }
+
+  private renderEntry(capability: string, key: string) {
+    const entry = this.entries.find((each) => each.capability === capability && each.key === key);
+    if (!entry) return html`<span class="hint">–</span>`;
+    const def = this.capabilities
+      .find((each) => each.id === capability)
+      ?.datapoints.find((each) => each.key === key);
+    return html`${valueTemplate(entry, def)} ${qualityBadge(entry.quality)}`;
+  }
+
+  /** Befehle ab `control`; steuernde nur, wenn ein Gerät dieser Verbindung schalten darf */
+  private renderCommands(capability: CapabilityDef) {
+    const commands = capability.commands ?? [];
+    const scope = store.info?.session.scope;
+    if (commands.length === 0 || !this.device.enabled) return nothing;
+    if (scope !== "control" && scope !== "admin") return nothing;
+    if (this.locked(capability.id)) return html`<p class="hint">${t(`${NS}.locked`)}</p>`;
+    const values = this.valuesOf(capability.id);
+    return html`<div class="commands">
+      ${commands.map(
+        (command) =>
+          html`<voltgate-device-command
+            device=${this.device.id}
+            capability=${capability.id}
+            .command=${command}
+            .current=${values}
+          ></voltgate-device-command>`,
+      )}
+    </div>`;
+  }
+
+  private valuesOf(capability: string): Record<string, unknown> {
+    const own = this.entries.filter((entry) => entry.capability === capability);
+    return Object.fromEntries(own.map((entry) => [entry.key, entry.value]));
+  }
+
+  private locked(capability: string): boolean {
+    const owner = controlOwner(capability);
+    if (owner === null) return false;
+    const own = this.assets.filter((each) => each.device === this.device.id);
+    return !own.some((each) => each.function === owner && each.switchable);
+  }
+
+  private renderSiblings() {
+    const others = this.assets.filter((a) => a.device === this.device.id && a.id !== this.asset.id);
+    if (others.length === 0) return nothing;
+    return html`<p class="hint" data-testid="siblings">
+      ${t(`${NS}.alsoHere`)}
+      ${others.map((other, i) => html`${i > 0 ? ", " : ""}<a href="#${devicePath(other.id)}">${other.name}</a>`)}
+    </p>`;
+  }
+
+  private renderActions() {
+    return html`<div class="actions">
+      <voltgate-button size="sm" icon="plus" @click=${() => (this.dialog = "asset")}
+        >${t(`${NS}.addAsset`)}</voltgate-button
+      >
+      <voltgate-button size="sm" variant="danger" icon="trash" @click=${this.removeAsset}
+        >${t(`${NS}.remove`)}</voltgate-button
+      >
+    </div>`;
+  }
+
+  private renderDialog() {
+    if (this.dialog === null) return nothing;
+    const heading =
+      this.dialog === "asset"
+        ? t("shell.devices.form.addTitle", { name: this.device.name })
+        : t(`${NS}.editTitle`);
+    return html`<voltgate-dialog open width="640" heading=${heading} @voltgate-close=${this.close}>
+      ${this.dialog === "asset" ? this.renderAssetForm() : this.renderEditor()}
+    </voltgate-dialog>`;
+  }
+
+  private renderAssetForm() {
+    return html`<voltgate-asset-form
+      .device=${this.device}
+      .assets=${this.assets}
+      .rooms=${this.house.rooms}
+      .floors=${this.house.floors}
+      .circuits=${this.house.circuits}
+      .capabilities=${this.capabilities}
+      @voltgate-assets-created=${this.done}
+    ></voltgate-asset-form>`;
+  }
+
+  /** Typ der Verbindung; fehlt er (Addon entfernt), gibt es kein Formular */
+  private type(): DeviceTypeInfo | undefined {
+    const { addon, type } = this.device;
+    return this.types.find((each) => each.addon === addon && each.type === type);
+  }
+
+  private renderEditor() {
+    const type = this.type();
+    if (!type) return nothing;
+    return html`<voltgate-connection-form
+      .type=${type}
+      .device=${this.device}
+      .name=${this.device.name}
+      @voltgate-saved=${this.done}
+      @voltgate-back=${this.close}
+    ></voltgate-connection-form>`;
+  }
+
+  private readonly close = () => (this.dialog = null);
+
+  private readonly done = () => {
+    this.dialog = null;
+    this.changed();
+  };
+
+  private setEnabled(enabled: boolean): Promise<void> {
+    return guarded(this, async () => {
+      await api(`/api/v1/devices/${this.device.id}`, { method: "PUT", body: { enabled } });
+      this.changed();
+    });
+  }
+
+  /** Gerät entfernen; ist es das letzte der Verbindung, geht die Verbindung mit */
+  private readonly removeAsset = async () => {
+    const last = !this.assets.some((a) => a.device === this.device.id && a.id !== this.asset.id);
+    const confirmed = await this.confirm().ask({
+      heading: t(`${NS}.removeTitle`, { name: this.asset.name }),
+      body: html`<p>${t(`${NS}.removeIntro`)}</p>
+        ${last ? html`<p>${t(`${NS}.removeLast`)}</p>` : nothing}`,
+      confirm: t(`${NS}.remove`),
+      danger: true,
+    });
+    if (!confirmed) return;
+    await guarded(this, async () => {
+      await api(`/api/v1/assets/${this.asset.id}`, { method: "DELETE" });
+      this.changed();
+      navigate(DEVICES_PATH);
+    });
+  };
+
+  private confirm(): ConfirmDialog {
+    const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
+    if (!dialog) throw new Error("confirm dialog not rendered");
+    return dialog;
+  }
+
+  private changed(): void {
+    this.dispatchEvent(new Event("voltgate-devices-changed", { bubbles: true, composed: true }));
+  }
+
+  /** Name und Version des Addons; Host aus der Config nur für den Admin */
+  private loadMeta(): Promise<void> {
+    return guarded(this, async () => {
+      const addons = await api<AddonList>("/api/v1/addons");
+      const addon = addons.addons.find((each) => each.id === this.device.addon);
+      this.addon = addon ? { name: addon.name, version: addon.version } : undefined;
+      if (!this.admin()) return;
+      const config = await api<DeviceConfig>(`/api/v1/devices/${this.device.id}/config`);
+      const host = config.values.host;
+      this.host = typeof host === "string" ? host : "";
+    });
+  }
+}
+
+customElements.define("voltgate-connection-card", ConnectionCard);

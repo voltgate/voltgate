@@ -1,6 +1,7 @@
 // Modaler Dialog („.a-modal“) auf Basis von `<dialog>` (Fokus-Falle und Escape über `showModal()`);
-// unter 900 px ein unten angedocktes Sheet mit Griff („.a-sheet“). Schließt der Nutzer (Escape,
-// Knopf „Schließen“, Klick neben den Dialog), meldet das Element `voltgate-close`. Die Rolle `dialog`
+// unter 900 px ein unten angedocktes Sheet mit Griff („.a-sheet“), mit `full` über die ganze Höhe.
+// Schließt der Nutzer (Escape, Knopf „Schließen“, Klick neben den Dialog), meldet das Element
+// `voltgate-close`. Die Rolle `dialog`
 // trägt das Element selbst, solange es offen ist: So gehört der geslottete Inhalt (Knöpfe, Formulare)
 // auch für Screenreader und Tests zum Dialog.
 import { css, html, LitElement, type PropertyValues } from "lit";
@@ -13,11 +14,14 @@ export class VoltgateDialog extends LitElement {
     open: { type: Boolean, reflect: true },
     heading: { type: String },
     width: { type: Number },
+    full: { type: Boolean, reflect: true },
   };
   declare open: boolean;
   declare heading: string;
   /** Breite auf dem Desktop in px, Standard 640 */
   declare width: number;
+  /** Unter 900 px über die ganze Höhe (Abläufe in Schritten) */
+  declare full: boolean;
 
   static override styles = css`
     :host {
@@ -91,6 +95,14 @@ export class VoltgateDialog extends LitElement {
         border-radius: var(--voltgate-radius-full);
         background: var(--voltgate-color-control-off);
       }
+      :host([full]) dialog {
+        height: 100%;
+        max-height: 100%;
+        border-radius: 0;
+      }
+      :host([full]) .grab {
+        display: none;
+      }
     }
     @media (pointer: coarse) {
       .close {
@@ -109,6 +121,7 @@ export class VoltgateDialog extends LitElement {
     this.open = false;
     this.heading = "";
     this.width = 640;
+    this.full = false;
   }
 
   override render() {

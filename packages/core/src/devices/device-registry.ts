@@ -43,7 +43,19 @@ export interface DeviceManagerOptions {
   logger: CoreLogger;
 }
 
+/** Neue Verbindung, geprüft, aber noch nicht gespeichert */
+export interface PreparedDevice {
+  record: DeviceRecord;
+  provides: readonly string[];
+}
+
+/** Prüfung vor einem Befehl; wirft, um ihn abzuweisen (z. B. ohne „Schalten erlauben“) */
+export type CommandGuard = (device: string, capability: string) => void;
+
 export class DeviceManager {
+  private guard: CommandGuard = () => undefined;
+  private readonly createdListeners = new Set<(device: string) => void>();
+
   constructor(private readonly opts: DeviceManagerOptions) {
     opts.addons.host.listen({
       ready: (addon) => void this.configureAll(addon),
@@ -109,25 +121,65 @@ export class DeviceManager {
     return { schema, values: maskSettings(schema, device.config) };
   }
 
+  /** Capabilities je Verbindung; Verbindungen ohne bekannten Typ fehlen */
+  providesMap(): Map<string, readonly string[]> {
+    const map = new Map<string, readonly string[]>();
+    for (const device of this.opts.store.list()) {
+      const resolved = this.tryResolve(device);
+      if (resolved) map.set(device.id, resolved.def.provides);
+    }
+    return map;
+  }
+
+  /** Prüfung vor jedem Befehl (API und Regelung) */
+  setCommandGuard(guard: CommandGuard): void {
+    this.guard = guard;
+  }
+
+  /** Nach dem Anlegen einer Verbindung */
+  onCreated(listener: (device: string) => void): () => void {
+    this.createdListeners.add(listener);
+    return () => this.createdListeners.delete(listener);
+  }
+
   /** Inaktive Addons werden vorher aktiviert (Entscheidung 21) */
   async create(body: DeviceCreateBody): Promise<DeviceInfo> {
+    const prepared = this.prepare(body);
+    await this.ensureAddon(prepared);
+    this.insert(prepared);
+    await this.finishCreate(prepared);
+    return this.toInfo(prepared.record);
+  }
+
+  /** Typ und Config prüfen, Kennung vergeben; speichert nichts */
+  prepare(body: DeviceCreateBody): PreparedDevice {
     const resolved = resolveType(this.opts.addons.store, body.addon, body.type);
     this.opts.registry.assertKnown(resolved.def.provides);
     const config = applySettingsInput(resolved.schema, body.config, {}, this.opts.box);
-    const enabled = body.enabled ?? true;
-    if (enabled) await this.opts.addons.ensureRunning(body.addon);
-    const device: DeviceRecord = {
+    const record: DeviceRecord = {
       ...{ id: this.opts.store.uniqueId(body.name), addon: body.addon, type: body.type },
-      ...{ name: body.name, config, enabled, created: this.opts.clock.now() },
+      ...{ name: body.name, config, enabled: body.enabled ?? true, created: this.opts.clock.now() },
     };
-    this.opts.store.insert(device);
-    this.opts.logger.info("device created", {
-      device: device.id,
-      addon: device.addon,
-      type: device.type,
-    });
-    await this.configure(device);
-    return this.toInfo(device);
+    return { record, provides: resolved.def.provides };
+  }
+
+  /** Addon einer aktiven neuen Verbindung starten (vor dem Speichern) */
+  async ensureAddon(prepared: PreparedDevice): Promise<void> {
+    if (prepared.record.enabled) await this.opts.addons.ensureRunning(prepared.record.addon);
+  }
+
+  /** Speichert synchron (auch innerhalb einer Transaktion) */
+  insert(prepared: PreparedDevice): void {
+    const { record } = prepared;
+    this.opts.store.insert(record);
+    const fields = { device: record.id, addon: record.addon, type: record.type };
+    this.opts.logger.info("device created", fields);
+  }
+
+  /** Nach dem Speichern: im Worker konfigurieren, Listener benachrichtigen */
+  async finishCreate(prepared: PreparedDevice): Promise<void> {
+    await this.configure(prepared.record);
+    for (const listener of this.createdListeners) listener(prepared.record.id);
   }
 
   async update(id: string, body: DeviceUpdateBody): Promise<DeviceInfo> {
@@ -182,6 +234,7 @@ export class DeviceManager {
     if (!device.enabled)
       throw new DeviceError("device-disabled", `Device ${id} is disabled`, { id });
     const { def } = this.resolve(device);
+    this.guard(id, body.capability);
     const target = { id, addon: device.addon, provides: def.provides };
     return this.opts.commands.execute(target, body.capability, body.name, body.args);
   }

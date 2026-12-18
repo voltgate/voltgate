@@ -29,6 +29,10 @@ systemctl status voltgate            # Dienst; ist Port 80 belegt, läuft voltga
 sudo voltgate reset-password         # Admin-Passwort zurücksetzen
 ```
 
+Nach dem ersten Anmelden unter **Haus → Standort** Zeitzone, Breite und Länge eintragen: Die Zeitzone
+bestimmt die Tagesgrenzen von Historie, Tarifen und Plänen, Breite und Länge nutzen PV-Prognose und
+Sonnenzeiten.
+
 Updates installiert voltgate aus der Oberfläche (Einstellungen → Update), geprüft per
 Signatur und mit automatischem Rollback. Ablauf und Aufbau: [docs/architecture.md](docs/architecture.md).
 

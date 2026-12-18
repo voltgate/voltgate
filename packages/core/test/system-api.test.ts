@@ -56,6 +56,39 @@ describe("GET /api/v1/system/info", () => {
       session: { authenticated: false, scope: null },
     });
   });
+
+  it("nennt den Hausnamen öffentlich, die Adresse nie; das Log verschweigt die Adresse", async () => {
+    core = await startTestCore();
+    const cookie = await setupAdmin(core);
+    core.ctx.auth.publicRead = false;
+    expect((await core.app.inject({ url: "/api/v1/system/info" })).json().houseName).toBeNull();
+    const saved = await core.app.inject({
+      ...{ method: "PUT", url: "/api/v1/settings/system" },
+      ...{ cookies: { voltgate_session: cookie }, headers: { origin: "http://localhost" } },
+      payload: { houseName: "Haus am See", address: "Seeweg 7, 79100 Freiburg" },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({
+      houseName: "Haus am See",
+      address: "Seeweg 7, 79100 Freiburg",
+    });
+    const info = await core.app.inject({ url: "/api/v1/system/info" });
+    expect(info.json().houseName).toBe("Haus am See");
+    expect(info.body).not.toContain("Seeweg");
+    const logged = core.logs.find((line) => line.includes("system settings changed"));
+    expect(logged).toContain("addressSet=true");
+    expect(core.logs.join("\n")).not.toContain("Seeweg");
+  });
+
+  it("Hausname: zu lang → 422, leer löscht", async () => {
+    core = await startTestCore();
+    core.ctx.system.save({ houseName: "Haus" });
+    expect(() => core.ctx.system.save({ houseName: "x".repeat(81) })).toThrow(/houseName/);
+    core.ctx.system.save({ houseName: "" });
+    expect(core.ctx.system.get().houseName).toBeUndefined();
+    const info = await core.app.inject({ url: "/api/v1/system/info" });
+    expect(info.json().houseName).toBeNull();
+  });
 });
 
 describe("GET /api/v1/system/logs", () => {

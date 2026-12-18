@@ -47,6 +47,12 @@ export class StrategyRepo {
       .run(addon, strategy, node, enabled ? 1 : 0, JSON.stringify(config));
   }
 
+  /** Ziele entfernter Knoten löschen */
+  removeNodes(nodes: readonly string[]): void {
+    const statement = this.db.prepare("DELETE FROM strategy_targets WHERE node = ?");
+    for (const node of nodes) statement.run(node);
+  }
+
   /** `<addon>/<strategy>` in Prioritätsreihenfolge */
   order(): string[] {
     return this.settings.get<string[]>(ORDER_KEY, []);

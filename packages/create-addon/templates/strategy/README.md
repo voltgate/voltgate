@@ -13,8 +13,8 @@ und wägt ihre Vorgaben gegen die anderer Strategien ab.
 | `npm run lint`    | ESLint, Prettier und TypeScript                                     |
 | `npm run package` | ZIP und Katalog-Eintrag (`<id>.yaml`) in `release/`                 |
 
-Öffne in `npm run dev` auf der Seite „Verbraucher“ einen Verbraucher (z. B. die „Steckdose“ des
-Simulators) und aktiviere die Strategie für ihn. Das Entscheidungs-Log zeigt die Begründung jeder
+Öffne in `npm run dev` unter „Geräte“ einen Verbraucher (z. B. die „Steckdose“ des Simulators)
+und aktiviere die Strategie für ihn in der Karte „Strategien“. Das Entscheidungs-Log zeigt die Begründung jeder
 Vorgabe.
 
 ## Aufbau

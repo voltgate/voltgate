@@ -143,7 +143,7 @@ export class OverviewPage extends LitElement {
       ${this.renderFlow()} ${this.renderToday()}`;
   }
 
-  /** Titel, darunter Datum und Uhrzeit der Anlage, im Probelauf mit Schattenbetrieb und Checkliste */
+  /** Titel, darunter Hausname, Datum und Uhrzeit der Anlage, im Probelauf mit Schattenbetrieb und Checkliste */
   private renderHeader() {
     const { t } = this.ctx;
     return html`<voltgate-page-header heading=${t("view-overview.nav")} theme=${this.ctx.theme()}
@@ -151,13 +151,16 @@ export class OverviewPage extends LitElement {
     >`;
   }
 
+  /** „Haus Lindenweg · Sa., 18. April · 12:40“; ohne Hausnamen nur Datum und Uhrzeit */
   private dateText(): string {
+    const house = this.ctx.houseName();
     const ts = this.live.value?.ts;
-    if (ts === undefined) return "";
+    if (ts === undefined) return house ?? "";
     const timeZone = this.ctx.timezone();
     const options = { weekday: "short", day: "numeric", month: "long", timeZone } as const;
     const date = new Intl.DateTimeFormat(this.ctx.locale(), options).format(ts);
-    return this.ctx.t("view-overview.subtitle", { date, time: timeOfDay(ts, timeZone) });
+    const text = this.ctx.t("view-overview.subtitle", { date, time: timeOfDay(ts, timeZone) });
+    return house ? `${house} · ${text}` : text;
   }
 
   /** „· Probelauf · Schattenbetrieb seit N Tagen · Checkliste für den Umstieg“ */
@@ -261,8 +264,8 @@ export class OverviewPage extends LitElement {
 
   private renderEmpty() {
     return html`<p data-testid="no-site">${this.ctx.t("view-overview.noSite")}</p>
-      <voltgate-button @click=${() => this.ctx.navigate("/a/view-site")}
-        >${this.ctx.t("view-overview.setupSite")}</voltgate-button
+      <voltgate-button data-testid="add-device" @click=${() => this.ctx.navigate("/devices/new")}
+        >${this.ctx.t("view-overview.addDevice")}</voltgate-button
       >`;
   }
 

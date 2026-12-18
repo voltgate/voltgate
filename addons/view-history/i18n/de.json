@@ -41,6 +41,10 @@
     "autarky": "Autarkie",
     "cost": "Kosten"
   },
+  "rooms": {
+    "title": "Verbrauch nach Raum",
+    "rest": "Übrige"
+  },
   "sessions": {
     "title": "Sitzungen",
     "filter": "Verbraucher",

@@ -1,6 +1,6 @@
 // Rahmen der Shell: Setup bzw. Anmeldung, sonst Seitenleiste (ab 900 px) bzw. mobile Reiter und die Seite der
 // Route (routes.ts). Übersicht und Verlauf sind Pflicht-Views unter festen Routen, andere Seiten unter `#/a/…`.
-import type { AddonList, DeviceList } from "@voltgate/sdk/schema";
+import type { AddonList, AssetList } from "@voltgate/sdk/schema";
 import type { Theme } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { viewStore } from "./addon-loader.js";
@@ -15,7 +15,9 @@ import { store, StoreController, t } from "./store.js";
 import { currentTheme, EnvController } from "./view-context.js";
 import { subscribe } from "./ws.js";
 import "./pages/addons/index.js";
+import "./pages/devices/device-page.js";
 import "./pages/devices/index.js";
+import "./pages/house/index.js";
 import "./pages/login.js";
 import "./pages/more.js";
 import "./pages/setup.js";
@@ -26,10 +28,16 @@ import "./shell/mobile-nav.js";
 import "./shell/sidebar.js";
 import "./slot-host.js";
 
+/** Liste und Dialog „Gerät hinzufügen“ teilen ein Element (Filter bleiben beim Öffnen erhalten) */
+const devicesPage = () => html`<voltgate-devices-page></voltgate-devices-page>`;
+
 /** Seiten der Shell; die Seiten lesen Unterpfade und Reiter selbst aus der Route */
 const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
-  devices: () => html`<voltgate-devices-page></voltgate-devices-page>`,
+  devices: devicesPage,
+  "device-new": devicesPage,
+  device: () => html`<voltgate-device-page></voltgate-device-page>`,
   settings: () => html`<voltgate-settings-page></voltgate-settings-page>`,
+  house: () => html`<voltgate-house-page></voltgate-house-page>`,
   users: () => html`<voltgate-users-page></voltgate-users-page>`,
   account: () => html`<voltgate-account-page></voltgate-account-page>`,
   addons: () => html`<voltgate-addons-page></voltgate-addons-page>`,
@@ -237,20 +245,26 @@ export class AppRoot extends LitElement {
     }
   }
 
-  /** Fehlergrenze der Zähler (nur Admin): Geräte und verfügbare Updates */
+  /** Fehlergrenze der Zähler: Geräte für alle, verfügbare Updates nur für den Admin */
   private async loadCounts(): Promise<void> {
-    if (store.info?.session.scope !== "admin") return;
+    const scope = store.info?.session.scope ?? null;
+    if (scope === null) return;
     try {
-      const [devices, addons] = await Promise.all([
-        api<DeviceList>("/api/v1/devices"),
-        api<AddonList>("/api/v1/addons"),
+      const [assets, updates] = await Promise.all([
+        api<AssetList>("/api/v1/assets"),
+        scope === "admin" ? this.countUpdates() : Promise.resolve(0),
       ]);
-      this.deviceCount = devices.devices.length;
-      this.updateCount = addons.addons.filter((addon) => addon.update !== null).length;
+      this.deviceCount = assets.assets.length;
+      this.updateCount = updates;
       this.countsError = "";
     } catch (err) {
       this.countsError = t("shell.loadFailed", { message: errorText(err) });
     }
+  }
+
+  private async countUpdates(): Promise<number> {
+    const addons = await api<AddonList>("/api/v1/addons");
+    return addons.addons.filter((addon) => addon.update !== null).length;
   }
 
   /** Fehlergrenze des Starts: Meldung statt leerer Seite */
