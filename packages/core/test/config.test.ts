@@ -66,6 +66,26 @@ describe("loadConfig", () => {
     await expect(loadConfig(parseArgs(wrong))).rejects.toThrow(/startTime/);
   });
 
+  it("Adresssuche und Karte: Standard OSM, leer heißt aus, Kacheln mit Platzhaltern", async () => {
+    const defaults = await loadConfig(parseArgs(["--config", configFile({})]));
+    expect(defaults).toMatchObject({
+      geocodeUrl: "https://nominatim.openstreetmap.org",
+      tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    });
+    const off = await loadConfig(
+      parseArgs(["--config", configFile({ geocodeUrl: "", tileUrl: "" })]),
+    );
+    expect(off).toMatchObject({ geocodeUrl: "", tileUrl: "" });
+    const own = configFile({ tileUrl: "https://tiles.example/{z}/{x}/{y}.png" });
+    expect((await loadConfig(parseArgs(["--config", own]))).tileUrl).toContain("tiles.example");
+    const noPlaceholder = configFile({ tileUrl: "https://tiles.example/{z}/{x}.png" });
+    await expect(loadConfig(parseArgs(["--config", noPlaceholder]))).rejects.toThrow(
+      /tileUrl braucht \{z\}, \{x\} und \{y\}/,
+    );
+    const ftp = configFile({ geocodeUrl: "ftp://geo.example" });
+    await expect(loadConfig(parseArgs(["--config", ftp]))).rejects.toThrow(/geocodeUrl/);
+  });
+
   it("meldet ungültige Werte mit Pfad", async () => {
     const path = configFile({ port: 0, extra: true });
     await expect(loadConfig(parseArgs(["--config", path]))).rejects.toThrow(

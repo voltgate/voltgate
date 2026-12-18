@@ -32,7 +32,8 @@ import { createPipe } from "./harness/pipe.js";
 export { HarnessDevice } from "./harness/device.js";
 export type { DeviceState, Publication } from "./harness/fake-core.js";
 
-export interface WorkerHarnessOptions extends Omit<TestAddonOptions, "clock"> {
+/** Berechtigungen kommen aus dem Manifest, nicht aus den Optionen */
+export interface WorkerHarnessOptions extends Omit<TestAddonOptions, "clock" | "permissions"> {
   clock?: FakeClock;
   /** Worker-Modul statt `src/<worker>.ts` (bzw. der gebauten Datei) */
   module?: string;
@@ -86,9 +87,9 @@ export class WorkerHarness {
   ) {
     this.clock = options.clock ?? new FakeClock();
     const capabilities = [...CORE_CAPABILITIES, ...(manifest.capabilities ?? [])];
-    const historyWrite = manifest.permissions?.history === "write";
+    const permissions = manifest.permissions ?? {};
     this.core = new FakeCore(
-      { ...options, id: manifest.id, clock: this.clock, capabilities, historyWrite },
+      { ...options, id: manifest.id, clock: this.clock, capabilities, permissions },
       this.pipe,
     );
   }

@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.35"
+    "version": "1.0.0-beta.39"
   },
   "core": {
     "kv.get": {
@@ -106,7 +106,7 @@
           }
         }
       },
-      "description": "Location and time zone from the system settings"
+      "description": "Location and time zone from the system settings; latitude and longitude only with permissions.location \"read\", otherwise null"
     },
     "history.query": {
       "params": {

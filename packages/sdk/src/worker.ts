@@ -103,7 +103,10 @@ export interface AddonContext {
   dataDir: string;
   /** Hochgeladene Dateien (nur mit `permissions.upload`) */
   onUpload(listener: (file: UploadedFile) => void): () => void;
-  /** Standort und Zeitzone aus den Systemeinstellungen */
+  /**
+   * Standort und Zeitzone aus den Systemeinstellungen; Breite und Länge nur mit
+   * `permissions.location: "read"`, sonst `null` (die Zeitzone immer)
+   */
   location(): Promise<Location>;
   /** Aggregierte Historie (15 min oder Tag, höchstens 31 Tage), nur lesend */
   history: AddonHistory;

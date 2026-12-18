@@ -20,6 +20,7 @@ import { CATEGORY_ORDER } from "./addon-model.js";
 import { cardStyles } from "../../card-styles.js";
 import { channelOptions, entryText } from "./marketplace-entry.js";
 import { installFromCatalog } from "./marketplace-install.js";
+import { loadRecommendation, renderRecommendation } from "./marketplace-recommend.js";
 
 interface Query {
   q: string;
@@ -30,6 +31,7 @@ interface Query {
 export class AddonsMarketplace extends LitElement {
   static override properties = {
     entries: { state: true },
+    recommended: { state: true },
     catalogs: { state: true },
     query: { state: true },
     busy: { state: true },
@@ -74,6 +76,7 @@ export class AddonsMarketplace extends LitElement {
     `,
   ];
   declare entries: MarketplaceEntry[];
+  declare recommended: MarketplaceEntry | null;
   declare catalogs: CatalogInfo[];
   declare query: Query;
   declare busy: boolean;
@@ -84,6 +87,7 @@ export class AddonsMarketplace extends LitElement {
     super();
     new StoreController(this);
     this.entries = [];
+    this.recommended = null;
     this.catalogs = [];
     this.query = { q: "", category: "", channel: "stable" };
     this.busy = false;
@@ -98,12 +102,14 @@ export class AddonsMarketplace extends LitElement {
       const path = "/api/v1/catalogs/refresh";
       this.catalogs = (await api<CatalogList>(path, { method: "POST" })).catalogs;
       await this.load();
+      this.recommended = await loadRecommendation();
     });
   }
 
   override render() {
     return html`<div class="stack">
-      ${this.renderFilters()} ${this.renderResult()} ${this.renderEntries()} ${this.renderSources()}
+      ${this.renderFilters()} ${this.renderResult()} ${this.renderRecommendation()}
+      ${this.renderEntries()} ${this.renderSources()}
       <voltgate-confirm-dialog></voltgate-confirm-dialog>
     </div>`;
   }
@@ -144,6 +150,12 @@ export class AddonsMarketplace extends LitElement {
           >`,
       )}
     </div>`;
+  }
+
+  /** Nur im Kanal „Stabil“, unabhängig von Suche und Chips */
+  private renderRecommendation() {
+    if (!this.recommended || this.query.channel !== "stable") return nothing;
+    return renderRecommendation(this.recommended, this.busy, (entry) => void this.install(entry));
   }
 
   private renderEntries() {
@@ -204,6 +216,7 @@ export class AddonsMarketplace extends LitElement {
       if (!(await installFromCatalog(dialog, { ...request, update: entry.status === "update" })))
         return;
       await this.load();
+      this.recommended = await loadRecommendation();
       this.message = t("shell.marketplace.done", { name });
       this.dispatchEvent(reloadEvent());
     });

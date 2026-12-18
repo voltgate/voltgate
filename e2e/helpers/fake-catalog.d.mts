@@ -31,11 +31,23 @@ export interface FixtureRelease {
   files?: Record<string, unknown>;
   devices?: FixtureDevice[];
   discovery?: { mdns?: string[] };
+  /** Überschreibt Felder des Auszugs im Index (Tests für einen unehrlichen Katalog) */
+  excerpt?: Record<string, unknown>;
+  /** Tag der Aufnahme (`YYYY-MM-DD`) am Eintrag; der Index entsteht am 2026-12-15 */
+  added?: string;
+  /** Tag der Veröffentlichung des Release (`YYYY-MM-DD`) */
+  published?: string;
+  /** Release-Hinweise des Release */
+  notes?: string;
 }
 
 /** Release aus einer fertigen ZIP (Manifest und Texte aus der ZIP) */
 export interface ZipRelease {
   zipBytes: Uint8Array;
+  excerpt?: Record<string, unknown>;
+  added?: string;
+  published?: string;
+  notes?: string;
   channel?: "stable" | "beta";
   tier?: "official" | "community";
 }

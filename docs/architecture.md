@@ -118,6 +118,22 @@ Das Paket ist herstellerneutral: `app/addons` enthält die zwei Views (aktiv) un
 
 Dazu kommen `release.json` mit `{version, api, publishedAt, notes, assets: [{name, arch, sha256, size}]}` und `release.json.minisig`.
 
+## Dienste außerhalb des Hauses
+
+Der Core und die Shell fragen nur diese Dienste außerhalb des LAN; jeder lässt sich in `/etc/voltgate/config.json` umstellen (→ ADR-034). Die Addons nennen ihre eigenen Hosts in `permissions.network`.
+
+| Dienst | Feld in `config.json` | Standard | Wer fragt | Was das Netz verlässt |
+| --- | --- | --- | --- | --- |
+| Offizieller Katalog | `catalogUrl`, `catalogKey` | `CATALOG_URL`, `OFFICIAL_CATALOG_KEY` | Core, beim Start und stündlich | nur der Abruf von `index.json`, `.minisig` und Addon-ZIPs |
+| Releases | `releaseUrl`, `releaseKey` | `RELEASE_URL`, `OFFICIAL_RELEASE_KEY` | Core (Prüfung), Root-Updater (Download) | nur der Abruf von `release.json`, `.minisig` und Paketen |
+| Adresssuche | `geocodeUrl` (leer = aus) | `https://nominatim.openstreetmap.org` | Core, nur nach „Suchen“ unter Haus › Standort | der Suchtext, die Sprache und `User-Agent: voltgate/<version>`; Cache 24 h, höchstens 1 Anfrage je Sekunde |
+| Kartenkacheln | `tileUrl` (leer = keine Karte, braucht `{z}`, `{x}`, `{y}`) | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Browser auf Haus › Standort | Kachelnummern um den Standort und die Herkunft der Shell als Referer (`referrerpolicy="origin"`) |
+
+- Gespeichert werden Breite, Länge und Zeitzone; die Adresse nur als Notiz für Admins (`GET /api/v1/settings/system`, Scope `admin`). Addons erhalten Breite und Länge nur mit `permissions.location: "read"` (→ ADR-008).
+- Die Zeitzone schlägt die Shell aus dem Ländercode des Treffers und `zone.tab` vor (`packages/shell/src/pages/house/zones.ts`, `node scripts/gen-zones.mjs /usr/share/zoneinfo`), ohne weiteren Dienst.
+- `GET /api/v1/house/location-services` sagt der Shell, ob Suche und Karte eingerichtet sind. Ohne Internet bleiben „Koordinaten von Hand“; die Karte meldet „Karte nicht erreichbar“.
+- Ein Core ≤ 0.8.0 kennt `geocodeUrl` und `tileUrl` nicht und startet mit ihnen nicht.
+
 ## Update und Rollback
 
 ```

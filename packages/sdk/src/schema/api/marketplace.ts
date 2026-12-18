@@ -81,6 +81,8 @@ export const MarketplaceEntry = Type.Object({
   /** Grund für `incompatible`, z. B. `engines.voltgate ^0.9` */
   reason: Type.Union([Type.String(), Type.Null()]),
   installedVersion: Type.Union([Type.String(), Type.Null()]),
+  /** Höchstens 30 Tage im Katalog (`added` des Eintrags) */
+  isNew: Type.Boolean(),
 });
 export type MarketplaceEntry = Static<typeof MarketplaceEntry>;
 

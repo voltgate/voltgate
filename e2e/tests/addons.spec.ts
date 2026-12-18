@@ -40,7 +40,10 @@ test("Addon: ZIP hochladen, Warnung bestätigen, aktivieren, Settings ändern, d
   // Aktivieren mit Bestätigung der Berechtigungen
   await toggle.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByTestId("permissions")).toHaveText("Nimmt Dateien bis 1 MB an");
+  await expect(dialog.getByTestId("permissions").locator("li")).toHaveText([
+    /Standort des Hauses lesen/,
+    "Nimmt Dateien bis 1 MB an",
+  ]);
   await dialog.getByRole("button", { name: "Aktivieren" }).click();
   await expect(toggle).toBeChecked();
 

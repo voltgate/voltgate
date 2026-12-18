@@ -10,6 +10,7 @@
   "categories": ["function", "device", "view"],
   "worker": "worker.mjs",
   "permissions": {
+    "location": "read",
     "upload": {
       "maxMb": 1
     }

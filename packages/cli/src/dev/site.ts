@@ -1,5 +1,5 @@
-// Standardanlage aus Simulator-Geräten: Netz, PV, Speicher, Haus, Wallbox, Steckdose; Tarif und Prognose
-// als Dienste (legt der Core für Verbindungen mit nur anlagenweiten Capabilities selbst an)
+// Standardanlage aus Simulator-Geräten: Netz, PV, Speicher, Haus, Wallbox, Steckdose; Tarif, Prognose
+// und Wetter als Dienste (legt der Core für Verbindungen mit nur anlagenweiten Capabilities selbst an)
 import type { DevApi } from "./api.js";
 
 interface PlannedAsset {
@@ -27,6 +27,7 @@ const ASSETS: PlannedAsset[] = [
 const SITE_WIDE = [
   { type: "sim-tariff", name: "Tarif", config: {} },
   { type: "sim-forecast", name: "PV-Prognose", config: { kwp: 8 } },
+  { type: "sim-weather", name: "Wetter", config: {} },
 ];
 
 function deviceOf(type: string, name: string, config: Record<string, unknown> = {}) {

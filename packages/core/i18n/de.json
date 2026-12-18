@@ -87,7 +87,9 @@
     "grant-invalid": "Dieses Gerät lässt sich nicht freigeben.",
     "session-not-found": "Diese Sitzung gibt es nicht mehr.",
     "backup-no-admin": "Das Backup enthält keinen Admin.",
-    "backup-invalid": "Das Backup ist ungültig: Anmeldenamen bzw. Tokens kommen doppelt vor."
+    "backup-invalid": "Das Backup ist ungültig: Anmeldenamen bzw. Tokens kommen doppelt vor.",
+    "geocode-disabled": "Die Adresssuche ist nicht eingerichtet. Trag Breite und Länge von Hand ein.",
+    "geocode-failed": "Die Adresssuche ist gerade nicht erreichbar. Trag Breite und Länge von Hand ein."
   },
   "scope": {
     "read": "Lesen",
@@ -137,6 +139,7 @@
     },
     "permission": {
       "network": "Netzwerkzugriff auf {hosts}",
+      "location": "Standort des Hauses lesen (Breite, Länge, Zeitzone · nicht die Adresse)",
       "history": "Schreibt in die Historie",
       "upload": "Nimmt Dateien bis {maxMb} MB an"
     }
@@ -149,7 +152,8 @@
     "battery@1": "Batterie",
     "battery.control@1": "Batteriesteuerung",
     "tariff.prices@1": "Strompreise",
-    "forecast.pv@1": "PV-Prognose"
+    "forecast.pv@1": "PV-Prognose",
+    "weather@1": "Wetter"
   },
   "datapoint": {
     "power": "Leistung",
@@ -168,7 +172,13 @@
     "mode": "Modus",
     "slots": "Zeitfenster",
     "currency": "Währung",
-    "remainingToday": "Rest heute"
+    "remainingToday": "Rest heute",
+    "temperature": "Temperatur",
+    "condition": "Wetterlage",
+    "cloudCover": "Bewölkung",
+    "isDay": "Tag",
+    "source": "Quelle",
+    "sourceUrl": "Link zur Quelle"
   },
   "command": {
     "set": "Schalten",
@@ -189,6 +199,18 @@
       "normal": "Normal",
       "hold": "Halten",
       "charge": "Laden"
+    },
+    "condition": {
+      "clear": "Klar",
+      "mostly-clear": "Überwiegend klar",
+      "partly-cloudy": "Teils bewölkt",
+      "overcast": "Bedeckt",
+      "fog": "Nebel",
+      "drizzle": "Nieselregen",
+      "rain": "Regen",
+      "showers": "Schauer",
+      "snow": "Schnee",
+      "thunderstorm": "Gewitter"
     }
   },
   "quality": {

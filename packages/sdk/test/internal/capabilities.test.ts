@@ -31,6 +31,27 @@ describe("datapointError", () => {
   });
 });
 
+describe("weather@1", () => {
+  it("kennt die Wetterlagen und lässt optionale Datenpunkte weg (wie der Harness)", () => {
+    const weather = capability("weather@1");
+    const full = {
+      ...{ temperature: 17, condition: "clear", cloudCover: 10, isDay: true },
+      ...{ source: "Open-Meteo", sourceUrl: "https://open-meteo.com/" },
+    };
+    expect(publishErrors(weather, full)).toEqual({});
+    expect(publishErrors(weather, { temperature: -3, cloudCover: 100, isDay: false })).toEqual({});
+    expect(publishErrors(weather, { condition: "hail", cloudCover: 101 })).toEqual({
+      condition: "unknown value",
+      cloudCover: "must be <= 100",
+    });
+    expect(weather.datapoints.filter((d) => d.optional).map((d) => d.key)).toEqual([
+      "condition",
+      "source",
+      "sourceUrl",
+    ]);
+  });
+});
+
 describe("Meldungen und Befehle", () => {
   it("erlaubt Teilmeldungen, lehnt unbekannte Schlüssel ab", () => {
     const meter = capability("meter.power@1");

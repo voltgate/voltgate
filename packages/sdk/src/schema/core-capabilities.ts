@@ -1,5 +1,6 @@
 // Core-Capabilities (Version 1); Vorzeichen und Bedeutung siehe docs/capabilities.md
 import type { CapabilityDef, DatapointDef, Unit } from "./capabilities.js";
+import { WEATHER_CONDITIONS } from "./site-nodes.js";
 
 function dp(key: string, type: DatapointDef["type"], extra: Partial<DatapointDef> = {}) {
   return { key, type, label: `core.datapoint.${key}`, ...extra } satisfies DatapointDef;
@@ -69,5 +70,14 @@ export const CORE_CAPABILITIES: readonly CapabilityDef[] = [
   capability("forecast.pv@1", [
     dp("slots", "slots", { unit: "W", slotKey: "power" }),
     num("remainingToday", "Wh", { min: 0 }),
+  ]),
+  // Wetter am Standort; `source`/`sourceUrl` tragen die Quellenangabe für die Anzeige
+  capability("weather@1", [
+    num("temperature", "°C"),
+    dp("condition", "enum", { values: [...WEATHER_CONDITIONS], optional: true }),
+    num("cloudCover", "%", { min: 0, max: 100 }),
+    dp("isDay", "boolean"),
+    dp("source", "string", { optional: true }),
+    dp("sourceUrl", "string", { optional: true }),
   ]),
 ];

@@ -89,6 +89,8 @@ export declare const AddonInfo: Type.TObject<{
     channel: Type.TUnion<[Type.TString, Type.TNull]>;
     /** Neuere kompatible Version im Kanal des Addons (aus den Katalogen), sonst `null` */
     update: Type.TUnion<[Type.TString, Type.TNull]>;
+    /** Release-Hinweise zu `update` aus dem Katalog, sonst `null` */
+    updateNotes: Type.TUnion<[Type.TString, Type.TNull]>;
     enabled: Type.TBoolean;
     installedAt: Type.TNumber;
     runtime: Type.TUnion<[Type.TLiteral<"worker">, Type.TLiteral<"process">, Type.TLiteral<"none">]>;
@@ -97,6 +99,7 @@ export declare const AddonInfo: Type.TObject<{
     }>;
     dependencies: Type.TRecord<"^.*$", Type.TString>;
     permissions: Type.TObject<{
+        location: Type.TOptional<Type.TLiteral<"read">>;
         network: Type.TOptional<Type.TArray<Type.TString>>;
         history: Type.TOptional<Type.TLiteral<"write">>;
         upload: Type.TOptional<Type.TObject<{
@@ -132,6 +135,8 @@ export declare const AddonList: Type.TObject<{
         channel: Type.TUnion<[Type.TString, Type.TNull]>;
         /** Neuere kompatible Version im Kanal des Addons (aus den Katalogen), sonst `null` */
         update: Type.TUnion<[Type.TString, Type.TNull]>;
+        /** Release-Hinweise zu `update` aus dem Katalog, sonst `null` */
+        updateNotes: Type.TUnion<[Type.TString, Type.TNull]>;
         enabled: Type.TBoolean;
         installedAt: Type.TNumber;
         runtime: Type.TUnion<[Type.TLiteral<"worker">, Type.TLiteral<"process">, Type.TLiteral<"none">]>;
@@ -140,6 +145,7 @@ export declare const AddonList: Type.TObject<{
         }>;
         dependencies: Type.TRecord<"^.*$", Type.TString>;
         permissions: Type.TObject<{
+            location: Type.TOptional<Type.TLiteral<"read">>;
             network: Type.TOptional<Type.TArray<Type.TString>>;
             history: Type.TOptional<Type.TLiteral<"write">>;
             upload: Type.TOptional<Type.TObject<{
@@ -179,6 +185,8 @@ export declare const AddonInstallResult: Type.TObject<{
         channel: Type.TUnion<[Type.TString, Type.TNull]>;
         /** Neuere kompatible Version im Kanal des Addons (aus den Katalogen), sonst `null` */
         update: Type.TUnion<[Type.TString, Type.TNull]>;
+        /** Release-Hinweise zu `update` aus dem Katalog, sonst `null` */
+        updateNotes: Type.TUnion<[Type.TString, Type.TNull]>;
         enabled: Type.TBoolean;
         installedAt: Type.TNumber;
         runtime: Type.TUnion<[Type.TLiteral<"worker">, Type.TLiteral<"process">, Type.TLiteral<"none">]>;
@@ -187,6 +195,7 @@ export declare const AddonInstallResult: Type.TObject<{
         }>;
         dependencies: Type.TRecord<"^.*$", Type.TString>;
         permissions: Type.TObject<{
+            location: Type.TOptional<Type.TLiteral<"read">>;
             network: Type.TOptional<Type.TArray<Type.TString>>;
             history: Type.TOptional<Type.TLiteral<"write">>;
             upload: Type.TOptional<Type.TObject<{
@@ -1337,6 +1346,7 @@ export declare const MarketplaceEntry: Type.TObject<{
     categories: Type.TArray<Type.TUnion<[Type.TLiteral<"device">, Type.TLiteral<"function">, Type.TLiteral<"view">, Type.TLiteral<"locale">]>>;
     dependencies: Type.TRecord<"^.*$", Type.TString>;
     permissions: Type.TObject<{
+        location: Type.TOptional<Type.TLiteral<"read">>;
         network: Type.TOptional<Type.TArray<Type.TString>>;
         history: Type.TOptional<Type.TLiteral<"write">>;
         upload: Type.TOptional<Type.TObject<{
@@ -1352,6 +1362,8 @@ export declare const MarketplaceEntry: Type.TObject<{
     /** Grund für `incompatible`, z. B. `engines.voltgate ^0.9` */
     reason: Type.TUnion<[Type.TString, Type.TNull]>;
     installedVersion: Type.TUnion<[Type.TString, Type.TNull]>;
+    /** Höchstens 30 Tage im Katalog (`added` des Eintrags) */
+    isNew: Type.TBoolean;
 }>;
 export type MarketplaceEntry = Static<typeof MarketplaceEntry>;
 export declare const MarketplaceList: Type.TObject<{
@@ -1374,6 +1386,7 @@ export declare const MarketplaceList: Type.TObject<{
         categories: Type.TArray<Type.TUnion<[Type.TLiteral<"device">, Type.TLiteral<"function">, Type.TLiteral<"view">, Type.TLiteral<"locale">]>>;
         dependencies: Type.TRecord<"^.*$", Type.TString>;
         permissions: Type.TObject<{
+            location: Type.TOptional<Type.TLiteral<"read">>;
             network: Type.TOptional<Type.TArray<Type.TString>>;
             history: Type.TOptional<Type.TLiteral<"write">>;
             upload: Type.TOptional<Type.TObject<{
@@ -1389,6 +1402,8 @@ export declare const MarketplaceList: Type.TObject<{
         /** Grund für `incompatible`, z. B. `engines.voltgate ^0.9` */
         reason: Type.TUnion<[Type.TString, Type.TNull]>;
         installedVersion: Type.TUnion<[Type.TString, Type.TNull]>;
+        /** Höchstens 30 Tage im Katalog (`added` des Eintrags) */
+        isNew: Type.TBoolean;
     }>>;
 }>;
 export type MarketplaceList = Static<typeof MarketplaceList>;
@@ -1473,6 +1488,7 @@ export declare const PlanStep: Type.TObject<{
     catalog: Type.TString;
     tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
     permissions: Type.TObject<{
+        location: Type.TOptional<Type.TLiteral<"read">>;
         network: Type.TOptional<Type.TArray<Type.TString>>;
         history: Type.TOptional<Type.TLiteral<"write">>;
         upload: Type.TOptional<Type.TObject<{
@@ -1495,6 +1511,7 @@ export declare const InstallPlan: Type.TObject<{
         catalog: Type.TString;
         tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">, Type.TLiteral<"third-party">, Type.TLiteral<"local">]>;
         permissions: Type.TObject<{
+            location: Type.TOptional<Type.TLiteral<"read">>;
             network: Type.TOptional<Type.TArray<Type.TString>>;
             history: Type.TOptional<Type.TLiteral<"write">>;
             upload: Type.TOptional<Type.TObject<{
@@ -1518,6 +1535,7 @@ export declare const MarketplaceInstallResult: Type.TObject<{
         source: Type.TUnion<[Type.TLiteral<"bundled">, Type.TLiteral<"upload">, Type.TLiteral<"folder">, Type.TLiteral<"catalog">]>;
         channel: Type.TUnion<[Type.TString, Type.TNull]>;
         update: Type.TUnion<[Type.TString, Type.TNull]>;
+        updateNotes: Type.TUnion<[Type.TString, Type.TNull]>;
         enabled: Type.TBoolean;
         installedAt: Type.TNumber;
         runtime: Type.TUnion<[Type.TLiteral<"worker">, Type.TLiteral<"process">, Type.TLiteral<"none">]>;
@@ -1526,6 +1544,7 @@ export declare const MarketplaceInstallResult: Type.TObject<{
         }>;
         dependencies: Type.TRecord<"^.*$", Type.TString>;
         permissions: Type.TObject<{
+            location: Type.TOptional<Type.TLiteral<"read">>;
             network: Type.TOptional<Type.TArray<Type.TString>>;
             history: Type.TOptional<Type.TLiteral<"write">>;
             upload: Type.TOptional<Type.TObject<{
@@ -3078,6 +3097,26 @@ export declare const CatalogDiscovery: Type.TObject<{
     mdns: Type.TOptional<Type.TArray<Type.TString>>;
 }>;
 export type CatalogDiscovery = Static<typeof CatalogDiscovery>;
+/**
+ * Berechtigungen, die Core 0.8.0 kannte; geschlossen wie damals, damit ältere Cores den Index lesen.
+ * Neue Berechtigungen kommen nie hierher, sondern nach `extraPermissions`.
+ */
+export declare const CatalogBasePermissions: Type.TObject<{
+    network: Type.TOptional<Type.TArray<Type.TString>>;
+    history: Type.TOptional<Type.TLiteral<"write">>;
+    upload: Type.TOptional<Type.TObject<{
+        maxMb: Type.TInteger;
+    }>>;
+}>;
+export type CatalogBasePermissions = Static<typeof CatalogBasePermissions>;
+/**
+ * Berechtigungen ab Plattform-API `beta.36` (offen, auch für künftige Berechtigungen);
+ * `permissionsOf` führt sie mit `permissions` zusammen
+ */
+export declare const CatalogExtraPermissions: Type.TObject<{
+    location: Type.TOptional<Type.TLiteral<"read">>;
+}>;
+export type CatalogExtraPermissions = Static<typeof CatalogExtraPermissions>;
 export declare const CatalogManifest: Type.TObject<{
     name: Type.TString;
     description: Type.TString;
@@ -3090,6 +3129,9 @@ export declare const CatalogManifest: Type.TObject<{
             maxMb: Type.TInteger;
         }>>;
     }>;
+    extraPermissions: Type.TOptional<Type.TObject<{
+        location: Type.TOptional<Type.TLiteral<"read">>;
+    }>>;
     engines: Type.TObject<{
         voltgate: Type.TString;
     }>;
@@ -3115,6 +3157,10 @@ export declare const CatalogManifest: Type.TObject<{
     }>>;
 }>;
 export type CatalogManifest = Static<typeof CatalogManifest>;
+/** Höchstlänge der Release-Hinweise im Index (Abschnitt aus RELEASES.md) */
+export declare const CATALOG_NOTES_MAX = 4000;
+/** Kalendertag `YYYY-MM-DD` */
+export declare const DATE_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
 export declare const CatalogRelease: Type.TObject<{
     version: Type.TString;
     /** Unveränderliches Release-Asset (ZIP) */
@@ -3132,6 +3178,9 @@ export declare const CatalogRelease: Type.TObject<{
                 maxMb: Type.TInteger;
             }>>;
         }>;
+        extraPermissions: Type.TOptional<Type.TObject<{
+            location: Type.TOptional<Type.TLiteral<"read">>;
+        }>>;
         engines: Type.TObject<{
             voltgate: Type.TString;
         }>;
@@ -3156,6 +3205,10 @@ export declare const CatalogRelease: Type.TObject<{
             mdns: Type.TOptional<Type.TArray<Type.TString>>;
         }>>;
     }>;
+    /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
+    published: Type.TOptional<Type.TString>;
+    /** Release-Hinweise als Klartext (Abschnitt der Version in RELEASES.md) */
+    notes: Type.TOptional<Type.TString>;
 }>;
 export type CatalogRelease = Static<typeof CatalogRelease>;
 export declare const CatalogIndexEntry: Type.TObject<{
@@ -3163,6 +3216,8 @@ export declare const CatalogIndexEntry: Type.TObject<{
     tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">]>;
     homepage: Type.TString;
     license: Type.TString;
+    /** Tag der Aufnahme in den Katalog; daraus „neu“ im Marketplace */
+    added: Type.TOptional<Type.TString>;
     channels: Type.TObject<{
         stable: Type.TOptional<Type.TObject<{
             version: Type.TString;
@@ -3181,6 +3236,9 @@ export declare const CatalogIndexEntry: Type.TObject<{
                         maxMb: Type.TInteger;
                     }>>;
                 }>;
+                extraPermissions: Type.TOptional<Type.TObject<{
+                    location: Type.TOptional<Type.TLiteral<"read">>;
+                }>>;
                 engines: Type.TObject<{
                     voltgate: Type.TString;
                 }>;
@@ -3205,6 +3263,10 @@ export declare const CatalogIndexEntry: Type.TObject<{
                     mdns: Type.TOptional<Type.TArray<Type.TString>>;
                 }>>;
             }>;
+            /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
+            published: Type.TOptional<Type.TString>;
+            /** Release-Hinweise als Klartext (Abschnitt der Version in RELEASES.md) */
+            notes: Type.TOptional<Type.TString>;
         }>>;
         beta: Type.TOptional<Type.TObject<{
             version: Type.TString;
@@ -3223,6 +3285,9 @@ export declare const CatalogIndexEntry: Type.TObject<{
                         maxMb: Type.TInteger;
                     }>>;
                 }>;
+                extraPermissions: Type.TOptional<Type.TObject<{
+                    location: Type.TOptional<Type.TLiteral<"read">>;
+                }>>;
                 engines: Type.TObject<{
                     voltgate: Type.TString;
                 }>;
@@ -3247,6 +3312,10 @@ export declare const CatalogIndexEntry: Type.TObject<{
                     mdns: Type.TOptional<Type.TArray<Type.TString>>;
                 }>>;
             }>;
+            /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
+            published: Type.TOptional<Type.TString>;
+            /** Release-Hinweise als Klartext (Abschnitt der Version in RELEASES.md) */
+            notes: Type.TOptional<Type.TString>;
         }>>;
     }>;
 }>;
@@ -3258,6 +3327,8 @@ export declare const CatalogIndex: Type.TObject<{
         tier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"community">]>;
         homepage: Type.TString;
         license: Type.TString;
+        /** Tag der Aufnahme in den Katalog; daraus „neu“ im Marketplace */
+        added: Type.TOptional<Type.TString>;
         channels: Type.TObject<{
             stable: Type.TOptional<Type.TObject<{
                 version: Type.TString;
@@ -3276,6 +3347,9 @@ export declare const CatalogIndex: Type.TObject<{
                             maxMb: Type.TInteger;
                         }>>;
                     }>;
+                    extraPermissions: Type.TOptional<Type.TObject<{
+                        location: Type.TOptional<Type.TLiteral<"read">>;
+                    }>>;
                     engines: Type.TObject<{
                         voltgate: Type.TString;
                     }>;
@@ -3300,6 +3374,10 @@ export declare const CatalogIndex: Type.TObject<{
                         mdns: Type.TOptional<Type.TArray<Type.TString>>;
                     }>>;
                 }>;
+                /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
+                published: Type.TOptional<Type.TString>;
+                /** Release-Hinweise als Klartext (Abschnitt der Version in RELEASES.md) */
+                notes: Type.TOptional<Type.TString>;
             }>>;
             beta: Type.TOptional<Type.TObject<{
                 version: Type.TString;
@@ -3318,6 +3396,9 @@ export declare const CatalogIndex: Type.TObject<{
                             maxMb: Type.TInteger;
                         }>>;
                     }>;
+                    extraPermissions: Type.TOptional<Type.TObject<{
+                        location: Type.TOptional<Type.TLiteral<"read">>;
+                    }>>;
                     engines: Type.TObject<{
                         voltgate: Type.TString;
                     }>;
@@ -3342,6 +3423,10 @@ export declare const CatalogIndex: Type.TObject<{
                         mdns: Type.TOptional<Type.TArray<Type.TString>>;
                     }>>;
                 }>;
+                /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
+                published: Type.TOptional<Type.TString>;
+                /** Release-Hinweise als Klartext (Abschnitt der Version in RELEASES.md) */
+                notes: Type.TOptional<Type.TString>;
             }>>;
         }>;
     }>>;
@@ -4379,6 +4464,33 @@ export declare const HouseParams: Type.TObject<{
     id: Type.TString;
 }>;
 export type HouseParams = Static<typeof HouseParams>;
+/** Adresssuche über den Core (Geocoding); die Adresse geht nur im Body, nie in der URL */
+export declare const GeocodeBody: Type.TObject<{
+    q: Type.TString;
+}>;
+export type GeocodeBody = Static<typeof GeocodeBody>;
+export declare const GeocodeHit: Type.TObject<{
+    label: Type.TString;
+    lat: Type.TNumber;
+    lon: Type.TNumber;
+    countryCode: Type.TUnion<[Type.TString, Type.TNull]>;
+}>;
+export type GeocodeHit = Static<typeof GeocodeHit>;
+export declare const GeocodeResult: Type.TObject<{
+    results: Type.TArray<Type.TObject<{
+        label: Type.TString;
+        lat: Type.TNumber;
+        lon: Type.TNumber;
+        countryCode: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>>;
+}>;
+export type GeocodeResult = Static<typeof GeocodeResult>;
+/** Eingerichtete Dienste für Haus › Standort (aus config.json) */
+export declare const LocationServices: Type.TObject<{
+    geocode: Type.TBoolean;
+    tileUrl: Type.TUnion<[Type.TString, Type.TNull]>;
+}>;
+export type LocationServices = Static<typeof LocationServices>;
 
 // ── schema/index.d.ts ──
 export * from "./api/addons.js";
@@ -4420,8 +4532,21 @@ export declare const ADDON_ID_PATTERN = "^[a-z][a-z0-9-]{1,39}$";
 export declare const AddonId: Type.TString;
 export declare const AddonCategory: Type.TUnion<[Type.TLiteral<"device">, Type.TLiteral<"function">, Type.TLiteral<"view">, Type.TLiteral<"locale">]>;
 export type AddonCategory = Static<typeof AddonCategory>;
-/** Nur zur Transparenz; `history` und `upload` verlangen eine Bestätigung beim Aktivieren */
+/** Berechtigungen, die schon Core 0.8.0 kannte (geschlossen im Katalog-Auszug, → ADR-011) */
+export declare const BASE_PERMISSION_FIELDS: {
+    network: Type.TOptional<Type.TArray<Type.TString>>;
+    history: Type.TOptional<Type.TLiteral<"write">>;
+    upload: Type.TOptional<Type.TObject<{
+        maxMb: Type.TInteger;
+    }>>;
+};
+/**
+ * `network` ist nur eine Angabe zur Transparenz. Durchgesetzt werden `history`, `upload` (beide mit
+ * Bestätigung beim Aktivieren) und `location` (ohne Bestätigung: sonst liefert `core.location` keine
+ * Breite und Länge).
+ */
 export declare const AddonPermissions: Type.TObject<{
+    location: Type.TOptional<Type.TLiteral<"read">>;
     network: Type.TOptional<Type.TArray<Type.TString>>;
     history: Type.TOptional<Type.TLiteral<"write">>;
     upload: Type.TOptional<Type.TObject<{
@@ -5000,6 +5125,7 @@ export declare const AddonManifest: Type.TObject<{
     categories: Type.TArray<Type.TUnion<[Type.TLiteral<"device">, Type.TLiteral<"function">, Type.TLiteral<"view">, Type.TLiteral<"locale">]>>;
     dependencies: Type.TOptional<Type.TRecord<"^.*$", Type.TString>>;
     permissions: Type.TOptional<Type.TObject<{
+        location: Type.TOptional<Type.TLiteral<"read">>;
         network: Type.TOptional<Type.TArray<Type.TString>>;
         history: Type.TOptional<Type.TLiteral<"write">>;
         upload: Type.TOptional<Type.TObject<{
@@ -5890,7 +6016,7 @@ export declare const RPC_METHODS: {
                 lon: Type.TUnion<[Type.TNumber, Type.TNull]>;
                 timezone: Type.TString;
             }>;
-            readonly description: "Location and time zone from the system settings";
+            readonly description: "Location and time zone from the system settings; latitude and longitude only with permissions.location \"read\", otherwise null";
         };
         readonly "history.query": {
             readonly params: Type.TObject<{
@@ -6776,6 +6902,9 @@ export declare const NODE_CAPABILITIES: Readonly<Record<NodeType, readonly strin
  * (z. B. der Tarif), und zählen so auch für `requires` von Views
  */
 export declare const SITE_WIDE_CAPABILITIES: readonly string[];
+/** Wetterlagen von `weather@1`, herstellerneutral; ein unbekannter Code lässt `condition` weg */
+export declare const WEATHER_CONDITIONS: readonly ["clear", "mostly-clear", "partly-cloudy", "overcast", "fog", "drizzle", "rain", "showers", "snow", "thunderstorm"];
+export type WeatherCondition = (typeof WEATHER_CONDITIONS)[number];
 
 // ── schema/site.d.ts ──
 import Type, { type Static } from "typebox";
@@ -7964,6 +8093,7 @@ import type { Reason } from "../schema/control.js";
 import type { VoltgateEvent } from "../schema/events.js";
 import type { AddonHistoryQuery, HistorySeries } from "../schema/history.js";
 import type { SettingValues } from "../schema/settings-schema.js";
+import type { AddonPermissions } from "../schema/manifest.js";
 import type { Location } from "../schema/system-settings.js";
 import type { AddonContext } from "../worker.js";
 import { ImportedHistory } from "./history-import.js";
@@ -7971,6 +8101,8 @@ export interface TestAddonOptions {
     clock?: Clock;
     settings?: SettingValues;
     location?: Location;
+    /** Berechtigungen wie im Manifest; ohne `location: "read"` sind Breite und Länge `null` */
+    permissions?: AddonPermissions;
     /** Antwort auf `history.query`; ohne leere Reihen */
     history?: (query: AddonHistoryQuery) => HistorySeries;
     /** Übersetzung; ohne `key` bzw. `key {"param":…}` */
@@ -7992,6 +8124,8 @@ export interface TestAddonContext extends AddonContext {
     deliver(event: VoltgateEvent): Promise<void>;
 }
 export declare const NO_LOCATION: Location;
+/** Standort, wie ihn der Core einem Addon gibt: Koordinaten nur mit `permissions.location` */
+export declare function locationFor(location: Location | undefined, permissions: AddonPermissions | undefined): Location;
 export declare function createTestAddonContext(options?: TestAddonOptions): TestAddonContext;
 /** Übersetzung in Tests: Schlüssel, mit Parametern als JSON */
 export declare function keyText(_lang: string, text: Reason): string;
@@ -8083,6 +8217,7 @@ import type { CapabilityDef } from "../../schema/capabilities.js";
 import type { Reason } from "../../schema/control.js";
 import type { EventEmit } from "../../schema/events.js";
 import type { AddonHistoryQuery, HistorySeries } from "../../schema/history.js";
+import type { AddonPermissions } from "../../schema/manifest.js";
 import { type RouteDecl } from "../../schema/rpc.js";
 import type { Location } from "../../schema/system-settings.js";
 import { ImportedHistory } from "../history-import.js";
@@ -8093,12 +8228,12 @@ export interface FakeCoreOptions {
     /** Capabilities des Cores und des Addons (für die Prüfung der Datenpunkte) */
     capabilities: readonly CapabilityDef[];
     location?: Location;
+    /** Berechtigungen aus dem Manifest (`location`, `history`) */
+    permissions?: AddonPermissions;
     /** Antwort auf `history.query`; ohne leere Reihen */
     history?: (query: AddonHistoryQuery) => HistorySeries;
     /** Übersetzung; ohne `key` bzw. `key {"param":…}` */
     translate?: (lang: string, text: Reason) => string;
-    /** `permissions.history: "write"` im Manifest; ohne lehnt `history.import` ab wie der Core */
-    historyWrite?: boolean;
 }
 export interface Publication {
     capability: string;
@@ -8457,6 +8592,11 @@ export interface VoltgateTestSettings {
     startTime?: string;
     /** mDNS-Treffer aus einer JSON-Datei `{ services: [{ name, type, host, addresses, port, txt }] }` */
     mdnsFile?: string;
+    /**
+     * Ohne Internet (Standard true): Katalog und Releases auf einer geschlossenen lokalen Adresse,
+     * Adresssuche und Karte aus. `false` nutzt die echten Dienste wie `voltgate-addon dev`.
+     */
+    offline?: boolean;
 }
 export interface VoltgateWithAddonOptions extends VoltgateTestSettings {
     /** Ordner mit voltgate-addon.json (wird gebaut und als `local` installiert) */
@@ -8614,7 +8754,8 @@ import { FakeCore } from "./harness/fake-core.js";
 import type { ImportedHistory } from "./history-import.js";
 export { HarnessDevice } from "./harness/device.js";
 export type { DeviceState, Publication } from "./harness/fake-core.js";
-export interface WorkerHarnessOptions extends Omit<TestAddonOptions, "clock"> {
+/** Berechtigungen kommen aus dem Manifest, nicht aus den Optionen */
+export interface WorkerHarnessOptions extends Omit<TestAddonOptions, "clock" | "permissions"> {
     clock?: FakeClock;
     /** Worker-Modul statt `src/<worker>.ts` (bzw. der gebauten Datei) */
     module?: string;
@@ -9064,7 +9205,10 @@ export interface AddonContext {
     dataDir: string;
     /** Hochgeladene Dateien (nur mit `permissions.upload`) */
     onUpload(listener: (file: UploadedFile) => void): () => void;
-    /** Standort und Zeitzone aus den Systemeinstellungen */
+    /**
+     * Standort und Zeitzone aus den Systemeinstellungen; Breite und Länge nur mit
+     * `permissions.location: "read"`, sonst `null` (die Zeitzone immer)
+     */
     location(): Promise<Location>;
     /** Aggregierte Historie (15 min oder Tag, höchstens 31 Tage), nur lesend */
     history: AddonHistory;

@@ -151,7 +151,9 @@
     "permissions": "Berechtigungen",
     "noPermissions": "Keine besonderen Berechtigungen.",
     "removeCard": "Entfernen",
-    "notFound": "Dieses Addon ist nicht installiert."
+    "notFound": "Dieses Addon ist nicht installiert.",
+    "notes": "Release-Hinweise",
+    "notesOf": "Release-Hinweise {name} {version}"
   },
   "devices": {
     "add": {
@@ -551,7 +553,11 @@
     "mayDo": "Das Addon darf",
     "noPermissions": "Keine besonderen Berechtigungen",
     "noDependencies": "Keine weiteren Addons nötig",
-    "versionOf": "Version {version}"
+    "versionOf": "Version {version}",
+    "new": "neu",
+    "recommend": "Passt zu deinem Haus:",
+    "recommendText": "{name} nutzt den Standort deines Hauses.",
+    "recommendOpen": "Ansehen"
   },
   "user": {
     "role": {
@@ -572,7 +578,6 @@
     },
     "location": {
       "place": "Standort",
-      "addressHint": "Die Adresse ist optional und nur zur Anzeige; sie verlässt die Anlage nicht.",
       "useCurrent": "Aktuellen Standort verwenden",
       "timezone": "Zeitzone",
       "timezoneHint": "Tage, Tarife und Pläne rechnen in dieser Zeitzone.",
@@ -581,7 +586,37 @@
       "sunMissing": "Trag Breite und Länge ein, dann siehst du hier die Sonnenzeiten.",
       "sunNone": "Heute geht die Sonne weder auf noch unter.",
       "saved": "Standort gespeichert.",
-      "locateFailed": "Standort nicht verfügbar: {message}"
+      "locateFailed": "Standort nicht verfügbar: {message}",
+      "search": "Suchen",
+      "searchPlaceholder": "Straße, Hausnummer, Ort",
+      "searchOff": "Suche nicht eingerichtet · Koordinaten von Hand",
+      "results": "Treffer",
+      "noResults": "Keine Treffer. Versuch es mit Straße und Ort.",
+      "manual": "Koordinaten von Hand",
+      "privacy": "Für die Suche geht die Adresse an OpenStreetMap. Gespeichert werden nur Breite, Länge und Zeitzone, die Adresse nur als Notiz für dich.",
+      "mapTitle": "Karte",
+      "mapHint": "Pin verschieben zum Korrigieren",
+      "mapUnavailable": "Karte nicht erreichbar · Koordinaten von Hand",
+      "attribution": "© OpenStreetMap-Mitwirkende",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "pin": "Standort auf der Karte, mit Pfeiltasten verschieben",
+      "users": "Wer nutzt den Standort?",
+      "usesCoordinates": "nutzt Breite und Länge",
+      "active": "aktiv",
+      "inactive": "inaktiv",
+      "weather": "Wetter",
+      "weatherMissing": "kein Addon installiert",
+      "toMarketplace": "Im Marketplace",
+      "timezoneNote": "Die Zeitzone erhalten alle Addons, z. B. für Tagesgrenzen und Pläne.",
+      "noUsers": "Noch nutzt kein Addon den Standort.",
+      "suggested": "Aus dem Standort vorgeschlagen.",
+      "hemisphere": {
+        "n": "N",
+        "s": "S",
+        "e": "O",
+        "w": "W"
+      }
     },
     "floors": "Etagen",
     "floorCount": "Anzahl Etagen",

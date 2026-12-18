@@ -29,7 +29,7 @@ import {
 import { PlanInstaller } from "./install.js";
 import { resolvePlan, type ResolvedStep } from "./resolve.js";
 import type { CatalogSource } from "./source.js";
-import { marketplaceEntries, updateOf } from "./status.js";
+import { marketplaceEntries, updateOf, type AddonUpdate } from "./status.js";
 import { channelOf, type LoadedCatalog } from "./view.js";
 
 const REFRESH_MS = 3_600_000;
@@ -132,7 +132,8 @@ export class MarketplaceService {
 
   async entries(query: MarketplaceQuery): Promise<MarketplaceEntry[]> {
     const loaded = await this.loadAll(false);
-    return marketplaceEntries(loaded, this.opts.manager.store.list(), query, this.api);
+    const context = { api: this.api, now: this.opts.clock.now() };
+    return marketplaceEntries(loaded, this.opts.manager.store.list(), query, context);
   }
 
   /** Gerätetypen installierbarer Addons; Fehler eingerichteter Kataloge stehen in `errors` */
@@ -197,7 +198,7 @@ export class MarketplaceService {
     });
   }
 
-  private updateOf(addon: InstalledAddon): string | null {
+  private updateOf(addon: InstalledAddon): AddonUpdate | null {
     return updateOf(this.cachedLoaded(), addon, this.api);
   }
 

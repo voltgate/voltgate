@@ -135,7 +135,8 @@ export class MarketplaceEntryCard extends LitElement {
       <div>
         <span class="row">
           <span class="name">${entryText(entry, "name")}</span>
-          ${entry.version.includes("-") ? html`<voltgate-badge variant="warning">Beta</voltgate-badge>` : nothing}
+          ${entry.isNew ? html`<voltgate-badge variant="success" data-testid="new">${t("shell.marketplace.new")}</voltgate-badge>` : nothing}
+          ${entry.version.includes("-") ? html`<voltgate-badge variant="warning">${t("shell.marketplace.channels.beta")}</voltgate-badge>` : nothing}
         </span>
         <small>${category} · ${entry.version}</small>
       </div>

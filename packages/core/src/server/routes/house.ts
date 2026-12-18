@@ -8,14 +8,18 @@ import {
   FloorNameBody,
   FloorParams,
   FloorsBody,
+  GeocodeBody,
+  GeocodeResult,
   GridLimits,
   HouseInfo,
   HouseParams,
+  LocationServices,
   OkResponse,
   Room,
   RoomBody,
 } from "@voltgate/sdk/schema";
 import type { CoreContext } from "../../context.js";
+import { geocodeLanguage } from "../../house/geocode.js";
 import type { App } from "../types.js";
 
 const TAGS = ["house"];
@@ -36,6 +40,7 @@ export function houseRoutes(app: App, ctx: CoreContext): void {
   floorRoutes(app, ctx);
   roomRoutes(app, ctx);
   circuitRoutes(app, ctx);
+  locationRoutes(app, ctx);
   const gridSchema = { tags: TAGS, body: GridLimits, response: { 200: GridLimits, ...errors } };
   app.put("/api/v1/house/grid", { config: ADMIN, schema: gridSchema }, async (request) =>
     ctx.house.setGrid(request.body),
@@ -86,4 +91,25 @@ function circuitRoutes(app: App, ctx: CoreContext): void {
     ctx.house.deleteCircuit(req.params.id);
     return { ok: true as const };
   });
+}
+
+/** Adresssuche (POST, damit die Adresse nicht in URL-Logs landet) und eingerichtete Dienste */
+function locationRoutes(app: App, ctx: CoreContext): void {
+  const geocodeSchema = {
+    ...{ tags: TAGS, body: GeocodeBody },
+    response: { 200: GeocodeResult, 502: ErrorResponse, 503: ErrorResponse, ...errors },
+  };
+  app.post("/api/v1/house/geocode", { config: ADMIN, schema: geocodeSchema }, async (req) => {
+    const lang = geocodeLanguage(req.headers["accept-language"]);
+    return { results: await ctx.geocode.search(req.body.q, lang) };
+  });
+  const servicesSchema = { tags: TAGS, response: { 200: LocationServices, ...errors } };
+  app.get(
+    "/api/v1/house/location-services",
+    { config: ADMIN, schema: servicesSchema },
+    async () => ({
+      geocode: ctx.config.geocodeUrl !== "",
+      tileUrl: ctx.config.tileUrl || null,
+    }),
+  );
 }

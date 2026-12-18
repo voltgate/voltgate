@@ -46,7 +46,8 @@
     "sim-switch": "Simulated smart plug",
     "sim-house": "Simulated house consumption",
     "sim-tariff": "Simulated electricity tariff",
-    "sim-forecast": "Simulated PV forecast"
+    "sim-forecast": "Simulated PV forecast",
+    "sim-weather": "Simulated weather"
   },
   "test": {
     "ok": "Simulated device ready.",
@@ -60,6 +61,7 @@
   "typeHelp": {
     "sim-ess": "Inverter with PV and battery on one connection",
     "sim-tariff": "Quarter-hourly prices for today and tomorrow from a daily profile",
-    "sim-forecast": "Hourly PV forecast for today and tomorrow from the scenario (weather and PV power), with an adjustable error"
+    "sim-forecast": "Hourly PV forecast for today and tomorrow from the scenario (weather and PV power), with an adjustable error",
+    "sim-weather": "Condition from the scenario, temperature as a daily curve and day/night at the location"
   }
 }

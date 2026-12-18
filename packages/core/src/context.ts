@@ -21,6 +21,7 @@ import type { PlatformService } from "./platform/update-request.js";
 import type { EventBus } from "./events/bus.js";
 import type { CoreEventSources } from "./events/sources.js";
 import type { MarketplaceService } from "./catalog/service.js";
+import type { GeocodeService } from "./house/geocode.js";
 
 export interface CoreContext {
   config: CoreConfig;
@@ -54,6 +55,8 @@ export interface CoreContext {
   eventSources: CoreEventSources;
   /** Kataloge, Marketplace, Addon-Updates */
   marketplace: MarketplaceService;
+  /** Adresssuche für Haus › Standort (Nominatim über `geocodeUrl`) */
+  geocode: GeocodeService;
   /** Plattform-Update (Release, Anforderung an den Root-Updater) */
   platform: PlatformService;
   /** Startzeit laut Core-Uhr */

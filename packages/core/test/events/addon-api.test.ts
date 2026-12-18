@@ -18,9 +18,9 @@ afterEach(async () => {
 
 const ROUTES = "/api/v1/addons/hello-worker/routes";
 
-/** Core mit laufendem `hello-worker` */
-async function setup() {
-  core = await startTestCore();
+/** Core mit laufendem `hello-worker`; `manifest` ändert Felder seines Manifests */
+async function setup(manifest: Record<string, unknown> = {}) {
+  core = await startTestCore({ logLevel: "debug" });
   const cookie = await setupAdmin(core);
   const headers = {
     cookie: `voltgate_session=${cookie}`,
@@ -30,7 +30,11 @@ async function setup() {
   const api = (method: "GET" | "POST" | "PUT", url: string, payload?: object) =>
     core!.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
   await core.app.inject({
-    ...{ method: "POST", url: "/api/v1/addons", payload: Buffer.from(zipAddon(HELLO_DIST)) },
+    ...{
+      method: "POST",
+      url: "/api/v1/addons",
+      payload: Buffer.from(zipAddon(HELLO_DIST, manifest)),
+    },
     headers: { ...headers, "content-type": "application/zip" },
   });
   await api("PUT", "/api/v1/addons/hello-worker/enabled", { enabled: true, confirm: true });
@@ -68,6 +72,21 @@ describe("Addon-API: Standort, Historie, Übersetzung, Ereignisse", () => {
       `${ROUTES}/translate?lang=de&key=core.event.updateAvailable`,
     );
     expect(translate.json()).toEqual({ texts: ["voltgate {version} ist verfügbar"] });
+  });
+
+  it("liefert ohne permissions.location nur die Zeitzone und loggt das einmal", async () => {
+    const { api, core } = await setup({ permissions: { upload: { maxMb: 1 } } });
+    await api("PUT", "/api/v1/settings/system", {
+      ...{ latitude: 48.1, longitude: 11.5, timezone: "Europe/Berlin" },
+    });
+    for (let i = 0; i < 2; i++) {
+      expect((await api("GET", `${ROUTES}/location`)).json()).toEqual({
+        ...{ lat: null, lon: null, timezone: "Europe/Berlin" },
+      });
+    }
+    const lines = core.logs.filter((l) => l.includes("location without coordinates"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("addon=hello-worker");
   });
 
   it("leitet Ereignisse nach Abonnement weiter und nimmt eigene Ereignisse an", async () => {

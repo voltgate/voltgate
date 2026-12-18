@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api.js";
 import { errorText } from "../src/errors.js";
 import { formText } from "../src/form.js";
-import { permissionTexts } from "../src/pages/addons/permissions.js";
+import { permissionItems, permissionTexts } from "../src/pages/addons/permissions.js";
 import { latestDecisions } from "../src/pages/settings/decisions-card.js";
 import { formatUptimeShort } from "../src/pages/settings/system-card.js";
 import { relativeTime } from "../src/relative-time.js";
@@ -59,11 +59,18 @@ describe("Shell-Hilfen", () => {
 
   it("listet die Berechtigungen eines Addons für den Bestätigungsdialog", () => {
     expect(permissionTexts({ permissions: {} })).toEqual([]);
-    const permissions = { network: ["*.local"], history: "write" as const, upload: { maxMb: 5 } };
+    const permissions = {
+      ...{ network: ["*.local"], history: "write" as const, upload: { maxMb: 5 } },
+      location: "read" as const,
+    };
     expect(permissionTexts({ permissions })).toEqual([
       "core.addon.permission.network",
+      "core.addon.permission.location",
       "core.addon.permission.history",
       "core.addon.permission.upload",
+    ]);
+    expect(permissionItems({ permissions: { location: "read" } })).toEqual([
+      { icon: "pin", text: "core.addon.permission.location" },
     ]);
   });
 });

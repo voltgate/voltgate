@@ -87,7 +87,9 @@
     "grant-invalid": "This device cannot be granted.",
     "session-not-found": "This session no longer exists.",
     "backup-no-admin": "The backup contains no admin.",
-    "backup-invalid": "The backup is invalid: login names or tokens appear twice."
+    "backup-invalid": "The backup is invalid: login names or tokens appear twice.",
+    "geocode-disabled": "Address search is not set up. Enter latitude and longitude by hand.",
+    "geocode-failed": "Address search is not reachable right now. Enter latitude and longitude by hand."
   },
   "scope": {
     "read": "Read",
@@ -137,6 +139,7 @@
     },
     "permission": {
       "network": "Network access to {hosts}",
+      "location": "Read the location of the house (latitude, longitude, time zone · not the address)",
       "history": "Writes to the history",
       "upload": "Accepts files up to {maxMb} MB"
     }
@@ -149,7 +152,8 @@
     "battery@1": "Battery",
     "battery.control@1": "Battery control",
     "tariff.prices@1": "Electricity prices",
-    "forecast.pv@1": "PV forecast"
+    "forecast.pv@1": "PV forecast",
+    "weather@1": "Weather"
   },
   "datapoint": {
     "power": "Power",
@@ -168,7 +172,13 @@
     "mode": "Mode",
     "slots": "Time slots",
     "currency": "Currency",
-    "remainingToday": "Remaining today"
+    "remainingToday": "Remaining today",
+    "temperature": "Temperature",
+    "condition": "Condition",
+    "cloudCover": "Cloud cover",
+    "isDay": "Daytime",
+    "source": "Source",
+    "sourceUrl": "Source link"
   },
   "command": {
     "set": "Switch",
@@ -189,6 +199,18 @@
       "normal": "Normal",
       "hold": "Hold",
       "charge": "Charge"
+    },
+    "condition": {
+      "clear": "Clear",
+      "mostly-clear": "Mostly clear",
+      "partly-cloudy": "Partly cloudy",
+      "overcast": "Overcast",
+      "fog": "Fog",
+      "drizzle": "Drizzle",
+      "rain": "Rain",
+      "showers": "Showers",
+      "snow": "Snow",
+      "thunderstorm": "Thunderstorm"
     }
   },
   "quality": {

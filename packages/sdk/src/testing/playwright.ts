@@ -21,6 +21,11 @@ export interface VoltgateTestSettings {
   startTime?: string;
   /** mDNS-Treffer aus einer JSON-Datei `{ services: [{ name, type, host, addresses, port, txt }] }` */
   mdnsFile?: string;
+  /**
+   * Ohne Internet (Standard true): Katalog und Releases auf einer geschlossenen lokalen Adresse,
+   * Adresssuche und Karte aus. `false` nutzt die echten Dienste wie `voltgate-addon dev`.
+   */
+  offline?: boolean;
 }
 
 export interface VoltgateWithAddonOptions extends VoltgateTestSettings {
@@ -79,6 +84,7 @@ export async function startVoltgateWithAddon(
   const cli = (await import(CLI_PACKAGE)) as CliModule;
   const session = await cli.startDev({
     ...options,
+    offline: options.offline ?? true,
     dir: options.addonDir,
     port: options.port ?? 0,
   });

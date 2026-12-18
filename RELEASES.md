@@ -1,5 +1,31 @@
 # Releases
 
+## 0.9.0 (18.12.2026)
+
+- Neu unter Haus › Standort: Adresse suchen und einen Treffer wählen. voltgate trägt Breite, Länge und die passende Zeitzone ein („Aus dem Standort vorgeschlagen“). Auf der Karte korrigierst du den Pin per Ziehen, Klick oder Pfeiltasten; „Koordinaten von Hand“ öffnet die Zahlenfelder. Breite und Länge speichern jetzt fünf Nachkommastellen (etwa 1 m), auch über „Aktuellen Standort verwenden“
+- Die Karte „Wer nutzt den Standort?“ zeigt, welche Addons Breite und Länge lesen, und bietet Wetter aus dem Marketplace an, wenn noch keines installiert ist
+- Neu: Wetter in der Übersicht. Mit dem Addon „Wetter (Open-Meteo)“ aus dem Marketplace steht hinter der Uhrzeit die aktuelle Wetterlage mit Temperatur, z. B. „Sonnig, 17 °C“, und die Quelle als Link. Das Wetter erscheint unter „Geräte“ als Dienst mit Wolke als Symbol
+- Neue Karten in der Übersicht mit den Addons aus dem Marketplace: „PV-Prognose“ (Forecast.Solar 1.1.0) mit der Prognose für heute, der Erzeugung bisher samt Abweichung, einem Tagesdiagramm und der Prognose für morgen; „Strompreis · Tibber“ (Tibber 1.1.0) mit dem Preis jetzt, der günstigsten Stunde und einer Säule je Stunde. Beide rechnen in der Zeitzone deines Hauses
+- Marketplace: Addons, die seit höchstens 30 Tagen im Katalog stehen, tragen das Badge „neu“. Ist der Standort gesetzt, empfiehlt der Marketplace oben ein passendes Addon, z. B. „Passt zu deinem Haus: Wetter (Open-Meteo) nutzt den Standort deines Hauses.“, mit „Ansehen“ für den Installationsdialog
+- Release-Hinweise auch für Addons: Bei einem Update zeigen Addons › Installiert und die Seite des Addons „Release-Hinweise“, sofern der Katalog sie mitliefert
+- Addons sehen Breite und Länge deines Hauses nur noch mit der Berechtigung „Standort des Hauses lesen“. Installationsdialog und Addon-Seite zeigen sie an; die Zeitzone bekommen weiterhin alle Addons
+- Aktualisiere Forecast.Solar nach dem Update auf 1.1.0, sonst fehlt die PV-Prognose, wenn im Addon keine eigenen Koordinaten stehen
+- Datenschutz: Für die Suche geht die Adresse an OpenStreetMap (Nominatim), die Kartenausschnitte lädt dein Browser von OpenStreetMap. Gespeichert werden nur Breite, Länge und Zeitzone, die Adresse nur als Notiz. In `/etc/voltgate/config.json` schaltest du Suche bzw. Karte mit `"geocodeUrl": ""` bzw. `"tileUrl": ""` ab oder stellst andere Dienste ein. Vor einem Downgrade auf 0.8.0 diese Felder wieder entfernen, sonst startet 0.8.0 nicht
+
+### Für Addon-Autoren
+
+- Neue Berechtigung `permissions.location: "read"`. Ohne sie liefert `ctx.location()` für `lat` und `lon` den Wert `null`, die Zeitzone immer. Es gibt keine Bestätigung beim Aktivieren. Worker-Harness, `createTestAddonContext` und `createTestDeviceContext` verhalten sich gleich; die beiden letzten nehmen dafür die Option `permissions`
+- Im Katalog-Index stehen neue Berechtigungen unter `manifest.extraPermissions`; `manifest.permissions` behält nur `network`, `history` und `upload`, damit ältere Cores den Index lesen. Der Core bricht eine Installation mit `package-mismatch` ab, wenn die Berechtigungen im Paket vom Index abweichen
+- Forecast.Solar ab 1.1.0 nutzt die neue Berechtigung
+- Neue Core-Capability `weather@1` (`temperature`, `condition`, `cloudCover`, `isDay`, `source`, `sourceUrl`) für die ganze Anlage; die Wetterlagen stehen in `WEATHER_CONDITIONS` (`@voltgate/sdk/schema`). Der Simulator liefert `sim-weather`, `voltgate-addon dev` legt ihn in der Standardanlage an
+- Dienste zeigen das Symbol ihrer Capability: Wetter `cloud`, PV-Prognose `cloudsun`
+- Neue Routen `POST /api/v1/house/geocode` und `GET /api/v1/house/location-services` (beide Scope `admin`)
+- Systemeinstellungen: `latitude` und `longitude` mit Raster `0.00001` statt `0.0001`
+- `startVoltgateWithAddon` startet mit `offline: true`: kein Katalog, keine Releases, keine Adresssuche, keine Karte, damit Tests nicht am Internet hängen. `offline: false` nutzt die echten Dienste
+- Katalog-Index: neue, optionale Felder `added` am Eintrag sowie `published` und `notes` je Release. `voltgate-addon pack` und `release` füllen `published` und `notes` aus dem Abschnitt der Version in `RELEASES.md` (höchstens 4000 Zeichen) und warnen, wenn er fehlt; `added` setzt `release` beim ersten Eintrag
+- API: `MarketplaceEntry.isNew` und `AddonInfo.updateNotes` (Release-Hinweise zum verfügbaren Update oder `null`)
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.39`
+
 ## 0.8.0 (18.12.2026)
 
 - Neu: mehrere Benutzer mit den Rollen Admin und User. Admins ändern alles wie bisher, User sehen alles und können ihr eigenes Passwort ändern; Einstellungen, Haus, Geräte, Addons und Benutzer ändern nur Admins

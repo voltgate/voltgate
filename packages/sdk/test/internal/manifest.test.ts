@@ -35,6 +35,12 @@ describe("parseManifest", () => {
     expect(parseManifest(manifest()).id).toBe("hello");
   });
 
+  it("kennt permissions.location nur als read", () => {
+    const ok = parseManifest(manifest({ permissions: { location: "read" } }));
+    expect(ok.permissions).toEqual({ location: "read" });
+    expect(errorOf(manifest({ permissions: { location: "write" } })).code).toBe("manifest-invalid");
+  });
+
   it("nennt den Pfad im Settings-Schema", () => {
     const settings = {
       fields: [

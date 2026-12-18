@@ -1,5 +1,5 @@
-// Methoden, die Addons beim Core aufrufen: Standort, Historie (lesen; Import mit Berechtigung),
-// Ereignisse, Übersetzung
+// Methoden, die Addons beim Core aufrufen: Standort (Koordinaten mit Berechtigung), Historie (lesen;
+// Import mit Berechtigung), Ereignisse, Übersetzung
 import { HttpError } from "@voltgate/sdk/internal";
 import {
   ADDON_HISTORY_MAX_DAYS,
@@ -12,6 +12,7 @@ import {
 import type { AddonEventRouter } from "../events/addon-events.js";
 import type { HistoryService } from "../history/service.js";
 import type { I18nRegistry } from "../i18n/registry.js";
+import type { CoreLogger } from "../logger.js";
 import type { SystemSettingsService } from "../settings/system-settings.js";
 import type { AddonStore } from "./store.js";
 import type { AddonHost } from "./worker-host.js";
@@ -25,11 +26,13 @@ export interface CoreMethodDeps {
   router: AddonEventRouter;
   i18n: I18nRegistry;
   addons: { store: Pick<AddonStore, "get"> };
+  logger: CoreLogger;
 }
 
 export function registerCoreMethods(deps: CoreMethodDeps): void {
   const { host, router } = deps;
-  host.handle("core.location", () => locationOf(deps.system));
+  const withoutCoordinates = new Set<string>();
+  host.handle("core.location", (addon) => locationOf(deps, addon, withoutCoordinates));
   host.handle("history.query", (_addon, params) => queryHistory(deps.history, params));
   host.handle("history.import", (addon, params) => {
     assertHistoryWrite(deps, addon);
@@ -59,9 +62,23 @@ function assertHistoryWrite(deps: CoreMethodDeps, addon: string): void {
   );
 }
 
-function locationOf(system: SystemSettingsService): Location {
-  const { latitude, longitude, timezone } = system.get();
-  return { lat: latitude ?? null, lon: longitude ?? null, timezone };
+/**
+ * Breite und Länge nur mit `permissions.location: "read"`, die Zeitzone immer; die Log-Zeile ohne
+ * Berechtigung höchstens einmal je Addon und Start (`notify` fragt nur nach der Zeitzone)
+ */
+function locationOf(deps: CoreMethodDeps, addon: string, logged: Set<string>): Location {
+  const { latitude, longitude, timezone } = deps.system.get();
+  if (deps.addons.store.get(addon).manifest.permissions?.location === "read") {
+    return { lat: latitude ?? null, lon: longitude ?? null, timezone };
+  }
+  if (!logged.has(addon)) {
+    logged.add(addon);
+    deps.logger.debug("location without coordinates", {
+      addon,
+      reason: "permissions.location missing",
+    });
+  }
+  return { lat: null, lon: null, timezone };
 }
 
 /** Nur aggregierte Reihen und höchstens 31 Tage, damit ein Addon den Core nicht ausbremst */

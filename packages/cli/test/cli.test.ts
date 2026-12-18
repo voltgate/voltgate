@@ -87,8 +87,26 @@ describe("voltgate-addon", () => {
     });
     expect(readFileSync(result.entryFile, "utf8")).toBe(result.yaml);
     expect(result.entryFile).toBe(join(dir, "release/hello-worker.yaml"));
+    expect(result.warnings).toEqual(["RELEASES.md has no section for 1.0.0"]);
     // Gleiche Quellen ergeben dieselbe Prüfsumme
     expect((await packAddon({ dir })).sha256).toBe(result.sha256);
+  });
+
+  it("übernimmt Datum und Abschnitt aus RELEASES.md, aber nie added", async () => {
+    const dir = copyHello();
+    writeFileSync(join(dir, "LICENSE"), "Apache License 2.0\n");
+    const long = "x".repeat(5000);
+    const notes = `# Releases\n\n## 1.0.0 (2026-12-18)\n\n- Erste Version\n${long}\n\n## 0.9.0\n`;
+    writeFileSync(join(dir, "RELEASES.md"), notes);
+    const result = await packAddon({ dir });
+    const entry = parse(result.yaml) as { added?: string; channels: { stable: object } };
+    expect(entry.added).toBeUndefined();
+    expect(entry.channels.stable).toMatchObject({ published: "2026-12-18" });
+    const text = (entry.channels.stable as { notes: string }).notes;
+    expect(text.startsWith("- Erste Version\nxxx")).toBe(true);
+    expect(text).toHaveLength(4000);
+    expect(text.endsWith("…")).toBe(true);
+    expect(result.warnings).toEqual([]);
   });
 
   it("nennt den Pfad eines Manifestfehlers und fehlende Dateien", async () => {

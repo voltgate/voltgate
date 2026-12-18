@@ -1,6 +1,7 @@
 import type {
   Asset,
   ConsumerStatus,
+  DatapointEntry,
   EnergyReport,
   SessionInfo,
   ShadowStatus,
@@ -73,6 +74,7 @@ function render(
     houseName?: string;
     live?: SiteLive;
     favorites?: string[];
+    datapoints?: DatapointEntry[];
   } = {},
 ) {
   const { dryRun = true } = options;
@@ -100,6 +102,7 @@ function render(
         "site.live": options.live ?? LIVE,
         control: { dryRun, pause: null },
         consumers: { dryRun, consumers: [WALLBOX, METER] },
+        ...(options.datapoints && { datapoints: { datapoints: options.datapoints } }),
       },
     },
   );
@@ -119,6 +122,65 @@ function deep<T extends Element>(root: ParentNode, selector: string): T | null {
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim();
 
 afterEach(() => document.body.replaceChildren());
+
+/** Datenpunkte eines Wetter-Geräts (`weather@1`) */
+function weather(values: Record<string, unknown>, quality: DatapointEntry["quality"] = "good") {
+  return Object.entries(values).map(([key, value]) => ({
+    ...{ device: "wetter", capability: "weather@1", key, value, ts: NOW, quality },
+  }));
+}
+
+const SUNNY = {
+  ...{ temperature: 16.6, condition: "clear", cloudCover: 5, isDay: true },
+  ...{ source: "Open-Meteo", sourceUrl: "https://open-meteo.com/" },
+};
+
+async function subtitleWith(datapoints: DatapointEntry[], session?: Partial<SessionInfo>) {
+  const view = await render({ dryRun: false, houseName: "Haus", datapoints, session });
+  const subtitle = await view.waitFor(() => view.query('[slot="subtitle"]'));
+  await view.waitFor(() => (text(subtitle)?.includes("12:40") ? subtitle : null));
+  return subtitle;
+}
+
+describe("Übersicht: Wetter in der Unterzeile", () => {
+  it("zeigt Wetterlage, Temperatur und die Quelle als Link", async () => {
+    const subtitle = await subtitleWith(weather(SUNNY));
+    expect(text(subtitle)).toBe("Haus · Sa., 18. April · 12:40 · Sonnig, 17 °C · Open-Meteo");
+    const link = subtitle.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("https://open-meteo.com/");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(subtitle.querySelector("voltgate-icon")?.getAttribute("name")).toBe("sun");
+  });
+
+  it("ohne sourceUrl nur Text, nachts „Klar“ mit Mond, kein javascript:-Link", async () => {
+    const night = await subtitleWith(weather({ ...SUNNY, isDay: false, sourceUrl: undefined }));
+    expect(text(night)).toContain("· Klar, 17 °C · Open-Meteo");
+    expect(night.querySelector("a")).toBeNull();
+    expect(night.querySelector("voltgate-icon")?.getAttribute("name")).toBe("moon");
+    document.body.replaceChildren();
+    const evil = await subtitleWith(weather({ ...SUNNY, sourceUrl: "javascript:alert(1)" }));
+    expect(evil.querySelector("a")).toBeNull();
+  });
+
+  it("veraltet oder ohne Temperatur entfällt der Teil", async () => {
+    const stale = await subtitleWith(weather(SUNNY, "stale"));
+    expect(text(stale)).toBe("Haus · Sa., 18. April · 12:40");
+    document.body.replaceChildren();
+    const noTemperature = await subtitleWith(weather({ ...SUNNY, temperature: undefined }));
+    expect(noTemperature.querySelector('[data-testid="weather"]')).toBeNull();
+  });
+
+  it("für User mobil zwischen Uhrzeit und Rolle", async () => {
+    const datapoints = weather({ ...SUNNY, condition: "rain" });
+    const session = { authenticated: true, scope: "read" as const, user: USER, switchable: [] };
+    const view = await render({ session, houseName: "Haus", dryRun: false, datapoints });
+    (view.el as HTMLElement & { narrow: boolean }).narrow = true;
+    const subtitle = () => text(view.query('[slot="subtitle"]'));
+    await view.waitFor(() => (subtitle()?.endsWith("User") ? 1 : null));
+    expect(subtitle()).toBe("Haus · 12:40 · Regen, 17 °C · Open-Meteo · User");
+    expect(view.query('[slot="subtitle"] voltgate-icon')?.getAttribute("name")).toBe("cloud");
+  });
+});
 
 describe("Übersicht", () => {
   it("Probelauf: Pille und Unterzeile mit Schattenbetrieb und Link zur Checkliste", async () => {

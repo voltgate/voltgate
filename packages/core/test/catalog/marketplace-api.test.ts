@@ -1,8 +1,10 @@
 // Marketplace über die API: Kataloge, Installation samt Abhängigkeiten, alles oder nichts,
 // Updates und Kanäle, fremde Kataloge, Sprachpakete
 import { afterEach, describe, expect, it } from "vitest";
+import { readAddonZip } from "../../src/addons/package.js";
 import { setupAdmin, startTestCore, type TestCore } from "../helpers.js";
 import {
+  addonZip,
   CATALOG_PUB,
   FakeCatalog,
   OTHER_KEY,
@@ -93,6 +95,63 @@ describe("Marketplace-API", () => {
     expect(await addon(ctx, "app")).toMatchObject({ channel: "beta", update: "1.2.0-beta.1" });
     await ctx.call("POST", "/api/v1/addons/app/update", {});
     expect(await addon(ctx, "app")).toMatchObject({ version: "1.2.0-beta.1", channel: "beta" });
+  });
+
+  it("liefert Release-Hinweise zum Update und isNew aus added", async () => {
+    // Uhr der Tests: 2026-01-01; der Index entsteht am 2026-12-15, Bezug ist also die Uhr
+    const fresh = { ...LIB, added: "2025-12-20" };
+    const ctx = await marketplaceCore([
+      APP,
+      fresh,
+      { id: "old", version: "1.0.0", added: "2025-11-01" },
+    ]);
+    const entries = (await ctx.call("GET", "/api/v1/marketplace")).body.entries as {
+      id: string;
+      isNew: boolean;
+    }[];
+    expect(Object.fromEntries(entries.map((e) => [e.id, e.isNew]))).toEqual({
+      ...{ app: false, lib: true, old: false },
+    });
+    await ctx.call("POST", "/api/v1/marketplace/install", { id: "app" });
+    expect(await addon(ctx, "app")).toMatchObject({ update: null, updateNotes: null });
+    const next = { ...APP, version: "1.1.0", published: "2026-12-18", notes: "- Schneller" };
+    ctx.catalog.publish([APP, next, fresh]);
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    expect(await addon(ctx, "app")).toMatchObject({ update: "1.1.0", updateNotes: "- Schneller" });
+    const list = (await ctx.call("GET", "/api/v1/addons")).body.addons as { id: string }[];
+    expect(list.find((a) => a.id === "app")).toMatchObject({ updateNotes: "- Schneller" });
+  });
+
+  it("zeigt location aus extraPermissions und bricht ab, wenn der Auszug sie verschweigt", async () => {
+    const weather: FixtureRelease = {
+      ...{ id: "weather", version: "1.0.0", permissions: { location: "read" } },
+    };
+    const ctx = await marketplaceCore([weather]);
+    const list = await ctx.call("GET", "/api/v1/marketplace");
+    expect(list.body.entries[0].permissions).toEqual({ location: "read" });
+    ctx.catalog.publish([{ ...weather, excerpt: { extraPermissions: {} } }]);
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    const res = await ctx.call("POST", "/api/v1/marketplace/install", { id: "weather" });
+    expect(res).toMatchObject({ status: 502, body: { code: "package-mismatch" } });
+    const addons = (await ctx.call("GET", "/api/v1/addons")).body.addons as { id: string }[];
+    expect(addons.map((a) => a.id)).not.toContain("weather");
+  });
+
+  it("bietet einem früher mitgelieferten Addon das Update aus dem Katalog an", async () => {
+    const old: FixtureRelease = { id: "forecast", version: "1.0.0" };
+    const ctx = await marketplaceCore([
+      { ...old, version: "1.1.0", permissions: { location: "read" } },
+    ]);
+    await core!.ctx.addons.install(readAddonZip(addonZip(old)), {
+      ...{ source: "bundled", tier: "official", enabled: true },
+    });
+    await ctx.call("POST", "/api/v1/catalogs/refresh");
+    expect(await addon(ctx, "forecast")).toMatchObject({ source: "bundled", update: "1.1.0" });
+    expect((await ctx.call("POST", "/api/v1/addons/forecast/update", {})).status).toBe(200);
+    expect(await addon(ctx, "forecast")).toMatchObject({
+      ...{ version: "1.1.0", source: "catalog", enabled: true, update: null },
+      permissions: { location: "read" },
+    });
   });
 
   it("verweigert ein Downgrade über den Katalog", async () => {

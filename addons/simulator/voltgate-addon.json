@@ -9,6 +9,9 @@
   },
   "categories": ["device"],
   "worker": "worker.mjs",
+  "permissions": {
+    "location": "read"
+  },
   "settings": {
     "fields": [
       {
@@ -467,6 +470,13 @@
           }
         ]
       }
+    },
+    {
+      "type": "sim-weather",
+      "name": "simulator.type.sim-weather",
+      "description": "simulator.typeHelp.sim-weather",
+      "provides": ["weather@1"],
+      "staleAfter": 3600
     },
     {
       "type": "sim-forecast",

@@ -72,5 +72,21 @@
     "user": "User"
   },
   "readOnly": "Read only",
-  "readOnlyText": "read only"
+  "readOnlyText": "read only",
+  "weather": {
+    "clear": {
+      "day": "Sunny",
+      "night": "Clear"
+    },
+    "mostly-clear": "Mostly clear",
+    "partly-cloudy": "Partly cloudy",
+    "overcast": "Overcast",
+    "fog": "Fog",
+    "drizzle": "Drizzle",
+    "rain": "Rain",
+    "showers": "Showers",
+    "snow": "Snow",
+    "thunderstorm": "Thunderstorm"
+  },
+  "temperature": "{value} °C"
 }

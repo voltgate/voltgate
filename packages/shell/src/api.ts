@@ -20,14 +20,18 @@ export interface ApiInit {
   body?: unknown;
   /** Datei als Body (z. B. ZIP), statt `body` */
   file?: { data: Blob; type: string };
+  /** Zusätzliche Header, z. B. `accept-language` */
+  headers?: Record<string, string>;
 }
 
 /** Anfrage an den Core, Antwort als JSON; Cookies gehen mit (gleiche Herkunft) */
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
+  const body = requestBody(init);
   const response = await fetch(path, {
     method: init.method ?? "GET",
     credentials: "same-origin",
-    ...requestBody(init),
+    ...body,
+    headers: { ...(body.headers as Record<string, string> | undefined), ...init.headers },
   });
   const data: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw toApiError(response.status, data);

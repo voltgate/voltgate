@@ -78,6 +78,9 @@ function offlineDefaults(file: ConfigFile): ConfigFile {
       catalogKey: CATALOG_PUB,
     }),
     ...(file.releaseUrl === undefined && { releaseUrl: `${OFFICIAL_TEST_RELEASES}/latest` }),
+    // Kein Test fragt Nominatim oder die OSM-Kacheln
+    geocodeUrl: "",
+    tileUrl: "",
   };
 }
 

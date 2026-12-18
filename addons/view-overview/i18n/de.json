@@ -72,5 +72,21 @@
     "user": "User"
   },
   "readOnly": "Nur lesen",
-  "readOnlyText": "nur lesen"
+  "readOnlyText": "nur lesen",
+  "weather": {
+    "clear": {
+      "day": "Sonnig",
+      "night": "Klar"
+    },
+    "mostly-clear": "Überwiegend klar",
+    "partly-cloudy": "Teils bewölkt",
+    "overcast": "Bedeckt",
+    "fog": "Nebel",
+    "drizzle": "Nieselregen",
+    "rain": "Regen",
+    "showers": "Schauer",
+    "snow": "Schnee",
+    "thunderstorm": "Gewitter"
+  },
+  "temperature": "{value} °C"
 }

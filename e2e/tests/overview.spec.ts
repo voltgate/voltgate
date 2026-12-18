@@ -1,11 +1,19 @@
 // Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten, Moduswechsel in „Favoriten &
 // Aktiv“, mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen der Karten anderer Addons; Favoriten
-// mit dem Stern in Liste und Detail, anonym nur lesen, für User „Meine Geräte“ und „Andere Geräte“
+// mit dem Stern in Liste und Detail, anonym nur lesen, für User „Meine Geräte“ und „Andere Geräte“;
+// Wetter aus `sim-weather` in der Unterzeile
 import type { Page } from "@playwright/test";
 import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addonZip } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
-import { createAsset, isMobile, login, sameOrigin, userContext } from "../helpers/session.js";
+import {
+  createAsset,
+  createDevice,
+  isMobile,
+  login,
+  sameOrigin,
+  userContext,
+} from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 /** Sonniger Junitag, 11 Uhr Ortszeit */
@@ -43,6 +51,15 @@ test("Kennzahlen und Energiefluss zeigen die Werte der Anlage", async ({ page, c
     await expect(page.locator(`g[data-node=${id}]`)).toBeVisible();
   }
   await expect(page.getByTestId("today")).toBeVisible();
+});
+
+test("Wetter aus sim-weather steht in der Unterzeile", async ({ page, core }) => {
+  await login(page, core, "/login");
+  await createDevice(page, core, "sim-weather", "Wetter");
+  const weather = page.locator('[slot="subtitle"]').getByTestId("weather");
+  // Szenario „sonnig“ um 11 Uhr: „Sonnig“ mit der Quelle „Simulator“ als Text
+  await expect(weather).toContainText(/Sonnig, \d+ °C · Simulator/);
+  await expect(weather.locator("a")).toHaveCount(0);
 });
 
 test("Moduswechsel in „Favoriten & Aktiv“ ändert den Verbraucher", async ({ page, core }) => {

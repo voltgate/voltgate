@@ -11,6 +11,7 @@ import { navigate } from "../../router.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
+import "../../release-notes-dialog.js";
 import { reloadEvent, replaceEvent, setAddonEnabled, updateAddon } from "./addon-actions.js";
 import { categoryIcon, groupAddons, originOf, updatesOf, type AddonGroup } from "./addon-model.js";
 import { cardStyles } from "../../card-styles.js";
@@ -28,6 +29,7 @@ export class AddonsInstalled extends LitElement {
     addons: { attribute: false },
     counts: { attribute: false },
     busy: { state: true },
+    notesOpen: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -50,6 +52,8 @@ export class AddonsInstalled extends LitElement {
   declare addons: AddonInfo[];
   declare counts: Map<string, number>;
   declare busy: boolean;
+  /** Dialog „Release-Hinweise“ des einen Updates offen */
+  declare notesOpen: boolean;
   declare error: string;
 
   constructor() {
@@ -58,6 +62,7 @@ export class AddonsInstalled extends LitElement {
     this.addons = [];
     this.counts = new Map();
     this.busy = false;
+    this.notesOpen = false;
     this.error = "";
   }
 
@@ -82,8 +87,27 @@ export class AddonsInstalled extends LitElement {
         >${t(updates.length === 1 ? "shell.addons.updateOne" : "shell.addons.updateMany", { count: updates.length })}</strong
       >
       ${single ? text(single) : updates.map((a, i) => html`${i ? ", " : ""}<a href="#/addons/${a.id}">${text(a)}</a>`)}
+      ${single?.updateNotes ? this.renderNotes(single, single.updateNotes) : nothing}
       ${single ? this.renderUpdateButton(single) : nothing}
     </voltgate-banner>`;
+  }
+
+  /** „Release-Hinweise“ vor „Aktualisieren“ samt Dialog */
+  private renderNotes(addon: AddonInfo, notes: string) {
+    const heading = t("shell.addons.notesOf", { name: t(addon.name), version: addon.update ?? "" });
+    return html`<voltgate-button
+        slot="actions"
+        size="sm"
+        variant="secondary"
+        @click=${() => (this.notesOpen = true)}
+        >${t("shell.addons.notes")}</voltgate-button
+      >
+      <voltgate-release-notes-dialog
+        ?open=${this.notesOpen}
+        heading=${heading}
+        .notes=${notes}
+        @voltgate-close=${() => (this.notesOpen = false)}
+      ></voltgate-release-notes-dialog>`;
   }
 
   private renderUpdateButton(addon: AddonInfo) {

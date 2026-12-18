@@ -4,6 +4,13 @@ import { describe, expect, it } from "vitest";
 import { schemaIssues } from "../src/internal/validate.js";
 import { CatalogIndex } from "../src/schema/catalog.js";
 import { CatalogIndexBeta16 } from "./fixtures/catalog-schema-beta16.js";
+import { readFileSync } from "node:fs";
+import type { TSchema } from "typebox";
+
+/** JSON-Schema von `CatalogIndex` aus Core 0.8.0 (eingefroren, → ADR-011) */
+const CatalogIndex080 = JSON.parse(
+  readFileSync(new URL("fixtures/catalog-index-0.8.0.schema.json", import.meta.url), "utf8"),
+) as TSchema;
 
 const BASE_MANIFEST = {
   ...{ name: "goe.name", description: "goe.description", categories: ["device"] },
@@ -74,5 +81,36 @@ describe("Katalog-Index", () => {
       discovery: { mdns: ["go-e"] },
     });
     expect(schemaIssues(CatalogIndex, bad).length).toBeGreaterThan(0);
+  });
+
+  it("neue Berechtigungen unter extraPermissions lesen auch Cores 0.8.0", () => {
+    const index = indexWith({ ...NEW_MANIFEST, extraPermissions: { location: "read", x: {} } });
+    expect(schemaIssues(CatalogIndex080, index)).toEqual([]);
+    expect(schemaIssues(CatalogIndex, index)).toEqual([]);
+  });
+
+  it("permissions.location wäre für Cores 0.8.0 ungültig (deshalb extraPermissions)", () => {
+    const index = indexWith({ ...NEW_MANIFEST, permissions: { location: "read" } });
+    expect(schemaIssues(CatalogIndex080, index).length).toBeGreaterThan(0);
+    expect(schemaIssues(CatalogIndex, index).length).toBeGreaterThan(0);
+  });
+
+  it("added, published und notes lesen der neue Core und Cores 0.8.0", () => {
+    const index = indexWith(NEW_MANIFEST);
+    const entry = index.entries[0];
+    Object.assign(entry, { added: "2026-12-18" });
+    Object.assign(entry.channels.stable, { published: "2026-12-18", notes: "- Neu: Wetter" });
+    expect(schemaIssues(CatalogIndex080, index)).toEqual([]);
+    expect(schemaIssues(CatalogIndex, index)).toEqual([]);
+    expect(schemaIssues(CatalogIndex, indexWith(NEW_MANIFEST))).toEqual([]);
+  });
+
+  it("lehnt kein Datum und zu lange Hinweise ab", () => {
+    const wrongDate = indexWith(NEW_MANIFEST);
+    Object.assign(wrongDate.entries[0], { added: "18.12.2026" });
+    expect(schemaIssues(CatalogIndex, wrongDate).length).toBeGreaterThan(0);
+    const long = indexWith(NEW_MANIFEST);
+    Object.assign(long.entries[0].channels.stable, { notes: "x".repeat(4001) });
+    expect(schemaIssues(CatalogIndex, long).length).toBeGreaterThan(0);
   });
 });

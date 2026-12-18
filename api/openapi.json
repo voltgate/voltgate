@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.35"
+    "version": "1.0.0-beta.39"
   },
   "components": {
     "securitySchemes": {
@@ -6248,6 +6248,7 @@
                           "source",
                           "channel",
                           "update",
+                          "updateNotes",
                           "enabled",
                           "installedAt",
                           "runtime",
@@ -6390,6 +6391,16 @@
                               }
                             ]
                           },
+                          "updateNotes": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "enabled": {
                             "type": "boolean"
                           },
@@ -6465,6 +6476,12 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "location": {
+                                "type": "string",
+                                "enum": [
+                                  "read"
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -6770,6 +6787,7 @@
                         "source",
                         "channel",
                         "update",
+                        "updateNotes",
                         "enabled",
                         "installedAt",
                         "runtime",
@@ -6912,6 +6930,16 @@
                             }
                           ]
                         },
+                        "updateNotes": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "enabled": {
                           "type": "boolean"
                         },
@@ -6987,6 +7015,12 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "location": {
+                              "type": "string",
+                              "enum": [
+                                "read"
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -7360,6 +7394,7 @@
                     "source",
                     "channel",
                     "update",
+                    "updateNotes",
                     "enabled",
                     "installedAt",
                     "runtime",
@@ -7502,6 +7537,16 @@
                         }
                       ]
                     },
+                    "updateNotes": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "enabled": {
                       "type": "boolean"
                     },
@@ -7577,6 +7622,12 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "location": {
+                          "type": "string",
+                          "enum": [
+                            "read"
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -8116,6 +8167,7 @@
                     "source",
                     "channel",
                     "update",
+                    "updateNotes",
                     "enabled",
                     "installedAt",
                     "runtime",
@@ -8258,6 +8310,16 @@
                         }
                       ]
                     },
+                    "updateNotes": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "enabled": {
                       "type": "boolean"
                     },
@@ -8333,6 +8395,12 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "location": {
+                          "type": "string",
+                          "enum": [
+                            "read"
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -12745,7 +12813,8 @@
                           "license",
                           "status",
                           "reason",
-                          "installedVersion"
+                          "installedVersion",
+                          "isNew"
                         ],
                         "properties": {
                           "id": {
@@ -12920,6 +12989,12 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "location": {
+                                "type": "string",
+                                "enum": [
+                                  "read"
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -12994,6 +13069,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "isNew": {
+                            "type": "boolean"
                           }
                         }
                       }
@@ -13768,6 +13846,12 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "location": {
+                                "type": "string",
+                                "enum": [
+                                  "read"
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -14061,6 +14145,7 @@
                           "source",
                           "channel",
                           "update",
+                          "updateNotes",
                           "enabled",
                           "installedAt",
                           "runtime",
@@ -14203,6 +14288,16 @@
                               }
                             ]
                           },
+                          "updateNotes": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "enabled": {
                             "type": "boolean"
                           },
@@ -14278,6 +14373,12 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "location": {
+                                "type": "string",
+                                "enum": [
+                                  "read"
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -14639,6 +14740,7 @@
                           "source",
                           "channel",
                           "update",
+                          "updateNotes",
                           "enabled",
                           "installedAt",
                           "runtime",
@@ -14781,6 +14883,16 @@
                               }
                             ]
                           },
+                          "updateNotes": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "enabled": {
                             "type": "boolean"
                           },
@@ -14856,6 +14968,12 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "location": {
+                                "type": "string",
+                                "enum": [
+                                  "read"
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -15225,6 +15343,7 @@
                     "source",
                     "channel",
                     "update",
+                    "updateNotes",
                     "enabled",
                     "installedAt",
                     "runtime",
@@ -15367,6 +15486,16 @@
                         }
                       ]
                     },
+                    "updateNotes": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "enabled": {
                       "type": "boolean"
                     },
@@ -15442,6 +15571,12 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "location": {
+                          "type": "string",
+                          "enum": [
+                            "read"
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -26243,6 +26378,527 @@
                       "enum": [
                         true
                       ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/house/geocode": {
+      "post": {
+        "tags": [
+          "house"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "q"
+                ],
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "results"
+                  ],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "label",
+                          "lat",
+                          "lon",
+                          "countryCode"
+                        ],
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "lat": {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90
+                          },
+                          "lon": {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          },
+                          "countryCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "ISO-3166-Ländercode in Kleinbuchstaben"
+                          }
+                        }
+                      },
+                      "maxItems": 5
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/house/location-services": {
+      "get": {
+        "tags": [
+          "house"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "geocode",
+                    "tileUrl"
+                  ],
+                  "properties": {
+                    "geocode": {
+                      "type": "boolean",
+                      "description": "Adresssuche eingerichtet"
+                    },
+                    "tileUrl": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Vorlage der Kartenkacheln mit {z}, {x} und {y}; null = keine Karte"
                     }
                   }
                 }

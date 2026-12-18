@@ -15,4 +15,23 @@ export const NODE_CAPABILITIES: Readonly<Record<NodeType, readonly string[]>> = 
  * Capabilities ohne Knoten: Sie gelten für die ganze Anlage, sobald ein aktives Gerät sie liefert
  * (z. B. der Tarif), und zählen so auch für `requires` von Views
  */
-export const SITE_WIDE_CAPABILITIES: readonly string[] = ["tariff.prices@1", "forecast.pv@1"];
+export const SITE_WIDE_CAPABILITIES: readonly string[] = [
+  "tariff.prices@1",
+  "forecast.pv@1",
+  "weather@1",
+];
+
+/** Wetterlagen von `weather@1`, herstellerneutral; ein unbekannter Code lässt `condition` weg */
+export const WEATHER_CONDITIONS = [
+  "clear",
+  "mostly-clear",
+  "partly-cloudy",
+  "overcast",
+  "fog",
+  "drizzle",
+  "rain",
+  "showers",
+  "snow",
+  "thunderstorm",
+] as const;
+export type WeatherCondition = (typeof WEATHER_CONDITIONS)[number];

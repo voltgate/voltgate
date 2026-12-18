@@ -100,6 +100,45 @@ describe("voltgate-addon release", () => {
     );
   });
 
+  it("added nur für neue Einträge, published und notes aus RELEASES.md, Warnung ohne Abschnitt", async () => {
+    const ws = workspace();
+    const notes = "## 1.0.0 (2026-12-10)\n\n- Erste Version\n";
+    writeFileSync(join(ws.addons, "hello-a/RELEASES.md"), notes);
+    const first = await releaseAddons(options(ws));
+    expect(entry(ws, "hello-a")).toMatchObject({
+      added: "2026-12-10",
+      channels: { stable: { published: "2026-12-10", notes: "- Erste Version" } },
+    });
+    expect(Object.keys(entry(ws, "hello-a"))).toEqual([
+      ...["id", "tier", "homepage", "license", "added", "channels"],
+    ]);
+    // Ohne RELEASES.md: added = heute, Warnung in der Ausgabe
+    expect(entry(ws, "hello-b").added).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(describeReleases(first, ws.catalog)).toContain(
+      "  warning: RELEASES.md has no section for 1.0.0",
+    );
+    // Neue Version: added bleibt
+    setVersion(join(ws.addons, "hello-a"), "1.1.0");
+    writeFileSync(
+      join(ws.addons, "hello-a/RELEASES.md"),
+      `## 1.1.0 (2026-12-18)\n\n- Neu\n\n${notes}`,
+    );
+    await releaseAddons({ ...options(ws), only: ["hello-a"] });
+    expect(entry(ws, "hello-a")).toMatchObject({
+      added: "2026-12-10",
+      channels: { stable: { version: "1.1.0", published: "2026-12-18", notes: "- Neu" } },
+    });
+  });
+
+  it("ein vorhandener Eintrag ohne added bekommt keins", async () => {
+    const ws = workspace();
+    const stable = { version: "0.9.0", url: "https://x/a.zip", sha256: "a".repeat(64) };
+    const existing = { id: "hello-a", tier: "official", homepage: "h", channels: { stable } };
+    writeFileSync(join(ws.catalog, "addons/hello-a.yaml"), stringify(existing));
+    await releaseAddons({ ...options(ws), only: ["hello-a"] });
+    expect(entry(ws, "hello-a").added).toBeUndefined();
+  });
+
   it("lehnt unbekannte Addons in --only und einen fehlenden Katalog ab", async () => {
     const ws = workspace();
     await expect(releaseAddons({ ...options(ws), only: ["nope"] })).rejects.toThrow(

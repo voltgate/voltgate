@@ -1,6 +1,8 @@
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  createTestAddonContext,
+  createTestDeviceContext,
   createWorkerHarness,
   testStrategyImage,
   type WorkerHarness,
@@ -74,6 +76,20 @@ describe("createWorkerHarness", () => {
     expect((await harness.request("GET", "/events")).body).toMatchObject({ events: [event] });
     await harness.setSettings({ greeting: "Hallo" });
     expect(harness.logs.at(-1)).toContain("greeting=Hallo");
+  });
+
+  it("liefert Breite und Länge mit permissions.location aus dem Manifest", async () => {
+    const location = { lat: 47.99, lon: 7.88, timezone: "Europe/Berlin" };
+    harness = await createWorkerHarness(HELLO, { location });
+    expect(await harness.request("GET", "/location")).toEqual({ status: 200, body: location });
+  });
+
+  it("createTestAddonContext liefert ohne Berechtigung nur die Zeitzone", async () => {
+    const location = { lat: 47.99, lon: 7.88, timezone: "Europe/Vienna" };
+    const without = createTestAddonContext({ location });
+    expect(await without.location()).toEqual({ lat: null, lon: null, timezone: "Europe/Vienna" });
+    const ctx = createTestDeviceContext({ location, permissions: { location: "read" } });
+    expect(await ctx.addon.location()).toEqual(location);
   });
 
   it("verweigert history.import ohne Berechtigung wie der Core", async () => {

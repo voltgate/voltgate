@@ -23,18 +23,25 @@ export const AddonCategory = Type.Union([
 ]);
 export type AddonCategory = Static<typeof AddonCategory>;
 
-/** Nur zur Transparenz; `history` und `upload` verlangen eine Bestätigung beim Aktivieren */
-export const AddonPermissions = Type.Object(
-  {
-    network: Type.Optional(Type.Array(Type.String({ maxLength: 100 }), { maxItems: 20 })),
-    history: Type.Optional(Type.Literal("write")),
-    upload: Type.Optional(
-      Type.Object(
-        { maxMb: Type.Integer({ minimum: 1, maximum: 2048 }) },
-        { additionalProperties: false },
-      ),
+/** Berechtigungen, die schon Core 0.8.0 kannte (geschlossen im Katalog-Auszug, → ADR-011) */
+export const BASE_PERMISSION_FIELDS = {
+  network: Type.Optional(Type.Array(Type.String({ maxLength: 100 }), { maxItems: 20 })),
+  history: Type.Optional(Type.Literal("write")),
+  upload: Type.Optional(
+    Type.Object(
+      { maxMb: Type.Integer({ minimum: 1, maximum: 2048 }) },
+      { additionalProperties: false },
     ),
-  },
+  ),
+};
+
+/**
+ * `network` ist nur eine Angabe zur Transparenz. Durchgesetzt werden `history`, `upload` (beide mit
+ * Bestätigung beim Aktivieren) und `location` (ohne Bestätigung: sonst liefert `core.location` keine
+ * Breite und Länge).
+ */
+export const AddonPermissions = Type.Object(
+  { ...BASE_PERMISSION_FIELDS, location: Type.Optional(Type.Literal("read")) },
   { additionalProperties: false },
 );
 export type AddonPermissions = Static<typeof AddonPermissions>;

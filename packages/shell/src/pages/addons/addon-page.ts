@@ -10,6 +10,7 @@ import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { currentTheme } from "../../view-context.js";
 import "../../confirm-dialog.js";
+import "../../release-notes-dialog.js";
 import {
   reloadEvent,
   removeAddon,
@@ -30,6 +31,7 @@ export class AddonPage extends LitElement {
     addon: { attribute: false },
     deviceCount: { type: Number },
     busy: { state: true },
+    notesOpen: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -55,6 +57,7 @@ export class AddonPage extends LitElement {
   declare addon: AddonInfo;
   declare deviceCount: number;
   declare busy: boolean;
+  declare notesOpen: boolean;
   declare error: string;
 
   constructor() {
@@ -62,6 +65,7 @@ export class AddonPage extends LitElement {
     new StoreController(this);
     this.deviceCount = 0;
     this.busy = false;
+    this.notesOpen = false;
     this.error = "";
   }
 
@@ -131,13 +135,29 @@ export class AddonPage extends LitElement {
         ${
           addon.update
             ? html`<dt>${t("shell.addons.available")}</dt>
-                <dd><strong>${addon.update}</strong></dd>`
+                <dd><strong>${addon.update}</strong> ${this.renderNotesLink(addon)}</dd>`
             : nothing
         }
       </dl>
       ${addon.source === "catalog" ? this.renderChannel(addon) : nothing}
       ${addon.update ? this.renderUpdate(addon) : nothing}
     </voltgate-card>`;
+  }
+
+  /** „· Release-Hinweise“ wie bei der Karte „Update“ der Einstellungen, mit Dialog */
+  private renderNotesLink(addon: AddonInfo) {
+    if (!addon.updateNotes) return nothing;
+    const heading = t("shell.addons.notesOf", { name: t(addon.name), version: addon.update ?? "" });
+    return html`·
+      <voltgate-button variant="link" size="sm" @click=${() => (this.notesOpen = true)}
+        >${t("shell.addons.notes")}</voltgate-button
+      >
+      <voltgate-release-notes-dialog
+        ?open=${this.notesOpen}
+        heading=${heading}
+        .notes=${addon.updateNotes}
+        @voltgate-close=${() => (this.notesOpen = false)}
+      ></voltgate-release-notes-dialog>`;
   }
 
   private renderChannel(addon: AddonInfo) {

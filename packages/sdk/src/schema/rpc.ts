@@ -141,7 +141,8 @@ export const RPC_METHODS = {
     "core.location": {
       params: Empty,
       result: Location,
-      description: "Location and time zone from the system settings",
+      description:
+        'Location and time zone from the system settings; latitude and longitude only with permissions.location "read", otherwise null',
     },
     "history.query": {
       params: AddonHistoryQuery,

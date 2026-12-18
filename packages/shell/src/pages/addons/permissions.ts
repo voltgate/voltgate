@@ -8,22 +8,25 @@ export interface PermissionItem {
   text: string;
 }
 
-/** Berechtigungen, die eine Bestätigung brauchen oder Netzwerk nutzen, mit Icon */
+/**
+ * Berechtigungen mit Icon, in fester Reihenfolge; die Einträge des Katalogs kommen vom Core schon
+ * zusammengeführt (`permissions` und `extraPermissions`)
+ */
 export function permissionItems(addon: Pick<AddonInfo, "permissions">): PermissionItem[] {
-  const { network, history, upload } = addon.permissions;
-  const items: PermissionItem[] = [];
-  if (network?.length)
-    items.push({
+  const { network, location, history, upload } = addon.permissions;
+  const items: (PermissionItem | false)[] = [
+    !!network?.length && {
       icon: "globe",
       text: t("core.addon.permission.network", { hosts: network.join(", ") }),
-    });
-  if (history === "write") items.push({ icon: "chart", text: t("core.addon.permission.history") });
-  if (upload)
-    items.push({
+    },
+    location === "read" && { icon: "pin", text: t("core.addon.permission.location") },
+    history === "write" && { icon: "chart", text: t("core.addon.permission.history") },
+    !!upload && {
       icon: "upload",
       text: t("core.addon.permission.upload", { maxMb: upload.maxMb }),
-    });
-  return items;
+    },
+  ];
+  return items.filter((item): item is PermissionItem => item !== false);
 }
 
 /** Nur die Texte der Berechtigungen */

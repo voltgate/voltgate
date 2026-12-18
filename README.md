@@ -33,6 +33,11 @@ Nach dem ersten Anmelden unter **Haus → Standort** Zeitzone, Breite und Länge
 bestimmt die Tagesgrenzen von Historie, Tarifen und Plänen, Breite und Länge nutzen PV-Prognose und
 Sonnenzeiten.
 
+Für die Adresssuche fragt voltgate Nominatim (OpenStreetMap), die Karte lädt der Browser von
+`tile.openstreetmap.org`; gespeichert werden nur Breite, Länge und Zeitzone. Beides lässt sich in
+`/etc/voltgate/config.json` umstellen oder abschalten (`"geocodeUrl": ""`, `"tileUrl": ""`); welche
+Dienste außerhalb des Hauses voltgate nutzt, steht in [docs/architecture.md](docs/architecture.md).
+
 Updates installiert voltgate aus der Oberfläche (Einstellungen → Update), geprüft per
 Signatur und mit automatischem Rollback. Ablauf und Aufbau: [docs/architecture.md](docs/architecture.md).
 

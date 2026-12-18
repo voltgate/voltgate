@@ -132,6 +132,7 @@ export async function run(argv: string[], print: (line: string) => void): Promis
 
 function packed(result: Awaited<ReturnType<typeof packAddon>>): string {
   return [
+    ...result.warnings.map((warning) => `warning: ${warning}`),
     `packed ${result.zip}`,
     `sha256 ${result.sha256}`,
     "",

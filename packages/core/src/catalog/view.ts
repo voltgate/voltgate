@@ -17,6 +17,8 @@ export interface LoadedCatalog {
 export interface FoundEntry {
   catalog: CatalogRecord;
   entry: CatalogIndexEntry;
+  /** `generated` des Index, aus dem der Eintrag stammt */
+  generated: string;
 }
 
 /** Erster Treffer; ein bevorzugter Katalog (Herkunft eines installierten Addons) geht vor */
@@ -30,7 +32,7 @@ export function findEntry(
     : loaded;
   for (const { catalog, index } of ordered) {
     const entry = index.entries.find((e) => e.id === id);
-    if (entry) return { catalog, entry };
+    if (entry) return { catalog, entry, generated: index.generated };
   }
   return null;
 }
@@ -42,7 +44,7 @@ export function uniqueEntries(loaded: LoadedCatalog[]): FoundEntry[] {
     index.entries.flatMap((entry) => {
       if (seen.has(entry.id)) return [];
       seen.add(entry.id);
-      return [{ catalog, entry }];
+      return [{ catalog, entry, generated: index.generated }];
     }),
   );
 }

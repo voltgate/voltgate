@@ -1,7 +1,7 @@
 // Installationsplan: Tiefensuche vom gewünschten Addon über `dependencies`; der gewählte Kanal gilt
 // nur für dieses, Abhängigkeiten nehmen ihren installierten Kanal bzw. `stable`. Post-Order ergibt
 // die Reihenfolge „Abhängigkeiten zuerst“. Konflikte brechen mit `plan-conflict` ab.
-import { compareVersions, satisfies } from "@voltgate/sdk/internal";
+import { compareVersions, permissionsOf, satisfies } from "@voltgate/sdk/internal";
 import type { CatalogChannel, CatalogRelease, PlanStep } from "@voltgate/sdk/schema";
 import { AddonError } from "../addons/errors.js";
 import type { InstalledAddon } from "../addons/store.js";
@@ -112,7 +112,7 @@ function toStep(
     ...{ id: visit.id, version: release.version, previousVersion, channel },
     ...{ catalog: found.catalog.id, tier: tierOf(found), requiredBy: visit.requiredBy },
     action: previousVersion === null ? "install" : "update",
-    permissions: release.manifest.permissions,
+    permissions: permissionsOf(release.manifest),
     release,
   };
 }

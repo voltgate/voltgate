@@ -5,6 +5,7 @@ import type { Reason } from "../schema/control.js";
 import type { VoltgateEvent } from "../schema/events.js";
 import type { AddonHistoryQuery, HistorySeries } from "../schema/history.js";
 import type { SettingValues } from "../schema/settings-schema.js";
+import type { AddonPermissions } from "../schema/manifest.js";
 import type { Location } from "../schema/system-settings.js";
 import type { AddonContext, AddonEvents, AddonKv } from "../worker.js";
 import { FakeClock, flushPromises } from "./fake-clock.js";
@@ -15,6 +16,8 @@ export interface TestAddonOptions {
   clock?: Clock;
   settings?: SettingValues;
   location?: Location;
+  /** Berechtigungen wie im Manifest; ohne `location: "read"` sind Breite und Länge `null` */
+  permissions?: AddonPermissions;
   /** Antwort auf `history.query`; ohne leere Reihen */
   history?: (query: AddonHistoryQuery) => HistorySeries;
   /** Übersetzung; ohne `key` bzw. `key {"param":…}` */
@@ -35,6 +38,15 @@ export interface TestAddonContext extends AddonContext {
 
 export const NO_LOCATION: Location = { lat: null, lon: null, timezone: "Europe/Berlin" };
 
+/** Standort, wie ihn der Core einem Addon gibt: Koordinaten nur mit `permissions.location` */
+export function locationFor(
+  location: Location | undefined,
+  permissions: AddonPermissions | undefined,
+): Location {
+  const full = location ?? NO_LOCATION;
+  return permissions?.location === "read" ? full : { ...full, lat: null, lon: null };
+}
+
 export function createTestAddonContext(options: TestAddonOptions = {}): TestAddonContext {
   const clock = options.clock ?? new FakeClock();
   const { logger, lines } = createTestLogger();
@@ -47,7 +59,7 @@ export function createTestAddonContext(options: TestAddonOptions = {}): TestAddo
     ...{ kvData, lines, emitted: events.emitted, deliver: events.deliver, events: events.api },
     imported,
     onUpload: () => () => {},
-    location: async () => options.location ?? NO_LOCATION,
+    location: async () => locationFor(options.location, options.permissions),
     history: {
       query: async (query) => options.history?.(query) ?? emptySeries(query),
       import: async (batch) => imported.add(batch),

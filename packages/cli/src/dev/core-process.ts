@@ -15,7 +15,19 @@ export interface DevCoreSettings {
   startTime?: string;
   /** mDNS-Treffer aus einer JSON-Datei `{ services: [...] }` statt aus dem Netz */
   mdnsFile?: string;
+  /** Ohne Internet: kein Katalog, keine Releases, keine Adresssuche und keine Karte (Tests) */
+  offline?: boolean;
 }
+
+/**
+ * Geschlossener Port auf dem eigenen Rechner: Katalog und Releases scheitern sofort, ohne dass das
+ * Internet gefragt wird (`catalogUrl`/`releaseUrl` kennen kein „leer = aus“); Suche und Karte sind aus.
+ */
+const OFFLINE_BASE = "http://127.0.0.1:9";
+export const OFFLINE_CONFIG = {
+  ...{ catalogUrl: `${OFFLINE_BASE}/index.json`, releaseUrl: `${OFFLINE_BASE}/releases` },
+  ...{ geocodeUrl: "", tileUrl: "" },
+};
 
 export interface CoreProcessOptions extends DevCoreSettings {
   /** 0: freier Port */
@@ -50,11 +62,13 @@ export async function startCoreProcess(opts: CoreProcessOptions): Promise<CorePr
 }
 
 /** Nur gesetzte Werte; `mdnsFile` absolut, weil der Core Pfade relativ zu config.json auflöst */
-export function devSettings(opts: DevCoreSettings): DevCoreSettings {
+/** Felder der config.json aus den Einstellungen; nur gesetzte */
+export function devSettings(opts: DevCoreSettings): Record<string, unknown> {
   return {
     ...(opts.timeScale !== undefined && { timeScale: opts.timeScale }),
     ...(opts.startTime !== undefined && { startTime: opts.startTime }),
     ...(opts.mdnsFile !== undefined && { mdnsFile: resolve(opts.mdnsFile) }),
+    ...(opts.offline && OFFLINE_CONFIG),
   };
 }
 

@@ -12,6 +12,7 @@ import {
   REQUIRED_ADDONS,
   RETIRED_ADDONS,
 } from "@voltgate/sdk/internal";
+import type { AddonUpdate } from "../catalog/status.js";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { EventHub } from "../server/events.js";
@@ -37,7 +38,7 @@ export interface AddonManagerParts {
 export class AddonManager {
   private readonly removeChecks: ((id: string) => void)[] = [];
   private readonly changeListeners: (() => void)[] = [];
-  private updateLookup: (addon: InstalledAddon) => string | null = () => null;
+  private updateLookup: (addon: InstalledAddon) => AddonUpdate | null = () => null;
 
   constructor(private readonly parts: AddonManagerParts) {}
 
@@ -51,8 +52,8 @@ export class AddonManager {
     this.changeListeners.push(listener);
   }
 
-  /** Liefert die Version eines verfügbaren Updates (Marketplace, aus dem Cache der Kataloge) */
-  setUpdateLookup(lookup: (addon: InstalledAddon) => string | null): void {
+  /** Liefert Version und Hinweise eines verfügbaren Updates (Marketplace, aus dem Cache der Kataloge) */
+  setUpdateLookup(lookup: (addon: InstalledAddon) => AddonUpdate | null): void {
     this.updateLookup = lookup;
   }
 
@@ -236,12 +237,14 @@ export class AddonManager {
   }
 
   private toInfo(addon: InstalledAddon): AddonInfo {
+    const update = this.updateLookup(addon);
     return {
       ...manifestInfo(addon.manifest),
       tier: addon.tier,
       source: addon.source,
       channel: addon.channel,
-      update: this.updateLookup(addon),
+      update: update?.version ?? null,
+      updateNotes: update?.notes ?? null,
       enabled: addon.enabled,
       installedAt: addon.installedAt,
       confirmRequired: needsConfirm(addon),

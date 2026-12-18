@@ -14,9 +14,12 @@ export const DESCRIPTIONS = {
     "engines.voltgate": "Bereich der Plattform-API, z. B. `^1.0.0-beta.14`; sonst `incompatible`",
     categories: "Art des Addons, bestimmt Filter und erlaubte Berechtigungen im Katalog",
     dependencies: "Andere Addons mit Versionsbereich; werden mitinstalliert und zuerst gestartet",
-    permissions: "Zur Transparenz angezeigt; keine Sandbox (siehe Vertrauensmodell)",
+    permissions:
+      "`network` ist nur eine Angabe; `history`, `upload` und `location` setzt der Core durch (keine Sandbox, siehe Vertrauensmodell)",
     "permissions.network": "Ziele im Netz, z. B. `lan` oder `api.forecast.solar`",
     "permissions.history": "Schreibt in die Historie; Bestätigung beim Aktivieren",
+    "permissions.location":
+      "Liest Breite und Länge des Hauses über `ctx.location()` (ohne: `null`, die Zeitzone immer); ohne Bestätigung",
     "permissions.upload": "Nimmt Dateien über `POST /api/v1/addons/<id>/uploads` an",
     "permissions.upload.maxMb": "Größte Datei in MB",
     runtime: "`worker` (Standard) oder `process` für einen Sidecar",

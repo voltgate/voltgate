@@ -50,6 +50,8 @@ export const AddonInfo = Type.Object({
   channel: Type.Union([Type.String(), Type.Null()]),
   /** Neuere kompatible Version im Kanal des Addons (aus den Katalogen), sonst `null` */
   update: Type.Union([Type.String(), Type.Null()]),
+  /** Release-Hinweise zu `update` aus dem Katalog, sonst `null` */
+  updateNotes: Type.Union([Type.String(), Type.Null()]),
   enabled: Type.Boolean(),
   installedAt: Type.Number(),
   runtime: Type.Union([Type.Literal("worker"), Type.Literal("process"), Type.Literal("none")]),

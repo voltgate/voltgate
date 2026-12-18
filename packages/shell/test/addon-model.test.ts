@@ -1,4 +1,4 @@
-import type { AddonInfo, AddonTier } from "@voltgate/sdk/schema";
+import type { AddonInfo, AddonTier, MarketplaceEntry } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import {
   categoryIcon,
@@ -6,6 +6,7 @@ import {
   deviceCounts,
   groupAddons,
   originOf,
+  recommendations,
   updatesOf,
 } from "../src/pages/addons/addon-model.js";
 
@@ -76,5 +77,51 @@ describe("Modell der Seite Addons", () => {
     ]);
     const updates = updatesOf([addon("a", ["device"], "1.1.0"), addon("b", ["device"])]);
     expect(updates.map((a) => a.id)).toEqual(["a"]);
+  });
+});
+
+describe("Empfehlung „Passt zu deinem Haus“", () => {
+  const entry = (id: string, change: Partial<MarketplaceEntry> = {}) =>
+    ({
+      id,
+      catalog: "voltgate",
+      status: "available",
+      permissions: { location: "read" },
+      ...change,
+    }) as MarketplaceEntry;
+  const offer = (addon: string, provides: string[]) => ({ addon, provides });
+  const offers = [
+    offer("open-meteo", ["weather@1"]),
+    offer("forecast", ["forecast.pv@1"]),
+    offer("tibber", ["tariff.prices@1"]),
+  ];
+  const ids = (list: MarketplaceEntry[]) => list.map((e) => e.id);
+
+  it("empfiehlt höchstens ein Addon und nur mit Standort", () => {
+    const entries = [entry("open-meteo"), entry("forecast")];
+    expect(ids(recommendations(entries, offers, [], true))).toEqual(["forecast"]);
+    expect(recommendations(entries, offers, [], false)).toEqual([]);
+  });
+
+  it("lässt eine schon installierte Capability aus", () => {
+    const installed = [{ provides: ["weather@1"] }];
+    expect(ids(recommendations([entry("open-meteo")], offers, installed, true))).toEqual([]);
+  });
+
+  it("empfiehlt nie einen Tarif", () => {
+    expect(recommendations([entry("tibber")], offers, [], true)).toEqual([]);
+  });
+
+  it("nimmt den offiziellen Katalog vor einem fremden, dann nach Name", () => {
+    const entries = [entry("forecast", { catalog: "community" }), entry("open-meteo")];
+    expect(ids(recommendations(entries, offers, [], true))).toEqual(["open-meteo"]);
+  });
+
+  it("nur verfügbare Addons mit „Standort lesen“", () => {
+    const entries = [
+      entry("open-meteo", { status: "installed" }),
+      entry("forecast", { permissions: {} }),
+    ];
+    expect(recommendations(entries, offers, [], true)).toEqual([]);
   });
 });

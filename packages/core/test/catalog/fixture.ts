@@ -9,6 +9,7 @@ import {
 } from "../../../../e2e/helpers/fake-catalog.mjs";
 
 export {
+  addonZip,
   builtAddonZip,
   manifestOf,
   TEST_CATALOG_KEY as CATALOG_KEY,

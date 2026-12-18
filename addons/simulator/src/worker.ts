@@ -1,5 +1,6 @@
-// Simulator: virtuelle Anlage aus Netz, PV, Batterie, Wallbox, Steckdosen und Haus. Die Zeit (auch der
-// Zeitraffer) kommt ausschließlich von der Core-Uhr `ctx.clock`.
+// Simulator: virtuelle Anlage aus Netz, PV, Batterie, Wallbox, Steckdosen und Haus, dazu Tarif,
+// PV-Prognose und Wetter. Die Zeit (auch der Zeitraffer) kommt ausschließlich von der Core-Uhr
+// `ctx.clock`.
 import {
   defineAddon,
   HttpError,
@@ -13,6 +14,7 @@ import type { Weather } from "./profiles.js";
 import { FAULTS, Simulation, type Fault } from "./simulation.js";
 import { simForecast } from "./forecast.js";
 import { simTariff } from "./tariff.js";
+import { simWeather } from "./weather.js";
 
 let simulation: Simulation | null = null;
 
@@ -54,6 +56,7 @@ export default defineAddon({
     ...deviceTypes(current),
     "sim-tariff": simTariff,
     "sim-forecast": simForecast(current),
+    "sim-weather": simWeather(current),
   },
   routes: {
     // Schaltung am Gerät (Handschaltung), nur mit `manual` in der Config

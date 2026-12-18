@@ -247,4 +247,13 @@ describe("Geräte-API (Assets)", () => {
       expect.objectContaining({ device: "tarif", function: "service", capability: null }),
     ]);
   });
+
+  it("eine Verbindung nur mit weather@1 bekommt ein Dienst-Gerät", async () => {
+    const { api, core: c } = await adminCore();
+    const weather = await api("POST", "/api/v1/devices", sim("sim-weather", "Wetter"));
+    expect(weather.statusCode, weather.body).toBe(201);
+    c.ctx.assets.ensureServiceAssets();
+    const assets = (await api("GET", "/api/v1/assets")).json<{ assets: Asset[] }>().assets;
+    expect(assets).toEqual([expect.objectContaining({ device: "wetter", function: "service" })]);
+  });
 });

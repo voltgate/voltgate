@@ -195,9 +195,13 @@ function numberError(
   return null;
 }
 
+/**
+ * Auf dem Raster von `step`. Die Toleranz wächst mit dem Verhältnis, weil Gleitkommafehler bei z. B.
+ * 180 / 0.00001 über 1e-9 liegen; 1e-12 des Verhältnisses bleibt weit unter einem halben Schritt.
+ */
 function onStep(offset: number, step: number): boolean {
   const ratio = offset / step;
-  return Math.abs(ratio - Math.round(ratio)) < 1e-9;
+  return Math.abs(ratio - Math.round(ratio)) < Math.max(1e-9, Math.abs(ratio) * 1e-12);
 }
 
 export function hostError(value: SettingValue): FieldError | null {

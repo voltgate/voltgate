@@ -1,7 +1,7 @@
 // Installation nach Plan: erst alle Pakete laden und prüfen (URL nur aus dem Index, Limit, sha256,
 // id und Version), dann installieren; neue Addons danach der Reihe nach aktivieren. Scheitert die
 // Installation, werden die frisch installierten wieder entfernt (alles oder nichts).
-import { errorMessage } from "@voltgate/sdk/internal";
+import { errorMessage, samePermissions } from "@voltgate/sdk/internal";
 import { fetchBytes, verifySha256 } from "@voltgate/sdk/internal/node";
 import type { AddonInfo, AddonPermissions } from "@voltgate/sdk/schema";
 import { assertEngine } from "../addons/dependencies.js";
@@ -94,13 +94,24 @@ function installOptions(step: ResolvedStep) {
   return { source: "catalog" as const, tier, channel, catalog, enabled: false };
 }
 
+/** Id, Version und Berechtigungen des Pakets müssen zum Index passen */
 function assertMatches(step: ResolvedStep, pkg: AddonPackage): void {
   const { id, version } = pkg.manifest;
-  if (id === step.id && version === step.version) return;
+  if (id === step.id && version === step.version) return assertSamePermissions(step, pkg);
   throw new AddonError(
     "package-mismatch",
     `Package from the catalog is ${id} ${version}, expected ${step.id} ${step.version}`,
     { id: step.id, expected: step.version, actual: `${id} ${version}` },
+  );
+}
+
+/** Der Katalog darf keine Berechtigung des Pakets verschweigen (Dialog und Bestätigung hängen daran) */
+function assertSamePermissions(step: ResolvedStep, pkg: AddonPackage): void {
+  if (samePermissions(pkg.manifest.permissions ?? {}, step.permissions)) return;
+  throw new AddonError(
+    "package-mismatch",
+    `Permissions of ${step.id} ${step.version} differ from the catalog`,
+    { id: step.id, expected: step.permissions, actual: pkg.manifest.permissions ?? {} },
   );
 }
 

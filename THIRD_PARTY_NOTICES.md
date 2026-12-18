@@ -131,8 +131,23 @@ Weitere Quellen ohne übernommenen Code:
   hat das minisign-Tool erzeugt
 - **Node.js release-keys**, github.com/nodejs/release-keys: Keyring
   `packaging/node-keys/pubring.kbx` zum Prüfen von `SHASUMS256.txt.sig`
+- **NOAA Solar Calculator** (Global Monitoring Laboratory, gml.noaa.gov/grad/solcalc/), gemeinfrei
+  als Werk der US-Regierung: Formeln für Sonnenauf- und -untergang in `packages/sdk/src/sun.ts`
+
 - Werkzeuge nur zum Bauen, nicht Teil der Auslieferung: nfpm (goreleaser/nfpm, MIT) und minisign
   (Docker-Image jedisct1/minisign, ISC)
 
 Die Vorlagen der Geräte-Addons (Shelly, Tapo, go-e, LG ESS, Tibber) stehen in
 `THIRD_PARTY_NOTICES.md` des Repos `voltgate-addons`.
+
+## Daten und Dienste
+
+- **tz database** (IANA, `zone.tab`), gemeinfrei: Ländercodes, Koordinaten und Zonen in
+  `packages/shell/src/pages/house/zones.ts`, erzeugt mit `scripts/gen-zones.mjs`
+- **OpenStreetMap**: Kartenkacheln unter Haus › Standort (Standard `tileUrl`), Kartendaten
+  © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL), siehe
+  openstreetmap.org/copyright; die Karte zeigt die Attribution immer an. Es werden keine Daten
+  gespeichert oder weitergegeben.
+- **Nominatim** (nominatim.openstreetmap.org, Standard `geocodeUrl`): Adresssuche über den Core nach
+  der Nutzungsrichtlinie (eigener User-Agent, höchstens eine Anfrage je Sekunde, Cache, keine
+  Autovervollständigung); Ergebnisse © OpenStreetMap-Mitwirkende (ODbL)

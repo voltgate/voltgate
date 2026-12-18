@@ -12,6 +12,7 @@ import {
 import type { AddonManifest, DeviceTypeDef } from "../schema/manifest.js";
 import { flattenMessages, type Messages } from "./i18n.js";
 import { REQUIRED_LOCALES } from "./package-files.js";
+import { splitPermissions } from "./permissions.js";
 
 /** Gerätetyp ohne Namen in einer Sprache (Befund `W102` im Katalog) */
 export interface MissingDeviceText {
@@ -43,12 +44,14 @@ export function catalogExcerpt(
 type CatalogBase = Omit<CatalogManifest, "texts" | "devices" | "discovery">;
 
 function manifestFields(manifest: AddonManifest): CatalogBase {
+  const { permissions, extraPermissions } = splitPermissions(manifest.permissions ?? {});
   return {
     name: manifest.name,
     description: manifest.description,
     categories: manifest.categories,
     dependencies: manifest.dependencies ?? {},
-    permissions: manifest.permissions ?? {},
+    permissions,
+    ...(Object.keys(extraPermissions).length > 0 ? { extraPermissions } : {}),
     engines: { voltgate: manifest.engines.voltgate },
     locales: manifest.locales ?? [],
   };

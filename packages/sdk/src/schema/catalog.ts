@@ -7,7 +7,7 @@ import { CapabilityId } from "./capabilities.js";
 import {
   AddonCategory,
   AddonId,
-  AddonPermissions,
+  BASE_PERMISSION_FIELDS,
   DEVICE_TYPE_PATTERN,
   MAX_DEVICE_PROVIDES,
   MAX_DEVICE_TYPES,
@@ -73,12 +73,31 @@ export const CatalogDiscovery = Type.Object({
 });
 export type CatalogDiscovery = Static<typeof CatalogDiscovery>;
 
+/**
+ * Berechtigungen, die Core 0.8.0 kannte; geschlossen wie damals, damit ältere Cores den Index lesen.
+ * Neue Berechtigungen kommen nie hierher, sondern nach `extraPermissions`.
+ */
+export const CatalogBasePermissions = Type.Object(BASE_PERMISSION_FIELDS, {
+  additionalProperties: false,
+});
+export type CatalogBasePermissions = Static<typeof CatalogBasePermissions>;
+
+/**
+ * Berechtigungen ab Plattform-API `beta.36` (offen, auch für künftige Berechtigungen);
+ * `permissionsOf` führt sie mit `permissions` zusammen
+ */
+export const CatalogExtraPermissions = Type.Object({
+  location: Type.Optional(Type.Literal("read")),
+});
+export type CatalogExtraPermissions = Static<typeof CatalogExtraPermissions>;
+
 export const CatalogManifest = Type.Object({
   name: I18nKey,
   description: I18nKey,
   categories: Type.Array(AddonCategory),
   dependencies: Type.Record(AddonId, Type.String({ maxLength: 100 })),
-  permissions: AddonPermissions,
+  permissions: CatalogBasePermissions,
+  extraPermissions: Type.Optional(CatalogExtraPermissions),
   engines: Type.Object({ voltgate: Type.String({ maxLength: 100 }) }),
   /** Sprachen eines Sprachpakets (`locales` im Manifest) */
   locales: Type.Array(Type.String({ maxLength: 10 }), { maxItems: 50 }),
@@ -88,12 +107,22 @@ export const CatalogManifest = Type.Object({
 });
 export type CatalogManifest = Static<typeof CatalogManifest>;
 
+/** Höchstlänge der Release-Hinweise im Index (Abschnitt aus RELEASES.md) */
+export const CATALOG_NOTES_MAX = 4000;
+/** Kalendertag `YYYY-MM-DD` */
+export const DATE_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
+
+// `published`, `notes` und `added` ab 1.0.0-beta.39; optional, ältere Cores lesen sie nicht (→ ADR-011)
 export const CatalogRelease = Type.Object({
   version: Type.String({ pattern: VERSION }),
   /** Unveränderliches Release-Asset (ZIP) */
   url: Type.String({ pattern: "^https?://", maxLength: 1000 }),
   sha256: Type.String({ pattern: SHA256_HEX_PATTERN }),
   manifest: CatalogManifest,
+  /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
+  published: Type.Optional(Type.String({ pattern: DATE_PATTERN })),
+  /** Release-Hinweise als Klartext (Abschnitt der Version in RELEASES.md) */
+  notes: Type.Optional(Type.String({ maxLength: CATALOG_NOTES_MAX })),
 });
 export type CatalogRelease = Static<typeof CatalogRelease>;
 
@@ -102,6 +131,8 @@ export const CatalogIndexEntry = Type.Object({
   tier: CatalogEntryTier,
   homepage: Type.String({ maxLength: 1000 }),
   license: Type.String({ maxLength: 100 }),
+  /** Tag der Aufnahme in den Katalog; daraus „neu“ im Marketplace */
+  added: Type.Optional(Type.String({ pattern: DATE_PATTERN })),
   channels: Type.Object({
     stable: Type.Optional(CatalogRelease),
     beta: Type.Optional(CatalogRelease),

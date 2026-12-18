@@ -16,5 +16,8 @@ describe("assetIcon", () => {
     expect(icon("consumer", ["charger@1"])).toBe("car");
     expect(icon("measurement")).toBe("gauge");
     expect(icon("service")).toBe("tag");
+    expect(icon("service", ["tariff.prices@1"])).toBe("tag");
+    expect(icon("service", ["weather@1"])).toBe("cloud");
+    expect(icon("service", ["forecast.pv@1"])).toBe("cloudsun");
   });
 });

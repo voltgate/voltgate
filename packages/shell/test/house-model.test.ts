@@ -1,4 +1,4 @@
-import type { Asset, Circuit, LiveNode, Room, SiteNode } from "@voltgate/sdk/schema";
+import type { AddonInfo, Asset, Circuit, LiveNode, Room, SiteNode } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import de from "../i18n/de.json" with { type: "json" };
 import {
@@ -6,6 +6,7 @@ import {
   floorLabel,
   floorsTopDown,
   limitText,
+  locationUsers,
   roomTiles,
   suggestedTimezone,
   timezoneLabel,
@@ -152,5 +153,34 @@ describe("Elektrik", () => {
     expect(limitText({ maxCurrent: 16, maxPower: null }, t, "de")).toBe("16 A je Phase");
     expect(limitText({ maxPower: 11_000 }, t, "de")).toBe("11,0 kW");
     expect(limitText({}, t, "de")).toBe("ohne Grenze");
+  });
+});
+
+describe("locationUsers", () => {
+  const addon = (id: string, location: boolean, enabled = true) =>
+    ({
+      ...{ id, name: `${id}.name`, enabled, categories: ["device"] },
+      permissions: location ? { location: "read" } : {},
+    }) as AddonInfo;
+  const weather = { provides: ["weather@1"] };
+  const pv = { provides: ["forecast.pv@1"] };
+
+  it("nur Addons mit permissions.location, aktiv und inaktiv", () => {
+    const users = locationUsers(
+      [addon("forecast-solar", true), addon("notify", false), addon("hello", true, false)],
+      [pv],
+      [],
+    );
+    expect(users.addons).toEqual([
+      { id: "forecast-solar", name: "forecast-solar.name", enabled: true, categories: ["device"] },
+      { id: "hello", name: "hello.name", enabled: false, categories: ["device"] },
+    ]);
+    expect(users.weatherOffer).toBe(false);
+  });
+
+  it("Wetter-Angebot nur, wenn kein installiertes Addon Wetter liefert", () => {
+    expect(locationUsers([], [pv], [weather]).weatherOffer).toBe(true);
+    expect(locationUsers([], [weather], [weather]).weatherOffer).toBe(false);
+    expect(locationUsers([], [], [pv]).weatherOffer).toBe(false);
   });
 });

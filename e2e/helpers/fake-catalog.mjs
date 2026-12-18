@@ -98,10 +98,18 @@ function packageOf(r) {
   return { zip, files, manifest };
 }
 
-function releaseOf(pkg, url) {
+/**
+ * Release im Index; `r.excerpt` überschreibt Felder des Auszugs (z. B. verschwiegene Berechtigungen),
+ * `r.published`/`r.notes` kommen wie aus RELEASES.md dazu
+ */
+function releaseOf(r, pkg, url) {
   const { manifest } = catalogExcerpt(pkg.manifest, pkg.files);
   const sha256 = createHash("sha256").update(pkg.zip).digest("hex");
-  return { version: pkg.manifest.version, url, sha256, manifest };
+  return {
+    ...{ version: pkg.manifest.version, url, sha256, manifest: { ...manifest, ...r.excerpt } },
+    ...(r.published !== undefined && { published: r.published }),
+    ...(r.notes !== undefined && { notes: r.notes }),
+  };
 }
 
 /**
@@ -122,7 +130,8 @@ export function catalogFiles(base, releases, secretKey) {
       ...{ id, tier: r.tier ?? "official", homepage: "https://example.org" },
       ...{ license, channels: {} },
     };
-    entry.channels[r.channel ?? "stable"] = releaseOf(pkg, url);
+    entry.channels[r.channel ?? "stable"] = releaseOf(r, pkg, url);
+    if (r.added !== undefined) entry.added = r.added;
     entries.set(id, entry);
   }
   const index = strToU8(

@@ -8,6 +8,14 @@ import Type, { type Static } from "typebox";
 export const DEFAULT_CONFIG_PATH = "/etc/voltgate/config.json";
 
 const Url = Type.String({ pattern: "^https?://" });
+/** Leer schaltet den Dienst ab */
+const OptionalUrl = Type.Union([Url, Type.Literal("")]);
+
+/** Adresssuche (Nominatim) über den Core, → ADR-034 */
+export const DEFAULT_GEOCODE_URL = "https://nominatim.openstreetmap.org";
+/** Kartenkacheln, die der Browser lädt; `{z}`, `{x}` und `{y}` sind Pflicht */
+export const DEFAULT_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_PLACEHOLDERS = ["{z}", "{x}", "{y}"];
 
 /** Inhalt der Datei; alle Felder optional */
 export const ConfigFile = Type.Object(
@@ -22,6 +30,10 @@ export const ConfigFile = Type.Object(
     catalogUrl: Type.Optional(Url),
     /** minisign-Public-Key des offiziellen Katalogs statt OFFICIAL_CATALOG_KEY (Tests, lokaler Katalog) */
     catalogKey: Type.Optional(Type.String({ minLength: 1 })),
+    /** Basis der Adresssuche (Nominatim-API); leer = keine Suche */
+    geocodeUrl: Type.Optional(OptionalUrl),
+    /** Vorlage der Kartenkacheln mit `{z}`, `{x}`, `{y}`; leer = keine Karte */
+    tileUrl: Type.Optional(OptionalUrl),
     timeScale: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 10_000 })),
     /** Startzeit der Uhr (ISO 8601), nur außerhalb von Produktion; für Simulator und Tests */
     startTime: Type.Optional(Type.String({ format: "date-time" })),
@@ -45,6 +57,10 @@ export interface CoreConfig {
   releaseKey?: string;
   catalogUrl?: string;
   catalogKey?: string;
+  /** Leer = keine Adresssuche */
+  geocodeUrl: string;
+  /** Leer = keine Karte */
+  tileUrl: string;
   timeScale?: number;
   startTime?: string;
   logLevel: "info" | "debug";
@@ -96,6 +112,8 @@ export function withDefaults(file: ConfigFile, baseDir: string): CoreConfig {
     },
     ...{ releaseUrl: file.releaseUrl, releaseKey: file.releaseKey },
     ...{ catalogUrl: file.catalogUrl, catalogKey: file.catalogKey },
+    geocodeUrl: file.geocodeUrl ?? DEFAULT_GEOCODE_URL,
+    tileUrl: file.tileUrl ?? DEFAULT_TILE_URL,
     ...{ timeScale: file.timeScale, startTime: file.startTime },
     logLevel: file.logLevel ?? "info",
     ...pathDefaults(file, baseDir),
@@ -118,6 +136,10 @@ function checkConfig(value: unknown, path: string): asserts value is ConfigFile 
   const issues = schemaIssues(ConfigFile, value);
   if (issues.length > 0) {
     throw new ConfigError(`Konfiguration ${path} ungültig: ${formatIssues(issues)}`);
+  }
+  const { tileUrl } = value as ConfigFile;
+  if (tileUrl && !TILE_PLACEHOLDERS.every((part) => tileUrl.includes(part))) {
+    throw new ConfigError(`Konfiguration ${path} ungültig: tileUrl braucht {z}, {x} und {y}`);
   }
 }
 

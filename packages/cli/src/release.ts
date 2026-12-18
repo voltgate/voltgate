@@ -1,13 +1,14 @@
 // `voltgate-addon release`: alle Addons eines Ordners, deren Version noch nicht im Katalog steht, packen
 // und ihren Eintrag `addons/<id>.yaml` im Katalog-Repo schreiben bzw. ergänzen (Vorabversionen im Kanal
-// `beta`, sonst `stable`). Hochladen der ZIPs als Release-Assets `<id>-v<version>` und der Commit im
+// `beta`, sonst `stable`). Ein neuer Eintrag bekommt `added` (Datum des Release, sonst heute); ein
+// vorhandenes `added` bleibt. Hochladen der ZIPs als Release-Assets `<id>-v<version>` und der Commit im
 // Katalog-Repo bleiben beim Aufrufer.
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
 import { readManifest } from "./build.js";
-import { packAddon, type CatalogEntry } from "./pack.js";
+import { packAddon, type CatalogEntry, type CatalogRelease } from "./pack.js";
 
 export interface ReleaseOptions {
   /** Ordner mit einem Unterordner je Addon (z. B. `addons/`) */
@@ -38,6 +39,8 @@ export interface ReleaseResult {
   zip?: string;
   /** Tag des Releases, unter dem die ZIP hochgeladen wird */
   tag: string;
+  /** Hinweise beim Packen, z. B. fehlender Abschnitt in RELEASES.md */
+  warnings: string[];
 }
 
 export async function releaseAddons(options: ReleaseOptions): Promise<ReleaseResult[]> {
@@ -70,16 +73,37 @@ async function releaseOne(dir: string, options: ReleaseOptions): Promise<Release
   const tag = `${id}-v${version}`;
   const file = join(options.catalog, "addons", `${id}.yaml`);
   const entry = await existingEntry(file);
-  if (entry?.channels[channel]?.version === version) return { id, version, channel, tag };
+  if (entry?.channels[channel]?.version === version) {
+    return { id, version, channel, tag, warnings: [] };
+  }
   const base = entry ?? newEntry(id, options);
   const packed = await packAddon({
     ...{ dir, out: options.out, homepage: base.homepage },
     url: `${options.baseUrl}/${tag}/${id}-${version}.zip`,
     ...(options.license && { license: options.license }),
   });
-  const channels = { ...base.channels, [channel]: packed.entry.channels[channel] };
-  await writeFile(file, stringify({ ...base, license, channels }));
-  return { id, version, channel, tag, zip: packed.zip };
+  const release = packed.entry.channels[channel];
+  await writeFile(file, stringify(updatedEntry(base, entry === null, license, channel, release)));
+  return { id, version, channel, tag, zip: packed.zip, warnings: packed.warnings };
+}
+
+/** Neuer Kanal im Eintrag; `added` nur bei einem neuen Eintrag, ein vorhandenes bleibt */
+function updatedEntry(
+  base: CatalogEntry,
+  isNew: boolean,
+  license: string,
+  channel: "stable" | "beta",
+  release: CatalogRelease | undefined,
+) {
+  const added = base.added ?? (isNew ? (release?.published ?? today()) : undefined);
+  const { channels: previous, ...rest } = base;
+  const channels = { ...previous, [channel]: release };
+  return { ...rest, license, ...(added && { added }), channels };
+}
+
+/** Heutiges Datum (`YYYY-MM-DD`, UTC) für `added` ohne Datum in RELEASES.md */
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 async function existingEntry(file: string): Promise<CatalogEntry | null> {
@@ -95,11 +119,12 @@ function newEntry(id: string, options: ReleaseOptions): CatalogEntry {
 
 /** Zeilen für die Konsole: gebaute Addons mit dem Befehl zum Hochladen, unveränderte mit `=` */
 export function describeReleases(results: ReleaseResult[], catalog: string): string {
-  const lines = results.map((r) =>
+  const lines = results.flatMap((r) => [
     r.zip
       ? `+ ${r.id} ${r.version} (${r.channel}): gh release create ${r.tag} ${r.zip} --latest=false`
       : `= ${r.id} ${r.version} (${r.channel})`,
-  );
+    ...r.warnings.map((warning) => `  warning: ${warning}`),
+  ]);
   const built = results.some((r) => r.zip);
   if (built) lines.push("", `Then check ${catalog}/addons (npm run check) and commit.`);
   return lines.join("\n");

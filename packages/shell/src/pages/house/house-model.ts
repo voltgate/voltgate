@@ -1,8 +1,20 @@
 // Reine Hilfen der Seite „Haus“: Namen der Etagen, Etagen von oben nach unten, Raumkacheln mit
 // Gerätezahl und Leistung, Beschriftung der Zeitzonen, Stromkreise verschachtelt, der Baum der
 // Regelung in Zeilen und der Text einer Grenze
-import type { Asset, Circuit, Floor, LiveNode, Room, SiteNode } from "@voltgate/sdk/schema";
+import type {
+  AddonCategory,
+  AddonInfo,
+  Asset,
+  Circuit,
+  DeviceTypeInfo,
+  Floor,
+  LiveNode,
+  MarketplaceDeviceType,
+  Room,
+  SiteNode,
+} from "@voltgate/sdk/schema";
 import { formatValue } from "@voltgate/ui";
+import { ZONES } from "./zones.js";
 
 import type { Translate } from "../../i18n.js";
 
@@ -96,6 +108,100 @@ export function timezoneOptions(current: string): string[] {
  */
 export function suggestedTimezone(stored: string, browser: string): string {
   return ["UTC", "Etc/UTC", "Etc/GMT"].includes(stored) && browser ? browser : stored;
+}
+
+/** Breite bzw. Länge als Text mit Himmelsrichtung, fünf Stellen: `47,98731° N` */
+export function coordinateText(
+  value: number,
+  axis: "lat" | "lon",
+  locale: string,
+  t: Translate,
+): string {
+  const digits = { minimumFractionDigits: 5, maximumFractionDigits: 5 };
+  const number = new Intl.NumberFormat(locale, digits).format(Math.abs(value));
+  const side = axis === "lat" ? (value < 0 ? "s" : "n") : value < 0 ? "w" : "e";
+  return `${number}° ${t(`shell.house.location.hemisphere.${side}`)}`;
+}
+
+/**
+ * Länder, deren Zonen in der Fläche liegen: Dort gilt die nächstgelegene Zone. Sonst gilt die erste
+ * Zone aus `zone.tab` (Hauptzone), damit Freiburg nicht `Europe/Busingen` bekommt.
+ */
+export const MULTI_ZONE_COUNTRIES: ReadonlySet<string> = new Set([
+  ...["us", "ca", "ru", "au", "br", "mx", "ar", "cl", "id", "kz", "mn", "cd", "ec", "pt"],
+  ...["es", "cn", "ua", "uz", "my", "ps", "gl", "nz", "fm", "ki", "pf", "pg", "mh", "um", "aq"],
+]);
+
+/**
+ * Zeitzone für einen Treffer der Adresssuche: Kandidaten sind die Zonen des Landes, die der Browser
+ * kennt (auch unter altem Namen, z. B. `Europe/Kiev`); ohne Kandidaten `null`.
+ */
+export function zoneFor(
+  countryCode: string | null,
+  lat: number,
+  lon: number,
+  supported: ReadonlySet<string>,
+): string | null {
+  const zones = ZONES[countryCode?.toLowerCase() ?? ""] ?? [];
+  const candidates = zones.flatMap(([zLat, zLon, zone]) => {
+    const known = knownZone(zone, supported);
+    return known ? [{ known, distance: greatCircle(lat, lon, zLat, zLon) }] : [];
+  });
+  if (!MULTI_ZONE_COUNTRIES.has(countryCode?.toLowerCase() ?? "")) {
+    return candidates[0]?.known ?? null;
+  }
+  candidates.sort((a, b) => a.distance - b.distance);
+  return candidates[0]?.known ?? null;
+}
+
+/** Name der Zone, wie ihn der Browser führt; unbekannte Zonen wirft `Intl` als RangeError */
+function knownZone(zone: string, supported: ReadonlySet<string>): string | null {
+  if (supported.has(zone)) return zone;
+  try {
+    const canonical = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+    return supported.has(canonical) ? canonical : null;
+  } catch (err) {
+    if (err instanceof RangeError) return null;
+    throw err;
+  }
+}
+
+/** Großkreis-Abstand (Haversine) in Radiant; genügt zum Vergleichen */
+function greatCircle(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+export interface LocationUser {
+  id: string;
+  name: string;
+  enabled: boolean;
+  categories: AddonCategory[];
+}
+
+export interface LocationUsers {
+  /** Installierte Addons mit `permissions.location: "read"` */
+  addons: LocationUser[];
+  /** Kein installiertes Addon liefert Wetter, ein Katalog bietet eines an */
+  weatherOffer: boolean;
+}
+
+/** Karte „Wer nutzt den Standort?“ aus Addons, Gerätetypen und Angeboten der Kataloge */
+export function locationUsers(
+  addons: readonly AddonInfo[],
+  installedTypes: readonly Pick<DeviceTypeInfo, "provides">[],
+  offers: readonly Pick<MarketplaceDeviceType, "provides">[],
+): LocationUsers {
+  const users = addons
+    .filter((addon) => addon.permissions.location === "read")
+    .map(({ id, name, enabled, categories }) => ({ id, name, enabled, categories }));
+  const weather = (types: readonly Pick<DeviceTypeInfo, "provides">[]) =>
+    types.some((type) => type.provides.includes("weather@1"));
+  return { addons: users, weatherOffer: !weather(installedTypes) && weather(offers) };
 }
 
 export interface CircuitRow {

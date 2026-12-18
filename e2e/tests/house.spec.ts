@@ -1,6 +1,9 @@
-// Haus: Standort mit Hausname und Sonnenzeiten, Etagen und Räume (Desktop im Panel, mobil im Sheet),
-// Elektrik mit Stromkreis, Auslastung und Baum
+// Haus: Standort mit Hausname und Sonnenzeiten, Adresssuche, Karte und „Wer nutzt den Standort?“
+// (über den Fake-Geocoder), Etagen und Räume (Desktop im Panel, mobil im Sheet), Elektrik mit
+// Stromkreis, Auslastung und Baum
 import type { Page } from "@playwright/test";
+import type { SystemSettings } from "@voltgate/sdk/schema";
+import { addonZip } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
 import { createAsset, isMobile, login, navLink, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
@@ -34,6 +37,108 @@ test("Standort: Hausname im Haus-Chip und in der Übersicht, Sonnenzeiten nach B
   await page.goto(`${core.url}/#/house/location`);
   await expect(page.getByLabel("Name des Hauses")).toHaveValue("Haus Lindenweg");
   await expect(page.getByLabel("Adresse")).toHaveValue("Lindenweg 12, 79117 Freiburg");
+});
+
+test("Standort ohne Adresssuche: kein Knopf „Suchen“, Breite und Länge als Felder, keine Karte", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/house/location");
+  await expect(page.getByText("Suche nicht eingerichtet · Koordinaten von Hand")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Suchen" })).toHaveCount(0);
+  await expect(page.getByLabel("Breitengrad")).toBeVisible();
+  await expect(page.locator("voltgate-location-map")).toHaveCount(0);
+});
+
+test.describe("mit Fake-Geocoder", () => {
+  test.use({ coreGeo: true });
+
+  test("Standort: Adresse suchen, Treffer wählen, Zeitzone vorgeschlagen, Pin verschieben, speichern", async ({
+    page,
+    core,
+  }) => {
+    await login(page, core, "/house/location");
+    await page.locator("select[name=timezone]").selectOption("America/New_York");
+    await page.getByLabel("Adresse").fill("Lindenweg 12");
+    await page.getByLabel("Adresse").press("Enter");
+    const hits = page.getByRole("listbox", { name: "Treffer" });
+    await expect(hits.getByRole("option")).toHaveCount(2);
+    await hits.getByRole("option").filter({ hasText: "Freiburg" }).click();
+
+    await expect(page.getByTestId("coordinates")).toContainText("47,98731° N");
+    await expect(page.getByTestId("coordinates")).toContainText("7,88294° O");
+    await expect(page.locator("select[name=timezone]")).toHaveValue("Europe/Berlin");
+    await expect(page.getByTestId("timezone-hint")).toContainText(
+      "Aus dem Standort vorgeschlagen.",
+    );
+    expect(core.geo?.requests.find((r) => r.path === "/search")).toMatchObject({
+      q: "Lindenweg 12",
+      userAgent: expect.stringMatching(
+        /^voltgate\/\S+ \(\+https:\/\/github\.com\/voltgate\/voltgate\)$/,
+      ),
+    });
+
+    // Karte: Kacheln vom Fake, Attribution, Pin per Pfeiltaste nach Osten
+    await expect(page.getByRole("link", { name: "© OpenStreetMap-Mitwirkende" })).toBeVisible();
+    await expect(page.locator("voltgate-location-map img.tile").first()).toHaveAttribute(
+      "referrerpolicy",
+      "origin",
+    );
+    await page.getByRole("button", { name: /Standort auf der Karte/ }).press("ArrowRight");
+    await expect(page.getByTestId("coordinates")).not.toContainText("7,88294° O");
+
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Standort gespeichert." }),
+    ).toBeVisible();
+    const saved = await page.request.get(`${core.url}/api/v1/settings/system`);
+    const settings = (await saved.json()) as SystemSettings;
+    expect(settings).toMatchObject({ latitude: 47.98731, timezone: "Europe/Berlin" });
+    expect(settings.longitude).toBeGreaterThan(7.88294);
+    expect(settings.address).toContain("Lindenweg");
+  });
+
+  test("Standort: Fehler der Suche, Koordinaten von Hand, mobil einspaltig", async ({
+    page,
+    core,
+  }) => {
+    await login(page, core, "/house/location");
+    await page.getByLabel("Adresse").fill("fehler");
+    await page.getByRole("button", { name: "Suchen" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Die Adresssuche ist gerade nicht erreichbar.",
+    );
+    await page.getByRole("button", { name: "Koordinaten von Hand" }).click();
+    await page.getByLabel("Breitengrad").fill("48.1");
+    await expect(page.getByTestId("sun")).toContainText("Trag Breite und Länge ein");
+    if (!isMobile()) return;
+    const boxes = await Promise.all(
+      ["voltgate-location-search", "voltgate-location-map"].map((el) =>
+        page.locator(el).boundingBox(),
+      ),
+    );
+    expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
+    expect(Math.abs(boxes[1]!.x - boxes[0]!.x)).toBeLessThan(40);
+  });
+
+  test("„Wer nutzt den Standort?“ zeigt Addons mit der Berechtigung", async ({ page, core }) => {
+    await login(page, core, "/house/location");
+    const users = page.getByTestId("location-users");
+    // Der mitgelieferte Simulator (sim-weather) hat die Berechtigung, hello-worker ist noch nicht da
+    await expect(users.locator("[data-addon=simulator]")).toContainText("nutzt Breite und Länge");
+    await expect(users.locator("[data-addon=hello-worker]")).toHaveCount(0);
+    const zip = addonZip("hello-worker");
+    const upload = await page.request.post(`${core.url}/api/v1/addons`, {
+      headers: { origin: core.url, "content-type": "application/zip" },
+      data: zip.buffer,
+    });
+    expect(upload.ok()).toBe(true);
+    await page.reload();
+    const row = users.locator("[data-addon=hello-worker]");
+    await expect(row).toContainText("nutzt Breite und Länge");
+    await expect(row).toContainText("inaktiv");
+    await expect(row).toHaveAttribute("href", "#/addons/hello-worker");
+  });
 });
 
 test("Etagen & Räume: drei Etagen mit Keller, Raum anlegen, umbenennen, Löschen mit Gerät gesperrt", async ({

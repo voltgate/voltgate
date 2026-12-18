@@ -10,10 +10,10 @@ import type { CapabilityDef } from "../../schema/capabilities.js";
 import type { Reason } from "../../schema/control.js";
 import type { EventEmit } from "../../schema/events.js";
 import type { AddonHistoryQuery, HistoryImport, HistorySeries } from "../../schema/history.js";
-import type { DeviceTypeDef } from "../../schema/manifest.js";
+import type { AddonPermissions, DeviceTypeDef } from "../../schema/manifest.js";
 import { RPC_METHODS, type LogEvent, type RouteDecl } from "../../schema/rpc.js";
 import type { Location } from "../../schema/system-settings.js";
-import { emptySeries, keyText, NO_LOCATION } from "../addon-context.js";
+import { emptySeries, keyText, locationFor } from "../addon-context.js";
 import { ImportedHistory } from "../history-import.js";
 import type { Pipe } from "./pipe.js";
 
@@ -23,12 +23,12 @@ export interface FakeCoreOptions {
   /** Capabilities des Cores und des Addons (für die Prüfung der Datenpunkte) */
   capabilities: readonly CapabilityDef[];
   location?: Location;
+  /** Berechtigungen aus dem Manifest (`location`, `history`) */
+  permissions?: AddonPermissions;
   /** Antwort auf `history.query`; ohne leere Reihen */
   history?: (query: AddonHistoryQuery) => HistorySeries;
   /** Übersetzung; ohne `key` bzw. `key {"param":…}` */
   translate?: (lang: string, text: Reason) => string;
-  /** `permissions.history: "write"` im Manifest; ohne lehnt `history.import` ab wie der Core */
-  historyWrite?: boolean;
 }
 
 export interface Publication {
@@ -100,7 +100,7 @@ export class FakeCore {
       "kv.set": ({ key, value }: { key: string; value: unknown }) =>
         empty(() => this.kv.set(key, jsonCopy(value))),
       "kv.delete": ({ key }: { key: string }) => empty(() => this.kv.delete(key)),
-      "core.location": () => this.opts.location ?? NO_LOCATION,
+      "core.location": () => locationFor(this.opts.location, this.opts.permissions),
       "history.query": (query: AddonHistoryQuery) =>
         this.opts.history?.(query) ?? emptySeries(query),
       "history.import": (batch: HistoryImport) => this.importHistory(batch),
@@ -114,7 +114,7 @@ export class FakeCore {
   }
 
   private importHistory(batch: HistoryImport) {
-    if (!this.opts.historyWrite)
+    if (this.opts.permissions?.history !== "write")
       throw new RpcError("permission-denied", 'history.import needs permissions.history "write"');
     return this.imported.add(batch);
   }

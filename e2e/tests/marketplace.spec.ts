@@ -1,5 +1,5 @@
 // Marketplace gegen fake-catalog: Installation mit Abhängigkeit, Update, Kanal beta,
-// manipulierter Index, Katalog von Dritten, Sprachpaket fr
+// manipulierter Index, Katalog von Dritten, Sprachpaket fr, „neu“, Empfehlung und Release-Hinweise
 import { type Page } from "@playwright/test";
 import { startCatalogCore } from "../helpers/catalog-core.js";
 import {
@@ -10,7 +10,7 @@ import {
   type FixtureRelease,
 } from "../helpers/fake-catalog.mjs";
 import { expect, test } from "../helpers/fixtures.js";
-import { login } from "../helpers/session.js";
+import { login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 async function open(page: Page, core: StartedCore, path: string) {
@@ -122,6 +122,83 @@ test("Sprachpaket fr installieren und die Shell auf Französisch umschalten", as
     await expect(page.getByRole("radiogroup", { name: "Langue" })).toBeVisible();
     await open(page, core, "/settings");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Paramètres");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("Installationsdialog zeigt „Standort des Hauses lesen“ aus extraPermissions", async ({
+  page,
+}) => {
+  const weather: FixtureRelease = {
+    ...{ id: "demo-weather", version: "1.0.0", title: "Demo Wetter" },
+    permissions: { location: "read", network: ["api.example.org"] },
+  };
+  const { core, cleanup } = await startCatalogCore({ releases: [weather] });
+  try {
+    await login(page, core, "/addons/marketplace");
+    const entry = page.locator("[data-entry=demo-weather]");
+    await entry.getByRole("button", { name: "Installieren" }).click();
+    const permissions = page.getByRole("dialog").getByTestId("permissions");
+    await expect(permissions).toContainText("Standort des Hauses lesen");
+    await expect(permissions).toContainText("api.example.org");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("„neu“, Empfehlung „Passt zu deinem Haus“ nach dem Standort und Release-Hinweise zum Update", async ({
+  page,
+}) => {
+  // Der Index entsteht am 2026-12-15: `added` fünf Tage davor gilt als neu
+  const weather: FixtureRelease = {
+    ...{ id: "demo-weather", version: "1.0.0", title: "Demo Wetter", added: "2026-12-10" },
+    permissions: { location: "read" },
+    devices: [{ type: "weather", title: "Wetter", provides: ["weather@1"] }],
+  };
+  const lib: FixtureRelease = { ...DEMO_RELEASES[0], added: "2025-01-01" };
+  const { core, catalog, cleanup } = await startCatalogCore({ releases: [weather, lib] });
+  try {
+    await login(page, core, "/addons/marketplace");
+    // Der Simulator liefert selbst Wetter und Prognose; ohne ihn fehlt `weather@1`
+    const removed = await page.request.delete(`${core.url}/api/v1/addons/simulator`, {
+      headers: { origin: core.url },
+    });
+    expect(removed.ok(), await removed.text()).toBe(true);
+    await page.reload();
+    await expect(page.locator("[data-entry=demo-weather]").getByTestId("new")).toHaveText("neu");
+    await expect(page.locator("[data-entry=demo-lib]").getByTestId("new")).toHaveCount(0);
+    await expect(page.getByTestId("recommendation")).toHaveCount(0);
+
+    // Mit Standort erscheint die Empfehlung; „Ansehen“ öffnet den Installationsdialog
+    const location = { latitude: 47.98731, longitude: 7.88294 };
+    const put = await page.request.put(
+      `${core.url}/api/v1/settings/system`,
+      sameOrigin(core, location),
+    );
+    expect(put.ok(), await put.text()).toBe(true);
+    await page.reload();
+    const banner = page.getByTestId("recommendation");
+    await expect(banner).toContainText(
+      "Passt zu deinem Haus: Demo Wetter nutzt den Standort deines Hauses.",
+    );
+    await banner.getByRole("button", { name: "Ansehen" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByTestId("permissions")).toContainText("Standort des Hauses lesen");
+    await dialog.getByRole("button", { name: "Installieren und aktivieren" }).click();
+    await expect(page.getByRole("status")).toContainText("ist installiert und aktiv.");
+    await expect(banner).toHaveCount(0);
+
+    // Update mit Release-Hinweisen: Knopf im Banner der Seite „Installiert“
+    const notes = "Neu: Luftdruck.\nBehoben: Zeitzone im Winter.";
+    catalog.publish([lib, weather, { ...weather, version: "1.1.0", notes }]);
+    await open(page, core, "/addons");
+    await page.getByRole("button", { name: "Nach Updates suchen" }).click();
+    const updates = page.getByTestId("updates");
+    await expect(updates).toContainText("1.0.0 → 1.1.0");
+    await updates.getByRole("button", { name: "Release-Hinweise" }).click();
+    const notesDialog = page.getByRole("dialog", { name: "Release-Hinweise Demo Wetter 1.1.0" });
+    await expect(notesDialog.getByTestId("release-notes")).toHaveText(notes);
   } finally {
     await cleanup();
   }

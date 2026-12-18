@@ -120,9 +120,29 @@ Befehl `setMode {mode}`, bestätigt durch `mode`.
 | `slots` | slots | W | `[{start, end, power}]`, mittlere Leistung im Fenster |
 | `remainingToday` | number | Wh | ≥ 0, erwartete Erzeugung bis Mitternacht |
 
-`tariff.prices@1` und `forecast.pv@1` gelten **anlagenweit**: Sie hängen an keinem Knoten, sondern
-gelten, sobald ein aktives Gerät sie liefert (`SITE_WIDE_CAPABILITIES` in `@voltgate/sdk/schema`). Das
-zählt auch für `requires` von Views, z. B. die Preiskarte von Tibber.
+### `weather@1` – Wetter
+
+| Datenpunkt | Typ | Einheit | Hinweis |
+|---|---|---|---|
+| `temperature` | number | °C | Lufttemperatur am Standort |
+| `condition` | enum | – | optional, Wetterlage (siehe unten); fehlt bei einem unbekannten Code der Quelle |
+| `cloudCover` | number | % | 0–100 |
+| `isDay` | boolean | – | Tag am Standort (für „Sonnig“ bzw. „Klar“ und das Symbol) |
+| `source` | string | – | optional, Name der Quelle für die Quellenangabe, z. B. `Open-Meteo` |
+| `sourceUrl` | string | – | optional, Link zur Quelle; Views verlinken nur `http(s)://` |
+
+Wetterlagen (`WEATHER_CONDITIONS` in `@voltgate/sdk/schema`, herstellerneutral): `clear`,
+`mostly-clear`, `partly-cloudy`, `overcast`, `fog`, `drizzle`, `rain`, `showers`, `snow`,
+`thunderstorm`. Ein Addon ordnet die Codes seiner Quelle diesen Lagen zu; was nicht passt, meldet es
+ohne `condition`. Die Übersicht zeigt das erste Gerät mit `weather@1` (nach Id) in der Unterzeile,
+mit der Quelle als Link, wenn die Lizenz der Quelle eine Angabe verlangt (z. B. CC BY 4.0 bei
+Open-Meteo). Das Addon braucht dafür den Standort (`permissions.location: "read"`).
+
+`tariff.prices@1`, `forecast.pv@1` und `weather@1` gelten **anlagenweit**: Sie hängen an keinem
+Knoten, sondern gelten, sobald ein aktives Gerät sie liefert (`SITE_WIDE_CAPABILITIES` in
+`@voltgate/sdk/schema`). Das zählt auch für `requires` von Views, z. B. die Preiskarte von Tibber.
+Eine Verbindung nur mit solchen Capabilities wird ein Dienst (Symbol je Capability: Wetter `cloud`,
+PV-Prognose `cloudsun`, sonst `tag`).
 
 Im Strategie-Abbild kommt der Tarif vom ersten Gerät mit Preisen. Die PV-Prognose ist die Summe
 aller Geräte mit `forecast.pv@1` (z. B. eine Instanz `forecast-solar-plane` pro Dachfläche).
@@ -138,7 +158,7 @@ Dienst. Jede Capability einer Verbindung gehört höchstens einem Gerät:
 | Netz, Erzeuger, Messpunkt | `meter.power@1` |
 | Speicher | `battery@1`, `battery.control@1` |
 | Verbraucher | `charger@1` bzw. `switch@1` (Wallbox vor Schalter) und `meter.power@1` |
-| Dienst | die ganze Verbindung (nur Tarif, Prognose und andere anlagenweite Capabilities) |
+| Dienst | die ganze Verbindung (nur Tarif, Prognose, Wetter und andere anlagenweite Capabilities) |
 
 Verbraucher mit `switch@1` bzw. `charger@1` schaltet voltgate nur mit „Schalten erlauben“. Ohne
 Erlaubnis liest die Regelung sie nur über `meter.power@1` (Art `meter`), sendet keinen Befehl und

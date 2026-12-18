@@ -59,6 +59,16 @@ describe("checkSettingValues", () => {
     expect(result.errors[key]?.code).toBe(code);
   });
 
+  it("Raster mit fünf Nachkommastellen ohne Rundungsfehler (Breite und Länge)", () => {
+    const coords: SettingsSchema = {
+      fields: [{ type: "number", key: "lon", label, min: -180, max: 180, step: 0.00001 }],
+    };
+    for (const lon of [-179.99999, 7.88294, 179.99999, 0.00001]) {
+      expect(checkSettingValues(coords, { lon }).errors).toEqual({});
+    }
+    expect(checkSettingValues(coords, { lon: 7.882945 }).errors.lon?.code).toBe("step");
+  });
+
   it("verlangt Pflichtfelder nur, wenn sichtbar", () => {
     expect(checkSettingValues(schema, {}).errors).toEqual({ name: { code: "required" } });
     const cloud = checkSettingValues(schema, { name: "a", cloud: true });

@@ -1,6 +1,14 @@
 // Modell der Seite „Addons“ ohne DOM: Gruppen nach Kategorie, Herkunft als Etikett, Geräte je Addon,
 // Icon je Kategorie und Updates
-import type { AddonCategory, AddonInfo, DeviceInfo } from "@voltgate/sdk/schema";
+import {
+  SITE_WIDE_CAPABILITIES,
+  type AddonCategory,
+  type AddonInfo,
+  type DeviceInfo,
+  type DeviceTypeInfo,
+  type MarketplaceDeviceType,
+  type MarketplaceEntry,
+} from "@voltgate/sdk/schema";
 import type { BadgeVariant } from "@voltgate/ui";
 
 /** Feste Reihenfolge der Gruppen in der Liste und den Filtern */
@@ -69,4 +77,37 @@ export function deviceCounts(devices: readonly Pick<DeviceInfo, "addon">[]): Map
 /** Addons mit verfügbarem Update */
 export function updatesOf(addons: readonly AddonInfo[]): AddonInfo[] {
   return addons.filter((addon) => addon.update !== null);
+}
+
+/** Id des offiziellen Katalogs (wie im Core) */
+const OFFICIAL_CATALOG = "voltgate";
+
+/** Empfehlbar sind Capabilities für die ganze Anlage ohne Vertrag (also ohne Tarif) */
+export const RECOMMENDABLE_CAPABILITIES: readonly string[] = SITE_WIDE_CAPABILITIES.filter(
+  (capability) => capability !== "tariff.prices@1",
+);
+
+/**
+ * „Passt zu deinem Haus“: höchstens ein verfügbares Addon mit `permissions.location`, das eine noch
+ * fehlende Capability für die ganze Anlage anbietet; nur mit Breite und Länge. Offizieller Katalog
+ * zuerst, dann nach Name.
+ */
+export function recommendations(
+  entries: readonly MarketplaceEntry[],
+  offers: readonly Pick<MarketplaceDeviceType, "addon" | "provides">[],
+  installedTypes: readonly Pick<DeviceTypeInfo, "provides">[],
+  hasLocation: boolean,
+  nameOf: (entry: MarketplaceEntry) => string = (entry) => entry.id,
+): MarketplaceEntry[] {
+  if (!hasLocation) return [];
+  const installed = new Set(installedTypes.flatMap((type) => type.provides));
+  const missing = RECOMMENDABLE_CAPABILITIES.filter((capability) => !installed.has(capability));
+  const offersMissing = (id: string) =>
+    offers.some((o) => o.addon === id && o.provides.some((p) => missing.includes(p)));
+  const candidates = entries.filter(
+    (e) => e.status === "available" && e.permissions.location === "read" && offersMissing(e.id),
+  );
+  const rank = (e: MarketplaceEntry) => (e.catalog === OFFICIAL_CATALOG ? 0 : 1);
+  candidates.sort((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)));
+  return candidates.slice(0, 1);
 }

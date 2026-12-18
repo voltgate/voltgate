@@ -51,6 +51,15 @@ describe("catalogExcerpt", () => {
     expect(schemaIssues(CatalogManifest, manifest)).toEqual([]);
   });
 
+  it("legt neue Berechtigungen unter extraPermissions ab", () => {
+    const permissions = { network: ["api.test"], location: "read" as const };
+    const { manifest } = catalogExcerpt({ ...MANIFEST, permissions }, FILES);
+    expect(manifest.permissions).toEqual({ network: ["api.test"] });
+    expect(manifest.extraPermissions).toEqual({ location: "read" });
+    expect(schemaIssues(CatalogManifest, manifest)).toEqual([]);
+    expect(catalogExcerpt(MANIFEST, FILES).manifest).not.toHaveProperty("extraPermissions");
+  });
+
   it("liefert Texte der Gerätetypen je Sprache, gekürzt", () => {
     const { manifest } = catalogExcerpt(MANIFEST, FILES);
     expect(manifest.texts.de).toEqual({

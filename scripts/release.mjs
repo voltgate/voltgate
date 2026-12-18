@@ -105,20 +105,6 @@ function asset(file, arch) {
   return { name: basename(file), arch, sha256, size: bytes.length };
 }
 
-/** Abschnitt `## <version> (…)` aus RELEASES.md bis zum nächsten `## ` */
-export function releaseNotes(markdown, version) {
-  const lines = markdown.split("\n");
-  const start = lines.findIndex(
-    (line) => line.startsWith(`## ${version} `) || line === `## ${version}`,
-  );
-  if (start < 0) return "";
-  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  return lines
-    .slice(start + 1, end < 0 ? undefined : end)
-    .join("\n")
-    .trim();
-}
-
 /** minisign -S: Schlüssel ohne Passwort direkt, sonst das minisign-Tool (lokal oder per Docker) */
 function sign(file, version) {
   const keyPath = process.env.VOLTGATE_RELEASE_KEY ?? TEST_KEY;
@@ -183,7 +169,7 @@ async function release(options) {
 }
 
 async function writeManifest(dir, version, assets) {
-  const { PLATFORM_API_VERSION } = await sdk();
+  const { PLATFORM_API_VERSION, releaseNotes } = await sdk();
   const notes = existsSync(join(ROOT, "RELEASES.md"))
     ? releaseNotes(readFileSync(join(ROOT, "RELEASES.md"), "utf8"), version)
     : "";

@@ -151,7 +151,9 @@
     "permissions": "Permissions",
     "noPermissions": "No special permissions.",
     "removeCard": "Remove",
-    "notFound": "This addon is not installed."
+    "notFound": "This addon is not installed.",
+    "notes": "Release notes",
+    "notesOf": "Release notes {name} {version}"
   },
   "devices": {
     "add": {
@@ -551,7 +553,11 @@
     "mayDo": "The addon may",
     "noPermissions": "No special permissions",
     "noDependencies": "No other addons needed",
-    "versionOf": "Version {version}"
+    "versionOf": "Version {version}",
+    "new": "new",
+    "recommend": "Fits your home:",
+    "recommendText": "{name} uses your home’s location.",
+    "recommendOpen": "View"
   },
   "user": {
     "role": {
@@ -572,7 +578,6 @@
     },
     "location": {
       "place": "Location",
-      "addressHint": "The address is optional and for display only; it never leaves your system.",
       "useCurrent": "Use current location",
       "timezone": "Time zone",
       "timezoneHint": "Days, tariffs and plans are calculated in this time zone.",
@@ -581,7 +586,37 @@
       "sunMissing": "Enter latitude and longitude to see sunrise and sunset here.",
       "sunNone": "The sun neither rises nor sets today.",
       "saved": "Location saved.",
-      "locateFailed": "Location not available: {message}"
+      "locateFailed": "Location not available: {message}",
+      "search": "Search",
+      "searchPlaceholder": "Street, number, town",
+      "searchOff": "Search not set up · enter coordinates by hand",
+      "results": "Results",
+      "noResults": "No results. Try street and town.",
+      "manual": "Coordinates by hand",
+      "privacy": "For the search, the address is sent to OpenStreetMap. Only latitude, longitude and time zone are stored, the address only as a note for you.",
+      "mapTitle": "Map",
+      "mapHint": "Move the pin to correct",
+      "mapUnavailable": "Map not reachable · enter coordinates by hand",
+      "attribution": "© OpenStreetMap contributors",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "pin": "Location on the map, move with arrow keys",
+      "users": "Who uses the location?",
+      "usesCoordinates": "uses latitude and longitude",
+      "active": "active",
+      "inactive": "inactive",
+      "weather": "Weather",
+      "weatherMissing": "no add-on installed",
+      "toMarketplace": "In the marketplace",
+      "timezoneNote": "All add-ons receive the time zone, e.g. for day boundaries and plans.",
+      "noUsers": "No add-on uses the location yet.",
+      "suggested": "Suggested from the location.",
+      "hemisphere": {
+        "n": "N",
+        "s": "S",
+        "e": "E",
+        "w": "W"
+      }
     },
     "floors": "Floors",
     "floorCount": "Number of floors",

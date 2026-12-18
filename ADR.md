@@ -163,7 +163,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-008: Vertrauensmodell und Marketplace
 
-**Status:** Akzeptiert (Plan E14, E21)
+**Status:** Akzeptiert (Plan E14, E21, ergänzt am 2026-12-18)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -174,6 +174,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Weitere Kataloge fügt der Admin mit URL und eigenem Public Key hinzu. Ein Katalog ohne Public Key gilt als „nicht eingerichtet“ und erzeugt keine Fehlermeldung.
 - Installation nach Plan: erst alles laden und prüfen (sha256, Id und Version, `engines.voltgate`, Abhängigkeiten), dann installieren; scheitert ein Schritt, werden frisch installierte Addons wieder entfernt. Downgrades und Updates, die installierte Addons brechen, lehnt der Core ab.
 - Berechtigungen im Manifest dienen der Transparenz. `permissions.history: "write"` und `permissions.upload` verlangen beim Aktivieren eine Bestätigung (außer beim automatischen Aktivieren beim ersten Gerät).
+- `permissions.location: "read"` (ergänzt am 2026-12-18) wird durchgesetzt, ohne Bestätigung: Ohne die Berechtigung liefert `core.location` `{lat: null, lon: null, timezone}`, die Zeitzone bekommt jedes Addon. Die Zusage gilt für Worker und Prozess. Views laufen im Origin der Shell mit der Sitzung des Benutzers und sehen, was diese sieht; in einer Admin-Sitzung kann eine View die Systemeinstellungen samt Koordinaten lesen. Installationsdialog und Addon-Seite zeigen „Standort des Hauses lesen“. Beim Installieren aus einem Katalog vergleicht der Core die Berechtigungen im Paket mit dem Auszug im Index und bricht bei einer Abweichung mit `package-mismatch` ab, damit ein Katalog keine Berechtigung verschweigen kann.
 
 **Konsequenzen:**
 
@@ -184,7 +185,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-009: Geräteabstraktion über versionierte Capabilities
 
-**Status:** Akzeptiert (Plan E5)
+**Status:** Akzeptiert (Plan E5, ergänzt am 2026-12-18)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -192,6 +193,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Regelung und Views programmieren gegen versionierte Capabilities (`meter.power@1`, `switch@1`, `charger@1`, `charger.phases@1`, `battery@1`, `battery.control@1`, `tariff.prices@1`, `forecast.pv@1`), nicht gegen Hersteller.
 - Datenpunkte tragen Typ, Einheit, Zeitstempel und Qualität (`good`, `stale`, `error`). Befehl und Zustand sind getrennt; ein Befehl gilt erst als bestätigt, wenn das Gerät den neuen Zustand meldet.
 - Addons dürfen eigene Capabilities unter ihrem Namensraum hinzufügen (`<addon-id>.<name>@<n>`).
+- `weather@1` (ergänzt am 2026-12-18): Wetter am Standort mit `temperature`, `cloudCover`, `isDay` und einer herstellerneutralen Liste von Wetterlagen (`condition` aus `WEATHER_CONDITIONS`). Die Quelle steht in den Daten (`source`, `sourceUrl`, beide optional), damit Views Quellenangaben wie nach CC BY 4.0 erfüllen, ohne den Anbieter zu kennen. Ein unbekannter Code der Quelle lässt `condition` weg. `weather@1` gilt für die ganze Anlage (`SITE_WIDE_CAPABILITIES`); daraus entsteht ein Dienst-Gerät.
 
 **Konsequenzen:**
 
@@ -221,7 +223,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-011: Gerätetypen im Katalog-Index, Index vorwärtskompatibel
 
-**Status:** Akzeptiert (Plan E22–E24)
+**Status:** Akzeptiert (Plan E22–E24, ergänzt am 2026-12-18)
 **Datum:** 2026-12-16
 
 **Entscheidung:**
@@ -230,10 +232,13 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - **Alle Objekte des Index bleiben offen** (kein `additionalProperties: false`, kein `Type.Pick` aus strengeren Typen), neue Felder sind optional. So lesen ältere Cores neue Indizes und neue Cores alte.
 - Der Dialog „Gerät hinzufügen“ zeigt „Installiert“ und „Im Marketplace“ über getrennte Routen, damit ein langsamer Katalog die Geräteseite nicht aufhält.
 - Die Discovery sucht auch nach den mDNS-Typen aus dem Katalog-Cache und aus inaktiven Addons und macht daraus Vorschläge (`install` bzw. `enable`).
+- Neue Berechtigungen (ergänzt am 2026-12-18): `manifest.permissions` im Auszug ist geschlossen und enthält nur die Felder von Core 0.8.0 (`network`, `history`, `upload`), weil ältere Cores sonst den ganzen Katalog als `catalog-invalid` abweisen. Jede neuere Berechtigung, ab `location`, steht unter `manifest.extraPermissions` (offenes Objekt). `catalogExcerpt` teilt auf, `permissionsOf` (`@voltgate/sdk/internal`) führt für Dialog, Plan und Bestätigung zusammen.
+- Angaben zum Release (ergänzt am 2026-12-18): Der Eintrag bekommt optional `added` (Tag der Aufnahme), jedes Release optional `published` (Tag) und `notes` (Klartext, höchstens 4000 Zeichen). `voltgate-addon pack` und `release` lesen beide aus dem Abschnitt der Version in `RELEASES.md` (`releaseNotes`/`releaseDate` in `@voltgate/sdk/internal`); `added` schreibt nur `release` beim ersten Eintrag, ein vorhandenes bleibt. Der Core zeigt ein Addon als „neu“, solange `added` höchstens 30 Tage vor dem früheren von `generated` und der aktuellen Zeit liegt, und gibt `notes` als `AddonInfo.updateNotes` zum Update weiter. „Neu im Katalog“ bleibt so getrennt von „neue Version“.
 
 **Konsequenzen:**
 
 - Jede Erweiterung des Index muss mit einem Core ohne diese Felder getestet werden.
+- Dazu wird vor einer Änderung das Index-Schema der ausgelieferten Version als JSON eingefroren (`packages/sdk/test/fixtures/catalog-index-<version>.schema.json`, nie mehr geändert); ein Test validiert einen Index mit den neuen Feldern dagegen.
 
 ---
 
@@ -479,7 +484,7 @@ voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte
 
 ## ADR-023: HTTP-Security-Header
 
-**Status:** Akzeptiert (2026-12-16)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-18)
 **Datum:** 2026-12-16
 
 **Kontext:**
@@ -491,6 +496,8 @@ Ein `onSend`-Hook (`server/plugins/security-headers.ts`) setzt für alle Antwort
 - `X-Content-Type-Options: nosniff`
 - `Content-Security-Policy: frame-ancestors 'none'` und `X-Frame-Options: DENY`
 - `Referrer-Policy: same-origin`
+
+Ausnahme (2026-12-18, → ADR-034): Die Kacheln der Karte unter Haus › Standort tragen `referrerpolicy="origin"`. Der Kachel-Server erhält damit nur die Herkunft der Shell (z. B. `http://voltgate.local`), keinen Pfad; OpenStreetMap verlangt einen gültigen Referer. Alle anderen Anfragen behalten `same-origin`.
 
 Keine vollständige CSP: Views von Addons laden Module über die Import Map, eine `script-src` müsste jedes Addon kennen. Kein HSTS: Standard ist HTTP im LAN, und wer HTTPS (`https` in `config.json`) wieder abschaltet, wäre im Browser ausgesperrt.
 
@@ -697,6 +704,31 @@ Die Grenze ist das Schema der Schnittstelle selbst (REST-Route, WebSocket-Nachri
 - API-Änderung mit `PLATFORM_API_VERSION` `1.0.0-beta.20`; jede Route mit fachlichen Fehlern führt 422 im OpenAPI-Schema. Hinweis in `RELEASES.md` unter der Überschrift für Addon-Autoren.
 - Die Shell zeigt Fehler über den `code` an (`apiErrorText`) und ist nicht betroffen. Clients, die auf 400 prüfen, müssen 422 ergänzen.
 - Addons, die in eigenen Routen fachliche Prüfungen mit 400 beantworten, stellen auf 422 um. Im Addons-Repo betraf das nur `evcc-import` (`invalid-mapping`, ab 1.0.1); Tests, die den Harness auf `settings-invalid` prüfen, prüfen den Code und waren nicht betroffen.
+
+---
+
+## ADR-034: Externe Dienste für Standort und Karte
+
+**Status:** Akzeptiert (Plan T4 E2–E4, 2026-12-18)
+**Datum:** 2026-12-18
+
+**Kontext:**
+Haus › Standort soll eine Adresse suchen, den Standort auf einer Karte zeigen und die Zeitzone vorschlagen. Die Anlage läuft im LAN ohne eigenen Cloud-Dienst (→ ADR-001). Nominatim verlangt eine Kennung der Anwendung im User-Agent (der Browser kann sie nicht setzen), höchstens eine Anfrage je Sekunde, keine Autovervollständigung und einen austauschbaren Dienst. Die OSM-Kacheln verlangen einen gültigen Referer; die Shell sendet sonst keinen (`Referrer-Policy: same-origin`, → ADR-023).
+
+**Entscheidung:**
+
+- **Adresssuche über den Core:** `POST /api/v1/house/geocode {q}` (Scope `admin`, POST, damit die Adresse in keinem URL-Log steht) fragt `geocodeUrl` (Standard `https://nominatim.openstreetmap.org`) mit `User-Agent: voltgate/<version> (+https://github.com/voltgate/voltgate)` und der Sprache der Shell. Cache 24 h im RAM (höchstens 200 Einträge), Anfragen nacheinander mit mindestens 1 s echter Zeit Abstand, auch im Zeitraffer, Timeout 10 s, höchstens 1 MB. Gesucht wird nur nach Enter bzw. „Suchen“. Ins Log kommen Anzahl, Cache und Dauer, bei Fehlern nur Status bzw. Art des Fehlers, nie URL oder Adresse. Fehler: 503 `geocode-disabled`, 502 `geocode-failed`.
+- **Karte im Browser:** `<voltgate-location-map>` in der Shell (Web-Mercator in reinen Funktionen, keine Abhängigkeit) lädt die Kacheln aus `tileUrl` (Standard `https://tile.openstreetmap.org/{z}/{x}/{y}.png`) als `<img referrerpolicy="origin">`. Die Attribution „© OpenStreetMap-Mitwirkende“ ist immer sichtbar. Kacheln laufen nicht über den Core, weil sie dort mindestens 7 Tage gecacht und damit auf die SD-Karte geschrieben werden müssten (→ ADR-019).
+- **Zeitzone ohne Dienst:** aus Ländercode des Treffers und `zone.tab` der tzdata (gemeinfrei, generiert nach `packages/shell/src/pages/house/zones.ts`): die Hauptzone des Landes, nur für Länder mit Zonen in der Fläche (`MULTI_ZONE_COUNTRIES`) die nächstgelegene. Nur ein gewählter Treffer schlägt eine Zone vor; Pin und Eingabe von Hand ändern sie nicht.
+- **Abschaltbar:** `geocodeUrl` und `tileUrl` in `config.json`; leer heißt aus. Ohne Suche bleiben Breite und Länge als Felder, ohne Karte entfällt sie. `GET /api/v1/house/location-services` (Scope `admin`) sagt der Shell, was eingerichtet ist.
+- **Gespeichert** werden nur Breite, Länge und Zeitzone; die Adresse bleibt eine Notiz für Admins (→ ADR-022).
+
+**Konsequenzen:**
+
+- Die Adresse verlässt bei einer Suche die Anlage (an `geocodeUrl`), die Kartenausschnitte gehen mit der Herkunft der Shell als Referer an `tileUrl`. Die Seite sagt das im Hinweis zum Datenschutz.
+- Tests fragen nie das Internet: `startTestCore` und die E2E-Tests setzen beide Felder leer, `e2e/helpers/fake-geo.mjs` ersetzt Nominatim und Kacheln. `startVoltgateWithAddon` startet mit `offline: true`.
+- `zone.tab` wird mit `scripts/gen-zones.mjs` erneuert; Eintrag in `THIRD_PARTY_NOTICES.md`.
+- Ein Core ≤ 0.8.0 kennt die Felder nicht und startet mit ihnen nicht; vor einem Downgrade sind sie aus `config.json` zu entfernen.
 
 ---
 

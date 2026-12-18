@@ -14,6 +14,8 @@ export interface FetchOptions {
   fetch?: typeof fetch;
   timeoutMs?: number;
   maxBytes?: number;
+  /** Zusätzliche Header, z. B. `User-Agent` */
+  headers?: Record<string, string>;
 }
 
 const MANIFEST_LIMIT = 1024 * 1024;
@@ -67,16 +69,25 @@ export async function fetchReleaseOf(
   return { base, release };
 }
 
-/** GET mit Zeitlimit und Größenlimit; Fehler als HttpError 502 */
+/**
+ * GET mit Zeitlimit und Größenlimit; Fehler als HttpError 502. `details` nennt `status` (HTTP) bzw.
+ * `reason` (`timeout`, `network`, `too-large`), damit Aufrufer ohne die URL loggen können.
+ */
 export async function fetchBytes(url: string, opts: FetchOptions = {}): Promise<Uint8Array> {
   let res: Response;
   try {
     const signal = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
-    res = await (opts.fetch ?? fetch)(url, { signal, redirect: "follow" });
+    const init = { signal, redirect: "follow" as const, headers: opts.headers };
+    res = await (opts.fetch ?? fetch)(url, init);
   } catch (err) {
-    throw new HttpError(502, "download-failed", `${url} nicht erreichbar: ${errorMessage(err)}`);
+    const reason = err instanceof Error && err.name === "TimeoutError" ? "timeout" : "network";
+    const message = `${url} nicht erreichbar: ${errorMessage(err)}`;
+    throw new HttpError(502, "download-failed", message, { reason });
   }
-  if (!res.ok) throw new HttpError(502, "download-failed", `${url} antwortet ${res.status}`);
+  if (!res.ok) {
+    const details = { status: res.status };
+    throw new HttpError(502, "download-failed", `${url} antwortet ${res.status}`, details);
+  }
   return readLimited(res, url, opts.maxBytes ?? MANIFEST_LIMIT);
 }
 
@@ -91,7 +102,8 @@ async function readLimited(res: Response, url: string, maxBytes: number): Promis
     }
   } catch (err) {
     await res.body?.cancel().catch(() => undefined);
-    throw new HttpError(502, "download-failed", `${url}: ${errorMessage(err)}`);
+    const details = { reason: size > maxBytes ? "too-large" : "network" };
+    throw new HttpError(502, "download-failed", `${url}: ${errorMessage(err)}`, details);
   }
   return Buffer.concat(chunks);
 }

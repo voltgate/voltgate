@@ -1,12 +1,14 @@
 // Startet den gebauten Core (packages/core/dist/main.mjs) mit eigenem dataDir auf einem freien Port.
 // Ohne `catalogUrl` bzw. `releaseUrl` in `config` nutzt er einen lokalen leeren Katalog und eine lokale
-// Release-Quelle ohne Releases statt der echten Quellen.
+// Release-Quelle ohne Releases statt der echten Quellen. Adresssuche und Karte sind aus, mit `geo`
+// zeigen sie auf einen lokalen Fake (`fake-geo.mjs`); kein Test fragt Nominatim oder OSM.
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { FakeCatalogServer, TEST_CATALOG_PUB } from "./fake-catalog.mjs";
+import { FakeGeoServer } from "./fake-geo.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const MAIN = join(ROOT, "packages/core/dist/main.mjs");
@@ -17,6 +19,8 @@ export interface StartedCore {
   url: string;
   dataDir: string;
   logs: string[];
+  /** Fake-Geocoder und -Kacheln (nur mit `geo: true`) */
+  geo?: FakeGeoServer;
   stop(): Promise<void>;
 }
 
@@ -25,6 +29,8 @@ export interface StartOptions {
   args?: string[];
   /** Felder der config.json, z. B. `releaseUrl` oder `catalogUrl` samt `catalogKey` */
   config?: Record<string, unknown>;
+  /** Adresssuche und Karte über `fake-geo.mjs` statt aus */
+  geo?: boolean;
 }
 
 export async function startCore(options: StartOptions = {}): Promise<StartedCore> {
@@ -34,9 +40,11 @@ export async function startCore(options: StartOptions = {}): Promise<StartedCore
   const local = await new FakeCatalogServer().start();
   local.publish([]);
   const config = join(configDir, "config.json");
+  const geo = options.geo ? await new FakeGeoServer().start() : undefined;
   const offline = {
     ...{ catalogUrl: local.url, catalogKey: TEST_CATALOG_PUB },
     releaseUrl: `${local.url.replace(/\/index\.json$/, "")}/releases/latest`,
+    ...(geo?.config ?? { geocodeUrl: "", tileUrl: "" }),
   };
   writeFileSync(config, JSON.stringify({ ...offline, ...options.config }));
   const port = await freePort();
@@ -51,13 +59,14 @@ export async function startCore(options: StartOptions = {}): Promise<StartedCore
   const url = `http://127.0.0.1:${port}`;
   const cleanup = async () => {
     await local.close();
+    await geo?.close();
     rmSync(configDir, { recursive: true, force: true });
   };
   await waitForHealth(url, child, logs).catch(async (err: unknown) => {
     await stop(child, dataDir, cleanup);
     throw err;
   });
-  return { url, dataDir, logs, stop: () => stop(child, dataDir, cleanup) };
+  return { url, dataDir, logs, geo, stop: () => stop(child, dataDir, cleanup) };
 }
 
 async function waitForHealth(url: string, child: ChildProcess, logs: string[]): Promise<void> {

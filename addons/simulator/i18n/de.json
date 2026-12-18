@@ -46,7 +46,8 @@
     "sim-switch": "Simulierte Steckdose",
     "sim-house": "Simulierter Hausverbrauch",
     "sim-tariff": "Simulierter Stromtarif",
-    "sim-forecast": "Simulierte PV-Prognose"
+    "sim-forecast": "Simulierte PV-Prognose",
+    "sim-weather": "Simuliertes Wetter"
   },
   "test": {
     "ok": "Simuliertes Gerät bereit.",
@@ -60,6 +61,7 @@
   "typeHelp": {
     "sim-ess": "Wechselrichter mit PV und Batterie an einer Verbindung",
     "sim-tariff": "Viertelstundenpreise für heute und morgen aus einem Tagesprofil",
-    "sim-forecast": "Stündliche PV-Prognose für heute und morgen aus dem Szenario (Wetter und PV-Leistung), mit einstellbarem Fehler"
+    "sim-forecast": "Stündliche PV-Prognose für heute und morgen aus dem Szenario (Wetter und PV-Leistung), mit einstellbarem Fehler",
+    "sim-weather": "Wetterlage aus dem Szenario, Temperatur als Tageskurve und Tag/Nacht am Standort"
   }
 }

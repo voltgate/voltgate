@@ -7,6 +7,7 @@ import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { cardStyles } from "../../card-styles.js";
 import { pageStyles } from "../../styles.js";
+import "../../release-notes-dialog.js";
 
 /** Abfrage während eines Updates; der Dienst startet dabei neu, Fehler sind dann erwartbar */
 const POLL_MS = 3000;
@@ -23,11 +24,6 @@ export class UpdateCard extends LitElement {
     pageStyles,
     cardStyles,
     css`
-      .notes {
-        margin: 0;
-        white-space: pre-wrap;
-        font: inherit;
-      }
       .actions {
         display: flex;
         flex-wrap: wrap;
@@ -105,13 +101,12 @@ export class UpdateCard extends LitElement {
   /** Release-Hinweise der verfügbaren Version im Dialog */
   private renderNotes() {
     const latest = this.info?.latest;
-    return html`<voltgate-dialog
+    return html`<voltgate-release-notes-dialog
       ?open=${this.notesOpen && !!latest}
       heading=${t("shell.update.notesOf", { version: latest?.version ?? "" })}
+      .notes=${latest?.notes ?? ""}
       @voltgate-close=${() => (this.notesOpen = false)}
-    >
-      <pre class="notes" data-testid="update-notes">${latest?.notes ?? ""}</pre>
-    </voltgate-dialog>`;
+    ></voltgate-release-notes-dialog>`;
   }
 
   private renderStatus(info: PlatformInfo) {

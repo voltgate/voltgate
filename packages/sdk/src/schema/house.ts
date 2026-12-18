@@ -118,3 +118,32 @@ export type CircuitBody = Static<typeof CircuitBody>;
 
 export const HouseParams = Type.Object({ id: NodeId });
 export type HouseParams = Static<typeof HouseParams>;
+
+/** Adresssuche über den Core (Geocoding); die Adresse geht nur im Body, nie in der URL */
+export const GeocodeBody = Type.Object(
+  { q: Type.String({ minLength: 3, maxLength: 200 }) },
+  { additionalProperties: false },
+);
+export type GeocodeBody = Static<typeof GeocodeBody>;
+
+export const GeocodeHit = Type.Object({
+  label: Type.String({ maxLength: 200 }),
+  lat: Type.Number({ minimum: -90, maximum: 90 }),
+  lon: Type.Number({ minimum: -180, maximum: 180 }),
+  countryCode: Type.Union([Type.String(), Type.Null()], {
+    description: "ISO-3166-Ländercode in Kleinbuchstaben",
+  }),
+});
+export type GeocodeHit = Static<typeof GeocodeHit>;
+
+export const GeocodeResult = Type.Object({ results: Type.Array(GeocodeHit, { maxItems: 5 }) });
+export type GeocodeResult = Static<typeof GeocodeResult>;
+
+/** Eingerichtete Dienste für Haus › Standort (aus config.json) */
+export const LocationServices = Type.Object({
+  geocode: Type.Boolean({ description: "Adresssuche eingerichtet" }),
+  tileUrl: Type.Union([Type.String(), Type.Null()], {
+    description: "Vorlage der Kartenkacheln mit {z}, {x} und {y}; null = keine Karte",
+  }),
+});
+export type LocationServices = Static<typeof LocationServices>;

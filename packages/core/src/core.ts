@@ -21,6 +21,7 @@ import { SiteService } from "./site/service.js";
 import { AssetRepo } from "./assets/asset-repo.js";
 import { AssetService } from "./assets/asset-service.js";
 import { HouseService } from "./house/house-service.js";
+import { GeocodeService } from "./house/geocode.js";
 import { ControlService } from "./control/service.js";
 import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
@@ -56,7 +57,7 @@ export interface CoreOverrides {
   mdns?: MdnsBrowser;
   /** Pfade von Updater, Path-Unit, Status und Anforderung (Tests) */
   platformPaths?: PlatformPaths;
-  /** fetch für release.json, Katalog-Indizes und Addon-Pakete (Tests) */
+  /** fetch für release.json, Katalog-Indizes, Addon-Pakete und Adresssuche (Tests) */
   fetch?: typeof fetch;
 }
 
@@ -77,12 +78,14 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const mdns = overrides.mdns ?? createMdnsBrowser(config, clock, logger);
   const platform = createPlatform(config, overrides, clock, logger);
   const { services, marketplace } = createServicesAndMarketplace(base, mdns, overrides.fetch);
+  const geocode = createGeocode(config, clock, logger, overrides.fetch);
   return {
     ...base,
     platform,
     marketplace,
+    geocode,
     ...services,
-    eventSources: createEvents({ ...base, ...services, platform, marketplace }),
+    eventSources: createEvents({ ...base, ...services, platform, marketplace, geocode }),
   };
 }
 
@@ -151,6 +154,16 @@ function createPlatform(
   });
   const paths = overrides.platformPaths ?? defaultPlatformPaths(appDir("."));
   return new PlatformService({ currentVersion: VERSION, releases, paths, clock, logger });
+}
+
+/** Adresssuche über `geocodeUrl` (leer = aus) */
+function createGeocode(
+  config: CoreConfig,
+  clock: Clock,
+  logger: CoreLogger,
+  fetch?: typeof globalThis.fetch,
+): GeocodeService {
+  return new GeocodeService({ url: config.geocodeUrl, version: VERSION, clock, logger, fetch });
 }
 
 /** Offizieller Katalog aus config.json bzw. Projekt, fremde aus voltgate.db */

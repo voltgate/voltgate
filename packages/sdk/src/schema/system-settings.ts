@@ -39,11 +39,11 @@ export const SYSTEM_SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       ...{ type: "number", key: "latitude", label: label("latitude"), group: "location" },
-      ...{ min: -90, max: 90, step: 0.0001 },
+      ...{ min: -90, max: 90, step: 0.00001 },
     },
     {
       ...{ type: "number", key: "longitude", label: label("longitude"), group: "location" },
-      ...{ min: -180, max: 180, step: 0.0001 },
+      ...{ min: -180, max: 180, step: 0.00001 },
     },
     {
       ...{ type: "duration", key: "historyFlushInterval", label: label("historyFlushInterval") },

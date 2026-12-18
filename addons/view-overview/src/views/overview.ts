@@ -1,4 +1,4 @@
-// Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit und Probelauf, Pause-Banner,
+// Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit, Wetter und Probelauf, Pause-Banner,
 // Kennzahlen, Energiefluss neben „Favoriten & Aktiv“ (User: „Meine Geräte“ und „Andere Geräte“), darunter
 // „Heute“ und die Karten des Slots `dashboard.card`. Mobil: Kennzahlen-Leiste, Geräte kompakt, Karten der
 // Addons, Energiefluss, „Heute“; für User der Titel „Hallo <Vorname>“. Ohne Anmeldung die Pille „Nur lesen“.
@@ -22,6 +22,7 @@ import "../flow.js";
 import { kpiFormat, percentText, powerText } from "../format.js";
 import { kpisOf, type Kpi } from "../kpis.js";
 import "../today-card.js";
+import { conditionKey, weatherIcon, weatherOf } from "../weather.js";
 
 const KPI_ICONS: Record<Kpi["id"], [string, string]> = {
   pv: ["sun", "pv"],
@@ -61,6 +62,7 @@ export class OverviewPage extends LitElement {
   private readonly consumers = this.topic<ConsumerList>("consumers");
   private readonly forecast = this.datapoints("forecast.pv@1");
   private readonly prices = this.datapoints("tariff.prices@1");
+  private readonly weather = this.datapoints("weather@1");
 
   static override styles = css`
     :host {
@@ -189,17 +191,45 @@ export class OverviewPage extends LitElement {
       : t("view-overview.nav");
     return html`<voltgate-page-header heading=${heading} theme=${this.ctx.theme()}
       ><span slot="subtitle"
-        >${hello ? this.helloText() : this.dateText()}${this.renderShadow()}${this.readOnlyText()}</span
+        >${hello ? this.renderHello() : this.renderDate()}${this.renderShadow()}${this.readOnlyText()}</span
       >${this.renderReadOnly()}</voltgate-page-header
     >`;
   }
 
-  /** „Haus Lindenweg · 12:40 · User“ */
-  private helloText(): string {
+  /** „Haus Lindenweg · 12:40 · ☀ Sonnig, 17 °C · Open-Meteo · User“ */
+  private renderHello() {
     const ts = this.live.value?.ts;
     const time = ts === undefined ? undefined : timeOfDay(ts, this.ctx.timezone());
-    const parts = [this.ctx.houseName(), time, this.ctx.t("view-overview.role.user")];
-    return parts.filter(Boolean).join(" · ");
+    const text = [this.ctx.houseName(), time].filter(Boolean).join(" · ");
+    return html`${text}${this.renderWeather()} · ${this.ctx.t("view-overview.role.user")}`;
+  }
+
+  private renderDate() {
+    return html`${this.dateText()}${this.renderWeather()}`;
+  }
+
+  /** „ · ☀ Sonnig, 17 °C · Open-Meteo“ (Quelle als Link); ohne gültiges Wetter nichts */
+  private renderWeather() {
+    const weather = weatherOf(this.weather.value);
+    if (!weather) return nothing;
+    const { t } = this.ctx;
+    const icon = weatherIcon(weather);
+    const key = conditionKey(weather);
+    const value = new Intl.NumberFormat(this.ctx.locale(), { maximumFractionDigits: 0 });
+    const temperature = t("view-overview.temperature", {
+      value: value.format(weather.temperature),
+    });
+    return html`<span data-testid="weather">
+      · ${icon ? html`<voltgate-icon name=${icon} size="14"></voltgate-icon>` : nothing}
+      ${key ? `${t(key)}, ` : ""}${temperature}${this.renderSource(weather)}</span
+    >`;
+  }
+
+  private renderSource({ source, sourceUrl }: { source: string | null; sourceUrl: string | null }) {
+    if (source === null) return nothing;
+    if (sourceUrl === null) return html` · ${source}`;
+    return html` ·
+      <a href=${sourceUrl} target="_blank" rel="noopener noreferrer">${source}</a>`;
   }
 
   private anonymous(): boolean {
