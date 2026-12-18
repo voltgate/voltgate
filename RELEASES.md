@@ -1,5 +1,40 @@
 # Releases
 
+## 0.8.0 (18.12.2026)
+
+- Neu: mehrere Benutzer mit den Rollen Admin und User. Admins ändern alles wie bisher, User sehen alles und können ihr eigenes Passwort ändern; Einstellungen, Haus, Geräte, Addons und Benutzer ändern nur Admins
+- Du meldest dich jetzt mit Anmeldename und Passwort an. Dein bisheriges Konto heißt nach dem Update `admin` („Admin“), dein Passwort bleibt. Name und Anmeldename änderst du unter „Benutzer“
+- Neu unter „Verwaltung“: „Benutzer“. Dort legst du Benutzer mit Name, Anmeldename und Rolle an; voltgate erzeugt ein Startpasswort aus drei Wörtern und vier Ziffern und zeigt es genau einmal. Bei der ersten Anmeldung legt der Benutzer ein eigenes Passwort fest, vorher kann er nichts ändern. Du kannst Rollen wechseln, Passwörter zurücksetzen und Benutzer löschen; den letzten Admin und dich selbst löschst du nicht
+- Wird ein Passwort zurückgesetzt oder ein Benutzer gelöscht, ist er sofort abgemeldet, auch in offenen Fenstern
+- „Mein Konto“ zeigt Name, Anmeldename und Rolle. Auf dem Telefon sehen User statt „Mehr“ den Reiter „Konto“; Seiten von Addons stehen dort unter „Weitere Seiten“
+- Neu: Freigaben. Unter „Benutzer“ gibst du einem User einzelne Geräte zum Schalten frei, auch einen ganzen Raum auf einmal. Der User schaltet freigegebene Geräte in der Liste, im Gerätedetail und in der Übersicht und setzt dort Strategie-Ziele; alle anderen Geräte sieht er mit Schloss. Geräte ohne „Schalten erlauben“ lassen sich nicht freigeben
+- Neu: Favoriten. Mit dem Stern in der Geräteliste oder „Favorit“ im Gerätedetail legst du Geräte oben in der Übersicht ab; jeder Benutzer hat eigene Favoriten. Die Karte heißt jetzt „Favoriten & Aktiv“ und zeigt deine Favoriten, auch wenn sie gerade nicht laufen, darunter „Außerdem an“. Ohne Favoriten zeigt sie wie bisher die geregelten Verbraucher
+- Ohne Anmeldung zeigt die Übersicht die Favoriten des ersten Admins, Schalter mit Schloss und oben die Pille „Nur lesen“
+- User sehen in der Übersicht „Meine Geräte“ (freigegeben, mit Raum und Schalter) und „Andere Geräte“ (eigene Favoriten ohne Freigabe und laufende Geräte, nur lesen). Auf dem Telefon begrüßt die Übersicht sie mit „Hallo <Vorname>“
+- Im Gerätedetail zeigt die Karte „Wer darf schalten“, welche Benutzer das Gerät schalten dürfen, mit Link zu „Benutzer“
+- In der Seitenleiste stehen dein Name, deine Initialen und deine Rolle
+- „Mein Konto“ zeigt deine Sitzungen mit Gerät, Browser und letzter Aktivität. Du meldest einzelne Geräte oder mit „Alle anderen abmelden“ alle außer diesem ab
+- API-Tokens gehören zum Haus, nicht zu einem Benutzer: Die Liste zeigt, wer ein Token angelegt hat, und das Token bleibt gültig, wenn dieser Benutzer gelöscht wird
+- `sudo voltgate reset-password [anmeldename]` setzt ein Startpasswort für einen Benutzer (ohne Angabe für den ältesten Admin) und gibt es aus; es löscht keine Benutzer mehr
+- Nach vielen Fehlversuchen für einen Anmeldenamen sperrt voltgate die Anmeldung für diesen Namen eine Zeit lang, auch von verschiedenen Geräten aus
+- Das Backup enthält jetzt auch Benutzer, Freigaben, Favoriten und API-Tokens. Beim Umzug auf ein neues Gerät gelten danach die bisherigen Passwörter und Tokens; nach dem Import startest du voltgate neu und meldest dich wieder an. Die Datei enthält Passwörter und Tokens als Hash: Bewahre sie sicher auf. Backups älterer Versionen lassen Benutzer und Tokens unverändert
+
+### Für Addon-Autoren
+
+- `POST /api/v1/auth/login` braucht `{login, password}`, `POST /api/v1/auth/setup` `{name, login, password}`. Skripte, die sich nur mit dem Passwort anmelden, brauchen den Anmeldenamen (nach dem Update `admin`). In `PUT /api/v1/auth/password` ist `current` nur nach einem Startpasswort entbehrlich
+- `GET /api/v1/system/info` enthält in `session.user` den angemeldeten Benutzer (`id`, `name`, `login`, `role`, `passwordChange`) bzw. `null` für Tokens und ohne Anmeldung. `TokenInfo.createdBy` nennt den Urheber eines Tokens
+- Neu: `/api/v1/users` (nur Admin) zum Anlegen, Ändern, Zurücksetzen und Löschen von Benutzern
+- Solange ein Benutzer sein Startpasswort nicht geändert hat, enden schreibende Anfragen seiner Sitzung mit 403 `password-change-required`, auch an Addon-Routen
+- Freigaben: `GET /api/v1/system/info` nennt in `session.switchable` die Geräte, die die Sitzung schalten darf (`"all"` oder eine Liste). `PUT /api/v1/users/:id/grants` setzt die Freigaben eines Users (nur Admin, 422 `grant-invalid` für Geräte, die sich nicht freigeben lassen), `UserInfo.grants` nennt sie. User-Sitzungen kommen an Modus, steuernden Befehlen und Strategie-Zielen freigegebener Geräte durch, sonst 403 `not-granted`. `control`-Routen von Addons bleiben für User gesperrt
+- `ViewContext` hat `session()`, `canSwitch(assetId)` und `canSetTarget(nodeId)`; zeige Schalter und Formulare danach statt nach der Stufe. Selbst gebaute `ViewContext`-Objekte in Tests brauchen die drei Methoden (`createViewContext` hat sie, mit den Optionen `session` und `assets`). Dieselbe Regel gibt es als `canSwitch`, `canSetTarget` und `grantable` aus `@voltgate/sdk`
+- Favoriten: `GET /api/v1/favorites` (`{assets, owner}`; ohne Sitzung die des ältesten Admins), `PUT`/`DELETE /api/v1/favorites/:assetId` (nur mit Sitzung), WS-Thema `favorites` mit `{user}` nach jeder Änderung
+- Sitzungen: `GET /api/v1/auth/sessions` liefert die eigenen Sitzungen (`id`, `device`, `browser`, `created`, `lastSeen`, `current`), `DELETE /api/v1/auth/sessions/:id` bzw. `DELETE /api/v1/auth/sessions?others=true` meldet ab (nur mit Sitzung eines Benutzers, 404 `session-not-found`)
+- Backup Version 3: `GET /api/v1/backup/config` enthält `users`, `grants`, `favorites` und `tokens` (Hashes, keine Sitzungen). Der Import einer Version 3 ersetzt Benutzer und Tokens und beendet alle Sitzungen (422 `backup-no-admin` ohne Admin, `backup-invalid` bei doppelten Anmeldenamen oder Tokens). `ConfigImportResult` nennt `users` und `tokens` (`null` bei Version 1 und 2)
+- `@voltgate/ui`: neu `voltgate-star` (Stern für Favoriten), `voltgate-button` mit `pressed` (Umschalter)
+- `@voltgate/ui`: `voltgate-strategy-target` mit `readonly` (nur Kurzinfo und Hinweis mit Schloss), neu `voltgate-checkbox` (auch „teilweise“)
+- Testing: `startVoltgateWithAddon` liefert `loginName` (`admin`), `loginPage(page, url, login, password, hash)` meldet eine Seite an, `api(page).createUser({name, login, role})` legt einen Benutzer an und liefert sein Startpasswort, `setGrants(id, assets)` setzt Freigaben. `voltgate-addon dev` meldet sich mit `admin`/`voltgate-dev` an
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.35`
+
 ## 0.7.0 (18.12.2026)
 
 - Deine Anlage besteht jetzt aus Geräten statt aus einem Baum, den du von Hand pflegst: Jedes Gerät hat eine Funktion (Netz, Erzeuger, Speicher, Verbraucher, Messpunkt), einen Raum und einen Stromkreis; eine Verbindung wie ein Wechselrichter kann mehrere Geräte bedienen. Stromkreise und Netzgrenzen gehören zum Haus. Den Baum für Regelung, Energiefluss und Verlauf leitet voltgate daraus selbst ab

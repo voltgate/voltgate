@@ -12,6 +12,8 @@ export interface UiTexts {
   /** Einzelner Balken von `voltgate-phase-bars` ohne Phasenwerte und sein Hinweis */
   maxPhase: string;
   phaseEstimated: string;
+  /** Hinweis von `voltgate-strategy-target readonly` */
+  readOnly: string;
 }
 
 const texts: UiTexts = {
@@ -22,6 +24,7 @@ const texts: UiTexts = {
   increase: "Increase",
   maxPhase: "max. phase",
   phaseEstimated: "estimated, no phase values",
+  readOnly: "Only an admin or users with access can change this.",
 };
 
 export function uiTexts(): Readonly<UiTexts> {

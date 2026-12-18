@@ -9,6 +9,7 @@ import {
 } from "@voltgate/sdk/schema";
 import type { CoreContext } from "../../context.js";
 import { readTarget, saveTarget } from "../../control/strategy-targets.js";
+import { grantParam } from "../plugins/auth.js";
 import type { App } from "../types.js";
 
 const errors = {
@@ -45,12 +46,13 @@ function targetRoutes(app: App, ctx: CoreContext): void {
     readTarget(ctx.strategies, request.params, ctx.site.get().nodes),
   );
   const putSchema = { ...base, body: StrategyTargetBody };
-  app.put(TARGET_PATH, { config: ADMIN, schema: putSchema }, async (request) => {
+  // User-Sitzungen mit Freigabe für das Gerät des Knotens
+  const config = { ...ADMIN, grant: grantParam("node") };
+  app.put(TARGET_PATH, { config, schema: putSchema }, async (request) => {
     const target = saveTarget(ctx.strategies, request.params, request.body, ctx.site.get().nodes);
     ctx.logger.info("strategy target changed", {
-      strategy: `${target.addon}/${target.strategy}`,
-      node: target.node,
-      enabled: target.enabled,
+      ...{ strategy: `${target.addon}/${target.strategy}`, node: target.node },
+      ...{ enabled: target.enabled, by: request.auth.actor?.by },
     });
     return target;
   });

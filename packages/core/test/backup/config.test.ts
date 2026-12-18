@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BUNDLED_DIR,
   HELLO_DIST,
+  sessionCookie,
   setupAdmin,
   startTestCore,
+  userSession,
   zipAddon,
   type TestCore,
 } from "../helpers.js";
@@ -15,20 +17,28 @@ afterEach(async () => {
   for (const c of cores.splice(0)) await c.stop();
 });
 
-type Method = "GET" | "POST" | "PUT";
+type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-/** Core mit Simulator und hello-worker; `dataDir` teilt `secret.key` mit einem anderen Core */
-async function adminCore(dataDir?: string) {
+const ORIGIN = { origin: "http://localhost:80", host: "localhost:80" };
+
+/**
+ * Core mit Simulator und hello-worker; `dataDir` teilt `secret.key` mit einem anderen Core.
+ * `login` meldet neu an (z. B. nach dem Import der Version 3), `as` fragt mit einem anderen Cookie
+ */
+async function adminCore(dataDir?: string, password = "geheim123") {
   const c = await startTestCore({ bundledAddonsDir: BUNDLED_DIR, ...(dataDir ? { dataDir } : {}) });
   cores.push(c);
-  const cookie = await setupAdmin(c);
-  const headers = {
-    cookie: `voltgate_session=${cookie}`,
-    origin: "http://localhost:80",
-    host: "localhost:80",
-  };
+  const headers = { cookie: `voltgate_session=${await setupAdmin(c, password)}`, ...ORIGIN };
   const api = (method: Method, url: string, payload?: object) =>
     c.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+  const login = async (name: string, secret: string) => {
+    const res = await c.app.inject({
+      ...{ method: "POST", url: "/api/v1/auth/login", headers: ORIGIN },
+      payload: { login: name, password: secret },
+    });
+    if (res.statusCode === 200) headers.cookie = `voltgate_session=${sessionCookie(res)}`;
+    return res.statusCode;
+  };
   const installHello = () =>
     c.app.inject({
       method: "POST",
@@ -36,7 +46,7 @@ async function adminCore(dataDir?: string) {
       headers: { ...headers, "content-type": "application/zip" },
       payload: Buffer.from(zipAddon(HELLO_DIST)),
     });
-  return { core: c, api, installHello };
+  return { core: c, api, installHello, login };
 }
 
 type Api = Awaited<ReturnType<typeof adminCore>>["api"];
@@ -107,6 +117,15 @@ function backupV1(): ConfigBackup {
 
 const withoutCreated = ({ created: _created, ...rest }: ConfigBackup) => rest;
 
+/** Backup ohne die Felder der Version 3 */
+const withoutUsers = ({
+  users: _users,
+  grants: _grants,
+  favorites: _favorites,
+  tokens: _tokens,
+  ...rest
+}: ConfigBackup) => rest;
+
 describe("Backup der Konfiguration", () => {
   it("Export, leere Datenbank, Import: Anlage, Geräte, Settings und Secrets sind identisch", async () => {
     const a = await adminCore();
@@ -115,7 +134,7 @@ describe("Backup der Konfiguration", () => {
     const exported = await a.api("GET", "/api/v1/backup/config");
     expect(exported.statusCode, exported.body).toBe(200);
     const backup = exported.json<ConfigBackup>();
-    expect(backup).toMatchObject({ format: "voltgate-config", version: 2 });
+    expect(backup).toMatchObject({ format: "voltgate-config", version: 3 });
     expect(backup.house).toMatchObject({ grid: { maxCurrent: 35 } });
     expect(backup.house?.circuits).toMatchObject([{ id: "keller", meter: "uv", maxCurrent: 25 }]);
     expect(backup.assets?.map((asset) => [asset.id, asset.room])).toEqual([
@@ -135,11 +154,13 @@ describe("Backup der Konfiguration", () => {
     expect(preview.statusCode, preview.body).toBe(200);
     expect(preview.json()).toMatchObject({
       ...{ applied: false, devices: 3, assets: 3, circuits: 1, dropped: [] },
-      ...{ missingAddons: [], secretsReadable: true },
+      ...{ missingAddons: [], users: 1, tokens: 0, secretsReadable: true },
     });
     expect((await b.api("GET", "/api/v1/site")).json().nodes).toEqual([]);
     const imported = await b.api("POST", "/api/v1/backup/config", backup);
     expect(imported.json()).toMatchObject({ applied: true, restartRequired: true });
+    // Benutzer ersetzt, Sitzungen beendet: neu anmelden
+    expect(await b.login("admin", "geheim123")).toBe(200);
     const again = (await b.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
     expect(withoutCreated(again)).toEqual(withoutCreated(backup));
   });
@@ -181,5 +202,162 @@ describe("Backup der Konfiguration", () => {
     const future = await other.api("POST", "/api/v1/backup/config", { ...backup, version: 99 });
     expect(future.statusCode).toBe(422);
     expect(future.json().code).toBe("backup-version");
+  });
+});
+
+type AdminCore = Awaited<ReturnType<typeof adminCore>>;
+
+/** Haus, User `jonas` mit Freigaben pv und uv, Favoriten des Admins uv, pv und ein Admin-Token */
+async function configureUsers(a: AdminCore) {
+  await configureHouse(a.api);
+  const jonas = userSession(a.core, { grants: ["pv", "uv"] });
+  for (const asset of ["uv", "pv"]) {
+    expect((await a.api("PUT", `/api/v1/favorites/${asset}`)).statusCode).toBe(200);
+  }
+  const created = await a.api("POST", "/api/v1/auth/tokens", {
+    name: "Home Assistant",
+    scope: "admin",
+  });
+  expect(created.statusCode, created.body).toBe(201);
+  return { jonas, token: created.json<{ token: string }>().token };
+}
+
+const bearer = (core: AdminCore, token: string) =>
+  core.core.app.inject({
+    url: "/api/v1/backup/config",
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+const grantsOf = async (core: AdminCore, login: string) => {
+  const users = (await core.api("GET", "/api/v1/users")).json<{
+    users: { login: string; grants: string[] }[];
+  }>().users;
+  return users.find((user) => user.login === login)?.grants;
+};
+
+const favorites = async (core: AdminCore) =>
+  (await core.api("GET", "/api/v1/favorites")).json<{ assets: string[] }>().assets;
+
+describe("Backup Version 3: Benutzer, Freigaben, Favoriten und Tokens", () => {
+  it("Export mit Hashes ohne Sitzungen, Roundtrip in einen frischen Core", async () => {
+    const a = await adminCore(undefined, "altes-passwort1");
+    const { token } = await configureUsers(a);
+    const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    expect(backup.users).toEqual([
+      expect.objectContaining({ login: "admin", role: "admin", passwordChange: false }),
+      expect.objectContaining({ login: "jonas", role: "user", passwordHash: "-" }),
+    ]);
+    expect(backup.users?.[0].passwordHash).toMatch(/^scrypt\$/);
+    expect(backup.grants).toEqual([
+      { user: "jonas", asset: "pv" },
+      { user: "jonas", asset: "uv" },
+    ]);
+    expect(backup.favorites).toEqual([
+      { user: "admin", asset: "uv" },
+      { user: "admin", asset: "pv" },
+    ]);
+    expect(backup.tokens).toEqual([
+      expect.objectContaining({ name: "Home Assistant", scope: "admin", createdBy: "admin" }),
+    ]);
+    expect(backup.tokens?.[0].hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(backup).not.toHaveProperty("sessions");
+    expect(JSON.stringify(backup)).not.toContain("lastLogin");
+
+    const b = await adminCore();
+    const user = userSession(b.core);
+    const preview = await b.api("POST", "/api/v1/backup/config?preview=true", backup);
+    expect(preview.json()).toMatchObject({ users: 2, tokens: 1 });
+    const imported = await b.api("POST", "/api/v1/backup/config", backup);
+    expect(imported.statusCode, imported.body).toBe(200);
+    // Alle Sitzungen sind beendet, auch die des Users
+    expect((await b.api("GET", "/api/v1/users")).statusCode).toBe(401);
+    const userInfo = await b.core.app.inject({
+      url: "/api/v1/favorites",
+      cookies: { voltgate_session: user.cookie },
+    });
+    expect(userInfo.json()).toMatchObject({ owner: "admin" });
+    expect(await b.login("admin", "geheim123")).toBe(401);
+    expect(await b.login("admin", "altes-passwort1")).toBe(200);
+    expect((await bearer(b, token)).statusCode).toBe(200);
+    expect(await grantsOf(b, "jonas")).toEqual(["pv", "uv"]);
+    expect(await favorites(b)).toEqual(["uv", "pv"]);
+  });
+
+  it("Version 2 lässt Benutzer und Tokens, behält Freigaben und Favoriten für Geräte im Backup", async () => {
+    const b = await adminCore();
+    const { token } = await configureUsers(b);
+    const current = (await b.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const rest = withoutUsers(current);
+    const v2: ConfigBackup = {
+      ...rest,
+      version: 2,
+      assets: rest.assets?.filter((asset) => asset.id !== "uv"),
+    };
+    const preview = await b.api("POST", "/api/v1/backup/config?preview=true", v2);
+    expect(preview.json()).toMatchObject({ users: null, tokens: null });
+    const imported = await b.api("POST", "/api/v1/backup/config", v2);
+    expect(imported.statusCode, imported.body).toBe(200);
+    // Sitzung, Benutzer und Token bleiben
+    expect(await grantsOf(b, "jonas")).toEqual(["pv"]);
+    expect(await favorites(b)).toEqual(["pv"]);
+    expect((await bearer(b, token)).statusCode).toBe(200);
+  });
+
+  it("Ohne Admin 422 in Vorschau und Import, doppelte Anmeldenamen 422, User-Sitzung 403", async () => {
+    const a = await adminCore();
+    const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const noAdmin = { ...backup, users: [{ ...backup.users![0], role: "user" as const }] };
+    for (const url of ["/api/v1/backup/config?preview=true", "/api/v1/backup/config"]) {
+      const res = await a.api("POST", url, noAdmin);
+      expect(res.statusCode).toBe(422);
+      expect(res.json().code).toBe("backup-no-admin");
+    }
+    const twice = { ...backup, users: [backup.users![0], { ...backup.users![0], login: "Admin" }] };
+    const duplicate = await a.api("POST", "/api/v1/backup/config", twice);
+    expect(duplicate.statusCode).toBe(422);
+    expect(duplicate.json()).toMatchObject({ code: "backup-invalid", details: { field: "users" } });
+    const token = {
+      name: "x",
+      scope: "read" as const,
+      hash: "a".repeat(64),
+      createdBy: null,
+      created: 1,
+    };
+    const tokens = await a.api("POST", "/api/v1/backup/config", {
+      ...backup,
+      tokens: [token, token],
+    });
+    expect(tokens.json()).toMatchObject({ code: "backup-invalid", details: { token: "x" } });
+    expect(tokens.body).not.toContain("a".repeat(64));
+    // Nichts geändert: die Sitzung gilt weiter
+    expect((await a.api("GET", "/api/v1/users")).statusCode).toBe(200);
+    const user = userSession(a.core);
+    for (const url of ["/api/v1/backup/config?preview=true", "/api/v1/backup/config"]) {
+      const res = await a.core.app.inject({
+        ...{ method: "POST", url, payload: backup },
+        headers: { cookie: `voltgate_session=${user.cookie}`, ...ORIGIN },
+      });
+      expect(res.statusCode).toBe(403);
+    }
+  });
+
+  it("Freigaben und Favoriten auf unbekannte Geräte oder Benutzer entfallen", async () => {
+    const a = await adminCore();
+    await configureHouse(a.api);
+    userSession(a.core);
+    const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const imported = await a.api("POST", "/api/v1/backup/config", {
+      ...backup,
+      grants: [
+        { user: "jonas", asset: "gibts-nicht" },
+        { user: "niemand", asset: "pv" },
+        { user: "jonas", asset: "pv" },
+      ],
+      favorites: [{ user: "admin", asset: "gibts-nicht" }],
+    });
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(await a.login("admin", "geheim123")).toBe(200);
+    expect(await grantsOf(a, "jonas")).toEqual(["pv"]);
+    expect(await favorites(a)).toEqual([]);
   });
 });

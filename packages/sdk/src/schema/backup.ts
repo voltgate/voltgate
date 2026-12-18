@@ -1,5 +1,6 @@
 // Backup der Konfiguration (versioniertes JSON) und Ergebnis eines Imports
 import Type, { type Static } from "typebox";
+import { Login, Scope, UserName, UserRole } from "./api/auth.js";
 import { Asset } from "./asset.js";
 import { Circuit, Floor, GridLimits, Room } from "./house.js";
 import { SiteNode } from "./site.js";
@@ -7,9 +8,10 @@ import { SiteNode } from "./site.js";
 export const CONFIG_BACKUP_FORMAT = "voltgate-config";
 /**
  * Version des Export-Formats; ein Import nimmt nur bekannte Versionen an. Version 1 (bis 0.6) hat
- * den Anlagenbaum `site`, Version 2 Haus und Geräte; Version 1 wird beim Import umgewandelt.
+ * den Anlagenbaum `site`, Version 2 Haus und Geräte, Version 3 dazu Benutzer, Freigaben, Favoriten
+ * und Tokens; Version 1 wird beim Import umgewandelt.
  */
-export const CONFIG_BACKUP_VERSION = 2;
+export const CONFIG_BACKUP_VERSION = 3;
 
 const Values = Type.Record(Type.String(), Type.Unknown());
 
@@ -55,6 +57,35 @@ export type BackupHouse = Static<typeof BackupHouse>;
 export const BackupAsset = Type.Omit(Asset, ["capability"]);
 export type BackupAsset = Static<typeof BackupAsset>;
 
+/** Benutzer mit scrypt-Hash des Passworts; ohne Sitzungen und `lastLogin` */
+export const BackupUser = Type.Object({
+  login: Login,
+  name: UserName,
+  role: UserRole,
+  /** `scrypt$N$r$p$salt$hash`; ein fremdes Format lässt keine Anmeldung zu */
+  passwordHash: Type.String({ minLength: 1, maxLength: 512 }),
+  passwordChange: Type.Boolean(),
+  created: Type.Number(),
+});
+export type BackupUser = Static<typeof BackupUser>;
+
+/** Freigabe bzw. Favorit: Anmeldename → Gerät */
+export const BackupUserAsset = Type.Object({
+  user: Login,
+  asset: Type.String({ minLength: 1, maxLength: 64 }),
+});
+export type BackupUserAsset = Static<typeof BackupUserAsset>;
+
+/** API-Token mit sha256 (Hex); `createdBy` = Anmeldename oder null */
+export const BackupToken = Type.Object({
+  name: Type.String({ minLength: 1, maxLength: 80 }),
+  scope: Scope,
+  hash: Type.String({ pattern: "^[0-9a-f]{64}$" }),
+  createdBy: Type.Union([Login, Type.Null()]),
+  created: Type.Number(),
+});
+export type BackupToken = Static<typeof BackupToken>;
+
 /** Secrets in Addon-Settings und Gerätekonfigurationen bleiben mit `secret.key` verschlüsselt */
 export const ConfigBackup = Type.Object({
   format: Type.Literal(CONFIG_BACKUP_FORMAT),
@@ -71,6 +102,14 @@ export const ConfigBackup = Type.Object({
   devices: Type.Array(BackupDevice, { maxItems: 2000 }),
   strategyTargets: Type.Optional(Type.Array(BackupStrategyTarget, { maxItems: 2000 })),
   settings: Values,
+  /** Ab Version 3; die Datei enthält damit Hashes von Passwörtern und Tokens */
+  users: Type.Optional(Type.Array(BackupUser, { maxItems: 200 })),
+  /** Ab Version 3 */
+  grants: Type.Optional(Type.Array(BackupUserAsset, { maxItems: 20000 })),
+  /** Ab Version 3, je Benutzer in der Reihenfolge des Setzens */
+  favorites: Type.Optional(Type.Array(BackupUserAsset, { maxItems: 20000 })),
+  /** Ab Version 3 */
+  tokens: Type.Optional(Type.Array(BackupToken, { maxItems: 500 })),
 });
 export type ConfigBackup = Static<typeof ConfigBackup>;
 
@@ -93,6 +132,12 @@ export const ConfigImportResult = Type.Object({
   addons: Type.Array(Type.String(), { description: "Installierte Addons aus dem Backup" }),
   missingAddons: Type.Array(Type.Object({ id: Type.String(), version: Type.String() })),
   settings: Type.Array(Type.String(), { description: "Schlüssel der übernommenen Einstellungen" }),
+  users: Type.Union([Type.Integer(), Type.Null()], {
+    description: "Benutzer, die übernommen werden; null = Benutzer bleiben (Version 1 und 2)",
+  }),
+  tokens: Type.Union([Type.Integer(), Type.Null()], {
+    description: "API-Tokens, die übernommen werden; null = Tokens bleiben (Version 1 und 2)",
+  }),
   secretsReadable: Type.Boolean({
     description: "Secrets lassen sich mit diesem secret.key öffnen",
   }),

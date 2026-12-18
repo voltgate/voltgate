@@ -1,6 +1,16 @@
 import type { Page } from "@playwright/test";
 import { ADMIN_PASSWORD, expect, test } from "../helpers/fixtures.js";
-import { isMobile, menuLink, navLink } from "../helpers/session.js";
+import {
+  ADMIN_LOGIN,
+  isMobile,
+  login,
+  menuLink,
+  navLink,
+  sameOrigin,
+  setupAdmin,
+} from "../helpers/session.js";
+
+const CREDENTIALS_WRONG = "Anmeldename oder Passwort ist falsch.";
 
 /** Abmelden: auf dem Desktop im Benutzerblock, auf dem Telefon über „Mehr“ → „Mein Konto“ */
 async function logout(page: Page) {
@@ -23,9 +33,13 @@ test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelde
 }) => {
   await page.goto(core.url);
   await expect(page.getByRole("heading", { name: "Willkommen bei voltgate" })).toBeVisible();
+  await expect(page.getByLabel("Dein Name")).toHaveValue("Admin");
+  await expect(page.getByLabel("Anmeldename")).toHaveValue("admin");
+  await page.getByLabel("Dein Name").fill("Mara Keller");
+  await page.getByLabel("Anmeldename").fill("mara");
   await page.getByLabel("Passwort (mindestens 8 Zeichen)").fill(ADMIN_PASSWORD);
   await page.getByLabel("Passwort wiederholen").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Passwort setzen" }).click();
+  await page.getByRole("button", { name: "Einrichten" }).click();
   await expect(page.getByTestId("no-site")).toBeVisible();
   await expect(page).toHaveURL(/#\/overview$/);
   await expect(await menuLink(page, "Einstellungen")).toBeVisible();
@@ -33,6 +47,7 @@ test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelde
 
   await logout(page);
   await page.getByRole("link", { name: "Anmelden", exact: true }).click();
+  await page.getByLabel("Anmeldename").fill("Mara");
   await page.getByLabel("Passwort").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByTestId("no-site")).toBeVisible();
@@ -43,7 +58,7 @@ test("Setup prüft Länge und Wiederholung des Passworts", async ({ page, core }
   await page.goto(core.url);
   await page.getByLabel("Passwort (mindestens 8 Zeichen)").fill("kurz");
   await page.getByLabel("Passwort wiederholen").fill("kurz");
-  await page.getByRole("button", { name: "Passwort setzen" }).click();
+  await page.getByRole("button", { name: "Einrichten" }).click();
   await expect(page.getByRole("alert")).toHaveText("Das Passwort ist zu kurz.");
 });
 
@@ -53,7 +68,12 @@ test("mit publicRead=false führt ein Aufruf ohne Login zur Login-Seite", async 
   request,
 }) => {
   const headers = { origin: core.url };
-  await request.post(`${core.url}/api/v1/auth/setup`, { data: { password: ADMIN_PASSWORD } });
+  await setupAdmin(core);
+  const login = await request.post(
+    `${core.url}/api/v1/auth/login`,
+    sameOrigin(core, { login: ADMIN_LOGIN, password: ADMIN_PASSWORD }),
+  );
+  expect(login.ok()).toBe(true);
   const put = await request.put(`${core.url}/api/v1/settings/security`, {
     data: { publicRead: false },
     headers,
@@ -62,9 +82,16 @@ test("mit publicRead=false führt ein Aufruf ohne Login zur Login-Seite", async 
 
   await page.goto(core.url);
   await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
+  // Falscher Name und falsches Passwort ergeben dieselbe Meldung
+  const alert = page.getByRole("alert");
+  await page.getByLabel("Anmeldename").fill("niemand");
+  await page.getByLabel("Passwort").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(alert).toHaveText(CREDENTIALS_WRONG);
+  await page.getByLabel("Anmeldename").fill(ADMIN_LOGIN);
   await page.getByLabel("Passwort").fill("falsches-passwort");
   await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Das Passwort ist falsch.");
+  await expect(alert).toHaveText(CREDENTIALS_WRONG);
   await page.getByLabel("Passwort").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByTestId("no-site")).toBeVisible();
@@ -74,8 +101,7 @@ test("Benutzer: Lesen ohne Anmeldung; Einstellungen: System-Logs im Dialog", asy
   page,
   core,
 }) => {
-  await page.request.post(`${core.url}/api/v1/auth/setup`, { data: { password: ADMIN_PASSWORD } });
-  await page.goto(`${core.url}/#/users`);
+  await login(page, core, "/users");
   const publicRead = page.getByRole("switch", { name: "Lesen ohne Anmeldung" });
   await expect(publicRead).toBeChecked();
   await publicRead.click();

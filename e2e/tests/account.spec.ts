@@ -1,4 +1,5 @@
-// Mein Konto (Passwort, Sprache, Farben) und Benutzer (API-Tokens anlegen und widerrufen)
+// Mein Konto (Konto, Passwort, Sprache, Farben, Sitzungen) und Benutzer (API-Tokens anlegen und
+// widerrufen)
 import { request } from "@playwright/test";
 import { ADMIN_PASSWORD, expect, test } from "../helpers/fixtures.js";
 import { login, sameOrigin } from "../helpers/session.js";
@@ -7,6 +8,12 @@ const NEW_PASSWORD = "neues-passwort-42";
 
 test("Mein Konto: Passwort ändern, danach gilt das neue", async ({ page, core }) => {
   await login(page, core, "/account");
+  const account = page.getByTestId("account");
+  await expect(account.getByRole("heading", { name: "Admin" })).toBeVisible();
+  await expect(account).toContainText("admin");
+  await expect(account).toContainText("Rolle");
+  // „Weitere Seiten“ nur für User und nur mit Addon-Seiten außer Übersicht und Verlauf
+  await expect(page.getByTestId("more-pages")).toHaveCount(0);
   await page.getByRole("button", { name: "Passwort ändern" }).click();
   const dialog = page.getByRole("dialog", { name: "Passwort ändern" });
   await dialog.getByLabel("Aktuelles Passwort").fill(ADMIN_PASSWORD);
@@ -20,12 +27,12 @@ test("Mein Konto: Passwort ändern, danach gilt das neue", async ({ page, core }
   const fresh = await request.newContext();
   const old = await fresh.post(
     `${core.url}/api/v1/auth/login`,
-    sameOrigin(core, { password: ADMIN_PASSWORD }),
+    sameOrigin(core, { login: "admin", password: ADMIN_PASSWORD }),
   );
   expect(old.status()).toBe(401);
   const now = await fresh.post(
     `${core.url}/api/v1/auth/login`,
-    sameOrigin(core, { password: NEW_PASSWORD }),
+    sameOrigin(core, { login: "admin", password: NEW_PASSWORD }),
   );
   expect(now.ok()).toBe(true);
   await fresh.dispose();
@@ -75,4 +82,37 @@ test("Benutzer: API-Token anlegen, einmal sehen und widerrufen", async ({ page, 
   await confirm.getByRole("button", { name: "Widerrufen" }).click();
   await expect(row).toHaveCount(0);
   await expect(tokens).toContainText("Keine Tokens angelegt.");
+});
+
+test("Mein Konto: Sitzungen aus zwei Browsern, „Alle anderen abmelden“", async ({
+  page,
+  core,
+  browser,
+}) => {
+  await login(page, core, "/account");
+  // Zweiter Browser: Anmeldung über die API
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  const loggedIn = await second.request.post(
+    `${core.url}/api/v1/auth/login`,
+    sameOrigin(core, { login: "admin", password: ADMIN_PASSWORD }),
+  );
+  expect(loggedIn.ok()).toBe(true);
+  await page.reload();
+  // Setup über die API, Anmeldung dieser Seite und der zweite Browser
+  const sessions = page.getByTestId("sessions");
+  await expect(sessions.locator("[data-session]")).toHaveCount(3);
+  await expect(sessions.locator("[data-session][data-current]")).toContainText("Dieses Gerät");
+  await expect(sessions.locator("[data-session][data-current]")).toContainText("aktiv");
+  await expect(sessions.locator("[data-session]:not([data-current])").first()).toContainText(
+    "zuletzt heute",
+  );
+
+  await sessions.getByTestId("end-others").click();
+  await expect(sessions.locator("[data-session]")).toHaveCount(1);
+  await expect(sessions.getByTestId("end-others")).toHaveCount(0);
+  const info = await second.request.get(`${core.url}/api/v1/system/info`);
+  const session = ((await info.json()) as { session: { user: unknown } }).session;
+  expect(session.user).toBeNull();
+  await other.close();
 });

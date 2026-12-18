@@ -14,7 +14,7 @@ const DEBOUNCE_MS = 200;
 export async function runDev(args: CliArgs, print: (line: string) => void): Promise<string> {
   const { id } = await readManifest(args.dir);
   const session = await startDev({ ...args, onLine: (line) => forwardLine(id, line, print) });
-  print(`voltgate dev: ${session.url} (password ${session.password})`);
+  print(`voltgate dev: ${session.url} (${session.login} / ${session.password})`);
   print(`${session.manifest.id} ${session.version} installed, watching ${WATCHED.join(", ")}`);
   const watchers = watchSources(args.dir, () => reload(session, print));
   await new Promise<void>((resolve) => {

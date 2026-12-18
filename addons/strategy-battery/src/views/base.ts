@@ -33,6 +33,7 @@ export abstract class BatteryTargetView extends LitElement {
       .ctx=${this.ctx}
       strategy="strategy-battery/battery"
       node=${node}
+      ?readonly=${!this.ctx.canSetTarget(node)}
       heading=${this.ctx.t("strategy-battery.strategy.name")}
       @strategy-target=${this.onTarget}
     >

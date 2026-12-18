@@ -17,6 +17,7 @@ export const WsTopic = Type.Union([
   Type.Literal("control"),
   Type.Literal("consumers"),
   Type.Literal("discovery"),
+  Type.Literal("favorites"),
 ]);
 export type WsTopic = Static<typeof WsTopic>;
 
@@ -103,6 +104,17 @@ export const WsDiscoveryEvent = Type.Object({
   payload: DiscoveryList,
 });
 
+/** Favoriten eines Benutzers haben sich geändert (ohne Inhalt; die Liste liefert `GET /api/v1/favorites`) */
+export const WsFavoritesEvent = Type.Object({
+  type: Type.Literal("event"),
+  topic: Type.Literal("favorites"),
+  payload: Type.Object({
+    user: Type.Union([Type.Integer(), Type.Null()], {
+      description: "ID des Benutzers, dessen Favoriten sich geändert haben; im Snapshot `null`",
+    }),
+  }),
+});
+
 export const WsError = Type.Object({
   type: Type.Literal("error"),
   code: Type.String(),
@@ -120,6 +132,7 @@ export const WsServerMessage = Type.Union([
   WsControlEvent,
   WsConsumersEvent,
   WsDiscoveryEvent,
+  WsFavoritesEvent,
   WsError,
 ]);
 export type WsServerMessage = Static<typeof WsServerMessage>;
@@ -137,6 +150,7 @@ export const WS_MESSAGES = {
     controlEvent: WsControlEvent,
     consumersEvent: WsConsumersEvent,
     discoveryEvent: WsDiscoveryEvent,
+    favoritesEvent: WsFavoritesEvent,
     error: WsError,
   },
 } as const;

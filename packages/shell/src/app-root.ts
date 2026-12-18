@@ -4,6 +4,7 @@ import type { AddonList, AssetList } from "@voltgate/sdk/schema";
 import type { Theme } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { viewStore } from "./addon-loader.js";
+import { rememberAssets } from "./access.js";
 import { api } from "./api.js";
 import { errorText } from "./errors.js";
 import { preferredLocale } from "./i18n.js";
@@ -13,12 +14,13 @@ import { navigate, RouteController } from "./router.js";
 import { resolveRoute, type Route } from "./routes.js";
 import { store, StoreController, t } from "./store.js";
 import { currentTheme, EnvController } from "./view-context.js";
-import { subscribe } from "./ws.js";
+import { afterSnapshot, SESSION_ENDED_EVENT, subscribe } from "./ws.js";
 import "./pages/addons/index.js";
 import "./pages/devices/device-page.js";
 import "./pages/devices/index.js";
 import "./pages/house/index.js";
 import "./pages/login.js";
+import "./pages/password-required.js";
 import "./pages/more.js";
 import "./pages/setup.js";
 import "./pages/account/index.js";
@@ -39,6 +41,7 @@ const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
   settings: () => html`<voltgate-settings-page></voltgate-settings-page>`,
   house: () => html`<voltgate-house-page></voltgate-house-page>`,
   users: () => html`<voltgate-users-page></voltgate-users-page>`,
+  user: () => html`<voltgate-users-page></voltgate-users-page>`,
   account: () => html`<voltgate-account-page></voltgate-account-page>`,
   addons: () => html`<voltgate-addons-page></voltgate-addons-page>`,
   addon: () => html`<voltgate-addons-page></voltgate-addons-page>`,
@@ -116,8 +119,10 @@ export class AppRoot extends LitElement {
   declare updateCount: number;
   private readonly route = new RouteController(this);
   private readonly onViews = () => this.requestUpdate();
-  private stopAddons: (() => void) | undefined;
+  private stopTopics: (() => void)[] | undefined;
   private countedKey: string | undefined;
+  private refreshedPath: string | undefined;
+  private readonly onSessionEnded = () => void this.refreshInfo();
 
   constructor() {
     super();
@@ -146,13 +151,15 @@ export class AppRoot extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     viewStore.addEventListener("change", this.onViews);
+    window.addEventListener(SESSION_ENDED_EVENT, this.onSessionEnded);
     void this.boot();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     viewStore.removeEventListener("change", this.onViews);
-    this.stopAddons?.();
+    window.removeEventListener(SESSION_ENDED_EVENT, this.onSessionEnded);
+    this.stopTopics?.forEach((stop) => stop());
   }
 
   override render() {
@@ -165,16 +172,39 @@ export class AppRoot extends LitElement {
       return html`<div class="center"><voltgate-setup-page></voltgate-setup-page></div>`;
     if (info.session.scope === null || this.route.path === "/login")
       return html`<div class="center"><voltgate-login-page></voltgate-login-page></div>`;
+    if (info.session.user?.passwordChange)
+      return html`<div class="center">
+        <voltgate-password-required></voltgate-password-required>
+      </div>`;
     if (!viewStore.loaded && !this.error) void this.loadViews();
     return this.renderFrame(this.navModel());
   }
 
   override updated(): void {
+    this.refreshOnRoute();
     // Zähler bei jedem Routen- und Sitzungswechsel neu (es gibt kein WS-Thema für Geräte)
     const key = `${store.info?.session.scope ?? ""} ${this.route.path}`;
     if (this.countedKey === key) return;
     this.countedKey = key;
     void this.loadCounts();
+  }
+
+  /** Rolle und Freigaben können sich jederzeit ändern: Sitzung bei jedem Routenwechsel neu lesen */
+  private refreshOnRoute(): void {
+    const path = this.route.path;
+    if (this.refreshedPath === path) return;
+    const first = this.refreshedPath === undefined;
+    this.refreshedPath = path;
+    if (!first) void this.refreshInfo();
+  }
+
+  /** Fehlergrenze: Meldung über der Seite */
+  private async refreshInfo(): Promise<void> {
+    try {
+      await store.refresh();
+    } catch (err) {
+      this.countsError = t("shell.loadFailed", { message: errorText(err) });
+    }
   }
 
   private renderFrame(model: NavModel) {
@@ -198,6 +228,7 @@ export class AppRoot extends LitElement {
   private navModel(): NavModel {
     return navModel({
       scope: store.info?.session.scope ?? null,
+      role: store.info?.session.user?.role ?? null,
       pages: viewStore.loaded ? viewStore.pages() : [],
       deviceCount: this.deviceCount,
       updateCount: this.updateCount,
@@ -236,8 +267,14 @@ export class AppRoot extends LitElement {
     try {
       await viewStore.refresh();
       viewStore.watch((err) => (this.error = errorText(err)));
-      // Updates ändern sich mit dem Zustand der Addons
-      this.stopAddons ??= subscribe("addons", () => void this.loadCounts());
+      // Updates ändern sich mit den Addons; Geräte (und ob sie schalten dürfen) mit dem Baum `site`
+      this.stopTopics ??= [
+        subscribe("addons", () => void this.loadCounts()),
+        subscribe(
+          "site",
+          afterSnapshot(() => void this.loadCounts()),
+        ),
+      ];
     } catch (err) {
       this.error = t("shell.loadFailed", { message: errorText(err) });
     } finally {
@@ -255,6 +292,7 @@ export class AppRoot extends LitElement {
         scope === "admin" ? this.countUpdates() : Promise.resolve(0),
       ]);
       this.deviceCount = assets.assets.length;
+      rememberAssets(assets.assets);
       this.updateCount = updates;
       this.countsError = "";
     } catch (err) {

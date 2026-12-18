@@ -33,6 +33,9 @@ function fakeCtx(api: (path: string, init?: ViewApiInit) => unknown): ViewContex
     timezone: () => "Europe/Berlin",
     houseName: () => null,
     onEnvChange: () => () => undefined,
+    session: () => ({ authenticated: true, scope: "admin", user: null, switchable: "all" }),
+    canSwitch: () => true,
+    canSetTarget: () => true,
   };
 }
 
@@ -45,9 +48,10 @@ const SITE = {
   ],
 };
 
-async function mount(api: (path: string, init?: ViewApiInit) => unknown) {
+async function mount(api: (path: string, init?: ViewApiInit) => unknown, readonly = false) {
   const element = document.createElement("voltgate-strategy-target") as VoltgateStrategyTarget;
   element.ctx = fakeCtx(api);
+  element.readonly = readonly;
   element.strategy = "strategy-x/x";
   element.node = "heizstab";
   element.heading = "x.name";
@@ -87,6 +91,20 @@ describe("voltgate-strategy-target", () => {
       init: { method: "PUT", body: { enabled: true, config: { limit: 10, partner: [] } } },
     });
     expect(seen.map((target) => target.enabled)).toEqual([false, true]);
+  });
+
+  it("readonly: Kurzinfo und Hinweis mit Schloss, ohne Schalter, Formular und Speichern", async () => {
+    const { element, seen } = await mount(
+      (path) => (path === "/api/v1/site" ? SITE : { ...TARGET, enabled: true }),
+      true,
+    );
+    const root = element.shadowRoot!;
+    expect(root.querySelector("slot")).not.toBeNull();
+    expect(root.querySelector("[data-testid=readonly]")?.textContent).toContain("admin");
+    expect(root.querySelector("input[type=checkbox]")).toBeNull();
+    expect(root.querySelector("voltgate-form")).toBeNull();
+    expect(root.querySelector("voltgate-button")).toBeNull();
+    expect(seen.map((target) => target.enabled)).toEqual([true]);
   });
 
   it("markiert Felder bei `settings-invalid`", async () => {

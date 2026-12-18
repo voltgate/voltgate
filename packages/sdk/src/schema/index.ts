@@ -1,6 +1,8 @@
 // TypeBox-Schemas: einzige Quelle für Validierung, OpenAPI, AsyncAPI und SDK-Typen
 export * from "./api/addons.js";
 export * from "./api/auth.js";
+export * from "./api/users.js";
+export * from "./api/favorites.js";
 export * from "./api/devices.js";
 export * from "./api/common.js";
 export * from "./api/system.js";

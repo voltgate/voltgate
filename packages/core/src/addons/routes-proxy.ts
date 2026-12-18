@@ -42,7 +42,8 @@ async function forward(
   const { id } = request.params;
   const path = `/${request.params["*"]}`;
   const { route, params } = requireRoute(runningRoutes(ctx, id), request.method, path);
-  checkScope(request, route.scope);
+  // Addon-Routen haben nie `grant`: `control`-Routen bleiben für User gesperrt
+  checkScope(request, { scope: route.scope });
   const { body } = request;
   const forwarded = { method: route.method, route: route.path, path, params, body };
   try {

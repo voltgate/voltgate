@@ -50,6 +50,7 @@ import {
 } from "./list-model.js";
 import "./order-dialog.js";
 import { typeNameOf } from "./type-name.js";
+import { currentSession } from "../../access.js";
 
 /** Ereignisse der Gruppen zu einer Verbindung */
 type DeviceEvent = CustomEvent<{ device: DeviceInfo }>;
@@ -267,6 +268,7 @@ export class DevicesPage extends LitElement {
       devices: new Map(this.devices.map((device) => [device.id, device])),
       strategies: this.strategies,
       scope: store.info?.session.scope ?? null,
+      session: currentSession(),
       typeName: (id) => this.typeName(id),
       serviceValue: (id) => this.serviceValue(id),
     };

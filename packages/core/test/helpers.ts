@@ -116,15 +116,44 @@ export function sessionCookie(response: { cookies: { name: string; value: string
   return cookie.value;
 }
 
-/** Setzt das Admin-Passwort und liefert das Sitzungs-Cookie */
+/** Legt den ersten Admin (`admin`/„Admin“) an und liefert das Sitzungs-Cookie */
 export async function setupAdmin(core: Core, password = "geheim123"): Promise<string> {
   const response = await core.app.inject({
     method: "POST",
     url: "/api/v1/auth/setup",
-    payload: { password },
+    payload: { name: "Admin", login: "admin", password },
   });
   if (response.statusCode !== 200) throw new Error(`Setup fehlgeschlagen: ${response.body}`);
   return sessionCookie(response);
+}
+
+export interface UserSessionOptions {
+  role?: "admin" | "user";
+  login?: string;
+  name?: string;
+  /** Freigegebene Geräte (direkt in der Datenbank, ohne Prüfung) */
+  grants?: string[];
+  /** Startpasswort: Sitzung nur lesend */
+  passwordChange?: boolean;
+}
+
+/**
+ * Legt einen Benutzer direkt in der Datenbank an (ohne gültiges Passwort) und liefert das Cookie
+ * einer Sitzung und seine ID; Standard: User `jonas` ohne Startpasswort
+ */
+export function userSession(
+  core: Core,
+  options: UserSessionOptions = {},
+): { cookie: string; id: number } {
+  const { auth } = core.ctx;
+  const login = options.login ?? "jonas";
+  const user = auth.users.create({
+    ...{ login, name: options.name ?? "Jonas Keller", role: options.role ?? "user" },
+    ...{ passwordHash: "-", passwordChange: options.passwordChange ?? false },
+  });
+  if (!user) throw new Error("Benutzer nicht angelegt");
+  if (options.grants) auth.grants.set(user.id, options.grants);
+  return { cookie: auth.sessions.create(user.id), id: user.id };
 }
 
 /** Dateien eines Ordners (rekursiv) mit relativen Pfaden */

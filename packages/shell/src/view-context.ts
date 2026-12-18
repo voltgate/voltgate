@@ -1,8 +1,9 @@
 // `ViewContext` pro Addon: WS-Abos, API (eigene Routen relativ), Navigation, Texte, Sprache, Darstellung,
-// Zeitzone, Hausname
+// Zeitzone, Hausname, Sitzung und Schaltrechte
 import type { SettingValue } from "@voltgate/sdk/schema";
 import type { Theme, ViewApiInit, ViewContext } from "@voltgate/sdk/view";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { canSetTargetId, canSwitchId, currentSession } from "./access.js";
 import { api, type ApiInit } from "./api.js";
 import { navigate } from "./router.js";
 import { store, t } from "./store.js";
@@ -55,6 +56,9 @@ export function createViewContext(
     timezone,
     houseName,
     onEnvChange: onEnvChange,
+    session: currentSession,
+    canSwitch: canSwitchId,
+    canSetTarget: canSetTargetId,
   };
 }
 

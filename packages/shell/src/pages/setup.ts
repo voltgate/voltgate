@@ -1,8 +1,10 @@
-// Erster Start: Admin-Passwort festlegen; danach ist der Nutzer angemeldet
+// Erster Start: ersten Admin mit Name, Anmeldename und Passwort anlegen; danach ist er angemeldet
 import { MIN_PASSWORD_LENGTH } from "@voltgate/sdk/internal";
+import type { SetupBody } from "@voltgate/sdk/schema";
 import { html, LitElement } from "lit";
 import { api } from "../api.js";
 import { formText } from "../form.js";
+import { loginInput } from "./login.js";
 import { errorText } from "../errors.js";
 import { navigate } from "../router.js";
 import { START_PATH } from "../routes.js";
@@ -26,14 +28,7 @@ export class SetupPage extends LitElement {
     return html`<voltgate-card heading=${t("shell.setup.title")}>
       <p class="hint">${t("shell.setup.intro")}</p>
       <form @submit=${this.onSubmit}>
-        <label
-          >${t("shell.setup.password", { min: MIN_PASSWORD_LENGTH })}
-          <input name="password" type="password" autocomplete="new-password" required />
-        </label>
-        <label
-          >${t("shell.setup.confirm")}
-          <input name="confirm" type="password" autocomplete="new-password" required />
-        </label>
+        ${this.renderAccount()} ${this.renderPassword()}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ""}
         <voltgate-button variant="primary" type="submit" ?disabled=${this.busy}
           >${t("shell.setup.submit")}</voltgate-button
@@ -42,15 +37,47 @@ export class SetupPage extends LitElement {
     </voltgate-card>`;
   }
 
+  /** Name und Anmeldename, vorbelegt mit „Admin“ und `admin` */
+  private renderAccount() {
+    return html`<label
+        >${t("shell.setup.name")}
+        <input name="name" type="text" autocomplete="name" maxlength="80" value="Admin" required />
+      </label>
+      <label
+        >${t("shell.setup.login")} ${loginInput("username", false, "admin")}
+        <small>${t("shell.setup.loginHint")}</small>
+      </label>`;
+  }
+
+  private renderPassword() {
+    return html`<label
+        >${t("shell.setup.password", { min: MIN_PASSWORD_LENGTH })}
+        <input name="password" type="password" autocomplete="new-password" required />
+      </label>
+      <label
+        >${t("shell.setup.confirm")}
+        <input name="confirm" type="password" autocomplete="new-password" required />
+      </label>`;
+  }
+
   private async onSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const data = new FormData(event.target as HTMLFormElement);
     const password = formText(data, "password");
     this.error = validatePassword(password, formText(data, "confirm"));
     if (this.error) return;
+    await this.setup({
+      name: formText(data, "name").trim(),
+      login: formText(data, "login").trim(),
+      password,
+    });
+  }
+
+  /** Fehlergrenze: Antwort des Servers als Meldung */
+  private async setup(body: SetupBody): Promise<void> {
     this.busy = true;
     try {
-      await api("/api/v1/auth/setup", { method: "POST", body: { password } });
+      await api("/api/v1/auth/setup", { method: "POST", body });
       await store.refresh();
       navigate(START_PATH);
     } catch (err) {

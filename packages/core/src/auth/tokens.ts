@@ -1,4 +1,5 @@
-// API-Tokens (Bearer) mit Scope; gespeichert wird nur der sha256
+// API-Tokens (Bearer) mit Scope; gespeichert wird nur der sha256. Tokens sind Programme des Hauses:
+// Sie gehören keinem Benutzer, `user_id` merkt sich nur, wer sie angelegt hat
 import type { Clock } from "@voltgate/sdk";
 import type { Scope, TokenInfo } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
@@ -14,40 +15,38 @@ export class TokenStore {
     private readonly clock: Clock,
   ) {}
 
-  create(userId: number, name: string, scope: Scope): { token: string; info: TokenInfo } {
+  /** `createdBy` = ID des anlegenden Benutzers (null bei einem Admin-Token ohne Sitzung) */
+  create(createdBy: number | null, name: string, scope: Scope): { token: string; info: TokenInfo } {
     const token = randomToken(TOKEN_PREFIX);
-    const created = this.clock.now();
     const result = this.db
       .prepare(
         "INSERT INTO api_tokens (user_id, hash, scope, name, created) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(userId, sha256(token), scope, name, created);
-    const info = { id: Number(result.lastInsertRowid), name, scope, created, lastUsed: null };
+      .run(createdBy, sha256(token), scope, name, this.clock.now());
+    const info = this.list().find((entry) => entry.id === Number(result.lastInsertRowid));
+    if (!info) throw new Error("Token wurde nicht gespeichert");
     return { token, info };
   }
 
-  /** Scope eines gültigen Tokens oder `null` */
-  verify(token: string): Scope | null {
+  /** ID und Scope eines gültigen Tokens oder `null` */
+  verify(token: string): { id: number; scope: Scope } | null {
     if (!token.startsWith(TOKEN_PREFIX)) return null;
     const row = this.db
       .prepare("SELECT id, scope, last_used FROM api_tokens WHERE hash = ?")
       .get(sha256(token));
     if (!row) return null;
     this.touch(Number(row.id), row.last_used === null ? null : Number(row.last_used));
-    return row.scope as Scope;
+    return { id: Number(row.id), scope: row.scope as Scope };
   }
 
   list(): TokenInfo[] {
     const rows = this.db
-      .prepare("SELECT id, name, scope, created, last_used FROM api_tokens ORDER BY id")
+      .prepare(
+        "SELECT t.id, t.name, t.scope, t.created, t.last_used, t.user_id, u.name AS user_name " +
+          "FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id ORDER BY t.id",
+      )
       .all();
-    return rows.map((row) => ({
-      id: Number(row.id),
-      name: String(row.name),
-      scope: row.scope as Scope,
-      created: Number(row.created),
-      lastUsed: row.last_used === null ? null : Number(row.last_used),
-    }));
+    return rows.map(toTokenInfo);
   }
 
   /** `false`, wenn es das Token nicht gibt */
@@ -60,4 +59,16 @@ export class TokenStore {
     if (lastUsed !== null && now - lastUsed < LAST_USED_RESOLUTION_MS) return;
     this.db.prepare("UPDATE api_tokens SET last_used = ? WHERE id = ?").run(now, id);
   }
+}
+
+function toTokenInfo(row: Record<string, unknown>): TokenInfo {
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    scope: row.scope as Scope,
+    created: Number(row.created),
+    lastUsed: row.last_used === null ? null : Number(row.last_used),
+    createdBy:
+      row.user_id === null ? null : { id: Number(row.user_id), name: String(row.user_name) },
+  };
 }

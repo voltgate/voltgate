@@ -4,6 +4,7 @@ export * from "./catalog-excerpt.js";
 export * from "./errors.js";
 export * from "./events.js";
 export * from "./i18n.js";
+export * from "./initials.js";
 export * from "./logfmt.js";
 export * from "./manifest.js";
 export * from "./package-files.js";

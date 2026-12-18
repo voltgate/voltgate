@@ -22,7 +22,7 @@ test("Addon: ZIP hochladen, Warnung bestätigen, aktivieren, Settings ändern, d
   await page.goto(core.url);
   await page.getByLabel("Passwort (mindestens 8 Zeichen)").fill(ADMIN_PASSWORD);
   await page.getByLabel("Passwort wiederholen").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Passwort setzen" }).click();
+  await page.getByRole("button", { name: "Einrichten" }).click();
   await expect(page.getByTestId("no-site")).toBeVisible();
   await page.goto(`${core.url}/#/addons`);
 
@@ -68,11 +68,8 @@ test("Addon: ZIP hochladen, Warnung bestätigen, aktivieren, Settings ändern, d
   await expect(row).toHaveCount(0);
 });
 
-test("Settings: Fehler pro Feld verhindern das Speichern", async ({ page, core, request }) => {
-  await request.post(`${core.url}/api/v1/auth/setup`, { data: { password: ADMIN_PASSWORD } });
-  await page.goto(`${core.url}/#/addons`);
-  await page.getByLabel("Passwort").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
+test("Settings: Fehler pro Feld verhindern das Speichern", async ({ page, core }) => {
+  await login(page, core, "/addons");
   await uploadHelloWorker(page);
   // Die Zeile ist anklickbar
   await page.locator("tr[data-addon=hello-worker]").getByText("Hallo Worker").click();

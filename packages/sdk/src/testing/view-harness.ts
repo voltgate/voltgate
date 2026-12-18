@@ -2,6 +2,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flattenMessages, translate, type Messages } from "../internal/i18n.js";
+import { canSetTarget, canSwitch, type SwitchAsset } from "../access.js";
+import type { SessionInfo } from "../schema/api/system.js";
 import type { WsFilter, WsTopic } from "../schema/api/ws.js";
 import type { SettingValue } from "../schema/settings-schema.js";
 import type { Theme, ViewApiError, ViewApiInit, ViewContext } from "../view.js";
@@ -26,7 +28,19 @@ export interface ViewContextOptions {
   messages?: Messages;
   /** Snapshot je WS-Thema, den ein neues Abo sofort bekommt */
   live?: Partial<Record<WsTopic, unknown>>;
+  /** Sitzung; Standard Admin (`scope: "admin"`, `switchable: "all"`) */
+  session?: Partial<SessionInfo>;
+  /** Geräte für `canSwitch`/`canSetTarget`; unbekannte sind nicht schaltbar */
+  assets?: SwitchAsset[];
 }
+
+/** Admin-Sitzung, Standard des Harness */
+const ADMIN_SESSION: SessionInfo = {
+  authenticated: true,
+  scope: "admin",
+  user: { id: 1, name: "Admin", login: "admin", role: "admin", passwordChange: false },
+  switchable: "all",
+};
 
 export interface FakeViewContext extends ViewContext {
   /** Aufrufe von `ctx.api` in Reihenfolge */
@@ -62,9 +76,22 @@ export function createViewContext(options: ViewContextOptions = {}): FakeViewCon
     theme: () => env.theme,
     timezone: () => options.timezone ?? "Europe/Berlin",
     houseName: () => options.houseName ?? null,
+    ...accessParts({ ...ADMIN_SESSION, ...options.session }, options.assets ?? []),
     ...apiParts(responder(options.api)),
     ...liveParts(new Set(), options.live),
     ...envParts(env, new Set()),
+  };
+}
+
+function accessParts(session: SessionInfo, assets: SwitchAsset[]) {
+  const find = (id: string) => assets.find((asset) => asset.id === id);
+  return {
+    session: () => session,
+    canSwitch: (id: string) => {
+      const asset = find(id);
+      return asset !== undefined && canSwitch(session, asset);
+    },
+    canSetTarget: (id: string) => canSetTarget(session, find(id)),
   };
 }
 

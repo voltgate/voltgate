@@ -36,6 +36,8 @@ export { VoltgateTabs, type TabLink } from "./voltgate-tabs.js";
 export { tableStyles } from "./table-styles.js";
 export { setUiTexts, uiTexts, type UiTexts } from "./texts.js";
 export { toneColor } from "./tone.js";
+export { VoltgateCheckbox } from "./voltgate-checkbox.js";
+export { VoltgateStar } from "./voltgate-star.js";
 export { VoltgateToggle } from "./voltgate-toggle.js";
 export { VoltgateValue } from "./voltgate-value.js";
 export {

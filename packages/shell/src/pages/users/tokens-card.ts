@@ -1,4 +1,4 @@
-// Karte „Programme (API-Tokens)“: Tokens mit Stufe und letzter Nutzung, „+ Token“ im Dialog
+// Karte „Programme (API-Tokens)“: Tokens mit Stufe, letzter Nutzung und Urheber, „+ Token“ im Dialog
 // (das neue Token erscheint nur dort und nur einmal), „Widerrufen“ mit Bestätigung
 import type { TokenInfo, TokenList } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing } from "lit";
@@ -12,14 +12,15 @@ import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
 import "./token-dialog.js";
 
-/** „Steuern · zuletzt vor 3 Stunden“ bzw. „Steuern · noch nie benutzt“ */
+/** „Steuern · zuletzt vor 3 Stunden · angelegt von Mara“ bzw. „Steuern · noch nie benutzt“ */
 export function tokenUsage(token: TokenInfo, now: number, locale: string): string {
   const scope = t(`core.scope.${token.scope}`);
   const used =
     token.lastUsed === null
       ? t("shell.users.neverUsed")
       : t("shell.users.lastUsed", { time: relativeTime(token.lastUsed, now, locale) });
-  return `${scope} · ${used}`;
+  const by = token.createdBy ? [t("shell.users.createdBy", { name: token.createdBy.name })] : [];
+  return [scope, used, ...by].join(" · ");
 }
 
 export class TokensCard extends LitElement {

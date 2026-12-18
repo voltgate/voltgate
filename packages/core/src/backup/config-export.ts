@@ -1,8 +1,9 @@
 // Backup der Konfiguration: Haus, Geräte, Verbindungen, Addons (Liste und Settings), Ziele der
-// Strategien und Einstellungen (Regelung, Verbraucher, Dashboard, System, Sicherheit) als versioniertes
-// JSON. Secrets bleiben mit `secret.key` verschlüsselt. Der Import ersetzt alles in einer Transaktion;
-// die Dienste übernehmen die neue Konfiguration nach einem Neustart. Version 1 (Anlagenbaum) wird
-// über `convertSite` umgewandelt wie bei der Migration 007.
+// Strategien, Einstellungen (Regelung, Verbraucher, Dashboard, System, Sicherheit) und ab Version 3
+// Benutzer, Freigaben, Favoriten und Tokens (`users-export.ts`) als versioniertes JSON. Secrets
+// bleiben mit `secret.key` verschlüsselt. Der Import ersetzt alles in einer Transaktion; die Dienste
+// übernehmen die neue Konfiguration nach einem Neustart. Version 1 (Anlagenbaum) wird über
+// `convertSite` umgewandelt wie bei der Migration 007.
 import { convertSite, HttpError, storedSwitchable } from "@voltgate/sdk/internal";
 import {
   CONFIG_BACKUP_FORMAT,
@@ -14,20 +15,30 @@ import {
   type ConfigImportResult,
 } from "@voltgate/sdk/schema";
 import { AssetRepo } from "../assets/asset-repo.js";
+import type { SessionStore } from "../auth/sessions.js";
 import { transaction, type Database } from "../db/database.js";
 import { HouseRepo } from "../house/house-repo.js";
 import { writeConvertedSite } from "../house/migrate-site.js";
 import { SecretBox } from "../secrets/secret-box.js";
+import {
+  exportUsers,
+  importUsers,
+  keepUserAssets,
+  restoreUserAssets,
+  USERS_BACKUP_VERSION,
+  usersCounts,
+} from "./users-export.js";
 
-/** Einstellungen im Backup; Benutzer, Sitzungen und Tokens gehören nicht dazu */
+/** Einstellungen im Backup; Benutzer und Tokens stehen in eigenen Feldern, Sitzungen nie */
 export const BACKUP_SETTING_PREFIXES = ["control.", "dashboard.", "system.", "security."];
 
 type Row = Record<string, unknown>;
 
-/** Datenbank (voltgate.db) und Schlüssel dieser Installation */
+/** Datenbank (voltgate.db), Schlüssel und Sitzungen dieser Installation */
 export interface ImportTarget {
   db: Database;
   box: SecretBox;
+  sessions: SessionStore;
 }
 
 const isBackupSetting = (key: string) => BACKUP_SETTING_PREFIXES.some((p) => key.startsWith(p));
@@ -44,6 +55,7 @@ export function exportConfig(db: Database, created: number, coreVersion: string)
     ...{ ...head, created, coreVersion, house: houseOf(db), assets: new AssetRepo(db).list() },
     ...{ addons, devices },
     ...{ strategyTargets: strategyTargetsOf(db), settings: backupSettingsOf(db) },
+    ...exportUsers(db),
   };
 }
 
@@ -96,6 +108,7 @@ export function previewImport(target: ImportTarget, backup: ConfigBackup): Confi
     addons: backup.addons.filter((addon) => installed.has(addon.id)).map((a) => a.id),
     missingAddons: missing.map(({ id, version }) => ({ id, version })),
     settings: Object.keys(backup.settings).filter(isBackupSetting),
+    ...usersCounts(backup),
     secretsReadable: secretsReadable(backup, box),
   };
 }
@@ -151,6 +164,8 @@ export function importConfig(target: ImportTarget, backup: ConfigBackup): Config
   // Wie die Vorschau: Addons dieser Installation, nicht nur die im Backup genannten
   const installed = installedAddons(db);
   transaction(db, () => {
+    // Version 1 und 2: Freigaben und Favoriten überleben das Löschen der Geräte
+    const kept = backup.version < USERS_BACKUP_VERSION ? keepUserAssets(db) : null;
     clearHouse(db);
     writeAddons(db, backup.addons, installed);
     db.prepare("DELETE FROM devices").run();
@@ -158,6 +173,8 @@ export function importConfig(target: ImportTarget, backup: ConfigBackup): Config
     writeStrategyTargets(db, backup.strategyTargets ?? [], installed);
     replaceSettings(db, backup.settings);
     writeHouse(db, backup, installed);
+    if (kept) restoreUserAssets(db, kept);
+    else importUsers(db, backup, target.sessions);
   });
   return { ...preview, applied: true, restartRequired: true };
 }

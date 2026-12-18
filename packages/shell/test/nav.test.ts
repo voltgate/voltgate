@@ -1,6 +1,6 @@
 import type { ViewInfo } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import { isActive, navModel, type NavItem } from "../src/nav.js";
+import { isActive, moreRunItems, navModel, type NavItem } from "../src/nav.js";
 
 const page = (addon: string, extra: Partial<ViewInfo> = {}): ViewInfo => ({
   addon,
@@ -51,6 +51,46 @@ describe("navModel", () => {
       expect(model.run).toHaveLength(5);
       expect(model.run[1]).toMatchObject({ path: "/devices", count: 3 });
     }
+  });
+
+  it("User: nur Betrieb, mobil „Konto“ statt „Mehr“", () => {
+    const model = navModel({
+      scope: "read",
+      role: "user",
+      pages: PAGES,
+      deviceCount: 3,
+      updateCount: 0,
+    });
+    expect(model.admin).toEqual([]);
+    expect(paths(model.mobile)).toEqual(["/overview", "/devices", "/history", "/account"]);
+    expect(model.mobile[3]).toMatchObject({ label: "shell.nav.account", icon: "user" });
+    const admin = navModel({
+      scope: "admin",
+      role: "admin",
+      pages: [],
+      deviceCount: 0,
+      updateCount: 0,
+    });
+    expect(paths(admin.mobile).at(-1)).toBe("/more");
+  });
+
+  it("„Weitere Seiten“ eines Users: Addon-Seiten ohne Übersicht, Geräte und Verlauf", () => {
+    const model = navModel({
+      scope: "read",
+      role: "user",
+      pages: PAGES,
+      deviceCount: 3,
+      updateCount: 0,
+    });
+    expect(paths(moreRunItems(model))).toEqual(["/a/strategy-plan", "/a/solar-page"]);
+    const plain = navModel({
+      scope: "read",
+      role: "user",
+      pages: PAGES.filter((p) => p.addon.startsWith("view-")),
+      deviceCount: 0,
+      updateCount: 0,
+    });
+    expect(moreRunItems(plain)).toEqual([]);
   });
 
   it("bildet vier mobile Reiter: Übersicht, Geräte, Verlauf, Mehr", () => {

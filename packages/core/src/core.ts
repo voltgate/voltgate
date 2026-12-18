@@ -202,7 +202,7 @@ function createServices(base: ServiceBase) {
     ...{ settings, site, devices, events, clock, logger, strategies },
   });
   assets.setControl(control);
-  const auth = new AuthService(base.db, clock, settings);
+  const auth = new AuthService({ db: base.db, clock, settings, logger });
   const bus = new EventBus({ clock, logger });
   const history = createHistory(base, { site, control, devices, system }, bus);
   const discovery = createDiscovery({ ...base, addons, devices, events });

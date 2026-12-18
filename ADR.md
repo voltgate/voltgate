@@ -16,7 +16,7 @@ ADRs werden nur nach Rückfrage geändert oder ergänzt. Umsetzungsnotizen (nur 
 
 ## ADR-001: Rolle und Scope
 
-**Status:** Akzeptiert (Plan E1, E2)
+**Status:** Akzeptiert (Plan E1, E2, ergänzt am 2026-12-18)
 **Datum:** 2026-12-13
 
 **Kontext:**
@@ -25,7 +25,7 @@ voltgate steuert auf einem Raspberry Pi 5 in einem Haushalt PV-Anlage, Hausbatte
 **Entscheidung:**
 
 - Der Core bringt nur den Grundumfang: Geräteabstraktion, Anlagenbaum, Regelzyklus mit PV-Überschuss, Sicherheitsverhalten, versionierte API und Addon-Laufzeit. Hersteller, Funktionen, Views und Sprachen kommen als Addons.
-- Ein Haushalt, ein Admin (→ ADR-020). Keine Mandanten, keine Benutzerverwaltung, kein Cloud-Dienst des Projekts.
+- Ein Haushalt, mehrere Benutzer mit den Rollen Admin und User; Anonym = Lesen ohne Anmeldung (→ ADR-020). Keine Mandanten, kein Cloud-Dienst des Projekts (2026-12-18).
 - `CLAUDE.md`, ADRs und Doku stehen für sich: Sie verweisen nur auf Dateien in den drei Repos und setzen kein Wissen über andere Projekte voraus.
 
 Nicht im Scope dieses Plans: Theming-Editor, weitere Views, Docker-Image und der öffentliche Start (GitHub, CI, npm) – das folgt in Plan 3.
@@ -393,21 +393,29 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-020: Anmeldung, Tokens und Secrets
 
-**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16)
+**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16 und 2026-12-18)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 
-- Ein Admin-Passwort (`scrypt`), gesetzt beim ersten Start in der UI. Lesen ohne Login ist erlaubt und lässt sich abschalten. Sperre nach Fehlversuchen.
+- Benutzer mit Anmeldename (eindeutig ohne Groß-/Kleinschreibung), Name, Rolle `admin` oder `user` und Passwort (`scrypt`). Den ersten Admin legt das Setup beim ersten Start in der UI an; weitere Benutzer legt ein Admin an. Lesen ohne Login ist erlaubt und lässt sich abschalten (2026-12-18).
+- Eine Admin-Sitzung hat die Stufe `admin`, eine User-Sitzung die Stufe `read`. Die Rolle wird je Anfrage gelesen; ein Wechsel wirkt sofort. Der letzte Admin lässt sich weder löschen noch herabstufen, niemand löscht sich selbst (2026-12-18).
+- Freigaben: Ein Admin gibt Usern einzelne Geräte zum Schalten frei, in der UI auch je ganzem Raum. Freigebbar sind Speicher und Verbraucher mit Schalter bzw. Wallbox. Geschaltet wird nur, was „Schalten erlauben“ hat; die Erlaubnis geht der Freigabe vor. Eine User-Sitzung kommt an Core-Routen mit höherer Stufe nur durch, wenn die Route ihre Geräte nennt (`config.grant`) und eines davon freigegeben ist: Modus eines Verbrauchers, steuernde Befehle einer Verbindung (Geräte nach `controlOwner`) und Strategie-Ziele eines Knotens. Sonst 403 `not-granted`. Addon-Routen ab `control` bleiben für User gesperrt. Dieselbe Regel (`canSwitch`, `canSetTarget`) gilt in Core, Shell und Views. Tokens `control` schalten wie bisher alles, setzen aber keine Strategie-Ziele (2026-12-18).
+- Falscher Anmeldename und falsches Passwort ergeben dieselbe Antwort, auch in der Laufzeit. Sperre nach Fehlversuchen je Client und je Anmeldename (mit höherer Schwelle, auch für unbekannte Namen) (2026-12-18).
+- Neue Benutzer und `voltgate reset-password [anmeldename]` bekommen ein Startpasswort, das der Core erzeugt und genau einmal anzeigt. Bis zum eigenen Passwort ist die Sitzung nur lesend; schreibend geht nur der Passwortwechsel. Zurücksetzen, Löschen und Passwortwechsel beenden die Sitzungen des Benutzers, auch offene WebSockets (2026-12-18).
 - Session-Cookie `HttpOnly`, `SameSite=Strict`; Origin-Prüfung bei schreibenden Anfragen statt CSRF-Token.
-- API-Tokens mit den Scopes `read`, `control`, `admin`; gespeichert wird nur der sha256.
+- Sitzungen speichern nur den sha256 des Cookies, dazu Gerät und Browser (aus dem User-Agent beim Login, nicht der rohe User-Agent) und die letzte Aktivität auf 5 min genau. Jeder Benutzer sieht nur seine eigenen Sitzungen, nach außen mit einer Kurzkennung aus dem sha256, und meldet einzelne oder alle anderen ab (2026-12-18).
+- Das Backup der Konfiguration (Version 3) enthält Benutzer, Freigaben, Favoriten und API-Tokens, Passwörter und Tokens nur als Hash, keine Sitzungen. Der Import ersetzt Benutzer und Tokens und beendet alle Sitzungen; ein Backup ohne Admin wird abgewiesen. Ältere Backups lassen Benutzer und Tokens unverändert. Das Backup enthält Hashes von Passwörtern und Tokens; die Datei ist zu schützen (2026-12-18).
+- API-Tokens mit den Scopes `read`, `control`, `admin`; gespeichert wird nur der sha256. Tokens sind Programme des Hauses: Nur Admins legen sie an, sie hängen an keinem Benutzer und bleiben gültig, wenn ihr Urheber gelöscht wird (2026-12-18).
 - Jede Route unter `/api/` gibt `config.scope` an (`public`, `read`, `control`, `admin`); fehlt sie, startet der Core nicht. Addon-Routen geben ihre Stufe ebenfalls an.
 - Secrets der Addons verschlüsselt mit AES-256-GCM und einem Schlüssel `secret.key` im Datenverzeichnis. Getrennte Schlüssel je Zweck gibt es nicht: Sie lägen im selben Datenverzeichnis auf derselben SD-Karte und brächten keinen Schutz.
 
 **Konsequenzen:**
 
-- Das Datenmodell enthält schon eine Benutzer-ID, falls später mehrere Nutzer kommen.
+- Skripte melden sich mit `{login, password}` an; ein Login nur mit Passwort gibt es nicht mehr (2026-12-18).
+- Das Log nennt bei Änderungen den Urheber (`by=<anmeldename>` bzw. `by=token:<id>`), nie ein Passwort oder Startpasswort (→ ADR-022).
 - Views bekommen Settings ohne Secrets.
+- Views fragen `ctx.canSwitch(assetId)` bzw. `ctx.canSetTarget(nodeId)`, statt die Stufe selbst zu prüfen; `SessionInfo.switchable` nennt die freigegebenen Geräte bzw. `"all"` (2026-12-18).
 
 ---
 
@@ -461,6 +469,7 @@ voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte
 - Fehler aus `async`-Abläufen enden an einer Grenze, die sie fängt und loggt (Fastify-Error-Handler, `main`, UI-Handler). Lokales try/catch nur, um Kontext zu ergänzen oder erwartete Fehler zu behandeln.
 - **Nie in Log, Fehlertext oder `details`:** Passwörter und Hashes, Session-Cookies, API-Tokens, Secrets der Addons (z. B. Cloud-Tokens, Gerätepasswörter), `secret.key`, private Schlüssel, vollständige Bodies von Anfragen an Geräte und Clouds.
 - Gerätedaten (Leistung, SoC) und IP-Adressen im LAN dürfen ins Log.
+- Das Backup der Konfiguration ist kein Log: Es enthält Hashes von Passwörtern und Tokens (nur für Admins, `admin`); die Datei ist zu schützen (2026-12-18).
 
 **Konsequenzen:**
 
@@ -615,8 +624,8 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 **Entscheidung:**
 Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eigenen `ReactiveController` (`LiveController`), der `ctx.subscribe` kapselt; `@lit-labs/signals` wird nicht genutzt (Polyfill nicht für Produktion gedacht). uPlot für Zeitreihen, der Energiefluss ist eigenes SVG. Hash-Router; Seiten-Addons erhalten `#/a/<addon-id>/…`.
 
-- Kernseiten haben feste Routen (`#/overview`, `#/history`, `#/devices` mit `#/devices/<id>` und `#/devices/new`, `#/house` mit `#/house/<reiter>`, `#/addons` mit `#/addons/<reiter>` und `#/addons/<addon-id>`, `#/settings` mit `#/settings/decisions`, `#/users`, `#/account`, `#/more`); Pflicht-Views sind nur dort erreichbar. Seiten fremder Addons bleiben unter `#/a/<addon-id>/…` (2026-12-17).
-- Navigation in zwei Gruppen: „Betrieb“ (Übersicht, Geräte, Verlauf, Seiten der Addons) für alle, „Verwaltung“ (Haus, Benutzer, Addons, Einstellungen) nur für den Admin. Mobil vier Reiter (Übersicht, Geräte, Verlauf, Mehr) und „Mehr“ (2026-12-18).
+- Kernseiten haben feste Routen (`#/overview`, `#/history`, `#/devices` mit `#/devices/<id>` und `#/devices/new`, `#/house` mit `#/house/<reiter>`, `#/addons` mit `#/addons/<reiter>` und `#/addons/<addon-id>`, `#/settings` mit `#/settings/decisions`, `#/users` mit `#/users/<id>`, `#/account`, `#/more`); Pflicht-Views sind nur dort erreichbar. Seiten fremder Addons bleiben unter `#/a/<addon-id>/…` (2026-12-17).
+- Navigation in zwei Gruppen: „Betrieb“ (Übersicht, Geräte, Verlauf, Seiten der Addons) für alle, „Verwaltung“ (Haus, Benutzer, Addons, Einstellungen) nur für den Admin. Mobil vier Reiter (Übersicht, Geräte, Verlauf, Mehr) und „Mehr“ (2026-12-18). Angemeldete User sehen mobil statt „Mehr“ den Reiter „Konto“; „Mein Konto“ listet dann die übrigen Addon-Seiten (2026-12-18).
 - Alte Routen werden nicht weitergeleitet; Unbekanntes führt zur Übersicht.
 
 **Konsequenzen:**
@@ -677,7 +686,7 @@ Der Core lieferte für Schemafehler und fachliche Fehler gleichermaßen 400. Cli
 Die Grenze ist das Schema der Schnittstelle selbst (REST-Route, WebSocket-Nachricht, RPC-Methode):
 
 - **400** – die Anfrage verletzt dieses Schema oder ist nicht lesbar: Schemafehler (`validation`), kein JSON, kein ZIP (`zip-invalid`), ungültige WebSocket-Nachricht (`invalid-message`), RPC-Parameter gegen das Schema (`invalid-params`), Wert im KV nicht als JSON darstellbar (`kv-invalid`).
-- **422** – die Anfrage erfüllt dieses Schema, verletzt aber Regeln, die von Zustand oder Definitionen abhängen (Settings-Schema eines Addons, Befehle einer Capability, Geräte und Stromkreise, Manifest, Zeitraum): z. B. `settings-invalid`, `function-invalid`, `circuit-cycle`, `strategy-target-invalid`, `range-invalid`, `invalid-range`, `unknown-consumer`, `invalid-session`, `event-invalid`, `backup-version`, `manifest-invalid`, `manifest-missing`, `entry-missing`, `zip-slip`, `capability-unknown`, `command-unknown`, `command-invalid`, `engines-mismatch`. Eigene Prüfungen in Addon-Routen gelten als Regeln des Addons und ergeben ebenfalls 422.
+- **422** – die Anfrage erfüllt dieses Schema, verletzt aber Regeln, die von Zustand oder Definitionen abhängen (Settings-Schema eines Addons, Befehle einer Capability, Geräte und Stromkreise, Manifest, Zeitraum): z. B. `settings-invalid`, `function-invalid`, `circuit-cycle`, `strategy-target-invalid`, `range-invalid`, `invalid-range`, `unknown-consumer`, `invalid-session`, `event-invalid`, `backup-version`, `backup-no-admin`, `backup-invalid`, `manifest-invalid`, `manifest-missing`, `entry-missing`, `zip-slip`, `capability-unknown`, `command-unknown`, `command-invalid`, `engines-mismatch`. Eigene Prüfungen in Addon-Routen gelten als Regeln des Addons und ergeben ebenfalls 422.
 - `AddonError` ohne eigenen Status ergibt 422.
 - Konflikte mit dem gespeicherten Zustand bleiben 409, fehlende Objekte 404.
 - Der `code` eines Fehlers ändert sich dabei nicht, nur der Status.

@@ -83,6 +83,9 @@ function context(api: ReturnType<typeof vi.fn>): ViewContext {
     timezone: () => "Europe/Berlin",
     houseName: () => null,
     onEnvChange: () => () => undefined,
+    session: () => ({ authenticated: false, scope: "read", user: null, switchable: [] }),
+    canSwitch: () => false,
+    canSetTarget: () => false,
   } as ViewContext;
 }
 

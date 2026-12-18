@@ -7,10 +7,12 @@ const headers = { origin: base, "content-type": "application/json" };
 const out = (line) => process.stdout.write(`${line}\n`);
 
 async function login() {
-  const body = JSON.stringify({ password: "geheim123" });
+  const body = JSON.stringify({ name: "Admin", login: "admin", password: "geheim123" });
   let res = await fetch(`${base}/api/v1/auth/setup`, { method: "POST", headers, body });
-  if (res.status !== 200)
-    res = await fetch(`${base}/api/v1/auth/login`, { method: "POST", headers, body });
+  if (res.status !== 200) {
+    const credentials = JSON.stringify({ login: "admin", password: "geheim123" });
+    res = await fetch(`${base}/api/v1/auth/login`, { method: "POST", headers, body: credentials });
+  }
   if (res.status !== 200)
     throw new Error(`Anmeldung fehlgeschlagen: ${res.status} ${await res.text()}`);
   return /voltgate_session=([^;]+)/.exec(res.headers.get("set-cookie"))[1];

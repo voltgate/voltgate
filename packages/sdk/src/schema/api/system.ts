@@ -1,18 +1,37 @@
 // Schemas für Systeminformationen, Health und Logs
 import Type, { type Static } from "typebox";
-import { Scope } from "./auth.js";
+import { Scope, UserRole } from "./auth.js";
 import { CycleHealth } from "../control.js";
+
+/** Angemeldeter Benutzer einer Sitzung */
+export const SessionUser = Type.Object({
+  id: Type.Integer(),
+  name: Type.String({ description: "Anzeigename" }),
+  login: Type.String({ description: "Anmeldename in Kleinbuchstaben" }),
+  role: UserRole,
+  passwordChange: Type.Boolean({
+    description: "Startpasswort: die Sitzung ist nur lesend, bis ein eigenes Passwort gesetzt ist",
+  }),
+});
+export type SessionUser = Static<typeof SessionUser>;
 
 export const SessionInfo = Type.Object({
   authenticated: Type.Boolean(),
   scope: Type.Union([Scope, Type.Null()], { description: "Stufe der Anfrage, null ohne Zugriff" }),
+  user: Type.Union([SessionUser, Type.Null()], {
+    description: "Benutzer der Sitzung; null bei API-Tokens und ohne Anmeldung",
+  }),
+  switchable: Type.Union([Type.Literal("all"), Type.Array(Type.String())], {
+    description:
+      "Geräte, die die Anfrage schalten darf: `all` (Admin, Token `control`/`admin`) oder die IDs der freigegebenen Geräte; nur Geräte mit „Schalten erlauben“ bzw. Speicher (`canSwitch`)",
+  }),
 });
 export type SessionInfo = Static<typeof SessionInfo>;
 
 export const SystemInfo = Type.Object({
   version: Type.String(),
   api: Type.String({ description: "Version der Plattform-API" }),
-  setupRequired: Type.Boolean({ description: "Noch kein Admin-Passwort gesetzt" }),
+  setupRequired: Type.Boolean({ description: "Noch kein Benutzer angelegt" }),
   publicRead: Type.Boolean(),
   timezone: Type.String({ description: "Zeitzone der Anlage (IANA) aus den Systemeinstellungen" }),
   houseName: Type.Union([Type.String(), Type.Null()], {

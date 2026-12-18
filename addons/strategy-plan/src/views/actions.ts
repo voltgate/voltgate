@@ -34,6 +34,7 @@ export class StrategyPlanActions extends LitElement {
       .ctx=${this.ctx}
       strategy="strategy-plan/plan"
       node=${this.consumer.id}
+      ?readonly=${!this.ctx.canSetTarget(this.consumer.id)}
       heading=${this.ctx.t("strategy-plan.strategy.name")}
       @strategy-target=${this.onTarget}
     >

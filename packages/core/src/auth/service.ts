@@ -1,16 +1,20 @@
-// Admin-Passwort, Login, Sitzungen und Tokens; ermittelt die Stufe einer Anfrage
+// Benutzer, Login, Sitzungen und Tokens; ermittelt Stufe, Benutzer und Freigaben einer Anfrage
 import type { Clock } from "@voltgate/sdk";
 import { HttpError } from "@voltgate/sdk/internal";
-import type { Scope, SessionInfo } from "@voltgate/sdk/schema";
+import type { Scope, SessionInfo, SessionUser, SetupBody } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
+import type { CoreLogger } from "../logger.js";
+import { FavoriteStore } from "./favorites.js";
+import { GrantStore } from "./grants.js";
 import { hashPassword, verifyPassword } from "./password.js";
-import { LoginRateLimiter } from "./rate-limit.js";
-import { SessionStore } from "./sessions.js";
+import { LoginRateLimiter, loginKey } from "./rate-limit.js";
+import { randomToken } from "./secret-token.js";
+import { type SessionMeta, SessionStore } from "./sessions.js";
 import { TokenStore } from "./tokens.js";
+import { type Actor, UserService } from "./user-service.js";
+import { type UserRow, UserStore } from "./users.js";
 
-/** Es gibt genau einen Admin; die ID steht schon im Datenmodell (Entscheidung 13) */
-export const ADMIN_ID = 1;
 const PUBLIC_READ_KEY = "security.publicRead";
 
 export interface Credentials {
@@ -18,28 +22,57 @@ export interface Credentials {
   bearer?: string;
 }
 
+/** Geräte, die eine Anfrage schalten darf: alle (mit Erlaubnis) oder die freigegebenen */
+export type Switchable = "all" | string[];
+
 export interface RequestAuth extends SessionInfo {
   /** Zugang über Cookie (für die Origin-Prüfung) */
   viaSession: boolean;
+  /** Startpasswort: nur lesen, bis ein eigenes Passwort gesetzt ist */
+  mustChange: boolean;
+  switchable: Switchable;
+  /** sha256 der Sitzung, null ohne Sitzung */
+  sessionId: string | null;
+  /** Urheber fürs Log, null ohne Anmeldung */
+  actor: Actor | null;
+}
+
+export interface AuthServiceDeps {
+  db: Database;
+  clock: Clock;
+  settings: SettingsRepo;
+  logger: CoreLogger;
 }
 
 export class AuthService {
   readonly sessions: SessionStore;
   readonly tokens: TokenStore;
   readonly limiter: LoginRateLimiter;
+  readonly users: UserStore;
+  readonly grants: GrantStore;
+  readonly favorites: FavoriteStore;
+  /** Benutzerverwaltung mit ihren Regeln */
+  readonly accounts: UserService;
+  private readonly settings: SettingsRepo;
+  private readonly logger: CoreLogger;
+  private dummyHash?: Promise<string>;
 
-  constructor(
-    private readonly db: Database,
-    private readonly clock: Clock,
-    private readonly settings: SettingsRepo,
-  ) {
+  constructor(deps: AuthServiceDeps) {
+    const { db, clock, logger } = deps;
+    this.settings = deps.settings;
+    this.logger = logger;
     this.sessions = new SessionStore(db, clock);
     this.tokens = new TokenStore(db, clock);
     this.limiter = new LoginRateLimiter(clock);
+    this.users = new UserStore(db, clock);
+    this.grants = new GrantStore(db);
+    this.favorites = new FavoriteStore(db);
+    const { users, sessions, grants } = this;
+    this.accounts = new UserService({ users, sessions, grants, logger });
   }
 
   setupRequired(): boolean {
-    return !this.passwordHash();
+    return this.users.count() === 0;
   }
 
   get publicRead(): boolean {
@@ -50,65 +83,125 @@ export class AuthService {
     this.settings.set(PUBLIC_READ_KEY, value);
   }
 
-  /** Setzt das erste Passwort (nur solange keins existiert) und meldet an */
-  async setup(password: string): Promise<string> {
-    const hash = await hashPassword(password);
-    const result = this.db
-      .prepare("INSERT OR IGNORE INTO users (id, password_hash, created) VALUES (?, ?, ?)")
-      .run(ADMIN_ID, hash, this.clock.now());
-    if (Number(result.changes) === 0) {
-      throw new HttpError(409, "setup-done", "Admin password is already set");
-    }
-    return this.sessions.create(ADMIN_ID);
+  /** Legt den ersten Admin an (nur solange es keinen Benutzer gibt) und meldet ihn an */
+  async setup(body: SetupBody, meta?: SessionMeta): Promise<{ token: string; user: UserRow }> {
+    if (!this.setupRequired()) throw setupDone();
+    const passwordHash = await hashPassword(body.password);
+    const fields = { name: body.name, login: body.login, role: "admin" as const };
+    const user = this.users.create({ ...fields, passwordHash, passwordChange: false }, true);
+    if (!user) throw setupDone();
+    return { token: this.sessions.create(user.id, meta), user };
   }
 
-  /** Prüft das Passwort (mit Sperre pro Client) und liefert den Cookie-Wert der Sitzung */
-  async login(password: string, client: string): Promise<string> {
-    this.limiter.check(client);
-    const hash = this.passwordHash();
-    if (!hash) throw new HttpError(409, "setup-required", "Admin password is not set yet");
-    if (!(await verifyPassword(password, hash))) {
-      this.limiter.recordFailure(client);
-      throw new HttpError(401, "invalid-credentials", "Wrong password");
+  /**
+   * Prüft Anmeldename und Passwort (Sperre je Client und je Name) und liefert den Cookie-Wert.
+   * Unbekannter Name und falsches Passwort ergeben dieselbe Antwort in derselben Zeit.
+   */
+  async login(
+    login: string,
+    password: string,
+    client: string,
+    meta?: SessionMeta,
+  ): Promise<{ token: string; user: UserRow }> {
+    const keys = [client, loginKey(login)];
+    this.limiter.check(keys);
+    if (this.setupRequired()) throw new HttpError(409, "setup-required", "No user exists yet");
+    const user = this.users.byLogin(login);
+    const valid = await verifyPassword(password, user?.passwordHash ?? (await this.dummy()));
+    if (!user || !valid) {
+      this.limiter.recordFailure(keys);
+      // Unbekannte Namen nicht ins Log: oft ist es ein ins Namensfeld getipptes Passwort
+      this.logger.warn("login failed", { login: user?.login ?? "?" });
+      throw new HttpError(401, "invalid-credentials", "Wrong login or password");
     }
-    this.limiter.recordSuccess(client);
-    return this.sessions.create(ADMIN_ID);
+    this.limiter.recordSuccess(keys);
+    this.users.touchLogin(user.id);
+    return { token: this.sessions.create(user.id, meta), user };
   }
 
-  /** Ändert das Passwort, beendet alle Sitzungen und liefert eine neue */
-  async changePassword(current: string, next: string, client: string): Promise<string> {
-    this.limiter.check(client);
-    const hash = this.passwordHash();
-    if (!hash || !(await verifyPassword(current, hash))) {
-      this.limiter.recordFailure(client);
-      throw new HttpError(403, "invalid-credentials", "Current password is wrong");
-    }
-    const nextHash = await hashPassword(next);
-    this.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(nextHash, ADMIN_ID);
-    this.sessions.deleteAll();
-    return this.sessions.create(ADMIN_ID);
+  /**
+   * Ändert das Passwort (`current` nur nach einem Startpasswort nicht nötig), beendet die übrigen
+   * Sitzungen des Benutzers und liefert eine neue mit Gerät und Browser der laufenden
+   */
+  async changePassword(
+    request: { userId: number; sessionId: string | null; client: string },
+    current: string | undefined,
+    next: string,
+  ): Promise<string> {
+    const user = this.users.get(request.userId);
+    if (!user) throw new HttpError(401, "unauthorized", "Login required");
+    if (!user.passwordChange) await this.verifyCurrent(user, current, request.client);
+    this.users.setPassword(user.id, await hashPassword(next), false);
+    const meta = request.sessionId ? this.sessions.meta(request.sessionId) : undefined;
+    this.sessions.deleteForUser(user.id);
+    return this.sessions.create(user.id, meta);
   }
 
-  /** Stufe einer Anfrage: Token-Scope, Sitzung = admin, sonst `read` bei publicRead */
+  /** Stufe, Benutzer und Freigaben einer Anfrage; die Rolle wird je Anfrage gelesen */
   resolve(credentials: Credentials): RequestAuth {
-    if (credentials.bearer !== undefined) {
-      const scope = this.tokens.verify(credentials.bearer);
-      return { authenticated: scope !== null, scope, viaSession: false };
-    }
-    if (credentials.session && this.sessions.validate(credentials.session) !== null) {
-      return { authenticated: true, scope: "admin", viaSession: true };
-    }
+    if (credentials.bearer !== undefined) return this.resolveToken(credentials.bearer);
+    const session = credentials.session ? this.sessions.validate(credentials.session) : null;
+    const user = session ? this.users.get(session.userId) : undefined;
+    if (session && user) return this.sessionAuth(user, session.hash);
     const scope: Scope | null = this.publicRead && !this.setupRequired() ? "read" : null;
-    return { authenticated: false, scope, viaSession: false };
+    return { ...ANONYMOUS, scope };
   }
 
-  /** `voltgate reset-password`: Admin, Sitzungen und Tokens entfernen; danach ist das Setup offen */
-  resetAdmin(): void {
-    this.db.prepare("DELETE FROM users WHERE id = ?").run(ADMIN_ID);
+  /**
+   * `voltgate reset-password [anmeldename]`: neues Startpasswort (ohne Angabe für den ältesten
+   * Admin), Sitzungen des Benutzers beendet; `null`, solange das Setup offen ist
+   */
+  async resetPassword(login?: string): Promise<{ login: string; password: string } | null> {
+    if (this.setupRequired()) return null;
+    const user = login === undefined ? this.users.oldestAdmin() : this.users.byLogin(login);
+    if (!user) throw new HttpError(404, "user-not-found", "User not found", { login });
+    const password = await this.accounts.resetPassword(user.id, { userId: null, by: "cli" });
+    return { login: user.login, password };
   }
 
-  private passwordHash(): string | undefined {
-    const row = this.db.prepare("SELECT password_hash FROM users WHERE id = ?").get(ADMIN_ID);
-    return row ? String(row.password_hash) : undefined;
+  private async verifyCurrent(user: UserRow, current: string | undefined, client: string) {
+    this.limiter.check([client]);
+    if (current !== undefined && (await verifyPassword(current, user.passwordHash))) return;
+    this.limiter.recordFailure([client]);
+    throw new HttpError(403, "invalid-credentials", "Current password is wrong");
   }
+
+  private resolveToken(bearer: string): RequestAuth {
+    const token = this.tokens.verify(bearer);
+    if (!token) return { ...ANONYMOUS, scope: null };
+    const switchable: Switchable = token.scope === "read" ? [] : "all";
+    const actor = { userId: null, by: `token:${token.id}` };
+    return { ...ANONYMOUS, authenticated: true, scope: token.scope, switchable, actor };
+  }
+
+  private sessionAuth(user: UserRow, sessionId: string): RequestAuth {
+    const mustChange = user.passwordChange;
+    const admin = user.role === "admin" && !mustChange;
+    const switchable: Switchable = admin ? "all" : mustChange ? [] : this.grants.list(user.id);
+    return {
+      ...{ authenticated: true, scope: admin ? "admin" : "read", user: sessionUser(user) },
+      ...{ viaSession: true, mustChange, switchable, sessionId },
+      actor: { userId: user.id, by: user.login },
+    };
+  }
+
+  /** Hash eines Zufallswerts, gegen den ein unbekannter Name geprüft wird (gleiche Laufzeit) */
+  private dummy(): Promise<string> {
+    this.dummyHash ??= hashPassword(randomToken());
+    return this.dummyHash;
+  }
+}
+
+const ANONYMOUS: Omit<RequestAuth, "scope"> = {
+  ...{ authenticated: false, user: null, viaSession: false, mustChange: false },
+  ...{ switchable: [], sessionId: null, actor: null },
+};
+
+export function sessionUser(user: UserRow): SessionUser {
+  const { id, name, login, role, passwordChange } = user;
+  return { id, name, login, role, passwordChange };
+}
+
+function setupDone(): HttpError {
+  return new HttpError(409, "setup-done", "Setup is already done");
 }

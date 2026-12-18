@@ -18,8 +18,9 @@ export async function main(argv: string[]): Promise<void> {
   try {
     const options = parseArgs(argv);
     const config = await loadConfig(options);
-    if (options.command === "reset-password") resetPassword(config);
-    else await serve(config);
+    if (options.command === "reset-password") {
+      process.exitCode = await resetPassword(config, options.login);
+    } else await serve(config);
   } catch (err) {
     bootLogger.error("startup failed", { error: errorMessage(err) });
     process.exitCode = 1;

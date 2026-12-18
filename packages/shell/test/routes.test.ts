@@ -11,6 +11,9 @@ describe("resolveRoute", () => {
     ["/settings", { kind: "settings", decisions: false }],
     ["/settings/decisions", { kind: "settings", decisions: true }],
     ["/users", { kind: "users" }],
+    ["/users/12", { kind: "user", id: 12 }],
+    ["/users/0", { kind: "redirect", to: "/overview" }],
+    ["/users/abc", { kind: "redirect", to: "/overview" }],
     ["/account", { kind: "account" }],
   ])("kennt die feste Route %s", (path, route) => {
     expect(resolveRoute(path)).toEqual(route);

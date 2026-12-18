@@ -84,6 +84,12 @@ describe("loadConfig", () => {
 describe("parseArgs", () => {
   it("erkennt reset-password und unbekannte Argumente", () => {
     expect(parseArgs(["reset-password"]).command).toBe("reset-password");
+    expect(parseArgs(["reset-password"]).login).toBeUndefined();
+    expect(parseArgs(["reset-password", "jonas", "--port", "1"])).toMatchObject({
+      command: "reset-password",
+      login: "jonas",
+      overrides: { port: 1 },
+    });
     expect(() => parseArgs(["--nope", "1"])).toThrow(/Unbekanntes Argument/);
     expect(() => parseArgs(["--port"])).toThrow(/erwartet einen Wert/);
     expect(() => parseArgs(["--port", "x"])).toThrow(/erwartet eine Zahl/);

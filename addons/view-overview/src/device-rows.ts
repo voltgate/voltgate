@@ -1,0 +1,178 @@
+// Gemeinsame Zeilen der Karten „Favoriten & Aktiv“, „Meine Geräte“ und „Andere Geräte“: Gerät mit
+// Icon, Status und Leistung; Verbraucher mit Modus-Schalter nach `ctx.canSwitch`, sonst Schloss.
+// Fehler beim Schalten erscheinen unter der Liste der Karte.
+import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
+import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
+import type { ModeOption } from "@voltgate/ui";
+import { css, html, LitElement, nothing, type CSSResultGroup } from "lit";
+import { live as current } from "lit/directives/live.js";
+import type { DeviceRowData } from "./favorites-model.js";
+import { percentText, powerText } from "./format.js";
+
+const MODES: readonly ConsumerMode[] = ["off", "smart", "on"];
+const TONES: Record<ConsumerMode, ModeOption["tone"]> = {
+  off: "neutral",
+  smart: "info",
+  on: "success",
+};
+const ICONS: Record<Asset["function"], string> = {
+  grid: "grid",
+  producer: "sun",
+  storage: "battery",
+  consumer: "plug",
+  measurement: "gauge",
+  service: "tag",
+};
+
+/** Icon der Zeile: eigenes Icon des Geräts, sonst nach Funktion; Wallboxen mit Auto */
+export function rowIcon({ asset, consumer }: DeviceRowData): string {
+  if (asset.icon) return asset.icon;
+  return consumer?.kind === "charger" ? "car" : ICONS[asset.function];
+}
+
+/** Geregelter Verbraucher (mit Modus); Zähler ohne Schalter nicht */
+export function isControlled(
+  row: DeviceRowData,
+): row is DeviceRowData & { consumer: ConsumerStatus } {
+  return row.consumer !== undefined && row.consumer.kind !== "meter";
+}
+
+export const ROW_STYLES = css`
+  .lock {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--voltgate-space-1);
+    color: var(--voltgate-color-muted);
+    font-size: var(--voltgate-font-size-hint);
+  }
+  .note {
+    display: flex;
+    gap: var(--voltgate-space-2);
+    align-items: flex-start;
+    margin-top: var(--voltgate-space-2);
+    padding: var(--voltgate-space-2) var(--voltgate-space-3);
+    border-radius: var(--voltgate-radius-control);
+    background: var(--voltgate-color-note-bg);
+    color: var(--voltgate-color-muted);
+    font-size: var(--voltgate-font-size-label);
+  }
+  p {
+    margin: 0;
+    color: var(--voltgate-color-muted);
+  }
+  .hint {
+    color: var(--voltgate-color-muted);
+    font-size: var(--voltgate-font-size-hint);
+  }
+  .error {
+    color: var(--voltgate-color-danger);
+  }
+`;
+
+/** Basis der Karten: Zeilen, Modus-Schalter, Schloss und Fehler beim Schalten */
+export class DeviceRowsCard extends LitElement {
+  static override properties = {
+    ctx: { attribute: false },
+    compact: { type: Boolean },
+    error: { state: true },
+  };
+  static override styles: CSSResultGroup = ROW_STYLES;
+  declare ctx: ViewContext;
+  /** Schmale Ansicht: Modus als Pille */
+  declare compact: boolean;
+  declare error: string;
+
+  constructor() {
+    super();
+    this.compact = false;
+    this.error = "";
+  }
+
+  /**
+   * Zeile mit Status (Standard: Begründung bzw. Ladestand), Leistung rechts (leer, wenn sie im Status
+   * steht) und Steuerung im Slot `control`
+   */
+  protected renderRow(
+    row: DeviceRowData,
+    control: unknown,
+    status = this.statusOf(row),
+    power = this.powerOf(row),
+  ) {
+    const { asset, consumer } = row;
+    return html`<voltgate-device-row
+      data-asset=${asset.id}
+      data-consumer=${consumer?.id ?? nothing}
+      fn=${asset.function}
+      icon=${rowIcon(row)}
+      name=${asset.name}
+      status=${status}
+      power=${power}
+      >${control}</voltgate-device-row
+    >`;
+  }
+
+  /** Begründung der Regelung, beim Speicher der Ladestand */
+  protected statusOf({ consumer, node }: DeviceRowData): string {
+    if (typeof node?.soc === "number") return percentText(node.soc, this.ctx.locale());
+    return consumer?.reason ? this.ctx.t(consumer.reason.key, consumer.reason.params) : "";
+  }
+
+  protected powerOf({ consumer, node }: DeviceRowData): string {
+    const power = consumer?.power ?? node?.power ?? null;
+    return power === null ? "–" : powerText(power, this.ctx.locale());
+  }
+
+  /** Modus-Schalter, wenn die Sitzung das Gerät schalten darf, sonst Modus mit Schloss */
+  protected renderControl(row: DeviceRowData) {
+    if (!isControlled(row)) return nothing;
+    const { consumer } = row;
+    if (!this.ctx.canSwitch(consumer.id)) return this.renderLock(consumer.mode);
+    return html`<voltgate-mode-switch
+      slot="control"
+      size="sm"
+      ?compact=${this.compact}
+      label=${this.ctx.t("view-overview.active.mode", { name: consumer.name })}
+      .options=${this.modeOptions()}
+      .value=${current(consumer.mode)}
+      @voltgate-change=${(e: CustomEvent<{ value: ConsumerMode }>) =>
+        void this.setMode(consumer, e.detail.value)}
+    ></voltgate-mode-switch>`;
+  }
+
+  /** Schloss, mit Modus als Text bzw. nur das Schloss (Name für Screenreader) */
+  protected renderLock(mode?: ConsumerMode) {
+    const { t } = this.ctx;
+    const label = mode ? nothing : t("view-overview.others.readOnly");
+    return html`<span slot="control" class="lock" data-testid="locked" aria-label=${label}
+      ><voltgate-icon name="lock" size="14"></voltgate-icon>${
+        mode ? t(`core.control.mode.${mode}`) : nothing
+      }</span
+    >`;
+  }
+
+  protected renderError() {
+    return this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing;
+  }
+
+  private modeOptions(): ModeOption[] {
+    const { t } = this.ctx;
+    return MODES.map((mode) => ({
+      value: mode,
+      label: t(`core.control.mode.${mode}`),
+      tone: TONES[mode],
+    }));
+  }
+
+  /** Fehlergrenze des Schaltens: Meldung unter der Liste; der Live-Wert setzt den Schalter zurück */
+  private async setMode(consumer: ConsumerStatus, mode: ConsumerMode): Promise<void> {
+    try {
+      this.error = "";
+      await this.ctx.api(`/api/v1/consumers/${consumer.id}/mode`, {
+        method: "PUT",
+        body: { mode },
+      });
+    } catch (err) {
+      this.error = apiErrorText(this.ctx.t, err);
+    }
+  }
+}

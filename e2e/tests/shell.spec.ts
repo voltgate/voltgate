@@ -1,15 +1,6 @@
 // Rahmen der Shell: Seitenleiste, Hell/Dunkel, Navigation ohne Anmeldung, feste Routen, mobile Reiter
-import { request } from "@playwright/test";
-import { ADMIN_PASSWORD, expect, test } from "../helpers/fixtures.js";
-import { isMobile, login, navLink } from "../helpers/session.js";
-import type { StartedCore } from "../helpers/start-core.js";
-
-/** Setup in einem eigenen Kontext, damit die Seite ohne Sitzung bleibt */
-async function setupOnly(core: StartedCore) {
-  const setup = await request.newContext();
-  await setup.post(`${core.url}/api/v1/auth/setup`, { data: { password: ADMIN_PASSWORD } });
-  await setup.dispose();
-}
+import { expect, test } from "../helpers/fixtures.js";
+import { isMobile, login, navLink, setupAdmin } from "../helpers/session.js";
 
 test("Seitenleiste einklappen und ausklappen; der Zustand bleibt nach dem Neuladen", async ({
   page,
@@ -47,7 +38,7 @@ test("Hell/Dunkel in der Seitenleiste bleibt nach dem Neuladen", async ({ page, 
 });
 
 test("ohne Anmeldung: nur „Betrieb“, Benutzerblock mit „Anmelden“", async ({ page, core }) => {
-  await setupOnly(core);
+  await setupAdmin(core);
   await page.goto(`${core.url}/#/overview`);
   await expect(navLink(page, "Übersicht")).toBeVisible();
   if (isMobile()) await navLink(page, "Mehr").click();
@@ -61,6 +52,7 @@ test("ohne Anmeldung: nur „Betrieb“, Benutzerblock mit „Anmelden“", asyn
     .filter({ visible: true });
   await signIn.click();
   await expect(page).toHaveURL(/#\/login$/);
+  await expect(page.getByLabel("Anmeldename")).toBeVisible();
   await expect(page.getByLabel("Passwort")).toBeVisible();
 });
 
@@ -68,7 +60,7 @@ test("unbekannte Routen und Pflicht-Views unter #/a/ führen zur Übersicht", as
   page,
   core,
 }) => {
-  await setupOnly(core);
+  await setupAdmin(core);
   await page.goto(`${core.url}/#/gibt-es-nicht`);
   await expect(page).toHaveURL(/#\/overview$/);
   await page.goto(`${core.url}/#/a/view-history`);

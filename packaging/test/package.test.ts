@@ -129,9 +129,12 @@ describe(`Installation unter systemd (Trixie, ${VERSION})`, () => {
     expect(result.verify).toBe("0");
   });
 
-  it("setzt das Passwort mit dem CLI-Wrapper als voltgate zurück", () => {
+  it("setzt mit dem CLI-Wrapper als voltgate ein Startpasswort für den Admin", () => {
+    expect(result.setup).toBe("200");
     expect(result.reset).toBe("0");
-    expect(result.setupRequired).toBe("true");
+    expect(result.setupRequired).toBe("false");
+    expect(result.startPassword).toBe("yes");
+    expect(result.passwordChange).toBe("true");
     expect(result.dbAfterReset).toBe("voltgate:voltgate");
   });
 
@@ -187,10 +190,15 @@ echo "watch=$(grep '^PathExists=' /usr/lib/systemd/system/voltgate-update.path)"
 set +e
 systemd-analyze verify /usr/lib/systemd/system/voltgate.service /usr/lib/systemd/system/voltgate-update.service /usr/lib/systemd/system/voltgate-update.path > /tmp/verify.log 2>&1
 echo "verify=$?"
+$NODE -e 'fetch("http://127.0.0.1/api/v1/auth/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Admin", login: "admin", password: "geheim123" }) }).then((r) => console.log("setup=" + r.status))'
 voltgate reset-password > /tmp/reset.log 2>&1
 echo "reset=$?"
 set -e
 echo "setupRequired=$($NODE -e 'fetch("http://127.0.0.1/api/v1/system/info").then((r) => r.json()).then((b) => console.log(b.setupRequired))')"
+START_PASSWORD=$(sed -n 's/^Neues Startpasswort für admin: //p' /tmp/reset.log)
+if [ -n "$START_PASSWORD" ]; then echo "startPassword=yes"; else echo "startPassword=no"; fi
+export START_PASSWORD
+echo "passwordChange=$($NODE -e 'const base = "http://127.0.0.1/api/v1"; fetch(base + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "admin", password: process.env.START_PASSWORD }) }).then((r) => fetch(base + "/system/info", { headers: { cookie: String(r.headers.get("set-cookie")).split(";")[0] } })).then((r) => r.json()).then((b) => console.log(b.session.user?.passwordChange))')"
 echo "dbAfterReset=$(stat -c '%U:%G' /var/lib/voltgate/voltgate.db)"
 
 # Watchdog: Hauptprozess anhalten, auf neuen Prozess warten

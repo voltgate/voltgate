@@ -1,5 +1,5 @@
-import type { ConsumerStatus, StrategyTarget } from "@voltgate/sdk/schema";
-import { renderView, type ApiResponder } from "@voltgate/sdk/testing";
+import type { ConsumerStatus, SessionInfo, StrategyTarget } from "@voltgate/sdk/schema";
+import { renderView, type ApiResponder, type ViewContextOptions } from "@voltgate/sdk/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import "../src/views/actions.js";
 import type { StrategyTariffActions } from "../src/views/actions.js";
@@ -26,13 +26,27 @@ const PLAN = {
 
 const consumer = (kind: ConsumerStatus["kind"]) => ({ id: "heizstab", kind }) as ConsumerStatus;
 
-function render(kind: ConsumerStatus["kind"], api: ApiResponder) {
+function render(kind: ConsumerStatus["kind"], api: ApiResponder, options: ViewContextOptions = {}) {
   const props = { consumer: consumer(kind) };
   return renderView<StrategyTariffActions>("strategy-tariff-actions", props, {
-    addon: "strategy-tariff",
-    api,
+    ...{ addon: "strategy-tariff", api },
+    ...options,
   });
 }
+
+const USER = {
+  ...{ id: 2, name: "Jonas Keller", login: "jonas", role: "user" as const },
+  passwordChange: false,
+};
+
+/** Sitzung eines Users mit den Freigaben `switchable` */
+const userSession = (switchable: string[]): Partial<SessionInfo> => ({
+  ...{ authenticated: true, scope: "read", user: USER, switchable },
+});
+
+const readonlyOf = (el: HTMLElement) =>
+  el.shadowRoot?.querySelector<HTMLElement & { readonly: boolean }>("voltgate-strategy-target")
+    ?.readonly;
 
 afterEach(() => document.body.replaceChildren());
 
@@ -52,6 +66,21 @@ describe("strategy-tariff: Slot consumer.actions", () => {
     );
     expect(view.text("tariff-plan")).toContain('strategy-tariff.summary.next {"time":"13:00"}');
     expect(view.ctx.calls.map((call) => call.path)).toContain("plan/heizstab");
+  });
+
+  it("Formular nur lesend ohne Freigabe, bearbeitbar mit Freigabe", async () => {
+    const assets = [{ id: "heizstab", function: "consumer" as const, switchable: true }];
+    const api: ApiResponder = (path) =>
+      path === "/api/v1/site"
+        ? { version: 1, nodes: [] }
+        : path === "plan/heizstab"
+          ? { plan: null }
+          : TARGET;
+    const without = await render("switch", api, { session: userSession([]), assets });
+    await without.waitFor(() => readonlyOf(without.el) === true);
+    without.remove();
+    const granted = await render("switch", api, { session: userSession(["heizstab"]), assets });
+    await granted.waitFor(() => readonlyOf(granted.el) === false);
   });
 
   it("zeigt nichts für reine Messung", async () => {

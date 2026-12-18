@@ -79,7 +79,7 @@ async function login(started: TestCore): Promise<string> {
   const response = await started.app.inject({
     method: "POST",
     url: "/api/v1/auth/login",
-    payload: { password: "geheim123" },
+    payload: { login: "admin", password: "geheim123" },
     headers: { origin: "http://localhost:80", host: "localhost:80" },
   });
   const cookie = response.cookies.find((c) => c.name === "voltgate_session");

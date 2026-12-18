@@ -180,13 +180,14 @@ export class ControlService {
    * Wirkt im nächsten Zyklus; beendet eine Handschaltung, gegenläufige Entscheidungen warten 2 s.
    * Ohne „Schalten erlauben“ (Art `meter`) 409 `switching-not-allowed`.
    */
-  setMode(id: string, mode: ConsumerMode): ConsumerStatus {
+  /** `by`: Urheber fürs Log (Benutzer bzw. `token:<id>`) */
+  setMode(id: string, mode: ConsumerMode, by?: string): ConsumerStatus {
     if (this.findStatus(id).kind === "meter")
       throw new HttpError(409, "switching-not-allowed", `Switching ${id} is not allowed`, { id });
     this.store.setMode(id, mode);
     this.manual.cancel(id);
     if (mode !== "smart") this.writer.hold(id, mode, this.opts.clock.now() + HOLD_AFTER_MODE_MS);
-    this.opts.logger.info("consumer mode changed", { consumer: id, mode });
+    this.opts.logger.info("consumer mode changed", { consumer: id, mode, ...(by && { by }) });
     this.publishConsumers();
     return this.findStatus(id);
   }

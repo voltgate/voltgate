@@ -1,8 +1,15 @@
-import type { ConsumerStatus, EnergyReport, ShadowStatus, SiteLive } from "@voltgate/sdk/schema";
+import type {
+  Asset,
+  ConsumerStatus,
+  EnergyReport,
+  SessionInfo,
+  ShadowStatus,
+  SiteLive,
+} from "@voltgate/sdk/schema";
 import { loadViewMessages, renderView, viewApiError } from "@voltgate/sdk/testing";
 import "@voltgate/ui";
 import { afterEach, describe, expect, it } from "vitest";
-import { othersOn } from "../src/active-card.js";
+import { othersOn } from "../src/favorites-model.js";
 import "../src/views/overview.js";
 
 const ADDON = process.cwd().endsWith("addons") ? "view-overview" : "addons/view-overview";
@@ -39,20 +46,36 @@ const REPORT = {
   totals: { pv: 12_300, consumption: 9100, gridImport: 2000, gridExport: 5200 },
 } as unknown as EnergyReport;
 
-function info(scope: string | null) {
-  return { session: { authenticated: scope !== null, scope } };
-}
+/** Netz, PV, Wallbox (Garage, „Schalten erlauben“) und Hauslast (nur messen) */
+const asset = (id: string, name: string, fn: Asset["function"], extra: Partial<Asset> = {}) =>
+  ({
+    ...{ id, name, function: fn, device: id, icon: null, room: null, circuit: null },
+    ...{ switchable: false, capability: null, settings: {} },
+    ...extra,
+  }) as Asset;
+const ASSETS: Asset[] = [
+  asset("netz", "Netz", "grid"),
+  asset("pv", "PV", "producer"),
+  asset("wb", "Wallbox", "consumer", { switchable: true, room: "garage" }),
+  asset("haus", "Haus", "consumer"),
+];
+const HOUSE = { rooms: [{ id: "garage", name: "Garage", floor: "eg", icon: "car" }] };
+const USER = {
+  ...{ id: 2, name: "Jonas Keller", login: "jonas", role: "user" as const },
+  passwordChange: false,
+};
 
 function render(
   options: {
     dryRun?: boolean;
-    scope?: string | null;
+    session?: Partial<SessionInfo>;
     api?: object;
     houseName?: string;
     live?: SiteLive;
+    favorites?: string[];
   } = {},
 ) {
-  const { dryRun = true, scope = "admin" } = options;
+  const { dryRun = true } = options;
   return renderView(
     "view-overview-page",
     {},
@@ -60,14 +83,20 @@ function render(
       addon: "view-overview",
       houseName: options.houseName ?? null,
       messages,
+      ...(options.session && { session: options.session }),
+      assets: ASSETS,
       api: {
         "/api/v1/control/shadow": SHADOW,
-        "/api/v1/system/info": info(scope),
         "/api/v1/history/energy?period=day": REPORT,
         "PUT /api/v1/consumers/wb/mode": {},
+        "/api/v1/assets": { assets: ASSETS },
+        "/api/v1/favorites": { assets: options.favorites ?? [], owner: "session" },
+        "/api/v1/house": HOUSE,
         ...options.api,
       },
       live: {
+        favorites: { user: null },
+        site: { nodes: [] },
         "site.live": options.live ?? LIVE,
         control: { dryRun, pause: null },
         consumers: { dryRun, consumers: [WALLBOX, METER] },
@@ -197,8 +226,10 @@ describe("Übersicht", () => {
     expect(othersOn(live, ["wb"], 3).map((n) => n.id)).toEqual(["uv", "plug"]);
   });
 
-  it("Aktiv ohne Stufe control: Modus als Text mit Schloss", async () => {
-    const view = await render({ scope: "read" });
+  it("Aktiv ohne Anmeldung: Modus als Text mit Schloss", async () => {
+    const view = await render({
+      session: { authenticated: false, scope: null, user: null, switchable: [] },
+    });
     const locked = await view.waitFor(() => deep(view.root, '[data-testid="locked"]'));
     expect(text(locked)).toBe("core.control.mode.smart");
     expect(deep(view.root, "voltgate-mode-switch")).toBeNull();
@@ -221,7 +252,9 @@ describe("Übersicht", () => {
         messages,
         api: (path) => {
           if (path === "/api/v1/control/shadow") throw viewApiError(500, "internal", "kaputt");
-          return path === "/api/v1/system/info" ? info("admin") : REPORT;
+          if (path === "/api/v1/assets") return { assets: ASSETS };
+          if (path === "/api/v1/favorites") return { assets: [], owner: "admin" };
+          return REPORT;
         },
         live: { "site.live": LIVE, control: { dryRun: true, pause: null } },
       },
@@ -230,5 +263,108 @@ describe("Übersicht", () => {
       view.query('[role="alert"]')?.textContent?.includes("kaputt"),
     );
     expect(alert).toBe(true);
+  });
+});
+
+const ANON: SessionInfo = { authenticated: false, scope: "read", user: null, switchable: [] };
+const JONAS: SessionInfo = { authenticated: true, scope: "read", user: USER, switchable: ["wb"] };
+
+/** Zeilen einer Karte als `data-asset` */
+function rowsOf(card: Element | null): string[] {
+  const rows = [...(card?.querySelectorAll<HTMLElement>("voltgate-device-row") ?? [])];
+  return rows.map((row) => row.dataset.asset ?? "");
+}
+
+describe("Übersicht je Rolle", () => {
+  it("Admin: Favoriten in ihrer Reihenfolge, „Außerdem an“ ohne sie, kein Hinweis", async () => {
+    const view = await render({ favorites: ["pv", "wb"] });
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 2 ? found : null;
+    });
+    expect(card?.getAttribute("heading")).toBe("Favoriten & Aktiv");
+    expect(rowsOf(card)).toEqual(["pv", "wb"]);
+    expect(deep(view.root, "voltgate-mode-switch")).not.toBeNull();
+    expect(text(deep(view.root, '[data-testid="others"]'))).toBe("Außerdem an: Haus 900 W");
+    expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
+  });
+
+  it("Admin ohne Favoriten: geregelte Verbraucher und der Hinweis auf den Stern", async () => {
+    const view = await render();
+    const hint = await view.waitFor(() => deep(view.root, '[data-testid="favorites-hint"]'));
+    expect(text(hint)).toBe("Mit dem Stern bei einem Gerät legst du es hier oben ab.");
+    expect(rowsOf(deep(view.root, '[data-testid="active"]'))).toEqual(["wb"]);
+  });
+
+  it("mobil höchstens drei Favoriten und „Alle Favoriten“ zur Geräteliste", async () => {
+    const view = await render({ favorites: ["netz", "pv", "wb", "haus"] });
+    (view.el as HTMLElement & { narrow: boolean }).narrow = true;
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 3 ? found : null;
+    });
+    expect(rowsOf(card)).toEqual(["netz", "pv", "wb"]);
+    const all = card?.querySelector<HTMLElement>('[data-testid="all-favorites"]');
+    expect(text(all ?? null)).toBe("Alle Favoriten");
+    all?.click();
+    expect(view.ctx.navigated).toEqual(["/devices"]);
+  });
+
+  it("lädt die Favoriten nach einem Ereignis `favorites` neu", async () => {
+    const view = await render();
+    const favoriteCalls = () =>
+      view.ctx.calls.filter((call) => call.path === "/api/v1/favorites").length;
+    await view.waitFor(() => favoriteCalls() === 1);
+    view.ctx.publish("favorites", { user: 1 });
+    await view.waitFor(() => favoriteCalls() === 2);
+  });
+
+  it("anonym: Pille „Nur lesen“, „· nur lesen“ in der Unterzeile, Modus mit Schloss", async () => {
+    const view = await render({ session: ANON, favorites: ["wb"], dryRun: false });
+    const pill = await view.waitFor(() => view.query('[data-testid="read-only"]'));
+    expect(text(pill)).toBe("Nur lesen");
+    await view.waitFor(() => (text(view.query('[slot="subtitle"]'))?.includes("12:40") ? 1 : null));
+    expect(text(view.query('[slot="subtitle"]'))).toMatch(/12:40 · nur lesen$/);
+    await view.waitFor(() => deep(view.root, '[data-testid="locked"]'));
+    expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
+  });
+
+  it("User: „Meine Geräte“ mit Raum und Schalter, „Andere Geräte“ nur lesen", async () => {
+    const view = await render({ session: JONAS });
+    const mine = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="mine"]');
+      return rowsOf(found).length === 1 ? found : null;
+    });
+    expect(rowsOf(mine)).toEqual(["wb"]);
+    expect(text(mine)).toContain("1 freigegeben");
+    const wallbox = mine?.querySelector("voltgate-device-row");
+    expect(wallbox?.getAttribute("status")).toBe("3,7 kW · Garage");
+    expect(wallbox?.querySelector("voltgate-mode-switch")).not.toBeNull();
+    const others = deep(view.root, '[data-testid="others-card"]');
+    expect(rowsOf(others)).toEqual(["haus"]);
+    expect(text(others)).toContain("nur lesen");
+    expect(others?.querySelector('[data-testid="locked"]')).not.toBeNull();
+    expect(deep(view.root, '[data-testid="active"]')).toBeNull();
+    expect(view.query("voltgate-page-header")?.getAttribute("heading")).toBe("Übersicht");
+    expect(view.query('[data-testid="read-only"]')).toBeNull();
+  });
+
+  it("User ohne Freigaben: Hinweis in „Meine Geräte“", async () => {
+    const view = await render({ session: { ...JONAS, switchable: [] } });
+    const mine = await view.waitFor(() => deep(view.root, '[data-testid="mine"]'));
+    await view.waitFor(() => (text(mine)?.includes("Dir sind") ? 1 : null));
+    expect(text(mine)).toContain("Dir sind noch keine Geräte zum Schalten freigegeben.");
+  });
+
+  it("User mobil: „Hallo Jonas“ und „Haus · Uhrzeit · User“", async () => {
+    const view = await render({ session: JONAS, houseName: "Haus Lindenweg", dryRun: false });
+    (view.el as HTMLElement & { narrow: boolean }).narrow = true;
+    const header = await view.waitFor(() => {
+      const found = view.query("voltgate-page-header");
+      return found?.getAttribute("heading") === "Hallo Jonas" ? found : null;
+    });
+    await view.waitFor(() => (text(view.query('[slot="subtitle"]'))?.includes("12:40") ? 1 : null));
+    expect(header).not.toBeNull();
+    expect(text(view.query('[slot="subtitle"]'))).toBe("Haus Lindenweg · 12:40 · User");
   });
 });

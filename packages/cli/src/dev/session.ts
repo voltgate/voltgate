@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import type { AddonManifest } from "@voltgate/sdk/schema";
 import { buildAddon, readManifest } from "../build.js";
 import { zipDir } from "../zip.js";
-import { connectApi, type DevApi } from "./api.js";
+import { connectApi, DEV_LOGIN, type DevApi } from "./api.js";
 import { startCoreProcess, type CoreProcess, type DevCoreSettings } from "./core-process.js";
 import { createStandardSite } from "./site.js";
 
@@ -29,6 +29,8 @@ export interface DevOptions extends DevCoreSettings {
 
 export interface DevSession {
   url: string;
+  /** Anmeldename des Admins (`admin`) */
+  login: string;
   password: string;
   manifest: AddonManifest;
   /** Installierte Version, z. B. `1.0.0-dev.2` */
@@ -80,12 +82,12 @@ function sessionOf(
   password: string,
   cleanup: () => Promise<void>,
 ): DevSession {
-  const stop = async () => {
-    await core.stop();
-    await cleanup();
-  };
+  const stop = () => core.stop().then(cleanup);
   return Object.defineProperties(
-    { url: core.url, password, reload: () => installer.install(), stop } as DevSession,
+    {
+      ...{ url: core.url, login: DEV_LOGIN, password },
+      ...{ reload: () => installer.install(), stop },
+    } as DevSession,
     {
       manifest: { get: () => installer.manifest, enumerable: true },
       version: { get: () => installer.version, enumerable: true },

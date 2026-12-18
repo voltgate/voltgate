@@ -1,6 +1,6 @@
 {
   "name": "Overview",
-  "description": "Start page with key figures, energy flow, controlled consumers, today and the cards of other addons",
+  "description": "Home page with key figures, energy flow, favorites and running devices (for users the granted ones), today and the cards of other add-ons",
   "nav": "Overview",
   "subtitle": "{date} · {time}",
   "kpis": "Key figures",
@@ -39,7 +39,6 @@
   "shadow": "Shadow operation for {days} days",
   "guide": "Migration checklist",
   "active": {
-    "title": "Active",
     "all": "All devices",
     "empty": "No controlled consumers yet.",
     "mode": "Mode of {name}",
@@ -53,5 +52,25 @@
     "consumption": "Consumption",
     "gridImport": "Grid import",
     "gridExport": "Feed-in"
-  }
+  },
+  "favorites": {
+    "title": "Favorites & active",
+    "hint": "Star a device to keep it up here.",
+    "all": "All favorites"
+  },
+  "mine": {
+    "title": "My devices",
+    "count": "{count} granted",
+    "empty": "No devices have been granted to you for switching yet."
+  },
+  "others": {
+    "title": "Other devices",
+    "readOnly": "read only"
+  },
+  "hello": "Hello {name}",
+  "role": {
+    "user": "User"
+  },
+  "readOnly": "Read only",
+  "readOnlyText": "read only"
 }

@@ -1,7 +1,12 @@
-// WebSocket /api/v1/ws: ein Thema abonnieren; nach einem Abbruch neuer Versuch nach RETRY_MS
+// WebSocket /api/v1/ws: ein Thema abonnieren; nach einem Abbruch neuer Versuch nach RETRY_MS. Schließt der
+// Core den Socket, weil die Sitzung endete (4401), meldet `SESSION_ENDED_EVENT` das an die Shell
 import type { WsFilter, WsServerMessage, WsTopic } from "@voltgate/sdk/schema";
 
 const RETRY_MS = 3_000;
+/** Close-Code des Cores für eine beendete Sitzung (Abmelden, Passwort, Benutzer gelöscht) */
+const SESSION_ENDED = 4401;
+/** Ereignis an `window`: Die Shell liest Systeminfo und Sitzung neu */
+export const SESSION_ENDED_EVENT = "voltgate-session-ended";
 
 export type TopicHandler = (payload: unknown) => void;
 
@@ -47,7 +52,10 @@ class TopicSubscription {
       socket.send(JSON.stringify({ type: "subscribe", topic: this.topic, filter: this.filter })),
     );
     socket.addEventListener("message", (event: MessageEvent<string>) => this.receive(event.data));
-    socket.addEventListener("close", () => this.reconnect());
+    socket.addEventListener("close", (event) => {
+      if (event.code === SESSION_ENDED) window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+      this.reconnect();
+    });
     this.socket = socket;
   }
 

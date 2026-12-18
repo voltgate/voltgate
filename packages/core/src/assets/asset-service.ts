@@ -1,6 +1,7 @@
 // Geräte (Assets): anlegen (auch mit neuer Verbindung, alles in einer Transaktion), ändern,
 // „Schalten erlauben“, entfernen samt Bereinigung, Dienste für Verbindungen ohne Gerät und die
 // Prüfung steuernder Befehle. Jede Änderung meldet `onChanged` (der Baum wird neu abgeleitet).
+import { grantable } from "@voltgate/sdk";
 import {
   assetCapability,
   controlOwner,
@@ -158,6 +159,23 @@ export class AssetService {
       device,
       capability,
     });
+  }
+
+  /** Geräte der Verbindung, denen die steuernde Capability gehört (leer bei nicht steuernden) */
+  ownersOf(device: string, capability: string): string[] {
+    const owner = controlOwner(capability);
+    if (!owner) return [];
+    return this.repo
+      .byDevice(device)
+      .filter((asset) => asset.function === owner)
+      .map((asset) => asset.id);
+  }
+
+  /** Lässt sich das Gerät einem User freigeben? Unbekannte Geräte nicht */
+  isGrantable(id: string): boolean {
+    const asset = this.repo.find(id);
+    if (!asset) return false;
+    return grantable(asset.function, this.providesOf(asset.device) ?? []);
   }
 
   private providesOf(device: string): readonly string[] | undefined {

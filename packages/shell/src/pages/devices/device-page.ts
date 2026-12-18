@@ -25,6 +25,7 @@ import type {
   StrategyInfo,
   StrategyList,
 } from "@voltgate/sdk/schema";
+import { grantable } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
 import { viewStore } from "../../addon-loader.js";
 import { api } from "../../api.js";
@@ -38,9 +39,11 @@ import { currentTheme, EnvController } from "../../view-context.js";
 import { afterSnapshot, subscribe } from "../../ws.js";
 import "../../slot-host.js";
 import "./asset-card.js";
+import "./who-card.js";
 import "./connection-card.js";
 import "./control-card.js";
 import { cardsOf, pillOf, subtitleOf, todayOf, type CardKind } from "./device-model.js";
+import { FavoritesController } from "./favorites.js";
 import { DatapointCache } from "./device-view.js";
 import "./now-card.js";
 import "./order-dialog.js";
@@ -97,6 +100,7 @@ export class DevicePage extends LitElement {
   declare error: string;
   private readonly route = new RouteController(this);
   private readonly cache = new DatapointCache();
+  private readonly favorites = new FavoritesController(this);
   private unsubscribe: (() => void)[] = [];
 
   constructor() {
@@ -183,7 +187,23 @@ export class DevicePage extends LitElement {
     const device = this.deviceOf(asset);
     const room = house.rooms.find((each) => each.id === asset.room);
     const subtitle = subtitleOf(room, house.floors, typeNameOf(device, this.types), t);
-    return this.renderBackHeader(asset.name, subtitle, this.renderPill(asset));
+    const extra = html`${this.renderPill(asset)}${this.renderFavorite(asset)}`;
+    return this.renderBackHeader(asset.name, subtitle, extra);
+  }
+
+  /** „Favorit“ im Seitenkopf, nur mit Sitzung und nicht bei Diensten */
+  private renderFavorite(asset: Asset) {
+    if (!this.favorites.enabled || asset.function === "service") return nothing;
+    const on = this.favorites.has(asset.id);
+    return html`<voltgate-button
+      slot="actions"
+      data-testid="favorite"
+      pressed=${on ? "true" : "false"}
+      @click=${() => void this.favorites.toggle(asset.id, !on)}
+      ><voltgate-star static size="15" ?pressed=${on}></voltgate-star>${t(
+        "shell.devices.favorite.label",
+      )}</voltgate-button
+    >`;
   }
 
   private renderPill(asset: Asset) {
@@ -195,7 +215,7 @@ export class DevicePage extends LitElement {
     >`;
   }
 
-  private renderBackHeader(heading: string, subtitle: string, pill: unknown = nothing) {
+  private renderBackHeader(heading: string, subtitle: string, extra: unknown = nothing) {
     return html`<voltgate-page-header
       heading=${heading}
       subtitle=${subtitle}
@@ -203,7 +223,7 @@ export class DevicePage extends LitElement {
       back-label=${t(`${NS}.back`)}
       theme=${currentTheme()}
     >
-      ${pill}
+      ${extra}
       <voltgate-button slot="actions" icon="chart" collapse href="#/history"
         >${t(`${NS}.history`)}</voltgate-button
       >
@@ -229,13 +249,18 @@ export class DevicePage extends LitElement {
     }
   }
 
+  /** „Gerät“ und darunter für den Admin „Wer darf schalten“ (nur bei freigebbaren Geräten) */
   private renderAsset(asset: Asset) {
+    const device = this.deviceOf(asset);
+    const who =
+      store.info?.session.scope === "admin" && grantable(asset.function, device?.provides ?? []);
     return html`<voltgate-asset-card
-      .asset=${asset}
-      .assets=${this.assets}
-      .device=${this.deviceOf(asset)}
-      .house=${this.house}
-    ></voltgate-asset-card>`;
+        .asset=${asset}
+        .assets=${this.assets}
+        .device=${device}
+        .house=${this.house}
+      ></voltgate-asset-card>
+      ${who ? html`<voltgate-who-card .asset=${asset}></voltgate-who-card>` : nothing}`;
   }
 
   private renderNow(asset: Asset) {

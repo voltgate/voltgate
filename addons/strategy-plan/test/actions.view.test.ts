@@ -1,4 +1,5 @@
-import type { ConsumerStatus, StrategyTarget } from "@voltgate/sdk/schema";
+import type { ConsumerStatus, SessionInfo, StrategyTarget } from "@voltgate/sdk/schema";
+import { createViewContext, type ViewContextOptions } from "@voltgate/sdk/testing";
 import type { ViewApiInit, ViewContext } from "@voltgate/sdk/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../src/views/actions.js";
@@ -21,29 +22,39 @@ const PLAN: PlanStatus = {
   ...{ pvWh: 12_000, gridWh: 8000, slots: [{ start: SLOT, end: SLOT + 900_000, price: 10 }] },
 };
 
-function context(api: (path: string, init?: ViewApiInit) => unknown): ViewContext {
-  return {
-    addon: { id: "strategy-plan", settings: {} },
-    subscribe: () => () => undefined,
-    api: async <T>(path: string, init?: ViewApiInit) => (await api(path, init)) as T,
-    navigate: () => undefined,
-    t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
-    locale: () => "de",
-    theme: () => "light",
-    timezone: () => "Europe/Berlin",
-    houseName: () => null,
-    onEnvChange: () => () => undefined,
-  };
+function context(
+  api: (path: string, init?: ViewApiInit) => unknown,
+  options: ViewContextOptions = {},
+): ViewContext {
+  return createViewContext({ addon: "strategy-plan", api, ...options });
 }
 
-async function mount(plan: PlanStatus | null, kind: ConsumerStatus["kind"] = "charger") {
+const USER = {
+  ...{ id: 2, name: "Jonas Keller", login: "jonas", role: "user" as const },
+  passwordChange: false,
+};
+
+/** Sitzung eines Users mit den Freigaben `switchable` */
+const userSession = (switchable: string[]): Partial<SessionInfo> => ({
+  ...{ authenticated: true, scope: "read", user: USER, switchable },
+});
+
+const readonlyOf = (el: HTMLElement) =>
+  el.shadowRoot?.querySelector<HTMLElement & { readonly: boolean }>("voltgate-strategy-target")
+    ?.readonly;
+
+async function mount(
+  plan: PlanStatus | null,
+  kind: ConsumerStatus["kind"] = "charger",
+  options: ViewContextOptions = {},
+) {
   const api = vi.fn((path: string) => {
     if (path === "/api/v1/site") return { version: 1, nodes: [] };
     if (path === "plan/wallbox") return { plan };
     return TARGET;
   });
   const el = document.createElement("strategy-plan-actions") as StrategyPlanActions;
-  el.ctx = context(api);
+  el.ctx = context(api, options);
   el.consumer = { id: "wallbox", kind } as ConsumerStatus;
   document.body.append(el);
   return el;
@@ -70,6 +81,21 @@ describe("strategy-plan: Slot consumer.actions", () => {
     document.body.replaceChildren();
     const waiting = await mount({ ...PLAN, active: false });
     await vi.waitFor(() => expect(summary(waiting)).toContain("waiting"));
+  });
+
+  it("Formular nur lesend ohne Freigabe; der Admin auch ohne „Schalten erlauben“", async () => {
+    const allowed = [{ id: "wallbox", function: "consumer" as const, switchable: true }];
+    const without = await mount(PLAN, "charger", { session: userSession([]), assets: allowed });
+    await vi.waitFor(() => expect(readonlyOf(without)).toBe(true));
+    document.body.replaceChildren();
+    const granted = await mount(PLAN, "charger", {
+      ...{ session: userSession(["wallbox"]), assets: allowed },
+    });
+    await vi.waitFor(() => expect(readonlyOf(granted)).toBe(false));
+    document.body.replaceChildren();
+    const locked = [{ ...allowed[0], switchable: false }];
+    const admin = await mount(PLAN, "charger", { assets: locked });
+    await vi.waitFor(() => expect(readonlyOf(admin)).toBe(false));
   });
 
   it("zeigt nichts für reine Messung", async () => {

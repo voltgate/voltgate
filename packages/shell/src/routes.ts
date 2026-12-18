@@ -21,6 +21,7 @@ export type Route =
   | { kind: "more" }
   | { kind: "settings"; decisions: boolean }
   | { kind: "users" }
+  | { kind: "user"; id: number }
   | { kind: "account" }
   | { kind: "house"; tab: HouseTab }
   | { kind: "addons"; tab: AddonsTab }
@@ -35,6 +36,8 @@ export const HOUSE_PATH = "/house";
 /** Geräteliste; `/devices/<id>` ist ein Gerät, `/devices/new` der Dialog „Gerät hinzufügen“ */
 export const DEVICES_PATH = "/devices";
 export const NEW_DEVICE_PATH = "/devices/new";
+/** Seite „Benutzer“; `/users/<id>` ist ein Benutzer */
+export const USERS_PATH = "/users";
 /** Ganzes Entscheidungs-Log (aus der Karte „Entscheidungen“) */
 export const DECISIONS_PATH = "/settings/decisions";
 
@@ -47,7 +50,7 @@ const FIXED: Record<string, Route> = {
   "/more": { kind: "more" },
   [SETTINGS_PATH]: { kind: "settings", decisions: false },
   [DECISIONS_PATH]: { kind: "settings", decisions: true },
-  "/users": { kind: "users" },
+  [USERS_PATH]: { kind: "users" },
   "/account": { kind: "account" },
   "/addons": { kind: "addons", tab: "installed" },
   [HOUSE_PATH]: { kind: "redirect", to: housePath("location") },
@@ -75,6 +78,17 @@ const DEVICE_ID = new RegExp(NODE_ID_PATTERN);
 function deviceRoute(path: string): Route | undefined {
   const id = path.startsWith(`${DEVICES_PATH}/`) ? path.slice(DEVICES_PATH.length + 1) : "";
   return DEVICE_ID.test(id) ? { kind: "device", id } : undefined;
+}
+
+/** Benutzer `id` auf der Seite „Benutzer“ */
+export function userPath(id: number): string {
+  return `${USERS_PATH}/${id}`;
+}
+
+/** `/users/<id>` mit positiver Ganzzahl, sonst `undefined` */
+function userRoute(path: string): Route | undefined {
+  const match = /^\/users\/([1-9][0-9]{0,8})$/.exec(path);
+  return match?.[1] ? { kind: "user", id: Number(match[1]) } : undefined;
 }
 
 /** Pfad eines Reiters der Seite „Addons“ */
@@ -105,7 +119,7 @@ function addonsRoute(path: string): Route | undefined {
 export function resolveRoute(path: string, requiredAddons = REQUIRED_ADDONS): Route {
   const fixed = FIXED[path];
   if (fixed) return fixed;
-  const section = addonsRoute(path) ?? houseRoute(path) ?? deviceRoute(path);
+  const section = addonsRoute(path) ?? houseRoute(path) ?? deviceRoute(path) ?? userRoute(path);
   if (section) return section;
   const page = parsePagePath(path);
   if (page && !requiredAddons.includes(page.addon)) return { kind: "addon-page", ...page };

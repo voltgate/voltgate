@@ -14,24 +14,29 @@
     "tabs": "Tabs",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
-    "house": "House"
+    "house": "House",
+    "account": "Account"
   },
   "loading": "Loading …",
   "loadFailed": "Loading failed: {message}",
   "setup": {
     "title": "Welcome to voltgate",
-    "intro": "Set the admin password. You will use it to sign in and change settings.",
+    "intro": "Create the first admin. You will use it to sign in and change settings.",
     "password": "Password (at least {min} characters)",
     "confirm": "Repeat password",
     "mismatch": "The passwords do not match.",
     "tooShort": "The password is too short.",
-    "submit": "Set password"
+    "submit": "Set up",
+    "name": "Your name",
+    "login": "Login name",
+    "loginHint": "Letters, digits, dot, underscore and hyphen"
   },
   "login": {
     "title": "Sign in",
     "password": "Password",
     "submit": "Sign in",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "login": "Login name"
   },
   "settings": {
     "title": "Settings",
@@ -369,6 +374,19 @@
       "title": "Set up: {name}",
       "addTitle": "Another device on {name}",
       "noFunction": "No function is left for this connection."
+    },
+    "who": {
+      "title": "Who may switch",
+      "change": "Change in users",
+      "always": "Admin · always",
+      "granted": "granted",
+      "notGranted": "not granted",
+      "notAllowed": "“Allow switching” is off: grants only take effect with the permission."
+    },
+    "favorite": {
+      "label": "Favorite",
+      "column": "Favorite",
+      "toggle": "Favorite: {name}"
     }
   },
   "discovery": {
@@ -449,15 +467,17 @@
   },
   "backup": {
     "title": "Backup",
-    "hint": "Devices, site, addons and settings. Secrets stay encrypted.",
+    "hint": "House, devices, users, add-ons and settings. Secrets stay encrypted. The file contains the passwords as hashes: keep it safe.",
     "export": "Export",
     "history": "History",
     "import": "Import",
     "preview": "The backup contains {assets} devices on {devices} connections. Importing replaces house, devices and settings.",
+    "users": "Plus {users} users and {tokens} tokens. The import replaces them and signs everyone out.",
     "missing": "Missing add-ons (their devices are skipped): {addons}",
     "secrets": "The secrets cannot be opened with the key of this installation. Credentials must be entered again.",
     "apply": "Import now",
     "restart": "Imported. Restart voltgate to apply the configuration.",
+    "relogin": "Backup imported. Restart voltgate, then sign in again.",
     "invalidFile": "The file is not valid JSON.",
     "importTitle": "Import configuration",
     "file": "Backup file (JSON)"
@@ -534,8 +554,10 @@
     "versionOf": "Version {version}"
   },
   "user": {
-    "admin": "Admin",
-    "role": "Admin",
+    "role": {
+      "admin": "Admin",
+      "user": "User"
+    },
     "anonymous": "Not signed in",
     "readOnly": "Read only"
   },
@@ -691,16 +713,86 @@
     "lastUsed": "last used {time}",
     "neverUsed": "never used",
     "revokeTitle": "Revoke token “{name}”?",
-    "revokeBody": "Programs using this token lose access."
+    "revokeBody": "Programs using this token lose access.",
+    "create": "Add",
+    "createTitle": "Add user",
+    "createSubmit": "Add",
+    "name": "Name",
+    "login": "Login name",
+    "you": " (you)",
+    "grantsAll": "may switch all",
+    "grantsNone": "may switch nothing",
+    "grantsOne": "may switch 1 device",
+    "grantsCount": "may switch {count} devices",
+    "never": "never signed in",
+    "today": "today, {time}",
+    "yesterday": "yesterday, {time}",
+    "adminNote": "Admins switch every device that is allowed to be switched.",
+    "delete": "Delete",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "{name} is signed out and can no longer sign in. Grants and favorites are lost; API tokens remain.",
+    "resetPassword": "Reset password",
+    "resetPasswordTitle": "Reset the password of {name}?",
+    "resetPasswordBody": "{name} is signed out and signs in with a new start password.",
+    "saved": "Saved.",
+    "passwordOnce": "Start password, shown only now",
+    "passwordChangeHint": "{name} changes it on first sign-in.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "toGrants": "Next: grant devices",
+    "roleHint": {
+      "admin": "Admins change everything: house, devices, users, addons and settings.",
+      "user": "Users see everything and switch only granted devices. Only admins change settings."
+    },
+    "createdBy": "created by {name}",
+    "grants": {
+      "title": "May switch",
+      "count": "{granted} of {total} switchable devices",
+      "wholeRoom": "whole room",
+      "locked": "Switching not allowed",
+      "empty": "No devices that can be granted yet."
+    }
   },
   "account": {
     "title": "My account",
     "subtitle": "for every user",
     "role": "Role",
-    "colors": "Colors"
+    "colors": "Colors",
+    "login": "Login name",
+    "morePages": "More pages",
+    "sessions": {
+      "title": "Sessions",
+      "endOthers": "Sign out all others",
+      "end": "Sign out",
+      "thisDevice": "This device",
+      "active": "active",
+      "last": "last {when}",
+      "unknown": "Unknown device",
+      "device": {
+        "phone": "Phone",
+        "tablet": "Tablet",
+        "mac": "Mac",
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Other device"
+      },
+      "browser": {
+        "safari": "Safari",
+        "chrome": "Chrome",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "other": "other browser"
+      }
+    }
   },
   "decrease": "Decrease",
   "increase": "Increase",
   "maxPhase": "max. phase",
-  "phaseEstimated": "estimated, no phase values"
+  "phaseEstimated": "estimated, no phase values",
+  "readOnly": "Only an admin or users with access can change this.",
+  "passwordRequired": {
+    "title": "Set a new password",
+    "intro": "Hello {name}, you signed in with a start password. Set your own password now; until then you cannot change anything.",
+    "submit": "Set password"
+  }
 }

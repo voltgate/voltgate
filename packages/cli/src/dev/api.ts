@@ -1,12 +1,16 @@
-// Zugang der CLI zur API des Dev-Cores: Setup mit Passwort, danach ein Admin-Token (Bearer)
+// Zugang der CLI zur API des Dev-Cores: Setup des Admins (`admin`/„Admin“), danach ein Admin-Token (Bearer)
 export interface DevApi {
   request<T = unknown>(method: string, path: string, body?: unknown): Promise<T>;
   upload(zip: Uint8Array): Promise<void>;
 }
 
-/** Legt das Admin-Passwort fest und erzeugt ein Token für die weiteren Anfragen */
+/** Anmeldename des Admins der Dev-Sitzung */
+export const DEV_LOGIN = "admin";
+
+/** Legt den Admin an und erzeugt ein Token für die weiteren Anfragen */
 export async function connectApi(url: string, password: string): Promise<DevApi> {
-  const setup = await call(url, "POST", "/api/v1/auth/setup", { json: { password } });
+  const json = { name: "Admin", login: DEV_LOGIN, password };
+  const setup = await call(url, "POST", "/api/v1/auth/setup", { json });
   const cookie = setup.headers.get("set-cookie")?.split(";")[0] ?? "";
   const headers = { cookie, origin: url };
   const created = await call(url, "POST", "/api/v1/auth/tokens", {

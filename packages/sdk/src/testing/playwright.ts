@@ -1,6 +1,6 @@
 // Playwright-Helfer für E2E-Tests in Addon-Repos: voltgate (Core aus @voltgate/cli) mit dem eigenen Addon
-// und dem Simulator starten, anmelden, über die API einrichten, wieder stoppen. Braucht @voltgate/cli und
-// @playwright/test.
+// und dem Simulator starten, als Admin `admin` (oder einen angelegten User) anmelden, über die API
+// einrichten, wieder stoppen. Braucht @voltgate/cli und @playwright/test.
 import type { Page } from "@playwright/test";
 import { voltgateApi, type VoltgateApi } from "./playwright-api.js";
 
@@ -9,6 +9,7 @@ export {
   type NewAsset,
   type NewDevice,
   type NewHouse,
+  type NewUser,
   type VoltgateApi,
 } from "./playwright-api.js";
 
@@ -38,10 +39,12 @@ export interface VoltgateWithAddonOptions extends VoltgateTestSettings {
 
 export interface StartedVoltgate {
   url: string;
+  /** Anmeldename des Admins (`admin`) */
+  loginName: string;
   password: string;
   /** Installierte Version des Addons, z. B. `1.0.0-dev.1` */
   version: string;
-  /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/addons` */
+  /** Meldet die Seite als Admin an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/addons` */
   login(page: Page, hash?: string): Promise<void>;
   /** REST-API im Namen der (angemeldeten) Seite */
   api(page: Page): VoltgateApi;
@@ -59,7 +62,13 @@ interface CliModule {
       password?: string;
       onLine?: (line: string) => void;
     },
-  ): Promise<{ url: string; password: string; version: string; stop(): Promise<void> }>;
+  ): Promise<{
+    url: string;
+    login: string;
+    password: string;
+    version: string;
+    stop(): Promise<void>;
+  }>;
 }
 
 const CLI_PACKAGE = "@voltgate/cli";
@@ -73,18 +82,25 @@ export async function startVoltgateWithAddon(
     dir: options.addonDir,
     port: options.port ?? 0,
   });
+  const { url, password, version } = session;
   return {
-    ...{ url: session.url, password: session.password, version: session.version },
-    login: (page, hash = "#/") => loginPage(page, session.url, session.password, hash),
+    ...{ url, loginName: session.login, password, version },
+    login: (page, hash = "#/") => loginPage(page, url, session.login, password, hash),
     api: (page) => voltgateApi(page, session.url),
     stop: () => session.stop(),
   };
 }
 
 /** Anmeldung über die API mit dem Cookie-Speicher der Seite, dann die Seite öffnen */
-export async function loginPage(page: Page, url: string, password: string, hash = "#/") {
+export async function loginPage(
+  page: Page,
+  url: string,
+  login: string,
+  password: string,
+  hash = "#/",
+) {
   const response = await page.request.post(`${url}/api/v1/auth/login`, {
-    data: { password },
+    data: { login, password },
     headers: { origin: url },
   });
   if (!response.ok())

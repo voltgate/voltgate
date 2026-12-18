@@ -7,7 +7,7 @@ Browser / Home Assistant / Skripte
         │ HTTP :80  /api/v1 (REST, OpenAPI 3.2)  ·  /api/v1/ws (AsyncAPI 3)  ·  Shell (Lit)
         ▼
 ┌──────────────────────────────── voltgate (Node 26, systemd Type=notify) ───────────────────────────────┐
-│ Fastify ─ Auth (Admin, Tokens) ─ i18n ─ Import Map ─ statische Addon-Assets                       │
+│ Fastify ─ Auth (Benutzer, Tokens) ─ i18n ─ Import Map ─ statische Addon-Assets                    │
 │                                                                                                   │
 │ Addon-Host ──MessagePort-RPC──► Worker: Geräte-Addons (Marketplace) │ strategy-* │ …              │
 │   Watchdog, Backoff, resourceLimits             (optional runtime "process" → Sidecar über stdio) │
@@ -31,6 +31,16 @@ Geräte und Dienste der Addons, z. B. LG ESS (HTTPS), Tibber (GraphQL, Pulse Bri
 - Nach dem ersten Regelzyklus sendet der Core `READY=1` an systemd (`Type=notify`) und schreibt `/var/lib/voltgate/update/health.json` mit `{version, startedAt, ok}`. Ab dann folgt alle 20 s `WATCHDOG=1`. Node kann keine Unix-Datagram-Sockets, darum geht beides über `systemd-notify` und `NotifyAccess=all`.
 - Bleibt `WATCHDOG=1` aus (`WatchdogSec=60`), etwa weil die Event-Loop hängt, beendet systemd den Prozess nach `TimeoutAbortSec=10s` und startet ihn neu (`Restart=on-failure`).
 - Zeit und Timer laufen nur über die Uhr des Cores (`clock.ts`, mit Zeitraffer für Simulator und Tests). Watchdog und Herunterfahren nutzen eine eigene Echtzeit-Uhr.
+
+## Anmeldung und Benutzer
+
+- Benutzer haben Anmeldename (in Kleinbuchstaben gespeichert), Name, Rolle `admin` oder `user` und ein Passwort (`scrypt`). Das Setup beim ersten Start legt den ersten Admin an (vorbelegt `admin`/„Admin“); weitere Benutzer legt ein Admin unter **Benutzer** an (`/api/v1/users`).
+- Eine Admin-Sitzung hat die Stufe `admin`, eine User-Sitzung `read`. Rolle und Pflicht zum Passwortwechsel liest `AuthService.resolve()` je Anfrage aus `voltgate.db`, ein Rollenwechsel wirkt deshalb sofort. API-Tokens sind Programme des Hauses: Ihr Scope gilt unabhängig vom Benutzer, der sie angelegt hat.
+- Neue Benutzer und `voltgate reset-password [anmeldename]` (ohne Angabe der älteste Admin) bekommen ein Startpasswort aus drei Wörtern und vier Ziffern. Bis zum eigenen Passwort lehnt `checkScope` jede schreibende Anfrage mit 403 `password-change-required` ab, außer `PUT /api/v1/auth/password`.
+- Zurücksetzen, Löschen und Passwortwechsel beenden die Sitzungen des Benutzers; `SessionStore.onEnded` meldet sie, und `server/ws.ts` schließt deren WebSockets mit Code 4401. Die Shell lädt danach ihren Zustand neu.
+- Die Sperre nach Fehlversuchen zählt je Client (ab 5) und je Anmeldename (ab 20, auch für unbekannte Namen).
+- Sitzungen merken sich beim Login Gerät und Browser aus dem User-Agent (`parseUserAgent`, der rohe Wert wird nicht gespeichert) und die letzte Aktivität (`last_seen`, höchstens alle 5 min geschrieben). Unter **Mein Konto** sieht jeder Benutzer seine Sitzungen (`/api/v1/auth/sessions`, nach außen nur eine Kurzkennung aus dem sha256) und meldet einzelne oder alle anderen ab; der Passwortwechsel übernimmt Gerät und Browser in die neue Sitzung.
+- Das Backup der Konfiguration (Version 3, `backup/users-export.ts`) enthält Benutzer mit scrypt-Hash, Freigaben und Favoriten (Anmeldename → Gerät) und Tokens mit sha256, keine Sitzungen und kein `last_login`. Der Import ersetzt Benutzer und Tokens in derselben Transaktion wie das Haus und beendet alle Sitzungen; ohne Admin lehnt schon die Vorschau ab (422 `backup-no-admin`). Backups der Version 1 und 2 lassen Benutzer und Tokens unverändert und behalten Freigaben und Favoriten für Geräte, die es nach dem Import noch gibt.
 
 ## Worker und Addons
 
@@ -70,7 +80,7 @@ Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
 
 ## Speicher
 
-- `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Admin, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.
+- `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Benutzer, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.
 - `history.db`: Messreihen mit 1 min, 15 min und Tag. Nach jedem Zyklus kommt ein Sample in einen 24-h-Ringpuffer im RAM. Der Writer schreibt alle `historyFlushInterval` in einer Transaktion, um die SD-Karte zu schonen.
 - Beide Datenbanken laufen im WAL-Modus. Migrationen sind nummeriert; eine Migration kann nach ihrem SQL in derselben Transaktion `up(db)` ausführen und Hinweise fürs Log liefern (007 wandelt so den alten Baum um). Eine Datenbank mit einem neueren Schema als dem höchsten bekannten bricht den Start ab („Datenbank stammt von einer neueren Version“).
 
@@ -97,7 +107,7 @@ voltgate-catalog/    addons/<id>.yaml ◄── voltgate-addon release (aus beid
 /opt/voltgate/node/bin/node        Node 26 (gepinnt in packaging/node-version.json, OpenPGP-geprüft)
 /opt/voltgate/app/                 main.mjs, public/ (Shell), vendor/, addons/ (Views und Strategien)
 /opt/voltgate/updater/updater.mjs  Root-Updater
-/usr/bin/voltgate                  CLI (voltgate reset-password, läuft als voltgate)
+/usr/bin/voltgate                  CLI (voltgate reset-password [anmeldename], läuft als voltgate)
 /usr/lib/systemd/system/       voltgate.service, voltgate-update.path, voltgate-update.service
 /etc/voltgate/config.json          Konfiguration (conffile, bleibt bei Updates)
 /var/lib/voltgate/                 Daten (voltgate:voltgate 0750), update/ mit health.json und DB-Snapshots

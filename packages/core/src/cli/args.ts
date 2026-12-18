@@ -1,4 +1,4 @@
-// Argumente der Kommandozeile: `voltgate [serve|reset-password] [--config pfad] [--port n] …`
+// Argumente der Kommandozeile: `voltgate [serve|reset-password [anmeldename]] [--config pfad] …`
 import { type CliOptions, ConfigError, type ConfigFile, DEFAULT_CONFIG_PATH } from "../config.js";
 
 type Setter = (overrides: ConfigFile, value: string) => void;
@@ -24,6 +24,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     explicitConfig: env.VOLTGATE_CONFIG !== undefined,
     overrides: {},
   };
+  if (command === "reset-password" && rest[0] !== undefined && !rest[0].startsWith("--")) {
+    options.login = rest.shift();
+  }
   while (rest.length > 0) applyFlag(options, rest.shift() as string, rest.shift());
   return options;
 }

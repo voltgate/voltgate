@@ -1,26 +1,49 @@
 // Gemeinsame Schritte der E2E-Tests: Setup und Anmeldung, Anfragen mit dem Cookie der Seite
-import { request, test, type Page } from "@playwright/test";
+import { request, test, type Browser, type Page } from "@playwright/test";
 import type { Asset } from "@voltgate/sdk/schema";
 import { voltgateApi, type NewAsset } from "@voltgate/sdk/testing/playwright";
 import { ADMIN_PASSWORD, expect } from "./fixtures.js";
 import type { StartedCore } from "./start-core.js";
 
+/** Erster Admin der Tests */
+export const ADMIN_LOGIN = "admin";
+
+/** Setup über die API in einem eigenen Kontext ohne Cookie: die Seite bleibt abgemeldet */
+export async function setupAdmin(core: StartedCore) {
+  const setup = await request.newContext();
+  const data = { name: "Admin", login: ADMIN_LOGIN, password: ADMIN_PASSWORD };
+  const response = await setup.post(`${core.url}/api/v1/auth/setup`, { data });
+  expect(response.ok()).toBe(true);
+  await setup.dispose();
+}
+
 /**
- * Setup über die API (eigener Kontext ohne Cookie), Anmeldung über `#/login`, danach `path`.
+ * Setup über die API, Anmeldung über `#/login`, danach `path`.
  * Seiten wie `#/devices` sind ohne Anmeldung lesbar und zeigen kein Formular.
  */
 export async function login(page: Page, core: StartedCore, path = "/devices") {
-  const setup = await request.newContext();
-  await setup.post(`${core.url}/api/v1/auth/setup`, { data: { password: ADMIN_PASSWORD } });
-  await setup.dispose();
+  await setupAdmin(core);
+  await loginAs(page, core, ADMIN_LOGIN, ADMIN_PASSWORD, path);
+}
+
+/** Anmeldung eines vorhandenen Benutzers über `#/login`, danach `path` */
+export async function loginAs(
+  page: Page,
+  core: StartedCore,
+  name: string,
+  password: string,
+  path = "/devices",
+) {
   await page.goto(`${core.url}/#/login`);
-  const password = page.getByLabel("Passwort", { exact: true });
-  await password.fill(ADMIN_PASSWORD);
+  await page.getByLabel("Anmeldename").fill(name);
+  const field = page.getByLabel("Passwort", { exact: true });
+  await field.fill(password);
   await page.getByRole("button", { name: "Anmelden" }).click();
   // Das Formular verschwindet erst mit der Sitzung; „Übersicht“ sieht auch der anonyme Leser
-  await expect(password).toHaveCount(0);
+  await expect(field).toHaveCount(0);
+  if (path === "/login") return;
   await expect(navLink(page, "Übersicht")).toBeVisible();
-  if (path !== "/login") await page.goto(`${core.url}/#${path}`);
+  await page.goto(`${core.url}/#${path}`);
 }
 
 /** Projekt `mobile`: Navigation über die Reiter und „Mehr“ statt der Seitenleiste */
@@ -69,4 +92,32 @@ export async function createAsset(
     device,
     name: asset.name ?? device.name,
   });
+}
+
+/** Eigenes Passwort der Test-User nach dem Startpasswort */
+export const USER_PASSWORD = "eigenes-passwort-42";
+
+/**
+ * Zweiter Browser-Kontext für einen angelegten User: Anmeldung mit dem Startpasswort und eigenes
+ * Passwort über die API (ohne die Seite „Neues Passwort festlegen“)
+ */
+export async function userContext(
+  browser: Browser,
+  core: StartedCore,
+  login: string,
+  start: string,
+) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const loggedIn = await page.request.post(
+    `${core.url}/api/v1/auth/login`,
+    sameOrigin(core, { login, password: start }),
+  );
+  expect(loggedIn.ok(), await loggedIn.text()).toBe(true);
+  const changed = await page.request.put(
+    `${core.url}/api/v1/auth/password`,
+    sameOrigin(core, { password: USER_PASSWORD }),
+  );
+  expect(changed.ok(), await changed.text()).toBe(true);
+  return { context, page };
 }

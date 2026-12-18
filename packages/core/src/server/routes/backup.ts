@@ -63,7 +63,8 @@ function exportRoute(app: App, ctx: CoreContext): void {
 }
 
 function importRoute(app: App, ctx: CoreContext): void {
-  const target = { db: ctx.db, box: new SecretBox(join(ctx.config.dataDir, "secret.key")) };
+  const box = new SecretBox(join(ctx.config.dataDir, "secret.key"));
+  const target = { db: ctx.db, box, sessions: ctx.auth.sessions };
   const schema = {
     ...{ tags: TAGS, querystring: ConfigImportQuery, body: ConfigBackup },
     response: { 200: ConfigImportResult, ...errors },
@@ -72,9 +73,9 @@ function importRoute(app: App, ctx: CoreContext): void {
   app.post("/api/v1/backup/config", options, async (request) => {
     if (request.query.preview) return previewImport(target, request.body);
     const result = importConfig(target, request.body);
-    const { assets, circuits, devices, missingAddons } = result;
+    const { assets, circuits, devices, missingAddons, users, tokens } = result;
     ctx.logger.warn("config imported, restart required", {
-      ...{ assets, circuits, devices, missingAddons: missingAddons.length },
+      ...{ assets, circuits, devices, missingAddons: missingAddons.length, users, tokens },
       dropped: result.dropped.length,
     });
     return result;

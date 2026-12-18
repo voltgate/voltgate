@@ -2,6 +2,7 @@
 // Varianten primary, secondary, danger, link; `size="sm"` für Zeilen und Kartenköpfe; `icon` vor dem Text.
 // Mit `href` ein Link im Stil der Schaltfläche (Navigation, z. B. „Anmelden“ → `#/login`).
 // `collapse` mit `icon`: unter 900 px nur das Icon, der Text bleibt als Name für Screenreader.
+// `pressed` (`"true"`/`"false"`) macht sie zum Umschalter mit `aria-pressed` (z. B. „Favorit“).
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
 import "./voltgate-icon.js";
@@ -18,6 +19,7 @@ export class VoltgateButton extends LitElement {
     href: { type: String },
     disabled: { type: Boolean, reflect: true },
     collapse: { type: Boolean, reflect: true },
+    pressed: { type: String },
   };
   declare variant: ButtonVariant;
   declare size: ButtonSize;
@@ -29,6 +31,8 @@ export class VoltgateButton extends LitElement {
   declare disabled: boolean;
   /** Mobil nur das Icon zeigen (Seitenkopf mit mehreren Aktionen) */
   declare collapse: boolean;
+  /** Umschalter: `"true"`/`"false"` als `aria-pressed`; leer = normale Schaltfläche */
+  declare pressed: string;
 
   static override styles = css`
     :host {
@@ -113,6 +117,7 @@ export class VoltgateButton extends LitElement {
     this.href = "";
     this.disabled = false;
     this.collapse = false;
+    this.pressed = "";
   }
 
   override render() {
@@ -121,7 +126,10 @@ export class VoltgateButton extends LitElement {
       : nothing;
     const label = html`<span class="label"><slot></slot></span>`;
     if (this.href) return html`<a href=${this.href}>${icon}${label}</a>`;
-    return html`<button ?disabled=${this.disabled} @click=${this.onClick}>${icon}${label}</button>`;
+    const pressed = this.pressed || nothing;
+    return html`<button ?disabled=${this.disabled} aria-pressed=${pressed} @click=${this.onClick}>
+      ${icon}${label}
+    </button>`;
   }
 
   private onClick(): void {

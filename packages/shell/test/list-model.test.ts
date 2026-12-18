@@ -171,13 +171,22 @@ describe("controlOf", () => {
     { name: "Strategie Batterie", enabledTargets: ["batterie"] },
   ] as unknown as StrategyInfo[];
 
-  it("Modus-Schalter ab control mit Erlaubnis, sonst der Modus mit Schloss", () => {
-    expect(controlOf(heizstab, consumer(), "admin", [])).toEqual({ kind: "switch", mode: "smart" });
-    expect(controlOf(heizstab, consumer(), "control", [])).toEqual({
+  const admin = { scope: "admin" as const, switchable: "all" as const };
+  const reader = { scope: "read" as const, switchable: [] };
+
+  it("Modus-Schalter, wenn die Sitzung schalten darf, sonst der Modus mit Schloss", () => {
+    expect(controlOf(heizstab, consumer(), admin, [])).toEqual({ kind: "switch", mode: "smart" });
+    const granted = { scope: "read" as const, switchable: [heizstab.id] };
+    expect(controlOf(heizstab, consumer(), granted, [])).toEqual({
       kind: "switch",
       mode: "smart",
     });
-    expect(controlOf(heizstab, consumer({ mode: "on" }), "read", [])).toEqual({
+    const other = { scope: "read" as const, switchable: ["batterie"] };
+    expect(controlOf(heizstab, consumer({ mode: "on" }), other, [])).toEqual({
+      kind: "mode",
+      mode: "on",
+    });
+    expect(controlOf(heizstab, consumer({ mode: "on" }), reader, [])).toEqual({
       kind: "mode",
       mode: "on",
     });
@@ -185,22 +194,22 @@ describe("controlOf", () => {
 
   it("ohne Erlaubnis bzw. Art meter „Nur Messen“", () => {
     const trockner = ASSETS[2];
-    expect(controlOf(trockner, consumer({ kind: "meter" }), "admin", [])).toEqual({
+    expect(controlOf(trockner, consumer({ kind: "meter" }), admin, [])).toEqual({
       kind: "measure",
     });
-    expect(controlOf(heizstab, consumer({ kind: "meter" }), "admin", [])).toEqual({
+    expect(controlOf(heizstab, consumer({ kind: "meter" }), admin, [])).toEqual({
       kind: "measure",
     });
   });
 
   it("Speicher mit Strategie bzw. Normal, andere Funktionen ohne Steuerung", () => {
     const batterie = ASSETS[1];
-    expect(controlOf(batterie, undefined, "read", strategies)).toEqual({
+    expect(controlOf(batterie, undefined, reader, strategies)).toEqual({
       kind: "strategy",
       name: "Strategie Batterie",
     });
-    expect(controlOf(batterie, undefined, "read", [])).toEqual({ kind: "strategy", name: null });
-    expect(controlOf(ASSETS[5], undefined, "admin", strategies)).toEqual({ kind: "none" });
+    expect(controlOf(batterie, undefined, reader, [])).toEqual({ kind: "strategy", name: null });
+    expect(controlOf(ASSETS[5], undefined, admin, strategies)).toEqual({ kind: "none" });
   });
 });
 

@@ -1,10 +1,21 @@
-// Benutzerblock unten in der Seitenleiste und unter „Mehr“ („.a-me“): angemeldet Admin mit Abmelden,
-// Avatar und Name führen zu „Mein Konto“; sonst „Nicht angemeldet · Nur lesen“ mit „Anmelden“.
-// Eingeklappt nur der Avatar.
+// Benutzerblock unten in der Seitenleiste und unter „Mehr“ („.a-me“): angemeldet Initialen, Name und
+// Rolle mit Abmelden, Avatar und Name führen zu „Mein Konto“; sonst „Nicht angemeldet · Nur lesen“ mit
+// „Anmelden“ (auch mit API-Token, das keinem Benutzer gehört). Eingeklappt nur der Avatar.
+import { avatarTone, initialsOf } from "@voltgate/sdk/internal";
+import type { SessionUser } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../api.js";
 import { errorText } from "../errors.js";
 import { store, StoreController, t } from "../store.js";
+
+/** Avatar eines Benutzers: Initialen aus dem Namen, Farbe aus der ID */
+export function userAvatar(user: Pick<SessionUser, "id" | "name">, size = 32) {
+  return html`<voltgate-avatar
+    initials=${initialsOf(user.name)}
+    tone=${avatarTone(user.id)}
+    size=${size}
+  ></voltgate-avatar>`;
+}
 
 /** Meldet ab und liest den Zustand neu; Fehler gehen an den Aufrufer */
 export async function logout(): Promise<void> {
@@ -103,26 +114,28 @@ export class VoltgateUserBlock extends LitElement {
   }
 
   override render() {
-    const avatar = this.renderAvatar();
+    const user = store.info?.session.user ?? null;
+    const avatar = this.renderAvatar(user);
     if (this.collapsed) return html`<div class="me">${avatar}</div>`;
     const who = html`<div class="who">
-      <b>${t(this.authenticated ? "shell.user.admin" : "shell.user.anonymous")}</b>
-      <small>${t(this.authenticated ? "shell.user.role" : "shell.user.readOnly")}</small>
+      <b>${user ? user.name : t("shell.user.anonymous")}</b>
+      <small>${t(user ? `shell.user.role.${user.role}` : "shell.user.readOnly")}</small>
     </div>`;
     return html`<div class="me">
-        ${this.authenticated ? html`<a class="account" href="#/account">${avatar}${who}</a>` : html`${avatar}${who}`}
-        ${this.authenticated ? this.renderLogout() : this.renderLogin()}
+        ${user ? html`<a class="account" href="#/account">${avatar}${who}</a>` : html`${avatar}${who}`}
+        ${user ? this.renderLogout() : this.renderLogin()}
       </div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}`;
   }
 
-  private renderAvatar() {
-    const mine = html`<voltgate-avatar initials="A"></voltgate-avatar>`;
+  private renderAvatar(user: SessionUser | null) {
     // Eingeklappt führt der Avatar zu „Mein Konto“
-    if (this.authenticated)
+    if (user) {
+      const mine = userAvatar(user);
       return this.collapsed
         ? html`<a href="#/account" aria-label=${t("shell.account.title")}>${mine}</a>`
         : mine;
+    }
     const avatar = html`<voltgate-avatar tone="control-off"></voltgate-avatar>`;
     // Eingeklappt führt der Avatar zur Anmeldung
     return this.collapsed

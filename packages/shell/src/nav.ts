@@ -1,7 +1,7 @@
 // Navigation als reine Funktion: Gruppe „Betrieb“ (alle, mit „Geräte“), „Verwaltung“ (nur Admin) und die
-// vier mobilen Reiter Übersicht, Geräte, Verlauf, Mehr
+// vier mobilen Reiter Übersicht, Geräte, Verlauf und „Mehr“ (für angemeldete User „Konto“)
 import { REQUIRED_ADDONS } from "@voltgate/sdk/internal";
-import type { Scope, ViewInfo } from "@voltgate/sdk/schema";
+import type { Scope, UserRole, ViewInfo } from "@voltgate/sdk/schema";
 import { LEGACY_VIEW_ICONS } from "@voltgate/ui";
 import { DEVICES_PATH, HOUSE_PATH, pagePath, SETTINGS_PATH } from "./routes.js";
 
@@ -25,6 +25,8 @@ export interface NavModel {
 
 export interface NavInput {
   scope: Scope | null;
+  /** Rolle des angemeldeten Benutzers; `null` ohne Sitzung (anonym, Token) */
+  role?: UserRole | null;
   /** Seiten (`page`) der aktiven Addons */
   pages: readonly ViewInfo[];
   deviceCount: number;
@@ -35,6 +37,7 @@ const OVERVIEW: NavItem = { path: "/overview", label: "shell.nav.overview", icon
 const DEVICES: NavItem = { path: DEVICES_PATH, label: "shell.nav.devices", icon: "plug" };
 const HISTORY: NavItem = { path: "/history", label: "shell.nav.history", icon: "chart" };
 const MORE: NavItem = { path: "/more", label: "shell.nav.more", icon: "menu" };
+const ACCOUNT: NavItem = { path: "/account", label: "shell.nav.account", icon: "user" };
 
 function pageItem(view: ViewInfo): NavItem {
   const icon = view.icon ? (LEGACY_VIEW_ICONS[view.icon] ?? view.icon) : "tiles";
@@ -61,11 +64,16 @@ export function navModel(input: NavInput): NavModel {
   return {
     run: [OVERVIEW, devices, HISTORY, ...pages],
     admin,
-    mobile: [OVERVIEW, devices, HISTORY, MORE],
+    mobile: [OVERVIEW, devices, HISTORY, input.role === "user" ? ACCOUNT : MORE],
   };
 }
 
 /** Aktiv bei gleichem Pfad oder einem Unterpfad */
 export function isActive(item: NavItem, path: string): boolean {
   return path === item.path || path.startsWith(`${item.path}/`);
+}
+
+/** Einträge von „Betrieb“, die nicht schon als mobiler Reiter erscheinen („Mehr“ bzw. „Weitere Seiten“) */
+export function moreRunItems(model: NavModel): NavItem[] {
+  return model.run.filter((item) => !model.mobile.some((tab) => tab.path === item.path));
 }

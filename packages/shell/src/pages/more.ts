@@ -1,16 +1,11 @@
 // „Mehr“ (#/more, mobil): Benutzerblock, Addon-Seiten ohne eigenen Reiter, Verwaltung (Admin) und Darstellung
 import { css, html, LitElement, nothing } from "lit";
-import { isActive, type NavItem, type NavModel } from "../nav.js";
+import { isActive, moreRunItems, type NavItem, type NavModel } from "../nav.js";
 import { setTheme } from "../preferences.js";
 import { store, StoreController, t } from "../store.js";
 import { pageStyles } from "../styles.js";
 import { currentTheme, EnvController } from "../view-context.js";
 import "../shell/user-block.js";
-
-/** Einträge von „Betrieb“, die nicht schon als mobiler Reiter erscheinen */
-export function moreRunItems(model: NavModel): NavItem[] {
-  return model.run.filter((item) => !model.mobile.some((tab) => tab.path === item.path));
-}
 
 export class MorePage extends LitElement {
   static override properties = { model: { attribute: false } };

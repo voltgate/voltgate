@@ -1,3 +1,30 @@
+// ── access.d.ts ──
+import { type AssetFn } from "./internal/asset-capability.js";
+/** Teil der Sitzung, den die Regel braucht (`SessionInfo`) */
+export interface SwitchSession {
+    scope?: "read" | "control" | "admin" | null;
+    /** `"all"` = alle Geräte mit Erlaubnis, sonst die IDs der freigegebenen Geräte */
+    switchable: "all" | readonly string[];
+    /** Benutzer der Sitzung; `null`/fehlend bei Tokens und ohne Anmeldung */
+    user?: object | null;
+}
+/** Teil des Geräts, den die Regel braucht (`Asset`) */
+export interface SwitchAsset {
+    id: string;
+    function: AssetFn;
+    switchable: boolean;
+}
+/** Darf diese Sitzung das Gerät schalten (Modus, Befehle)? Erlaubnis vor Freigabe */
+export declare function canSwitch(session: SwitchSession, asset: SwitchAsset): boolean;
+/**
+ * Darf diese Sitzung Strategie-Ziele des Knotens setzen? Stufe `admin` immer (auch Kreise und
+ * Verbraucher ohne Erlaubnis), sonst nur eine Benutzer-Sitzung an einem Gerät, das sie schalten
+ * darf (Tokens `control` setzen keine Ziele)
+ */
+export declare function canSetTarget(session: SwitchSession, asset?: SwitchAsset): boolean;
+/** Lässt sich das Gerät freigeben? Verbraucher mit Schalter bzw. Wallbox und Speicher */
+export declare function grantable(fn: AssetFn, provides: readonly string[]): boolean;
+
 // ── clock.d.ts ──
 /** Laufender Timer; `cancel()` ist idempotent */
 export interface TimerHandle {
@@ -18,6 +45,7 @@ export interface Clock {
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger, LogLevel, LogMethod } from "./logger.js";
 export { sunTimes, type SunTimes } from "./sun.js";
+export { canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
 
 // ── logger.d.ts ──
 export type LogFields = Record<string, string | number | boolean | null | undefined>;
@@ -408,16 +436,28 @@ import { MIN_PASSWORD_LENGTH } from "../../internal/project.js";
 export declare const Scope: Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>;
 export type Scope = Static<typeof Scope>;
 export { MIN_PASSWORD_LENGTH };
+/** Rolle eines Benutzers: Admins verwalten alles, User lesen und schalten freigegebene Geräte */
+export declare const UserRole: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+export type UserRole = Static<typeof UserRole>;
+/** Anmeldename beim Anlegen; gespeichert und verglichen in Kleinbuchstaben */
+export declare const Login: Type.TString;
+export type Login = Static<typeof Login>;
+/** Anzeigename eines Benutzers */
+export declare const UserName: Type.TString;
 export declare const SetupBody: Type.TObject<{
+    name: Type.TString;
+    login: Type.TString;
     password: Type.TString;
 }>;
 export type SetupBody = Static<typeof SetupBody>;
+/** `login` ohne Muster: ein falsch geschriebener Name ergibt 401 wie ein falsches Passwort */
 export declare const LoginBody: Type.TObject<{
+    login: Type.TString;
     password: Type.TString;
 }>;
 export type LoginBody = Static<typeof LoginBody>;
 export declare const PasswordChangeBody: Type.TObject<{
-    current: Type.TString;
+    current: Type.TOptional<Type.TString>;
     password: Type.TString;
 }>;
 export type PasswordChangeBody = Static<typeof PasswordChangeBody>;
@@ -432,6 +472,10 @@ export declare const TokenInfo: Type.TObject<{
     scope: Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>;
     created: Type.TInteger;
     lastUsed: Type.TUnion<[Type.TInteger, Type.TNull]>;
+    createdBy: Type.TUnion<[Type.TObject<{
+        id: Type.TInteger;
+        name: Type.TString;
+    }>, Type.TNull]>;
 }>;
 export type TokenInfo = Static<typeof TokenInfo>;
 export declare const TokenList: Type.TObject<{
@@ -441,6 +485,10 @@ export declare const TokenList: Type.TObject<{
         scope: Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>;
         created: Type.TInteger;
         lastUsed: Type.TUnion<[Type.TInteger, Type.TNull]>;
+        createdBy: Type.TUnion<[Type.TObject<{
+            id: Type.TInteger;
+            name: Type.TString;
+        }>, Type.TNull]>;
     }>>;
 }>;
 export type TokenList = Static<typeof TokenList>;
@@ -453,6 +501,10 @@ export declare const TokenCreated: Type.TObject<{
         scope: Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>;
         created: Type.TInteger;
         lastUsed: Type.TUnion<[Type.TInteger, Type.TNull]>;
+        createdBy: Type.TUnion<[Type.TObject<{
+            id: Type.TInteger;
+            name: Type.TString;
+        }>, Type.TNull]>;
     }>;
 }>;
 export type TokenCreated = Static<typeof TokenCreated>;
@@ -460,6 +512,39 @@ export declare const TokenParams: Type.TObject<{
     id: Type.TInteger;
 }>;
 export type TokenParams = Static<typeof TokenParams>;
+export declare const LoginSessionDevice: Type.TUnion<[Type.TLiteral<"phone">, Type.TLiteral<"tablet">, Type.TLiteral<"mac">, Type.TLiteral<"windows">, Type.TLiteral<"linux">, Type.TLiteral<"other">]>;
+export type LoginSessionDevice = Static<typeof LoginSessionDevice>;
+export declare const LoginSessionBrowser: Type.TUnion<[Type.TLiteral<"safari">, Type.TLiteral<"chrome">, Type.TLiteral<"firefox">, Type.TLiteral<"edge">, Type.TLiteral<"other">]>;
+export type LoginSessionBrowser = Static<typeof LoginSessionBrowser>;
+/** Eine Anmeldung des Benutzers; den rohen User-Agent speichert voltgate nicht */
+export declare const LoginSessionEntry: Type.TObject<{
+    id: Type.TString;
+    device: Type.TUnion<[Type.TUnion<[Type.TLiteral<"phone">, Type.TLiteral<"tablet">, Type.TLiteral<"mac">, Type.TLiteral<"windows">, Type.TLiteral<"linux">, Type.TLiteral<"other">]>, Type.TNull]>;
+    browser: Type.TUnion<[Type.TUnion<[Type.TLiteral<"safari">, Type.TLiteral<"chrome">, Type.TLiteral<"firefox">, Type.TLiteral<"edge">, Type.TLiteral<"other">]>, Type.TNull]>;
+    created: Type.TInteger;
+    lastSeen: Type.TUnion<[Type.TInteger, Type.TNull]>;
+    current: Type.TBoolean;
+}>;
+export type LoginSessionEntry = Static<typeof LoginSessionEntry>;
+export declare const LoginSessionList: Type.TObject<{
+    sessions: Type.TArray<Type.TObject<{
+        id: Type.TString;
+        device: Type.TUnion<[Type.TUnion<[Type.TLiteral<"phone">, Type.TLiteral<"tablet">, Type.TLiteral<"mac">, Type.TLiteral<"windows">, Type.TLiteral<"linux">, Type.TLiteral<"other">]>, Type.TNull]>;
+        browser: Type.TUnion<[Type.TUnion<[Type.TLiteral<"safari">, Type.TLiteral<"chrome">, Type.TLiteral<"firefox">, Type.TLiteral<"edge">, Type.TLiteral<"other">]>, Type.TNull]>;
+        created: Type.TInteger;
+        lastSeen: Type.TUnion<[Type.TInteger, Type.TNull]>;
+        current: Type.TBoolean;
+    }>>;
+}>;
+export type LoginSessionList = Static<typeof LoginSessionList>;
+export declare const LoginSessionParams: Type.TObject<{
+    id: Type.TString;
+}>;
+export type LoginSessionParams = Static<typeof LoginSessionParams>;
+export declare const LoginSessionDeleteQuery: Type.TObject<{
+    others: Type.TLiteral<true>;
+}>;
+export type LoginSessionDeleteQuery = Static<typeof LoginSessionDeleteQuery>;
 export declare const SecuritySettings: Type.TObject<{
     publicRead: Type.TBoolean;
 }>;
@@ -1170,6 +1255,18 @@ export declare const DeviceConfigure: Type.TObject<{
     config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
 }>;
 
+// ── schema/api/favorites.d.ts ──
+import Type, { type Static } from "typebox";
+export declare const FavoriteList: Type.TObject<{
+    assets: Type.TArray<Type.TString>;
+    owner: Type.TUnion<[Type.TLiteral<"session">, Type.TLiteral<"admin">, Type.TNull]>;
+}>;
+export type FavoriteList = Static<typeof FavoriteList>;
+export declare const FavoriteParams: Type.TObject<{
+    assetId: Type.TString;
+}>;
+export type FavoriteParams = Static<typeof FavoriteParams>;
+
 // ── schema/api/marketplace.d.ts ──
 import Type, { type Static } from "typebox";
 export declare const CatalogTier: Type.TUnion<[Type.TLiteral<"official">, Type.TLiteral<"third-party">]>;
@@ -1518,9 +1615,26 @@ export type PlatformUpdateResponse = Static<typeof PlatformUpdateResponse>;
 
 // ── schema/api/system.d.ts ──
 import Type, { type Static } from "typebox";
+/** Angemeldeter Benutzer einer Sitzung */
+export declare const SessionUser: Type.TObject<{
+    id: Type.TInteger;
+    name: Type.TString;
+    login: Type.TString;
+    role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+    passwordChange: Type.TBoolean;
+}>;
+export type SessionUser = Static<typeof SessionUser>;
 export declare const SessionInfo: Type.TObject<{
     authenticated: Type.TBoolean;
     scope: Type.TUnion<[Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>, Type.TNull]>;
+    user: Type.TUnion<[Type.TObject<{
+        id: Type.TInteger;
+        name: Type.TString;
+        login: Type.TString;
+        role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+        passwordChange: Type.TBoolean;
+    }>, Type.TNull]>;
+    switchable: Type.TUnion<[Type.TLiteral<"all">, Type.TArray<Type.TString>]>;
 }>;
 export type SessionInfo = Static<typeof SessionInfo>;
 export declare const SystemInfo: Type.TObject<{
@@ -1533,6 +1647,14 @@ export declare const SystemInfo: Type.TObject<{
     session: Type.TObject<{
         authenticated: Type.TBoolean;
         scope: Type.TUnion<[Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>, Type.TNull]>;
+        user: Type.TUnion<[Type.TObject<{
+            id: Type.TInteger;
+            name: Type.TString;
+            login: Type.TString;
+            role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+            passwordChange: Type.TBoolean;
+        }>, Type.TNull]>;
+        switchable: Type.TUnion<[Type.TLiteral<"all">, Type.TArray<Type.TString>]>;
     }>;
 }>;
 export type SystemInfo = Static<typeof SystemInfo>;
@@ -1561,6 +1683,71 @@ export type I18nParams = Static<typeof I18nParams>;
 /** Flaches Wörterbuch einer Sprache */
 export declare const I18nMessages: Type.TRecord<"^.*$", Type.TString>;
 export type I18nMessages = Static<typeof I18nMessages>;
+
+// ── schema/api/users.d.ts ──
+import Type, { type Static } from "typebox";
+export declare const UserInfo: Type.TObject<{
+    id: Type.TInteger;
+    name: Type.TString;
+    login: Type.TString;
+    role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+    passwordChange: Type.TBoolean;
+    lastLogin: Type.TUnion<[Type.TInteger, Type.TNull]>;
+    grants: Type.TArray<Type.TString>;
+}>;
+export type UserInfo = Static<typeof UserInfo>;
+export declare const UserList: Type.TObject<{
+    users: Type.TArray<Type.TObject<{
+        id: Type.TInteger;
+        name: Type.TString;
+        login: Type.TString;
+        role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+        passwordChange: Type.TBoolean;
+        lastLogin: Type.TUnion<[Type.TInteger, Type.TNull]>;
+        grants: Type.TArray<Type.TString>;
+    }>>;
+}>;
+export type UserList = Static<typeof UserList>;
+export declare const UserCreateBody: Type.TObject<{
+    name: Type.TString;
+    login: Type.TString;
+    role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+}>;
+export type UserCreateBody = Static<typeof UserCreateBody>;
+export declare const UserUpdateBody: Type.TObject<{
+    name: Type.TOptional<Type.TString>;
+    login: Type.TOptional<Type.TString>;
+    role: Type.TOptional<Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>>;
+}>;
+export type UserUpdateBody = Static<typeof UserUpdateBody>;
+/** Startpasswort: wird nur in dieser einen Antwort geliefert */
+export declare const PasswordReset: Type.TObject<{
+    password: Type.TString;
+}>;
+export type PasswordReset = Static<typeof PasswordReset>;
+/** Neu angelegter Benutzer samt Startpasswort (nur dieses eine Mal) */
+export declare const UserCreated: Type.TObject<{
+    user: Type.TObject<{
+        id: Type.TInteger;
+        name: Type.TString;
+        login: Type.TString;
+        role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+        passwordChange: Type.TBoolean;
+        lastLogin: Type.TUnion<[Type.TInteger, Type.TNull]>;
+        grants: Type.TArray<Type.TString>;
+    }>;
+    password: Type.TString;
+}>;
+export type UserCreated = Static<typeof UserCreated>;
+/** Freigaben eines Users: ersetzt die gespeicherte Liste */
+export declare const UserGrantsBody: Type.TObject<{
+    assets: Type.TArray<Type.TString>;
+}>;
+export type UserGrantsBody = Static<typeof UserGrantsBody>;
+export declare const UserParams: Type.TObject<{
+    id: Type.TInteger;
+}>;
+export type UserParams = Static<typeof UserParams>;
 
 // ── schema/api/views.d.ts ──
 import Type, { type Static } from "typebox";
@@ -1606,7 +1793,7 @@ export type DashboardSettings = Static<typeof DashboardSettings>;
 // ── schema/api/ws.d.ts ──
 import Type, { type Static } from "typebox";
 /** Themen, die ein Client abonnieren kann */
-export declare const WsTopic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+export declare const WsTopic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
 export type WsTopic = Static<typeof WsTopic>;
 /** Filter eines Abos; nur `datapoints` wertet ihn aus */
 export declare const WsFilter: Type.TObject<{
@@ -1616,7 +1803,7 @@ export declare const WsFilter: Type.TObject<{
 export type WsFilter = Static<typeof WsFilter>;
 export declare const WsSubscribe: Type.TObject<{
     type: Type.TLiteral<"subscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
     filter: Type.TOptional<Type.TObject<{
         device: Type.TOptional<Type.TString>;
         capability: Type.TOptional<Type.TString>;
@@ -1624,19 +1811,19 @@ export declare const WsSubscribe: Type.TObject<{
 }>;
 export declare const WsUnsubscribe: Type.TObject<{
     type: Type.TLiteral<"unsubscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
 }>;
 /** Nachrichten vom Client an den Core */
 export declare const WsClientMessage: Type.TUnion<[Type.TObject<{
     type: Type.TLiteral<"subscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
     filter: Type.TOptional<Type.TObject<{
         device: Type.TOptional<Type.TString>;
         capability: Type.TOptional<Type.TString>;
     }>>;
 }>, Type.TObject<{
     type: Type.TLiteral<"unsubscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
 }>]>;
 export type WsClientMessage = Static<typeof WsClientMessage>;
 export declare const WsHello: Type.TObject<{
@@ -1888,6 +2075,14 @@ export declare const WsDiscoveryEvent: Type.TObject<{
         lastScan: Type.TUnion<[Type.TNumber, Type.TNull]>;
     }>;
 }>;
+/** Favoriten eines Benutzers haben sich geändert (ohne Inhalt; die Liste liefert `GET /api/v1/favorites`) */
+export declare const WsFavoritesEvent: Type.TObject<{
+    type: Type.TLiteral<"event">;
+    topic: Type.TLiteral<"favorites">;
+    payload: Type.TObject<{
+        user: Type.TUnion<[Type.TInteger, Type.TNull]>;
+    }>;
+}>;
 export declare const WsError: Type.TObject<{
     type: Type.TLiteral<"error">;
     code: Type.TString;
@@ -2128,6 +2323,12 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
         lastScan: Type.TUnion<[Type.TNumber, Type.TNull]>;
     }>;
 }>, Type.TObject<{
+    type: Type.TLiteral<"event">;
+    topic: Type.TLiteral<"favorites">;
+    payload: Type.TObject<{
+        user: Type.TUnion<[Type.TInteger, Type.TNull]>;
+    }>;
+}>, Type.TObject<{
     type: Type.TLiteral<"error">;
     code: Type.TString;
     message: Type.TString;
@@ -2138,7 +2339,7 @@ export declare const WS_MESSAGES: {
     readonly send: {
         readonly subscribe: Type.TObject<{
             type: Type.TLiteral<"subscribe">;
-            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
             filter: Type.TOptional<Type.TObject<{
                 device: Type.TOptional<Type.TString>;
                 capability: Type.TOptional<Type.TString>;
@@ -2146,7 +2347,7 @@ export declare const WS_MESSAGES: {
         }>;
         readonly unsubscribe: Type.TObject<{
             type: Type.TLiteral<"unsubscribe">;
-            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">]>;
+            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
         }>;
     };
     readonly receive: {
@@ -2392,6 +2593,13 @@ export declare const WS_MESSAGES: {
                 lastScan: Type.TUnion<[Type.TNumber, Type.TNull]>;
             }>;
         }>;
+        readonly favoritesEvent: Type.TObject<{
+            type: Type.TLiteral<"event">;
+            topic: Type.TLiteral<"favorites">;
+            payload: Type.TObject<{
+                user: Type.TUnion<[Type.TInteger, Type.TNull]>;
+            }>;
+        }>;
         readonly error: Type.TObject<{
             type: Type.TLiteral<"error">;
             code: Type.TString;
@@ -2493,9 +2701,10 @@ import Type, { type Static } from "typebox";
 export declare const CONFIG_BACKUP_FORMAT = "voltgate-config";
 /**
  * Version des Export-Formats; ein Import nimmt nur bekannte Versionen an. Version 1 (bis 0.6) hat
- * den Anlagenbaum `site`, Version 2 Haus und Geräte; Version 1 wird beim Import umgewandelt.
+ * den Anlagenbaum `site`, Version 2 Haus und Geräte, Version 3 dazu Benutzer, Freigaben, Favoriten
+ * und Tokens; Version 1 wird beim Import umgewandelt.
  */
-export declare const CONFIG_BACKUP_VERSION = 2;
+export declare const CONFIG_BACKUP_VERSION = 3;
 export declare const BackupAddon: Type.TObject<{
     id: Type.TString;
     version: Type.TString;
@@ -2554,18 +2763,44 @@ export type BackupHouse = Static<typeof BackupHouse>;
 /** Gerät wie in der API; `capability` wird beim Import nicht gelesen */
 export declare const BackupAsset: Type.TObject<{
     function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
-    sort: Type.TInteger;
     circuit: Type.TUnion<[Type.TString, Type.TNull]>;
     id: Type.TString;
     name: Type.TString;
     device: Type.TString;
-    icon: Type.TUnion<[Type.TString, Type.TNull]>;
     settings: Type.TRecord<"^.*$", Type.TUnknown>;
+    sort: Type.TInteger;
+    icon: Type.TUnion<[Type.TString, Type.TNull]>;
     created: Type.TNumber;
-    room: Type.TUnion<[Type.TString, Type.TNull]>;
     switchable: Type.TBoolean;
+    room: Type.TUnion<[Type.TString, Type.TNull]>;
 }>;
 export type BackupAsset = Static<typeof BackupAsset>;
+/** Benutzer mit scrypt-Hash des Passworts; ohne Sitzungen und `lastLogin` */
+export declare const BackupUser: Type.TObject<{
+    login: Type.TString;
+    name: Type.TString;
+    role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+    /** `scrypt$N$r$p$salt$hash`; ein fremdes Format lässt keine Anmeldung zu */
+    passwordHash: Type.TString;
+    passwordChange: Type.TBoolean;
+    created: Type.TNumber;
+}>;
+export type BackupUser = Static<typeof BackupUser>;
+/** Freigabe bzw. Favorit: Anmeldename → Gerät */
+export declare const BackupUserAsset: Type.TObject<{
+    user: Type.TString;
+    asset: Type.TString;
+}>;
+export type BackupUserAsset = Static<typeof BackupUserAsset>;
+/** API-Token mit sha256 (Hex); `createdBy` = Anmeldename oder null */
+export declare const BackupToken: Type.TObject<{
+    name: Type.TString;
+    scope: Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>;
+    hash: Type.TString;
+    createdBy: Type.TUnion<[Type.TString, Type.TNull]>;
+    created: Type.TNumber;
+}>;
+export type BackupToken = Static<typeof BackupToken>;
 /** Secrets in Addon-Settings und Gerätekonfigurationen bleiben mit `secret.key` verschlüsselt */
 export declare const ConfigBackup: Type.TObject<{
     format: Type.TLiteral<"voltgate-config">;
@@ -2615,16 +2850,16 @@ export declare const ConfigBackup: Type.TObject<{
     /** Ab Version 2 */
     assets: Type.TOptional<Type.TArray<Type.TObject<{
         function: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"service">]>;
-        sort: Type.TInteger;
         circuit: Type.TUnion<[Type.TString, Type.TNull]>;
         id: Type.TString;
         name: Type.TString;
         device: Type.TString;
-        icon: Type.TUnion<[Type.TString, Type.TNull]>;
         settings: Type.TRecord<"^.*$", Type.TUnknown>;
+        sort: Type.TInteger;
+        icon: Type.TUnion<[Type.TString, Type.TNull]>;
         created: Type.TNumber;
-        room: Type.TUnion<[Type.TString, Type.TNull]>;
         switchable: Type.TBoolean;
+        room: Type.TUnion<[Type.TString, Type.TNull]>;
     }>>>;
     addons: Type.TArray<Type.TObject<{
         id: Type.TString;
@@ -2649,6 +2884,34 @@ export declare const ConfigBackup: Type.TObject<{
         config: Type.TRecord<"^.*$", Type.TUnknown>;
     }>>>;
     settings: Type.TRecord<"^.*$", Type.TUnknown>;
+    /** Ab Version 3; die Datei enthält damit Hashes von Passwörtern und Tokens */
+    users: Type.TOptional<Type.TArray<Type.TObject<{
+        login: Type.TString;
+        name: Type.TString;
+        role: Type.TUnion<[Type.TLiteral<"admin">, Type.TLiteral<"user">]>;
+        /** `scrypt$N$r$p$salt$hash`; ein fremdes Format lässt keine Anmeldung zu */
+        passwordHash: Type.TString;
+        passwordChange: Type.TBoolean;
+        created: Type.TNumber;
+    }>>>;
+    /** Ab Version 3 */
+    grants: Type.TOptional<Type.TArray<Type.TObject<{
+        user: Type.TString;
+        asset: Type.TString;
+    }>>>;
+    /** Ab Version 3, je Benutzer in der Reihenfolge des Setzens */
+    favorites: Type.TOptional<Type.TArray<Type.TObject<{
+        user: Type.TString;
+        asset: Type.TString;
+    }>>>;
+    /** Ab Version 3 */
+    tokens: Type.TOptional<Type.TArray<Type.TObject<{
+        name: Type.TString;
+        scope: Type.TUnion<[Type.TLiteral<"read">, Type.TLiteral<"control">, Type.TLiteral<"admin">]>;
+        hash: Type.TString;
+        createdBy: Type.TUnion<[Type.TString, Type.TNull]>;
+        created: Type.TNumber;
+    }>>>;
 }>;
 export type ConfigBackup = Static<typeof ConfigBackup>;
 export declare const ConfigImportQuery: Type.TObject<{
@@ -2670,6 +2933,8 @@ export declare const ConfigImportResult: Type.TObject<{
         version: Type.TString;
     }>>;
     settings: Type.TArray<Type.TString>;
+    users: Type.TUnion<[Type.TInteger, Type.TNull]>;
+    tokens: Type.TUnion<[Type.TInteger, Type.TNull]>;
     secretsReadable: Type.TBoolean;
 }>;
 export type ConfigImportResult = Static<typeof ConfigImportResult>;
@@ -4118,6 +4383,8 @@ export type HouseParams = Static<typeof HouseParams>;
 // ── schema/index.d.ts ──
 export * from "./api/addons.js";
 export * from "./api/auth.js";
+export * from "./api/users.js";
+export * from "./api/favorites.js";
 export * from "./api/devices.js";
 export * from "./api/common.js";
 export * from "./api/system.js";
@@ -8076,8 +8343,8 @@ export declare class ImportedHistory {
     /** Schlüssel `<key>@<day>` */
     readonly days: Map<string, {
         cost?: number | null | undefined;
-        day: string;
         key: string;
+        day: string;
         importWh: number;
         exportWh: number;
     }>;
@@ -8119,6 +8386,7 @@ export declare function createTestLogger(base?: LogFields): TestLogger;
 // ── testing/playwright-api.d.ts ──
 import type { Page } from "@playwright/test";
 import type { Asset, AssetFunction } from "../schema/asset.js";
+import type { UserRole } from "../schema/api/auth.js";
 import type { CircuitBody, FloorsBody, GridLimits, HouseInfo, RoomBody } from "../schema/house.js";
 export interface NewDevice {
     /** Standard `simulator` */
@@ -8147,6 +8415,12 @@ export interface NewHouse {
     /** `parent` und `meter` verweisen auf vorher angelegte Kreise bzw. Geräte */
     circuits?: CircuitBody[];
 }
+/** Benutzer für `createUser`; Standard Rolle `user` */
+export interface NewUser {
+    name: string;
+    login: string;
+    role?: UserRole;
+}
 export interface VoltgateApi {
     get<T>(path: string): Promise<T>;
     post<T = unknown>(path: string, data: object): Promise<T>;
@@ -8157,6 +8431,16 @@ export interface VoltgateApi {
     createAsset(asset: NewAsset): Promise<Asset>;
     /** Setzt Netzgrenzen und Etagen, legt Räume und Stromkreise an */
     setHouse(house: NewHouse): Promise<HouseInfo>;
+    /**
+     * Legt einen Benutzer an (nur Admin); liefert ID und Startpasswort. Nach der Anmeldung damit ist die
+     * Sitzung nur lesend, bis `PUT /api/v1/auth/password` ein eigenes Passwort setzt.
+     */
+    createUser(user: NewUser): Promise<{
+        id: number;
+        password: string;
+    }>;
+    /** Ersetzt die Freigaben eines Users durch die Geräte `assets` (nur Admin) */
+    setGrants(id: number, assets: string[]): Promise<void>;
 }
 /** API des Cores unter `url` im Namen der angemeldeten Seite */
 export declare function voltgateApi(page: Page, url: string): VoltgateApi;
@@ -8164,7 +8448,7 @@ export declare function voltgateApi(page: Page, url: string): VoltgateApi;
 // ── testing/playwright.d.ts ──
 import type { Page } from "@playwright/test";
 import { type VoltgateApi } from "./playwright-api.js";
-export { voltgateApi, type NewAsset, type NewDevice, type NewHouse, type VoltgateApi, } from "./playwright-api.js";
+export { voltgateApi, type NewAsset, type NewDevice, type NewHouse, type NewUser, type VoltgateApi, } from "./playwright-api.js";
 /** Einstellungen des Cores nur für Tests (in Produktion wirkungslos) */
 export interface VoltgateTestSettings {
     /** Zeitraffer, z. B. 60: 1 s echte Zeit = 1 min Core-Zeit */
@@ -8189,10 +8473,12 @@ export interface VoltgateWithAddonOptions extends VoltgateTestSettings {
 }
 export interface StartedVoltgate {
     url: string;
+    /** Anmeldename des Admins (`admin`) */
+    loginName: string;
     password: string;
     /** Installierte Version des Addons, z. B. `1.0.0-dev.1` */
     version: string;
-    /** Meldet die Seite an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/addons` */
+    /** Meldet die Seite als Admin an (Cookie im Kontext der Seite) und öffnet `hash`, z. B. `#/addons` */
     login(page: Page, hash?: string): Promise<void>;
     /** REST-API im Namen der (angemeldeten) Seite */
     api(page: Page): VoltgateApi;
@@ -8200,7 +8486,7 @@ export interface StartedVoltgate {
 }
 export declare function startVoltgateWithAddon(options: VoltgateWithAddonOptions): Promise<StartedVoltgate>;
 /** Anmeldung über die API mit dem Cookie-Speicher der Seite, dann die Seite öffnen */
-export declare function loginPage(page: Page, url: string, password: string, hash?: string): Promise<void>;
+export declare function loginPage(page: Page, url: string, login: string, password: string, hash?: string): Promise<void>;
 
 // ── testing/strategy-image.d.ts ──
 import type { NodeType } from "../schema/site.js";
@@ -8228,6 +8514,8 @@ export declare function testStrategyImage(input?: TestImageInput): StrategyImage
 
 // ── testing/view-harness.d.ts ──
 import { type Messages } from "../internal/i18n.js";
+import { type SwitchAsset } from "../access.js";
+import type { SessionInfo } from "../schema/api/system.js";
 import type { WsTopic } from "../schema/api/ws.js";
 import type { SettingValue } from "../schema/settings-schema.js";
 import type { Theme, ViewApiError, ViewApiInit, ViewContext } from "../view.js";
@@ -8250,6 +8538,10 @@ export interface ViewContextOptions {
     messages?: Messages;
     /** Snapshot je WS-Thema, den ein neues Abo sofort bekommt */
     live?: Partial<Record<WsTopic, unknown>>;
+    /** Sitzung; Standard Admin (`scope: "admin"`, `switchable: "all"`) */
+    session?: Partial<SessionInfo>;
+    /** Geräte für `canSwitch`/`canSetTarget`; unbekannte sind nicht schaltbar */
+    assets?: SwitchAsset[];
 }
 export interface FakeViewContext extends ViewContext {
     /** Aufrufe von `ctx.api` in Reihenfolge */
@@ -8424,6 +8716,7 @@ export declare function weekday(day: string): number;
 
 // ── view.d.ts ──
 import type { DeviceInfo } from "./schema/api/devices.js";
+import type { SessionInfo } from "./schema/api/system.js";
 import type { ConsumerStatus } from "./schema/control.js";
 import type { WsFilter, WsTopic } from "./schema/api/ws.js";
 import type { ViewSlot } from "./schema/manifest.js";
@@ -8432,6 +8725,7 @@ import type { SiteNode } from "./schema/site.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
+export { canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
 export type Theme = "light" | "dark";
 export interface ViewApiInit {
     method?: "GET" | "POST" | "PUT" | "DELETE";
@@ -8471,6 +8765,15 @@ export interface ViewContext {
     houseName(): string | null;
     /** Sprache oder Darstellung haben sich geändert. Liefert die Abmeldung */
     onEnvChange(callback: () => void): () => void;
+    /** Sitzung: Stufe, Benutzer und schaltbare Geräte (ab Plattform-API 1.0.0-beta.32) */
+    session(): SessionInfo;
+    /**
+     * Darf die Sitzung das Gerät schalten (Modus, Befehle)? Regel `canSwitch`: Erlaubnis am Gerät und
+     * Freigabe bzw. alle Rechte; unbekannte Geräte `false`
+     */
+    canSwitch(assetId: string): boolean;
+    /** Darf die Sitzung Strategie-Ziele des Knotens setzen? Admin immer, sonst wie `canSwitch` */
+    canSetTarget(nodeId: string): boolean;
 }
 /** Properties, die die Shell pro Slot am Element setzt */
 export interface SlotProps {

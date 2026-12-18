@@ -8,6 +8,7 @@ import type { VoltgateAvatar } from "../src/voltgate-avatar.js";
 import type { VoltgateBadge } from "../src/voltgate-badge.js";
 import type { VoltgateBarList } from "../src/voltgate-bar-list.js";
 import type { VoltgateButton } from "../src/voltgate-button.js";
+import type { VoltgateCheckbox } from "../src/voltgate-checkbox.js";
 import type { VoltgateDeviceRow } from "../src/voltgate-device-row.js";
 import type { VoltgateDialog } from "../src/voltgate-dialog.js";
 import type { VoltgateKpi } from "../src/voltgate-kpi.js";
@@ -23,6 +24,7 @@ import type { VoltgatePageHeader } from "../src/voltgate-page-header.js";
 import type { VoltgatePhaseBars } from "../src/voltgate-phase-bars.js";
 import type { VoltgateSortableList } from "../src/voltgate-sortable-list.js";
 import type { VoltgateStepper } from "../src/voltgate-stepper.js";
+import type { VoltgateStar } from "../src/voltgate-star.js";
 import type { VoltgateSteps } from "../src/voltgate-steps.js";
 import type { VoltgateTabs } from "../src/voltgate-tabs.js";
 import type { VoltgateToggle } from "../src/voltgate-toggle.js";
@@ -313,6 +315,34 @@ describe("voltgate-chip", () => {
     el.color = "x;red";
     await el.updateComplete;
     expect(el.style.getPropertyValue("--chip-color")).toBe("var(--voltgate-color-primary)");
+  });
+});
+
+describe("voltgate-checkbox", () => {
+  it("schaltet per Klick und Leertaste, aus „mixed“ wird angehakt; gesperrt nichts", async () => {
+    const el = await mount<VoltgateCheckbox>("voltgate-checkbox", (e) => {
+      e.indeterminate = true;
+      e.textContent = "Küche · ganzer Raum";
+    });
+    const changes: boolean[] = [];
+    el.addEventListener("voltgate-change", (e) =>
+      changes.push((e as CustomEvent<{ checked: boolean }>).detail.checked),
+    );
+    const box = el.shadowRoot!.querySelector<HTMLElement>("[role=checkbox]")!;
+    expect(box.getAttribute("aria-checked")).toBe("mixed");
+    el.click();
+    await el.updateComplete;
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await el.updateComplete;
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    el.disabled = true;
+    await el.updateComplete;
+    el.click();
+    expect(changes).toEqual([true, false]);
+    expect(box.getAttribute("aria-disabled")).toBe("true");
+    expect(box.getAttribute("tabindex")).toBe("-1");
   });
 });
 
@@ -750,5 +780,44 @@ describe("voltgate-option-tiles", () => {
     expect(el.value).toBe("measurement");
     radios[0].click();
     expect(values).toEqual(["measurement", "consumer"]);
+  });
+});
+
+describe("voltgate-star", () => {
+  it("schaltet per Klick, meldet {pressed} und hält den Klick von der Zeile fern", async () => {
+    const el = await mount<VoltgateStar>("voltgate-star", (e) => (e.label = "Favorit: Wallbox"));
+    const row = document.createElement("div");
+    row.append(el);
+    document.body.append(row);
+    let rowClicks = 0;
+    row.addEventListener("click", () => rowClicks++);
+    const changes: boolean[] = [];
+    el.addEventListener("voltgate-change", (e) =>
+      changes.push((e as CustomEvent<{ pressed: boolean }>).detail.pressed),
+    );
+    const button = el.shadowRoot!.querySelector("button")!;
+    expect(button.getAttribute("aria-label")).toBe("Favorit: Wallbox");
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(el.shadowRoot!.querySelector("svg")!.getAttribute("fill")).toBe("none");
+    button.click();
+    await el.updateComplete;
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(el.hasAttribute("pressed")).toBe(true);
+    expect(el.shadowRoot!.querySelector("svg")!.getAttribute("fill")).toBe("currentColor");
+    button.click();
+    expect(changes).toEqual([true, false]);
+    expect(rowClicks).toBe(0);
+  });
+
+  it("mit `static` nur das Symbol in der gewünschten Größe", async () => {
+    const el = await mount<VoltgateStar>("voltgate-star", (e) => {
+      e.static = true;
+      e.pressed = true;
+      e.size = 15;
+    });
+    expect(el.shadowRoot!.querySelector("button")).toBeNull();
+    const icon = el.shadowRoot!.querySelector("svg")!;
+    expect(icon.getAttribute("width")).toBe("15");
+    expect(icon.getAttribute("fill")).toBe("currentColor");
   });
 });

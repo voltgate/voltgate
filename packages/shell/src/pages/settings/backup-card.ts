@@ -1,12 +1,15 @@
 // Karte „Backup“: Konfiguration exportieren, importieren (Dialog mit Vorschau) und Historie
-// herunterladen; Downloads sind Links (gleiche Herkunft, Sitzungs-Cookie)
+// herunterladen; Downloads sind Links (gleiche Herkunft, Sitzungs-Cookie). Ein Backup mit Benutzern
+// (Version 3) beendet alle Sitzungen: Die Karte führt dann zur Anmeldung mit einem Hinweis.
 import type { ConfigImportResult } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { errorText } from "../../errors.js";
-import { StoreController, t } from "../../store.js";
+import { navigate } from "../../router.js";
+import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
+import { setLoginNotice } from "../login.js";
 
 export class BackupCard extends LitElement {
   static override properties = {
@@ -106,6 +109,7 @@ export class BackupCard extends LitElement {
     const missing = preview.missingAddons.map((addon) => `${addon.id} ${addon.version}`);
     return html`<div class="stack" data-testid="backup-preview">
       <p>${t("shell.backup.preview", { assets: preview.assets, devices: preview.devices })}</p>
+      ${preview.users === null ? nothing : html`<p data-testid="backup-users">${t("shell.backup.users", { users: preview.users, tokens: preview.tokens ?? 0 })}</p>`}
       ${missing.length > 0 ? html`<p class="error">${t("shell.backup.missing", { addons: missing.join(", ") })}</p>` : nothing}
       ${preview.secretsReadable ? nothing : html`<p class="error">${t("shell.backup.secrets")}</p>`}
     </div>`;
@@ -132,7 +136,8 @@ export class BackupCard extends LitElement {
     await this.run(async () => {
       const result = await this.send(false);
       this.close();
-      this.result = result;
+      if (result.users === null) this.result = result;
+      else await signedOut();
     });
   };
 
@@ -149,6 +154,13 @@ export class BackupCard extends LitElement {
       this.error = err instanceof SyntaxError ? t("shell.backup.invalidFile") : errorText(err);
     }
   }
+}
+
+/** Nach dem Import der Benutzer gilt die Sitzung nicht mehr: zur Anmeldung mit Hinweis */
+async function signedOut(): Promise<void> {
+  setLoginNotice();
+  navigate("/login");
+  await store.refresh();
 }
 
 customElements.define("voltgate-backup-card", BackupCard);

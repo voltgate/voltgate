@@ -1,6 +1,6 @@
 {
   "name": "Übersicht",
-  "description": "Startseite mit Kennzahlen, Energiefluss, den geregelten Verbrauchern, dem heutigen Tag und den Karten anderer Addons",
+  "description": "Startseite mit Kennzahlen, Energiefluss, Favoriten und laufenden Geräten (für User die freigegebenen), dem heutigen Tag und den Karten anderer Addons",
   "nav": "Übersicht",
   "subtitle": "{date} · {time}",
   "kpis": "Kennzahlen",
@@ -39,7 +39,6 @@
   "shadow": "Schattenbetrieb seit {days} Tagen",
   "guide": "Checkliste für den Umstieg",
   "active": {
-    "title": "Aktiv",
     "all": "Alle Geräte",
     "empty": "Noch keine geregelten Verbraucher.",
     "mode": "Modus von {name}",
@@ -53,5 +52,25 @@
     "consumption": "Verbrauch",
     "gridImport": "Netzbezug",
     "gridExport": "Einspeisung"
-  }
+  },
+  "favorites": {
+    "title": "Favoriten & Aktiv",
+    "hint": "Mit dem Stern bei einem Gerät legst du es hier oben ab.",
+    "all": "Alle Favoriten"
+  },
+  "mine": {
+    "title": "Meine Geräte",
+    "count": "{count} freigegeben",
+    "empty": "Dir sind noch keine Geräte zum Schalten freigegeben."
+  },
+  "others": {
+    "title": "Andere Geräte",
+    "readOnly": "nur lesen"
+  },
+  "hello": "Hallo {name}",
+  "role": {
+    "user": "User"
+  },
+  "readOnly": "Nur lesen",
+  "readOnlyText": "nur lesen"
 }

@@ -1,8 +1,10 @@
 // REST-Helfer für E2E-Tests mit Playwright: Anfragen mit dem Cookie der angemeldeten Seite und der eigenen
-// Herkunft (Origin-Prüfung des Cores), Verbindungen und Geräte anlegen, Haus setzen. Fehler werfen mit
-// Status und Text.
+// Herkunft (Origin-Prüfung des Cores), Verbindungen und Geräte anlegen, Haus setzen, Benutzer anlegen und
+// freigeben. Fehler werfen mit Status und Text.
 import type { APIResponse, Page } from "@playwright/test";
 import type { Asset, AssetFunction, AssetList } from "../schema/asset.js";
+import type { UserRole } from "../schema/api/auth.js";
+import type { UserCreated } from "../schema/api/users.js";
 import type { CircuitBody, FloorsBody, GridLimits, HouseInfo, RoomBody } from "../schema/house.js";
 
 export interface NewDevice {
@@ -35,6 +37,13 @@ export interface NewHouse {
   circuits?: CircuitBody[];
 }
 
+/** Benutzer für `createUser`; Standard Rolle `user` */
+export interface NewUser {
+  name: string;
+  login: string;
+  role?: UserRole;
+}
+
 export interface VoltgateApi {
   get<T>(path: string): Promise<T>;
   post<T = unknown>(path: string, data: object): Promise<T>;
@@ -45,6 +54,13 @@ export interface VoltgateApi {
   createAsset(asset: NewAsset): Promise<Asset>;
   /** Setzt Netzgrenzen und Etagen, legt Räume und Stromkreise an */
   setHouse(house: NewHouse): Promise<HouseInfo>;
+  /**
+   * Legt einen Benutzer an (nur Admin); liefert ID und Startpasswort. Nach der Anmeldung damit ist die
+   * Sitzung nur lesend, bis `PUT /api/v1/auth/password` ein eigenes Passwort setzt.
+   */
+  createUser(user: NewUser): Promise<{ id: number; password: string }>;
+  /** Ersetzt die Freigaben eines Users durch die Geräte `assets` (nur Admin) */
+  setGrants(id: number, assets: string[]): Promise<void>;
 }
 
 /** API des Cores unter `url` im Namen der angemeldeten Seite */
@@ -63,8 +79,15 @@ export function voltgateApi(page: Page, url: string): VoltgateApi {
       return assets[0];
     },
     setHouse: (house) => setHouse(api, house),
+    createUser: (user) => createUser(api, user),
+    setGrants: async (id, assets) => void (await api.put(`/api/v1/users/${id}/grants`, { assets })),
   };
   return api;
+}
+
+async function createUser(api: VoltgateApi, { role = "user", ...user }: NewUser) {
+  const created = await api.post<UserCreated>("/api/v1/users", { ...user, role });
+  return { id: created.user.id, password: created.password };
 }
 
 function deviceBody({ addon = "simulator", type, name, config = {} }: NewDevice) {

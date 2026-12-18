@@ -1,5 +1,5 @@
 #!/bin/sh
-# CLI des Pakets, z. B. `sudo voltgate reset-password`. Läuft als Dienst-User voltgate, damit die Dateien unter
+# CLI des Pakets, z. B. `sudo voltgate reset-password [anmeldename]`. Läuft als Dienst-User voltgate, damit die Dateien unter
 # /var/lib/voltgate weiter voltgate gehören.
 set -e
 
@@ -10,7 +10,8 @@ CONFIG=/etc/voltgate/config.json
 case "$1" in
   reset-password) ;;
   *)
-    echo "Aufruf: voltgate reset-password" >&2
+    echo "Aufruf: voltgate reset-password [anmeldename]" >&2
+    echo "Setzt ein Startpasswort (ohne Anmeldename für den ältesten Admin) und gibt es aus." >&2
     echo "Der Dienst selbst läuft über systemd: systemctl status voltgate" >&2
     exit 2
     ;;

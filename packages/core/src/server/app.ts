@@ -21,6 +21,8 @@ import { addonRoutes } from "./routes/addons.js";
 import { marketplaceRoutes } from "./routes/marketplace.js";
 import { deviceRoutes } from "./routes/devices.js";
 import { authRoutes } from "./routes/auth.js";
+import { userRoutes } from "./routes/users.js";
+import { favoriteRoutes } from "./routes/favorites.js";
 import { i18nRoutes } from "./routes/i18n.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { siteRoutes } from "./routes/site.js";
@@ -51,7 +53,7 @@ export async function createApp(ctx: CoreContext, options: AppOptions = {}): Pro
   const app = createFastify(ctx);
   await registerPlugins(app);
   registerSecurityHeaders(app);
-  registerAuth(app, ctx.auth);
+  registerAuth(app, ctx.auth, (id) => ctx.assets.repo.find(id));
   registerOriginCheck(app);
   app.setErrorHandler((err, request, reply) =>
     handleError(ctx, err as FastifyError, request, reply),
@@ -111,6 +113,8 @@ const API_ROUTES = [
   systemRoutes,
   platformRoutes,
   authRoutes,
+  userRoutes,
+  favoriteRoutes,
   settingsRoutes,
   i18nRoutes,
   addonRoutes,

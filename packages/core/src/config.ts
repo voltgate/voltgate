@@ -59,6 +59,8 @@ export interface CoreConfig {
 
 export interface CliOptions {
   command: "serve" | "reset-password";
+  /** `reset-password <anmeldename>`; ohne Angabe gilt der älteste Admin */
+  login?: string;
   configPath: string;
   /** `--config` ausdrücklich angegeben: dann muss die Datei existieren */
   explicitConfig: boolean;

@@ -1,5 +1,6 @@
 // View-Seite der Addon-API: Kontext der Shell, typisierte Slot-Properties und LiveController
 import type { DeviceInfo } from "./schema/api/devices.js";
+import type { SessionInfo } from "./schema/api/system.js";
 import type { ConsumerStatus } from "./schema/control.js";
 import type { WsFilter, WsTopic } from "./schema/api/ws.js";
 import type { ViewSlot } from "./schema/manifest.js";
@@ -9,6 +10,13 @@ import type { SiteNode } from "./schema/site.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
+export {
+  canSetTarget,
+  canSwitch,
+  grantable,
+  type SwitchAsset,
+  type SwitchSession,
+} from "./access.js";
 
 export type Theme = "light" | "dark";
 
@@ -59,6 +67,15 @@ export interface ViewContext {
   houseName(): string | null;
   /** Sprache oder Darstellung haben sich geändert. Liefert die Abmeldung */
   onEnvChange(callback: () => void): () => void;
+  /** Sitzung: Stufe, Benutzer und schaltbare Geräte (ab Plattform-API 1.0.0-beta.32) */
+  session(): SessionInfo;
+  /**
+   * Darf die Sitzung das Gerät schalten (Modus, Befehle)? Regel `canSwitch`: Erlaubnis am Gerät und
+   * Freigabe bzw. alle Rechte; unbekannte Geräte `false`
+   */
+  canSwitch(assetId: string): boolean;
+  /** Darf die Sitzung Strategie-Ziele des Knotens setzen? Admin immer, sonst wie `canSwitch` */
+  canSetTarget(nodeId: string): boolean;
 }
 
 /** Properties, die die Shell pro Slot am Element setzt */

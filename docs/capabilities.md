@@ -145,7 +145,13 @@ Erlaubnis liest die Regelung sie nur über `meter.power@1` (Art `meter`), sendet
 verwirft Vorgaben von Strategien. Speicher dürfen immer schalten. Steuernde Befehle über die API
 (`switch@1`, `charger@1`, `charger.phases@1` zum Verbraucher, `battery.control@1` zum Speicher)
 enden ohne Verbraucher mit Erlaubnis bzw. ohne Speicher an der Verbindung mit 409
-`switching-not-allowed`. Die Beispiele stammen aus den Addons
+`switching-not-allowed`.
+
+Freigaben: Benutzer mit der Rolle `user` schalten nur Geräte, die ein Admin ihnen freigegeben hat
+(„Benutzer › Darf schalten“, auch je Raum). Freigebbar sind Speicher und Verbraucher mit `switch@1`
+bzw. `charger@1`; ohne „Schalten erlauben“ bleibt auch ein freigegebenes Gerät gesperrt (403
+`not-granted`). Eine Freigabe gilt für den Modus, die steuernden Befehle des Geräts und seine
+Strategie-Ziele. Die Beispiele stammen aus den Addons
 `lg-ess` und `goe` im Repository `voltgate-addons` (Marketplace).
 
 **LG ESS (eine Verbindung mit zwei Geräten, dazu ein Netzzähler):**

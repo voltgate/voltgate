@@ -1,5 +1,12 @@
 // /api/v1/system: Informationen für die Shell, Health und Logs
-import { ErrorResponse, SystemHealth, SystemInfo, SystemLogs } from "@voltgate/sdk/schema";
+import {
+  ErrorResponse,
+  type SessionInfo,
+  SystemHealth,
+  SystemInfo,
+  SystemLogs,
+} from "@voltgate/sdk/schema";
+import type { RequestAuth } from "../../auth/service.js";
 import type { CoreContext } from "../../context.js";
 import { API_VERSION, VERSION } from "../../version.js";
 import type { App } from "../types.js";
@@ -31,8 +38,14 @@ function infoRoute(app: App, ctx: CoreContext): void {
     publicRead: ctx.auth.publicRead,
     timezone: ctx.system.timezone(),
     houseName: ctx.system.get().houseName ?? null,
-    session: { authenticated: request.auth.authenticated, scope: request.auth.scope },
+    session: sessionInfo(request.auth),
   }));
+}
+
+/** Teil der Anfrage-Auth, den Shell und Views sehen */
+function sessionInfo(auth: RequestAuth): SessionInfo {
+  const { authenticated, scope, user, switchable } = auth;
+  return { authenticated, scope, user, switchable };
 }
 
 export function systemHealth(ctx: CoreContext): SystemHealth {

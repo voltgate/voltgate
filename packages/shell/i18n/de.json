@@ -14,24 +14,29 @@
     "tabs": "Reiter",
     "collapse": "Leiste einklappen",
     "expand": "Leiste ausklappen",
-    "house": "Haus"
+    "house": "Haus",
+    "account": "Konto"
   },
   "loading": "Lädt …",
   "loadFailed": "Laden fehlgeschlagen: {message}",
   "setup": {
     "title": "Willkommen bei voltgate",
-    "intro": "Lege das Admin-Passwort fest. Damit änderst du später Einstellungen und meldest dich an.",
+    "intro": "Lege den ersten Admin an. Damit meldest du dich an und änderst Einstellungen.",
     "password": "Passwort (mindestens {min} Zeichen)",
     "confirm": "Passwort wiederholen",
     "mismatch": "Die Passwörter stimmen nicht überein.",
     "tooShort": "Das Passwort ist zu kurz.",
-    "submit": "Passwort setzen"
+    "submit": "Einrichten",
+    "name": "Dein Name",
+    "login": "Anmeldename",
+    "loginHint": "Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich"
   },
   "login": {
     "title": "Anmelden",
     "password": "Passwort",
     "submit": "Anmelden",
-    "logout": "Abmelden"
+    "logout": "Abmelden",
+    "login": "Anmeldename"
   },
   "settings": {
     "title": "Einstellungen",
@@ -369,6 +374,19 @@
       "title": "Einordnen: {name}",
       "addTitle": "Weiteres Gerät an {name}",
       "noFunction": "Für diese Verbindung ist keine Funktion mehr frei."
+    },
+    "who": {
+      "title": "Wer darf schalten",
+      "change": "In Benutzer ändern",
+      "always": "Admin · immer",
+      "granted": "freigegeben",
+      "notGranted": "nicht freigegeben",
+      "notAllowed": "„Schalten erlauben“ ist aus: Freigaben wirken erst mit der Erlaubnis."
+    },
+    "favorite": {
+      "label": "Favorit",
+      "column": "Favorit",
+      "toggle": "Favorit: {name}"
     }
   },
   "discovery": {
@@ -449,15 +467,17 @@
   },
   "backup": {
     "title": "Backup",
-    "hint": "Geräte, Anlage, Addons und Einstellungen. Secrets bleiben verschlüsselt.",
+    "hint": "Haus, Geräte, Benutzer, Addons und Einstellungen. Secrets bleiben verschlüsselt. Die Datei enthält die Passwörter als Hash: Bewahre sie sicher auf.",
     "export": "Exportieren",
     "history": "Historie",
     "import": "Importieren",
     "preview": "Das Backup enthält {assets} Geräte an {devices} Verbindungen. Der Import ersetzt Haus, Geräte und Einstellungen.",
+    "users": "Dazu {users} Benutzer und {tokens} Tokens. Der Import ersetzt sie und meldet alle ab.",
     "missing": "Fehlende Addons (deren Geräte werden nicht übernommen): {addons}",
     "secrets": "Die Secrets lassen sich mit dem Schlüssel dieser Installation nicht öffnen. Zugangsdaten müssen neu eingegeben werden.",
     "apply": "Jetzt importieren",
     "restart": "Importiert. Starte voltgate neu, damit die Konfiguration gilt.",
+    "relogin": "Backup importiert. Starte voltgate neu und melde dich danach neu an.",
     "invalidFile": "Die Datei ist kein gültiges JSON.",
     "importTitle": "Konfiguration importieren",
     "file": "Backup-Datei (JSON)"
@@ -534,8 +554,10 @@
     "versionOf": "Version {version}"
   },
   "user": {
-    "admin": "Admin",
-    "role": "Admin",
+    "role": {
+      "admin": "Admin",
+      "user": "User"
+    },
     "anonymous": "Nicht angemeldet",
     "readOnly": "Nur lesen"
   },
@@ -691,16 +713,86 @@
     "lastUsed": "zuletzt {time}",
     "neverUsed": "noch nie benutzt",
     "revokeTitle": "Token „{name}“ widerrufen?",
-    "revokeBody": "Programme mit diesem Token haben danach keinen Zugriff mehr."
+    "revokeBody": "Programme mit diesem Token haben danach keinen Zugriff mehr.",
+    "create": "Anlegen",
+    "createTitle": "Benutzer anlegen",
+    "createSubmit": "Anlegen",
+    "name": "Name",
+    "login": "Anmeldename",
+    "you": " (du)",
+    "grantsAll": "darf alle schalten",
+    "grantsNone": "darf nichts schalten",
+    "grantsOne": "darf 1 Gerät schalten",
+    "grantsCount": "darf {count} Geräte schalten",
+    "never": "noch nie angemeldet",
+    "today": "heute, {time}",
+    "yesterday": "gestern, {time}",
+    "adminNote": "Admins schalten alle Geräte, deren Schalten erlaubt ist.",
+    "delete": "Löschen",
+    "deleteTitle": "{name} löschen?",
+    "deleteBody": "{name} wird abgemeldet und kann sich nicht mehr anmelden. Freigaben und Favoriten gehen verloren; API-Tokens bleiben.",
+    "resetPassword": "Passwort zurücksetzen",
+    "resetPasswordTitle": "Passwort von {name} zurücksetzen?",
+    "resetPasswordBody": "{name} wird abgemeldet und meldet sich mit einem neuen Startpasswort an.",
+    "saved": "Gespeichert.",
+    "passwordOnce": "Startpasswort, wird nur jetzt angezeigt",
+    "passwordChangeHint": "{name} ändert es bei der ersten Anmeldung.",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "toGrants": "Weiter: Geräte freigeben",
+    "roleHint": {
+      "admin": "Admins ändern alles: Haus, Geräte, Benutzer, Addons und Einstellungen.",
+      "user": "User sehen alles und schalten nur freigegebene Geräte. Einstellungen ändern nur Admins."
+    },
+    "createdBy": "angelegt von {name}",
+    "grants": {
+      "title": "Darf schalten",
+      "count": "{granted} von {total} schaltbaren Geräten",
+      "wholeRoom": "ganzer Raum",
+      "locked": "Schalten nicht erlaubt",
+      "empty": "Noch keine Geräte, die sich freigeben lassen."
+    }
   },
   "account": {
     "title": "Mein Konto",
     "subtitle": "für jeden Benutzer",
     "role": "Rolle",
-    "colors": "Farben"
+    "colors": "Farben",
+    "login": "Anmeldename",
+    "morePages": "Weitere Seiten",
+    "sessions": {
+      "title": "Sitzungen",
+      "endOthers": "Alle anderen abmelden",
+      "end": "Abmelden",
+      "thisDevice": "Dieses Gerät",
+      "active": "aktiv",
+      "last": "zuletzt {when}",
+      "unknown": "Unbekanntes Gerät",
+      "device": {
+        "phone": "Telefon",
+        "tablet": "Tablet",
+        "mac": "Mac",
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Anderes Gerät"
+      },
+      "browser": {
+        "safari": "Safari",
+        "chrome": "Chrome",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "other": "anderer Browser"
+      }
+    }
   },
   "decrease": "Verringern",
   "increase": "Erhöhen",
   "maxPhase": "max. Phase",
-  "phaseEstimated": "geschätzt, ohne Phasenwerte"
+  "phaseEstimated": "geschätzt, ohne Phasenwerte",
+  "readOnly": "Nur der Admin oder freigegebene Benutzer ändern das.",
+  "passwordRequired": {
+    "title": "Neues Passwort festlegen",
+    "intro": "Hallo {name}, du hast dich mit einem Startpasswort angemeldet. Lege jetzt ein eigenes Passwort fest; bis dahin kannst du nichts ändern.",
+    "submit": "Passwort festlegen"
+  }
 }

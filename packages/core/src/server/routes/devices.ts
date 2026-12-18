@@ -16,6 +16,7 @@ import {
   ErrorResponse,
   OkResponse,
 } from "@voltgate/sdk/schema";
+import type { FastifyRequest } from "fastify";
 import type { CoreContext } from "../../context.js";
 import type { App } from "../types.js";
 
@@ -119,9 +120,14 @@ function commandRoute(app: App, ctx: CoreContext): void {
     body: CommandBody,
     response: { 200: CommandResult, 502: ErrorResponse, 504: ErrorResponse, ...errors },
   };
+  // User-Sitzungen nur für steuernde Befehle an Geräten mit Freigabe
+  const grant = (request: FastifyRequest) => {
+    const { id } = request.params as { id: string };
+    return ctx.assets.ownersOf(id, (request.body as CommandBody).capability);
+  };
   app.post(
     "/api/v1/devices/:id/commands",
-    { config: CONTROL, schema: commandSchema },
+    { config: { ...CONTROL, grant }, schema: commandSchema },
     async (request) => ctx.devices.command(request.params.id, request.body),
   );
 }

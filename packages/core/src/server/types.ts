@@ -4,7 +4,7 @@ import type { Scope } from "@voltgate/sdk/schema";
 import type {
   FastifyBaseLogger,
   FastifyInstance,
-  preHandlerAsyncHookHandler,
+  FastifyRequest,
   RawReplyDefaultExpression,
   RawRequestDefaultExpression,
   RawServerDefault,
@@ -22,14 +22,27 @@ export type App = FastifyInstance<
 /** Pflichtangabe jeder Route: benötigte Stufe oder `public` */
 export type RouteScope = Scope | "public";
 
+/**
+ * Geräte, die eine Anfrage schaltet: Eine User-Sitzung kommt auch mit niedrigerer Stufe durch,
+ * wenn sie mindestens eines davon schalten darf. Läuft nach der Validierung von Parametern und Body
+ */
+export type GrantTargets = (request: FastifyRequest) => string[];
+
+/** Zugriffsregel einer geschützten Route */
+export interface RouteAccess {
+  scope: Scope;
+  grant?: GrantTargets;
+  /** Auch erlaubt, solange ein Startpasswort gilt (nur der Passwortwechsel) */
+  passwordChange?: true;
+}
+
 declare module "fastify" {
   interface FastifyRequest {
     auth: RequestAuth;
   }
-  interface FastifyInstance {
-    requireScope(scope: Scope): preHandlerAsyncHookHandler;
-  }
   interface FastifyContextConfig {
     scope?: RouteScope;
+    grant?: GrantTargets;
+    passwordChange?: true;
   }
 }

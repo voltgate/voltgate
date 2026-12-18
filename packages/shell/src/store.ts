@@ -26,6 +26,7 @@ class ShellStore extends EventTarget {
       increase: t("shell.increase"),
       maxPhase: t("shell.maxPhase"),
       phaseEstimated: t("shell.phaseEstimated"),
+      readOnly: t("shell.readOnly"),
     });
     this.changed();
   }

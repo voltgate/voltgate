@@ -1,42 +1,74 @@
-// Stufe jeder Anfrage ermitteln; `requireScope` und `config.scope` schützen die Routen
-import type { Scope } from "@voltgate/sdk/schema";
+// Stufe jeder Anfrage ermitteln; `config.scope` schützt die Routen. User-Sitzungen kommen an Routen
+// mit `config.grant` auch mit niedrigerer Stufe durch, wenn sie eines der Geräte schalten dürfen.
+// Nach einem Startpasswort ist jede schreibende Anfrage gesperrt (außer `config.passwordChange`).
+import { canSwitch, type SwitchAsset } from "@voltgate/sdk";
 import { HttpError } from "@voltgate/sdk/internal";
 import type { FastifyRequest, FastifySchema, RouteOptions } from "fastify";
 import type { AuthService } from "../../auth/service.js";
 import { scopeAllows } from "../../auth/scopes.js";
 import { SESSION_COOKIE } from "../../auth/sessions.js";
-import type { App } from "../types.js";
+import type { App, GrantTargets, RouteAccess } from "../types.js";
 import { bearerToken } from "./origin.js";
 
-export function registerAuth(app: App, auth: AuthService): void {
+/** Gerät zu einer ID (unbekannt → nicht schaltbar) */
+export type AssetLookup = (id: string) => SwitchAsset | undefined;
+
+const READ_METHODS = new Set(["GET", "HEAD"]);
+
+export function registerAuth(app: App, auth: AuthService, assets: AssetLookup): void {
   app.decorateRequest("auth", null as never);
   app.addHook("onRequest", async (request) => {
     request.auth = auth.resolve(credentials(request));
   });
-  app.decorate("requireScope", (scope: Scope) => async (request: FastifyRequest) => {
-    checkScope(request, scope);
-  });
-  app.addHook("onRoute", (route) => protectRoute(app, route));
+  app.addHook("onRoute", (route) => protectRoute(route, assets));
 }
 
 function credentials(request: FastifyRequest) {
   return { session: request.cookies[SESSION_COOKIE], bearer: bearerToken(request) };
 }
 
-/** 401 ohne gültige Anmeldung, 403 bei zu niedriger Stufe */
-export function checkScope(request: FastifyRequest, scope: Scope): void {
-  if (scopeAllows(request.auth.scope, scope)) return;
-  if (!request.auth.authenticated) throw new HttpError(401, "unauthorized", "Login required");
-  throw new HttpError(403, "forbidden", `Scope ${scope} required`);
+/**
+ * 403 `password-change-required` bei schreibenden Anfragen nach einem Startpasswort; durch bei
+ * ausreichender Stufe oder (User-Sitzung, `grant`) bei einem schaltbaren Gerät; sonst 401 ohne
+ * Anmeldung, 403 `not-granted` an Routen mit `grant`, 403 `forbidden` sonst
+ */
+export function checkScope(
+  request: FastifyRequest,
+  access: RouteAccess,
+  assets?: AssetLookup,
+): void {
+  const { auth } = request;
+  if (auth.mustChange && !READ_METHODS.has(request.method) && !access.passwordChange) {
+    throw new HttpError(403, "password-change-required", "Set a new password first");
+  }
+  if (scopeAllows(auth.scope, access.scope)) return;
+  if (!auth.authenticated) throw new HttpError(401, "unauthorized", "Login required");
+  if (!access.grant || !auth.user) {
+    throw new HttpError(403, "forbidden", `Scope ${access.scope} required`);
+  }
+  if (!auth.mustChange && grantedOne(request, access, assets)) return;
+  throw new HttpError(403, "not-granted", "Device not granted for switching");
+}
+
+function grantedOne(request: FastifyRequest, access: RouteAccess, assets?: AssetLookup): boolean {
+  const ids = access.grant?.(request) ?? [];
+  return ids.some((id) => {
+    const asset = assets?.(id);
+    return asset !== undefined && canSwitch(request.auth, asset);
+  });
 }
 
 /** Jede Route unter /api/ muss `config.scope` angeben; die Stufe steht auch in OpenAPI */
-function protectRoute(app: App, route: RouteOptions): void {
+function protectRoute(route: RouteOptions, assets: AssetLookup): void {
   if (!route.url.startsWith("/api/")) return;
-  const scope = route.config?.scope;
+  const config = route.config;
+  const scope = config?.scope;
   if (!scope) throw new Error(`Route ${String(route.method)} ${route.url} ohne config.scope`);
   if (scope === "public") return;
-  route.preHandler = [app.requireScope(scope), ...toArray(route.preHandler)];
+  const access: RouteAccess = { ...config, scope };
+  // Nach der Validierung (preHandler), damit `grant` geprüfte Parameter liest
+  const check = async (request: FastifyRequest) => checkScope(request, access, assets);
+  route.preHandler = [check, ...toArray(route.preHandler)];
   route.schema = {
     ...route.schema,
     security: SECURITY,
@@ -49,4 +81,16 @@ const SECURITY: Record<string, string[]>[] = [{ cookieAuth: [] }, { bearerAuth: 
 function toArray<T>(value: T | T[] | undefined): T[] {
   if (value === undefined) return [];
   return Array.isArray(value) ? value : [value];
+}
+
+/** `grant` für Routen, deren Pfad-Parameter `name` die ID des Geräts ist */
+export function grantParam(name: string): GrantTargets {
+  return (request) => [String((request.params as Record<string, unknown>)[name])];
+}
+
+/** Benutzer der Sitzung; 401 ohne Sitzung (anonym oder Token) */
+export function requireUser(request: FastifyRequest) {
+  const { user } = request.auth;
+  if (!user) throw new HttpError(401, "unauthorized", "Login with a user session required");
+  return user;
 }

@@ -1,6 +1,6 @@
 import { PLATFORM_API_VERSION } from "@voltgate/sdk/internal";
 import { afterEach, describe, expect, it } from "vitest";
-import { setupAdmin, startTestCore, type TestCore } from "./helpers.js";
+import { setupAdmin, startTestCore, userSession, type TestCore } from "./helpers.js";
 
 let core: TestCore;
 afterEach(async () => core?.stop());
@@ -42,6 +42,41 @@ describe("GET /api/v1/system/info", () => {
       setupRequired: false,
       session: { authenticated: true, scope: "admin" },
     });
+  });
+
+  it("nennt den Benutzer der Sitzung; Token und anonym ohne Benutzer", async () => {
+    core = await startTestCore();
+    const admin = await setupAdmin(core);
+    const jonas = userSession(core);
+    const session = async (headers: Record<string, string>) =>
+      (await core.app.inject({ url: "/api/v1/system/info", headers })).json().session;
+    expect(await session({ cookie: `voltgate_session=${admin}` })).toEqual({
+      authenticated: true,
+      scope: "admin",
+      user: { id: 1, name: "Admin", login: "admin", role: "admin", passwordChange: false },
+      switchable: "all",
+    });
+    expect(await session({ cookie: `voltgate_session=${jonas.cookie}` })).toEqual({
+      authenticated: true,
+      scope: "read",
+      user: {
+        id: jonas.id,
+        name: "Jonas Keller",
+        login: "jonas",
+        role: "user",
+        passwordChange: false,
+      },
+      switchable: [],
+    });
+    const token = await core.app.inject({
+      ...{ method: "POST", url: "/api/v1/auth/tokens", payload: { name: "HA", scope: "control" } },
+      headers: { cookie: `voltgate_session=${admin}`, origin: "http://localhost" },
+    });
+    expect(await session({ authorization: `Bearer ${token.json().token}` })).toMatchObject({
+      scope: "control",
+      user: null,
+    });
+    expect(await session({})).toMatchObject({ authenticated: false, scope: "read", user: null });
   });
 
   it("nennt die Zeitzone der Anlage, auch ohne Anmeldung und ohne Lesen", async () => {
@@ -118,7 +153,7 @@ describe("Fehlerantworten", () => {
     const response = await core.app.inject({
       method: "POST",
       url: "/api/v1/auth/setup",
-      payload: { password: "kurz" },
+      payload: { name: "Admin", login: "admin", password: "kurz" },
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: "validation" });

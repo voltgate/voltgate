@@ -1,16 +1,22 @@
 // Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit und Probelauf, Pause-Banner,
-// Kennzahlen, Energiefluss neben „Aktiv“, darunter „Heute“ und die Karten des Slots `dashboard.card`.
-// Mobil: Kennzahlen-Leiste, „Aktiv“ kompakt, Karten der Addons, Energiefluss, „Heute“.
+// Kennzahlen, Energiefluss neben „Favoriten & Aktiv“ (User: „Meine Geräte“ und „Andere Geräte“), darunter
+// „Heute“ und die Karten des Slots `dashboard.card`. Mobil: Kennzahlen-Leiste, Geräte kompakt, Karten der
+// Addons, Energiefluss, „Heute“; für User der Titel „Hallo <Vorname>“. Ohne Anmeldung die Pille „Nur lesen“.
 import type {
+  Asset,
+  AssetList,
   ConsumerList,
   ControlSummary,
+  FavoriteList,
+  HouseInfo,
   ShadowStatus,
   SiteLive,
-  SystemInfo,
 } from "@voltgate/sdk/schema";
 import { apiErrorText, LiveController, timeOfDay, type ViewContext } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
-import "../active-card.js";
+import "../favorites-card.js";
+import { firstName } from "../favorites-model.js";
+import "../user-cards.js";
 import { forecastSeries, mergeDatapoints, priceSeries, type Datapoints } from "../datapoints.js";
 import "../flow.js";
 import { kpiFormat, percentText, powerText } from "../format.js";
@@ -29,18 +35,25 @@ export class OverviewPage extends LitElement {
   static override properties = {
     ctx: { attribute: false },
     shadow: { state: true },
-    canControl: { state: true },
+    assets: { state: true },
+    favorites: { state: true },
+    rooms: { state: true },
     narrow: { state: true },
     error: { state: true },
   };
   declare ctx: ViewContext;
   declare shadow: ShadowStatus | null;
-  declare canControl: boolean;
+  declare assets: Asset[];
+  /** Favoriten der Sitzung bzw. ohne Anmeldung die des ältesten Admins */
+  declare favorites: string[];
+  /** Räume (nur für User: „Meine Geräte“ mit Raum) */
+  declare rooms: HouseInfo["rooms"];
   /** Telefon: Kennzahlen-Leiste, „Aktiv“ kompakt, andere Reihenfolge */
   declare narrow: boolean;
   declare error: string;
   private loadingShadow = false;
   private offEnv: (() => void) | undefined;
+  private stopTopics: (() => void)[] = [];
   private media: MediaQueryList | undefined;
   private readonly onMedia = () => (this.narrow = this.media?.matches ?? false);
   private readonly live = this.topic<SiteLive>("site.live");
@@ -84,7 +97,9 @@ export class OverviewPage extends LitElement {
   constructor() {
     super();
     this.shadow = null;
-    this.canControl = false;
+    this.assets = [];
+    this.favorites = [];
+    this.rooms = [];
     this.narrow = false;
     this.error = "";
   }
@@ -109,13 +124,31 @@ export class OverviewPage extends LitElement {
     this.media = window.matchMedia(NARROW);
     this.media.addEventListener("change", this.onMedia);
     this.onMedia();
-    void this.loadScope();
+    this.watchDevices();
+  }
+
+  /** Geräte und Favoriten laden; nach dem Snapshot bei Änderungen neu (auch aus einem anderen Fenster) */
+  private watchDevices(): void {
+    void this.loadDevices();
+    void this.loadFavorites();
+    const reload = (topic: "favorites" | "site", load: () => Promise<void>) =>
+      this.ctx.subscribe(
+        topic,
+        undefined,
+        afterFirst(() => void load()),
+      );
+    this.stopTopics = [
+      reload("favorites", () => this.loadFavorites()),
+      reload("site", () => this.loadDevices()),
+    ];
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.offEnv?.();
     this.media?.removeEventListener("change", this.onMedia);
+    this.stopTopics.forEach((stop) => stop());
+    this.stopTopics = [];
   }
 
   /** Schattenbetrieb neu laden, wenn der Probelauf ein- oder ausgeschaltet wurde */
@@ -143,11 +176,44 @@ export class OverviewPage extends LitElement {
       ${this.renderFlow()} ${this.renderToday()}`;
   }
 
-  /** Titel, darunter Hausname, Datum und Uhrzeit der Anlage, im Probelauf mit Schattenbetrieb und Checkliste */
+  /**
+   * Titel (mobil für User „Hallo <Vorname>“), darunter Hausname, Datum und Uhrzeit der Anlage, im
+   * Probelauf mit Schattenbetrieb und Checkliste; ohne Anmeldung die Pille „Nur lesen“
+   */
   private renderHeader() {
     const { t } = this.ctx;
-    return html`<voltgate-page-header heading=${t("view-overview.nav")} theme=${this.ctx.theme()}
-      ><span slot="subtitle">${this.dateText()}${this.renderShadow()}</span></voltgate-page-header
+    const user = this.ctx.session().user;
+    const hello = this.narrow && user?.role === "user";
+    const heading = hello
+      ? t("view-overview.hello", { name: firstName(user.name) })
+      : t("view-overview.nav");
+    return html`<voltgate-page-header heading=${heading} theme=${this.ctx.theme()}
+      ><span slot="subtitle"
+        >${hello ? this.helloText() : this.dateText()}${this.renderShadow()}${this.readOnlyText()}</span
+      >${this.renderReadOnly()}</voltgate-page-header
+    >`;
+  }
+
+  /** „Haus Lindenweg · 12:40 · User“ */
+  private helloText(): string {
+    const ts = this.live.value?.ts;
+    const time = ts === undefined ? undefined : timeOfDay(ts, this.ctx.timezone());
+    const parts = [this.ctx.houseName(), time, this.ctx.t("view-overview.role.user")];
+    return parts.filter(Boolean).join(" · ");
+  }
+
+  private anonymous(): boolean {
+    return !this.ctx.session().authenticated;
+  }
+
+  private readOnlyText(): string {
+    return this.anonymous() ? ` · ${this.ctx.t("view-overview.readOnlyText")}` : "";
+  }
+
+  private renderReadOnly() {
+    if (!this.anonymous()) return nothing;
+    return html`<voltgate-badge slot="actions" variant="neutral" data-testid="read-only"
+      >${this.ctx.t("view-overview.readOnly")}</voltgate-badge
     >`;
   }
 
@@ -269,14 +335,30 @@ export class OverviewPage extends LitElement {
       >`;
   }
 
+  /** User: „Meine Geräte“ und „Andere Geräte“, sonst „Favoriten & Aktiv“ */
   private renderActive() {
-    return html`<view-overview-active
+    const consumers = this.consumers.value?.consumers ?? [];
+    if (this.ctx.session().user?.role === "user") return this.renderUserCards(consumers);
+    return html`<view-overview-favorites
       .ctx=${this.ctx}
-      .consumers=${this.consumers.value?.consumers ?? []}
+      .assets=${this.assets}
+      .favorites=${this.favorites}
+      .consumers=${consumers}
       .live=${this.live.value}
-      ?canControl=${this.canControl}
       ?compact=${this.narrow}
-    ></view-overview-active>`;
+    ></view-overview-favorites>`;
+  }
+
+  private renderUserCards(consumers: ConsumerList["consumers"]) {
+    return html`<view-overview-user-cards
+      .ctx=${this.ctx}
+      .assets=${this.assets}
+      .favorites=${this.favorites}
+      .consumers=${consumers}
+      .live=${this.live.value}
+      .rooms=${this.rooms}
+      ?compact=${this.narrow}
+    ></view-overview-user-cards>`;
   }
 
   private renderToday(slot?: string) {
@@ -287,12 +369,28 @@ export class OverviewPage extends LitElement {
     ></view-overview-today>`;
   }
 
-  /** Schalten nur mit Stufe `control` oder `admin`; sonst zeigt „Aktiv“ den Modus mit Schloss */
-  private async loadScope(): Promise<void> {
+  /** Geräte (und für User die Räume); Fehler erscheinen über der Seite */
+  private async loadDevices(): Promise<void> {
+    await this.guard(async () => {
+      const user = this.ctx.session().user?.role === "user";
+      const [assets, house] = await Promise.all([
+        this.ctx.api<AssetList>("/api/v1/assets"),
+        user ? this.ctx.api<HouseInfo>("/api/v1/house") : Promise.resolve(undefined),
+      ]);
+      this.assets = assets.assets;
+      this.rooms = house?.rooms ?? [];
+    });
+  }
+
+  private async loadFavorites(): Promise<void> {
+    await this.guard(async () => {
+      this.favorites = (await this.ctx.api<FavoriteList>("/api/v1/favorites")).assets;
+    });
+  }
+
+  private async guard(action: () => Promise<void>): Promise<void> {
     try {
-      const info = await this.ctx.api<SystemInfo>("/api/v1/system/info");
-      const scope = info.session.scope;
-      this.canControl = scope === "control" || scope === "admin";
+      await action();
     } catch (err) {
       this.error = apiErrorText(this.ctx.t, err);
     }
@@ -308,6 +406,15 @@ export class OverviewPage extends LitElement {
       this.loadingShadow = false;
     }
   }
+}
+
+/** Überspringt den Snapshot eines Themas und ruft danach bei jedem Ereignis */
+function afterFirst(action: () => void): () => void {
+  let seen = false;
+  return () => {
+    if (seen) action();
+    seen = true;
+  };
 }
 
 customElements.define("view-overview-page", OverviewPage);

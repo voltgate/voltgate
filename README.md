@@ -26,7 +26,7 @@ Node-Laufzeit (braucht Docker). Auf dem Raspberry Pi (Raspberry Pi OS Trixie):
 ```sh
 sudo apt install ./voltgate_<version>_arm64.deb
 systemctl status voltgate            # Dienst; ist Port 80 belegt, läuft voltgate auf 8080
-sudo voltgate reset-password         # Admin-Passwort zurücksetzen
+sudo voltgate reset-password [name]  # Startpasswort für einen Benutzer (ohne Name: ältester Admin)
 ```
 
 Nach dem ersten Anmelden unter **Haus → Standort** Zeitzone, Breite und Länge eintragen: Die Zeitzone

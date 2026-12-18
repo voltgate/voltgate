@@ -3,6 +3,7 @@
 // Eine Zeile öffnet das Gerät; der Modus-Schalter setzt den Modus, ohne die Zeile zu öffnen.
 // „Nicht eingeordnet“ meldet `voltgate-assign` bzw. `voltgate-remove-connection` mit `{device}`.
 import { assetIcon } from "@voltgate/sdk/internal";
+import type { SwitchSession } from "@voltgate/sdk/view";
 import type {
   Asset,
   ConsumerMode,
@@ -14,6 +15,7 @@ import type {
 } from "@voltgate/sdk/schema";
 import { FUNCTION_TONES, formatValue, tableStyles, toneColor } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
@@ -23,6 +25,7 @@ import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel } from "../house/house-model.js";
 import { modeOptions } from "./consumer-model.js";
+import { FavoritesController } from "./favorites.js";
 import { controlOf, statusOf, type Control, type DeviceGroup } from "./list-model.js";
 
 /** Was die Zeilen zum Zeichnen brauchen; die Seite hält die Daten */
@@ -32,12 +35,19 @@ export interface DeviceLookups {
   devices: ReadonlyMap<string, DeviceInfo>;
   strategies: readonly StrategyInfo[];
   scope: Scope | null;
+  /** Sitzung für `canSwitch` */
+  session: SwitchSession;
   typeName: (device: string) => string;
   /** Hauptwert eines Dienstes (z. B. Strompreis) */
   serviceValue: (device: string) => string;
 }
 
 const GROUP_STYLES = css`
+  th.star,
+  td.star {
+    width: 28px;
+    color: var(--voltgate-color-muted);
+  }
   tbody tr[data-asset] {
     cursor: pointer;
   }
@@ -128,11 +138,18 @@ export class DeviceGroups extends LitElement {
   declare lookups: DeviceLookups;
   declare wide: boolean;
   declare error: string;
+  /** Stern je Zeile (nur mit Sitzung) */
+  private readonly favorites = new FavoritesController(this);
 
   constructor() {
     super();
     new StoreController(this);
     Object.assign(this, { groups: [], wide: true, error: "" });
+  }
+
+  /** Spalten der Tabelle: mit Sitzung eine mehr für den Stern */
+  private get columns(): number {
+    return this.favorites.enabled ? 7 : 6;
   }
 
   override render() {
@@ -149,6 +166,7 @@ export class DeviceGroups extends LitElement {
             ${["device", "fn"].map((key) => html`<th>${t(`shell.devices.col.${key}`)}</th>`)}
             <th class="num">${t("shell.devices.col.power")}</th>
             ${["control", "status"].map((key) => html`<th>${t(`shell.devices.col.${key}`)}</th>`)}
+            ${this.renderStarHead()}
             <th>${sr}</th>
           </tr>
         </thead>
@@ -161,7 +179,7 @@ export class DeviceGroups extends LitElement {
 
   private renderGroupRows(group: DeviceGroup) {
     return html`<tr class="grp" data-group=${group.key}>
-        <td colspan="6">${groupTitle(group)}</td>
+        <td colspan=${this.columns}>${groupTitle(group)}</td>
       </tr>
       ${group.assets.map((asset) => this.renderRow(asset))}
       ${group.devices.map((device) => this.renderConnectionRow(device))}`;
@@ -178,8 +196,31 @@ export class DeviceGroups extends LitElement {
       <td class="num" data-testid="power">${this.powerText(asset)}</td>
       <td @click=${stop}>${this.renderControl(asset, false)}</td>
       <td>${this.renderStatus(asset)}</td>
+      ${this.renderStarCell(asset)}
       <td><voltgate-icon name="chev-r" size="16"></voltgate-icon></td>
     </tr>`;
+  }
+
+  private renderStarHead() {
+    if (!this.favorites.enabled) return nothing;
+    return html`<th class="star" aria-label=${t("shell.devices.favorite.column")}>
+      <voltgate-icon name="star" size="14"></voltgate-icon>
+    </th>`;
+  }
+
+  /** Stern setzt bzw. löscht den Favoriten, ohne die Zeile zu öffnen (Dienste ohne Stern) */
+  private renderStarCell(asset: Asset) {
+    if (!this.favorites.enabled) return nothing;
+    if (asset.function === "service") return html`<td></td>`;
+    return html`<td class="star" @click=${stop}>
+      <voltgate-star
+        size="16"
+        .pressed=${live(this.favorites.has(asset.id))}
+        label=${t("shell.devices.favorite.toggle", { name: asset.name })}
+        @voltgate-change=${(e: CustomEvent<{ pressed: boolean }>) =>
+          void this.favorites.toggle(asset.id, e.detail.pressed)}
+      ></voltgate-star>
+    </td>`;
   }
 
   private renderName(asset: Asset) {
@@ -216,14 +257,14 @@ export class DeviceGroups extends LitElement {
   }
 
   private renderControl(asset: Asset, compact: boolean) {
-    const { consumers, scope, strategies } = this.lookups;
-    const control = controlOf(asset, consumers.get(asset.id), scope, strategies);
+    const { consumers, session, strategies } = this.lookups;
+    const control = controlOf(asset, consumers.get(asset.id), session, strategies);
     return renderControlOf(control, compact, (mode) => void this.setMode(asset, mode), asset.name);
   }
 
   private renderConnectionRow(device: DeviceInfo) {
     return html`<tr data-device=${device.id}>
-      <td colspan="6">${this.renderConnection(device)}</td>
+      <td colspan=${this.columns}>${this.renderConnection(device)}</td>
     </tr>`;
   }
 

@@ -102,7 +102,7 @@ async function stopDevCli(child: ChildProcess) {
 
 async function login(page: Page, url: string, hash = "#/") {
   const response = await page.request.post(`${url}/api/v1/auth/login`, {
-    data: { password: DEV_PASSWORD },
+    data: { login: "admin", password: DEV_PASSWORD },
     headers: { origin: url },
   });
   expect(response.ok()).toBe(true);

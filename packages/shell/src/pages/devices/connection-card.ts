@@ -30,6 +30,7 @@ import "./device-command.js";
 import "./connection-form.js";
 import { qualityBadge, STATE_VARIANT, valueTemplate } from "./device-view.js";
 import { typeNameOf } from "./type-name.js";
+import { canSwitchAsset } from "../../access.js";
 
 const NS = "shell.devices.connection";
 
@@ -198,13 +199,13 @@ export class ConnectionCard extends LitElement {
     return html`${valueTemplate(entry, def)} ${qualityBadge(entry.quality)}`;
   }
 
-  /** Befehle ab `control`; steuernde nur, wenn ein Gerät dieser Verbindung schalten darf */
+  /** Befehle nach `commandAccess`; ohne Erlaubnis an der Verbindung ein Hinweis */
   private renderCommands(capability: CapabilityDef) {
     const commands = capability.commands ?? [];
-    const scope = store.info?.session.scope;
     if (commands.length === 0 || !this.device.enabled) return nothing;
-    if (scope !== "control" && scope !== "admin") return nothing;
-    if (this.locked(capability.id)) return html`<p class="hint">${t(`${NS}.locked`)}</p>`;
+    const access = this.commandAccess(capability.id);
+    if (access === "none") return nothing;
+    if (access === "locked") return html`<p class="hint">${t(`${NS}.locked`)}</p>`;
     const values = this.valuesOf(capability.id);
     return html`<div class="commands">
       ${commands.map(
@@ -222,6 +223,22 @@ export class ConnectionCard extends LitElement {
   private valuesOf(capability: string): Record<string, unknown> {
     const own = this.entries.filter((entry) => entry.capability === capability);
     return Object.fromEntries(own.map((entry) => [entry.key, entry.value]));
+  }
+
+  /**
+   * Nicht steuernde Befehle ab Stufe `control`; steuernde, wenn die Sitzung ein zuständiges Gerät der
+   * Verbindung schalten darf (Admin bzw. Freigabe). „locked“ = niemand darf (keine Erlaubnis)
+   */
+  private commandAccess(capability: string): "ok" | "locked" | "none" {
+    const scope = store.info?.session.scope;
+    const full = scope === "control" || scope === "admin";
+    const owner = controlOwner(capability);
+    if (owner === null) return full ? "ok" : "none";
+    if (this.locked(capability)) return full ? "locked" : "none";
+    const own = this.assets.filter(
+      (each) => each.device === this.device.id && each.function === owner,
+    );
+    return own.some((each) => canSwitchAsset(each)) ? "ok" : "none";
   }
 
   private locked(capability: string): boolean {

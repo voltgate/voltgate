@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "voltgate WebSocket API",
-    "version": "1.0.0-beta.30"
+    "version": "1.0.0-beta.35"
   },
   "defaultContentType": "application/json",
   "channels": {
@@ -41,6 +41,9 @@
         },
         {
           "$ref": "#/components/messages/discoveryEvent"
+        },
+        {
+          "$ref": "#/components/messages/favoritesEvent"
         },
         {
           "$ref": "#/components/messages/error"
@@ -97,6 +100,9 @@
           "$ref": "#/channels/ws/messages/discoveryEvent"
         },
         {
+          "$ref": "#/channels/ws/messages/favoritesEvent"
+        },
+        {
           "$ref": "#/channels/ws/messages/error"
         }
       ]
@@ -150,6 +156,10 @@
                 {
                   "type": "string",
                   "const": "discovery"
+                },
+                {
+                  "type": "string",
+                  "const": "favorites"
                 }
               ]
             },
@@ -216,6 +226,10 @@
                 {
                   "type": "string",
                   "const": "discovery"
+                },
+                {
+                  "type": "string",
+                  "const": "favorites"
                 }
               ]
             }
@@ -1945,6 +1959,46 @@
                       "type": "null"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "favoritesEvent": {
+        "name": "favoritesEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "favorites"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "user"
+              ],
+              "properties": {
+                "user": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "ID des Benutzers, dessen Favoriten sich geändert haben; im Snapshot `null`"
                 }
               }
             }

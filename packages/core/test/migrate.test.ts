@@ -33,6 +33,8 @@ describe("migrate", () => {
         "schema_version",
         "settings",
         "site",
+        "user_favorites",
+        "user_grants",
         "users",
       ]),
     );
@@ -184,6 +186,63 @@ describe("migrate", () => {
       ]);
       expect(new HouseRepo(db).floors()).toEqual([{ id: "eg", level: 0, name: null }]);
       expect(new AssetRepo(db).list()).toEqual([]);
+    });
+  });
+
+  describe("008: Benutzer", () => {
+    function schema7() {
+      const db = openDatabase(":memory:");
+      migrate(
+        db,
+        VOLTGATE_MIGRATIONS.filter((m) => m.version <= 7),
+      );
+      db.prepare("INSERT INTO users (id, password_hash, created) VALUES (1, 'scrypt$x', 5)").run();
+      db.prepare(
+        "INSERT INTO auth_sessions (id, user_id, created, expires) VALUES ('s1', 1, 5, 99)",
+      ).run();
+      db.prepare(
+        "INSERT INTO api_tokens (id, user_id, hash, scope, name, created, last_used) " +
+          "VALUES (3, 1, 'h3', 'control', 'Home Assistant', 6, 7)",
+      ).run();
+      return db;
+    }
+
+    it("macht User 1 zum Admin „Admin“ (`admin`), behält Sitzung und Token", () => {
+      const db = schema7();
+      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8]);
+      expect(db.prepare("SELECT * FROM users").all()).toEqual([
+        {
+          ...{ id: 1, password_hash: "scrypt$x", created: 5, login: "admin", name: "Admin" },
+          ...{ role: "admin", password_change: 0, last_login: null },
+        },
+      ]);
+      expect(db.prepare("SELECT id, user_id, device FROM auth_sessions").all()).toEqual([
+        { id: "s1", user_id: 1, device: null },
+      ]);
+      expect(db.prepare("SELECT * FROM api_tokens").all()).toEqual([
+        {
+          ...{ id: 3, user_id: 1, hash: "h3", scope: "control", name: "Home Assistant" },
+          ...{ created: 6, last_used: 7 },
+        },
+      ]);
+    });
+
+    it("Löschen von User 1 setzt `user_id` der Tokens auf NULL und entfernt Sitzungen", () => {
+      const db = schema7();
+      migrate(db, VOLTGATE_MIGRATIONS);
+      db.prepare("DELETE FROM users WHERE id = 1").run();
+      expect(db.prepare("SELECT id, user_id FROM api_tokens").all()).toEqual([
+        { id: 3, user_id: null },
+      ]);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM auth_sessions").get()?.n).toBe(0);
+    });
+
+    it("Anmeldenamen sind eindeutig", () => {
+      const db = schema7();
+      migrate(db, VOLTGATE_MIGRATIONS);
+      const insert =
+        "INSERT INTO users (password_hash, created, login, name) VALUES ('x', 1, ?, ?)";
+      expect(() => db.prepare(insert).run("admin", "Zweiter")).toThrow(/UNIQUE/);
     });
   });
 });

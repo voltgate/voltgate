@@ -16,6 +16,7 @@ import {
   ShadowStatus,
 } from "@voltgate/sdk/schema";
 import type { CoreContext } from "../../context.js";
+import { grantParam } from "../plugins/auth.js";
 import type { App } from "../types.js";
 
 const errors = {
@@ -85,8 +86,10 @@ function consumerWriteRoutes(app: App, ctx: CoreContext): void {
     body: ConsumerModeBody,
     response: { 200: ConsumerStatus, ...errors },
   };
-  app.put("/api/v1/consumers/:id/mode", { config: CONTROL, schema: modeSchema }, async (request) =>
-    ctx.control.setMode(request.params.id, request.body.mode),
+  // User-Sitzungen mit Freigabe für den Verbraucher (Knoten-ID = ID des Geräts)
+  const config = { ...CONTROL, grant: grantParam("id") };
+  app.put("/api/v1/consumers/:id/mode", { config, schema: modeSchema }, async (request) =>
+    ctx.control.setMode(request.params.id, request.body.mode, request.auth.actor?.by),
   );
   const schema = {
     ...params,

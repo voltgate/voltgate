@@ -23,6 +23,7 @@ import { renderControlOf } from "./device-groups.js";
 import type { Today } from "./device-model.js";
 import { datapointDef, valueTemplate } from "./device-view.js";
 import { controlOf } from "./list-model.js";
+import { canSwitchAsset, currentSession } from "../../access.js";
 
 function energy(wh: number): string {
   const value = formatValue(wh, "Wh", store.i18n.locale);
@@ -134,7 +135,7 @@ export class NowCard extends LitElement {
   private renderMode() {
     const consumer = this.consumer;
     if (this.asset.function !== "consumer" || !consumer) return nothing;
-    const control = controlOf(this.asset, consumer, store.info?.session.scope ?? null, []);
+    const control = controlOf(this.asset, consumer, currentSession(), []);
     if (control.kind === "measure") return nothing;
     return html`<div class="mode">
       ${renderControlOf(control, false, (mode) => void this.setMode(mode), this.asset.name)}
@@ -159,12 +160,10 @@ export class NowCard extends LitElement {
   private renderManual(consumer: ConsumerStatus) {
     const text = manualText(consumer, t, store.i18n.locale);
     if (text === null) return nothing;
-    const scope = store.info?.session.scope ?? null;
-    const canSwitch = scope === "control" || scope === "admin";
     return html`<p class="manual" data-testid="manual">
       <span>${text}</span>
       ${
-        canSwitch
+        canSwitchAsset(this.asset)
           ? html`<voltgate-button size="sm" @click=${() => void this.setMode("smart")}
               >${t("shell.devices.now.toSmart")}</voltgate-button
             >`

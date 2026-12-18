@@ -1,10 +1,12 @@
 // Ziel einer Strategie bearbeiten (Slots `consumer.actions` und `storage.actions`): Kurzinfo über den
-// Standard-Slot, Schalter „aktiv“ und Formular aus dem Config-Schema. Meldet das geladene bzw.
-// gespeicherte Ziel als Ereignis `strategy-target`.
+// Standard-Slot, Schalter „aktiv“ und Formular aus dem Config-Schema. Mit `readonly` nur die Kurzinfo
+// und ein Hinweis mit Schloss. Meldet das geladene bzw. gespeicherte Ziel als Ereignis `strategy-target`.
 import type { Site, StrategyTarget } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewApiError, type ViewContext } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
+import { uiTexts } from "./texts.js";
+import "./voltgate-lock-note.js";
 import type { NodeOption } from "./form-controls.js";
 import type { FormErrors, VoltgateForm } from "./voltgate-form.js";
 
@@ -14,6 +16,7 @@ export class VoltgateStrategyTarget extends LitElement {
     strategy: { type: String },
     node: { type: String },
     heading: { type: String },
+    readonly: { type: Boolean },
     target: { state: true },
     enabled: { state: true },
     nodes: { state: true },
@@ -26,6 +29,8 @@ export class VoltgateStrategyTarget extends LitElement {
   declare strategy: string;
   declare node: string;
   declare heading: string;
+  /** Nur lesen (z. B. `!ctx.canSetTarget(node)`): ohne Schalter, Formular und „Speichern“ */
+  declare readonly: boolean;
   declare target: StrategyTarget | undefined;
   declare enabled: boolean;
   declare nodes: NodeOption[];
@@ -59,6 +64,7 @@ export class VoltgateStrategyTarget extends LitElement {
     this.strategy = "";
     this.node = "";
     this.heading = "";
+    this.readonly = false;
     this.target = undefined;
     this.enabled = false;
     this.nodes = [];
@@ -74,6 +80,7 @@ export class VoltgateStrategyTarget extends LitElement {
 
   override render() {
     if (!this.target) return this.renderMessages();
+    if (this.readonly) return this.renderReadonly();
     const t = this.ctx.t;
     return html`<voltgate-card heading=${this.heading}>
       <div class="stack">
@@ -87,6 +94,15 @@ export class VoltgateStrategyTarget extends LitElement {
           >${t("core.strategy.save")}</voltgate-button
         >
         ${this.renderMessages()}
+      </div>
+    </voltgate-card>`;
+  }
+
+  private renderReadonly() {
+    return html`<voltgate-card heading=${this.heading}>
+      <div class="stack">
+        <slot></slot>
+        <voltgate-lock-note data-testid="readonly">${uiTexts().readOnly}</voltgate-lock-note>
       </div>
     </voltgate-card>`;
   }

@@ -129,6 +129,8 @@ export default defineAddon({
       },
     },
     "GET /location": { scope: "read", handler: (_request, ctx) => ctx.location() },
+    // Schreibende Route mit Stufe `read` (Test der Sperre nach einem Startpasswort)
+    "POST /ping": { scope: "read", handler: () => ({ pong: true }) },
     "GET /history": {
       scope: "read",
       handler: (request, ctx) =>

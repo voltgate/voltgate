@@ -36,7 +36,8 @@ selbst bleibt auf Port 7070.
 
 Danach in voltgate:
 
-- Admin-Passwort festlegen.
+- Beim ersten Aufruf den Admin mit Name, Anmeldename (vorbelegt `admin`) und Passwort anlegen. Weitere
+  Benutzer legst du unter **Verwaltung → Benutzer** an.
 - Unter **Verwaltung → Haus → Standort** Name, Breite und Länge sowie die Zeitzone eintragen. Die
   Zeitzone bestimmt Tage, Tarife und Pläne wie in evcc; Breite und Länge brauchen die PV-Prognose und
   die Sonnenzeiten. Die Adresse ist optional und nur zur Anzeige.
