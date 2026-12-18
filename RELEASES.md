@@ -1,6 +1,6 @@
 # Releases
 
-## 0.7.0 (Datum folgt)
+## 0.7.0 (18.12.2026)
 
 - Deine Anlage besteht jetzt aus Geräten statt aus einem Baum, den du von Hand pflegst: Jedes Gerät hat eine Funktion (Netz, Erzeuger, Speicher, Verbraucher, Messpunkt), einen Raum und einen Stromkreis; eine Verbindung wie ein Wechselrichter kann mehrere Geräte bedienen. Stromkreise und Netzgrenzen gehören zum Haus. Den Baum für Regelung, Energiefluss und Verlauf leitet voltgate daraus selbst ab
 - Bestehende Anlagen werden beim Update automatisch umgestellt. Knoten ohne Gerät entfallen dabei (das Log nennt sie); ein Messpunkt mit Geräten darunter wird zu einem Stromkreis mit diesem Messpunkt als Zähler
