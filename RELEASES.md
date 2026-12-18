@@ -1,5 +1,9 @@
 # Releases
 
+## 0.10.1 (18.12.2026)
+
+- Übersicht, Verlauf und die Strategien kommen nach einem Update jetzt in der Fassung der neuen Version. Bisher blieben sie auf dem Stand der ersten Installation, etwa die alte Übersicht ohne Kennzahlen und „Favoriten & Aktiv“. Deine Einstellungen der Strategien bleiben erhalten
+
 ## 0.10.0 (18.12.2026)
 
 - Beim Verbindungstest erkennt voltgate, was ein Gerät kann, und zeigt das Modell in Liste und Detail. Im letzten Schritt von „Gerät hinzufügen“ steht oben z. B. „✓ Shelly Plus Plug S · 192.168.1.71 · Verbindung geprüft“ und darunter „Erkannt: schalten und messen“; wählbar sind nur Funktionen, die dazu passen. Bestehende Geräte verhalten sich unverändert, bis du ihre Verbindung neu testest

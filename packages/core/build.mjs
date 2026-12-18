@@ -57,11 +57,19 @@ const BUNDLED = {
   devOnly: ["simulator"],
 };
 
-function buildAddon(id, out) {
+// Mitgelieferte Addons tragen die Version des Cores: Jedes Core-Update installiert sie neu (bundled.ts),
+// und die neue URL /addons/<id>/<version>/ umgeht den Browser-Cache (→ ADR-010)
+async function buildAddon(id, out) {
   const cli = resolve(root, "packages/cli/dist/voltgate-addon.mjs");
   if (!existsSync(cli)) throw new Error(`${cli} fehlt, zuerst npm run build -w @voltgate/cli`);
   const args = [cli, "build", resolve(root, "addons", id), "--out", resolve(out, id)];
   execFileSync(process.execPath, args, { cwd: root, stdio: "inherit" });
+  const manifestPath = resolve(out, id, "voltgate-addon.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  await writeFile(
+    manifestPath,
+    `${JSON.stringify({ ...manifest, version: pkg.version }, null, 2)}\n`,
+  );
 }
 
 async function buildBundledAddons() {
@@ -70,10 +78,10 @@ async function buildBundledAddons() {
   await rm(target, { recursive: true, force: true });
   await rm(dev, { recursive: true, force: true });
   await mkdir(target, { recursive: true });
-  for (const id of BUNDLED.addons) buildAddon(id, target);
+  for (const id of BUNDLED.addons) await buildAddon(id, target);
   await writeFile(resolve(target, "bundled.json"), JSON.stringify({ enabled: BUNDLED.enabled }));
   await cp(target, dev, { recursive: true });
-  for (const id of BUNDLED.devOnly) buildAddon(id, dev);
+  for (const id of BUNDLED.devOnly) await buildAddon(id, dev);
 }
 
 try {

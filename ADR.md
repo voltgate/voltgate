@@ -215,10 +215,12 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - `view-overview` und `view-history` sind Pflicht: Sie lassen sich weder deaktivieren noch entfernen (409 `addon-required`); der Core aktiviert sie beim Start, falls sie deaktiviert sind. `AddonInfo.required` zeigt das an.
 - Geräte- und Dienst-Addons gibt es über den Marketplace oder als ZIP; der Simulator ist nur für Entwicklung und Tests.
 - Ein Build des Cores, der ZIPs aus dem Addons-Repo holt, ist verworfen (→ ADR-002).
+- Mitgelieferte Addons tragen die Version des Cores; `packages/core/build.mjs` setzt sie beim Bauen ins Manifest (ergänzt am 2026-12-18). Ein Addon mit Quelle `bundled` folgt bei jedem Start einer abweichenden Version des Pakets, auch zurück; ein Addon aus Katalog, Upload oder Ordner ersetzt nur eine neuere Version. Grund: Bis 0.10.0 stand im Manifest immer `1.0.0`, und ein Update installierte nur höhere Versionen; die Dateien unter `/addons/<id>/<version>/` sind unveränderlich gecacht, also muss sich die Version mit dem Inhalt ändern.
 
 **Konsequenzen:**
 
 - Bestehende Installationen behalten früher mitgelieferte Addons (Quelle `bundled`) und bekommen Updates aus dem Katalog.
+- Jedes Core-Update installiert die mitgelieferten Addons neu; Zustand, Settings und KV bleiben.
 - Damit Nutzer Geräte-Addons finden, bieten Dialog und Inbox Katalog-Addons an (→ ADR-011).
 
 ---
