@@ -5,6 +5,9 @@ import {
   blockOfError,
   choiceOf,
   connect,
+  detectedLine,
+  detectedOf,
+  draftOf,
   makerIcon,
   makersOf,
   nextAction,
@@ -114,5 +117,52 @@ describe("Fehler je Block", () => {
 
   it("andere Fehler gehören unter alle Blöcke", () => {
     expect(blockOfError(blocks, "settings-invalid", { fields: {} })).toBe(-1);
+  });
+});
+
+describe("draftOf", () => {
+  const base = { addon: "shelly", type: "plug", name: "Truhe", config: { host: "10.0.0.2" } };
+
+  it("übernimmt provides und model aus dem Test in Entwurf und Body", () => {
+    const result = { ...OK, provides: ["switch@1"], model: "Shelly Plus Plug S" };
+    expect(draftOf(base, PLUG, result, "10.0.0.2")).toEqual({
+      body: { ...base, provides: ["switch@1"], model: "Shelly Plus Plug S" },
+      provides: ["switch@1"],
+      model: "Shelly Plus Plug S",
+      result,
+      host: "10.0.0.2",
+    });
+  });
+
+  it("fällt ohne Erkennung auf die provides des Typs zurück, der Body bleibt ohne", () => {
+    const made = draftOf(base, PLUG, OK);
+    expect(made.body).toEqual(base);
+    expect(made.provides).toEqual(["switch@1", "meter.power@1"]);
+    expect(made.model).toBeUndefined();
+  });
+});
+
+describe("detectedLine", () => {
+  const words = (key: string, params?: Record<string, string | number>) =>
+    key === "shell.devices.detectedLine" ? `Erkannt: ${params?.list}` : key.split(".").at(-1)!;
+
+  it("verbindet die Wörter nach der Sprache, fremde Capabilities entfallen", () => {
+    expect(detectedLine(["meter.power@1", "switch@1"], words, "de")).toBe(
+      "Erkannt: switch und meter",
+    );
+    expect(detectedLine(["acme.x@1", "battery@1"], words, "en")).toBe("Erkannt: battery");
+    expect(detectedLine(["acme.x@1"], words, "de")).toBe("");
+  });
+});
+
+describe("detectedOf", () => {
+  it("nur nach erfolgreichem Test, nur was das Ergebnis nennt", () => {
+    expect(detectedOf(undefined)).toEqual({});
+    expect(detectedOf({ ...FAILED, provides: ["switch@1"] })).toEqual({});
+    expect(detectedOf(OK)).toEqual({});
+    expect(detectedOf({ ...OK, provides: ["meter.power@1"], model: "Pro 3EM" })).toEqual({
+      provides: ["meter.power@1"],
+      model: "Pro 3EM",
+    });
   });
 });

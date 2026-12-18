@@ -10,6 +10,7 @@ import { HttpError } from "../internal/errors.js";
 import { requireRoute } from "../internal/routes.js";
 import { checkSettingValues, resolveSettings } from "../internal/settings.js";
 import { formatIssues, schemaIssues } from "../internal/validate.js";
+import { DeviceTestResult } from "../schema/api/devices.js";
 import { Directive } from "../schema/control.js";
 import { CORE_CAPABILITIES } from "../schema/core-capabilities.js";
 import type { DiscoveredDevice, MdnsService } from "../schema/discovery.js";
@@ -56,6 +57,12 @@ export interface HarnessStrategy {
 export interface HarnessResponse {
   status: number;
   body: unknown;
+}
+
+/** Optionen eines Geräts im Harness */
+export interface HarnessDeviceOptions {
+  /** Erkannte Capabilities der Verbindung (`ctx.provides`); Standard: die des Typs */
+  provides?: readonly string[];
 }
 
 let deviceCount = 0;
@@ -137,13 +144,23 @@ export class WorkerHarness {
     await this.core.started;
   }
 
-  /** Legt ein Gerät an und startet es wie der Core (Config geprüft, mit Defaults) */
-  async device(type: string, config: SettingValues = {}, id?: string): Promise<HarnessDevice> {
+  /**
+   * Legt ein Gerät an und startet es wie der Core (Config geprüft, mit Defaults); `provides` muss
+   * wie beim Anlegen im Core eine nicht leere Teilmenge der `provides` des Typs sein
+   */
+  async device(
+    type: string,
+    config: SettingValues = {},
+    id?: string,
+    options: HarnessDeviceOptions = {},
+  ): Promise<HarnessDevice> {
     const def = this.deviceType(type);
+    const provides = checkedProvides(def, options.provides ?? def.provides);
     const deviceId = id ?? `${type}-${++deviceCount}`;
-    this.core.devices.set(deviceId, def);
+    this.core.devices.set(deviceId, { ...def, provides });
     const resolved = checkedSettings(def.config, config, `config of ${type}`);
-    await this.core.channel.request("device.configure", { id: deviceId, type, config: resolved });
+    const request = { id: deviceId, type, config: resolved, provides };
+    await this.core.channel.request("device.configure", request);
     return new HarnessDevice(this.core, this, deviceId, type);
   }
 
@@ -158,10 +175,17 @@ export class WorkerHarness {
     this.core.devices.delete(id);
   }
 
-  /** „Verbindung testen“ ohne Gerät anzulegen */
-  test(type: string, config: SettingValues = {}): Promise<TestResult> {
-    const resolved = checkedSettings(this.deviceType(type).config, config, `config of ${type}`);
-    return this.core.channel.request<TestResult>("device.test", { type, config: resolved });
+  /**
+   * „Verbindung testen“ ohne Gerät anzulegen; ein Ergebnis, das der Core verwerfen würde (Schema,
+   * `provides` außerhalb des Typs oder leer), steht in `problems`
+   */
+  async test(type: string, config: SettingValues = {}): Promise<TestResult> {
+    const def = this.deviceType(type);
+    const resolved = checkedSettings(def.config, config, `config of ${type}`);
+    const request = { type, config: resolved, provides: def.provides };
+    const result = await this.core.channel.request<TestResult>("device.test", request);
+    this.core.problems.push(...testResultProblems(def, result));
+    return result;
   }
 
   strategy(id: string): HarnessStrategy {
@@ -289,6 +313,28 @@ export class WorkerHarness {
 }
 
 const DIRECTIVES = Type.Array(Directive);
+
+/** Wie `checkProvides` im Core: Teilmenge des Typs, nicht leer, wenn der Typ Capabilities hat */
+function providesProblem(def: DeviceTypeDef, provides: readonly string[]): string | null {
+  const foreign = provides.find((capability) => !def.provides.includes(capability));
+  if (foreign) return `${foreign} is not in provides of ${def.type}`;
+  if (provides.length === 0 && def.provides.length > 0) return `provides of ${def.type} is empty`;
+  return null;
+}
+
+function checkedProvides(def: DeviceTypeDef, provides: readonly string[]): string[] {
+  const problem = providesProblem(def, provides);
+  if (problem) throw new HttpError(422, "provides-invalid", problem);
+  return [...provides];
+}
+
+/** Verstöße eines Testergebnisses gegen `DeviceTestResult` und die `provides` des Typs */
+function testResultProblems(def: DeviceTypeDef, result: TestResult): string[] {
+  const issues = schemaIssues(DeviceTestResult, result);
+  if (issues.length > 0) return [`test ${def.type}: ${formatIssues(issues)}`];
+  const problem = result.provides ? providesProblem(def, result.provides) : null;
+  return problem ? [`test ${def.type}: ${problem}`] : [];
+}
 
 /** Die Zeit steuert der Test; `init` und `clock.sync` ändern die Uhr nicht */
 function followTestClock(clock: FakeClock): RuntimeClock {

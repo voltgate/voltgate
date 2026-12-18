@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.39"
+    "version": "1.0.0-beta.42"
   },
   "core": {
     "kv.get": {
@@ -661,7 +661,8 @@
         "required": [
           "id",
           "type",
-          "config"
+          "config",
+          "provides"
         ],
         "properties": {
           "id": {
@@ -704,6 +705,14 @@
                 ]
               }
             }
+          },
+          "provides": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+              "maxLength": 80
+            }
           }
         }
       },
@@ -711,7 +720,7 @@
         "type": "object",
         "properties": {}
       },
-      "description": "Create or recreate a device and start it (also after a restart)"
+      "description": "Create or recreate a device and start it (also after a restart); provides = what the connection can do"
     },
     "device.remove": {
       "params": {
@@ -773,7 +782,8 @@
         "type": "object",
         "required": [
           "type",
-          "config"
+          "config",
+          "provides"
         ],
         "properties": {
           "type": {
@@ -811,6 +821,14 @@
                   }
                 ]
               }
+            }
+          },
+          "provides": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+              "maxLength": 80
             }
           }
         }
@@ -857,10 +875,27 @@
             "patternProperties": {
               "^.*$": {}
             }
+          },
+          "provides": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+              "maxLength": 80
+            },
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "Capabilities detected by the connection test (subset of the type's provides)"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Model as reported by the device, plain text"
           }
         }
       },
-      "description": "Test a config without saving it"
+      "description": "Test a config without saving it; provides = those of the type, the result names what the device can do"
     },
     "discover.identify": {
       "params": {

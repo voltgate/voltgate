@@ -358,7 +358,6 @@
     },
     "form": {
       "verified": "Verbindung geprüft",
-      "can": "Kann: {list}",
       "name": "Name",
       "room": "Raum",
       "chooseRoom": "Raum wählen …",
@@ -389,6 +388,24 @@
       "label": "Favorit",
       "column": "Favorit",
       "toggle": "Favorit: {name}"
+    },
+    "detectedLine": "Erkannt: {list}",
+    "ability": {
+      "switch": "schalten",
+      "meter": "messen",
+      "charger": "laden",
+      "phases": "Phasen umschalten",
+      "battery": "Speicher",
+      "batteryControl": "Speicher steuern",
+      "tariff": "Strompreis",
+      "forecast": "PV-Prognose",
+      "weather": "Wetter"
+    },
+    "loss": {
+      "title": "Schalten fällt weg",
+      "text": "Der Test hat nur „{detected}“ erkannt. Danach fehlt: {lost}. {assets} misst dann nur; die Erlaubnis zum Schalten wird entzogen.",
+      "confirm": "Trotzdem speichern",
+      "invalid": "{assets} passt nicht mehr zu dem, was der Test erkannt hat. Ändere zuerst die Funktion."
     }
   },
   "discovery": {

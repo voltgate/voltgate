@@ -102,26 +102,26 @@ function floorMatches(group: DeviceGroup, floor: string): boolean {
 }
 
 /**
- * Filtert die Gruppen; die Suche trifft Name, Typ (über `typeName`) und Raum, ohne Groß- und
- * Kleinschreibung
+ * Filtert die Gruppen; die Suche trifft Name, Modell und Typ der Verbindung (über `searchText`) und
+ * Raum, ohne Groß- und Kleinschreibung
  */
 export function filterGroups(
   groups: readonly DeviceGroup[],
   filter: ListFilter,
-  typeName: (device: string) => string,
+  searchText: (device: string) => string,
 ): DeviceGroup[] {
   const query = filter.query.trim().toLocaleLowerCase();
   const hit = (...texts: string[]) =>
     query === "" || texts.some((text) => text.toLocaleLowerCase().includes(query));
   const fits = (asset: Asset, room: string) =>
     (filter.fn === "all" || asset.function === filter.fn) &&
-    hit(asset.name, typeName(asset.device), room);
+    hit(asset.name, searchText(asset.device), room);
   return groups
     .filter((each) => floorMatches(each, filter.floor))
     .map((each) => ({
       ...each,
       assets: each.assets.filter((asset) => fits(asset, each.room?.name ?? "")),
-      devices: filter.fn === "all" ? each.devices.filter((d) => hit(d.name, typeName(d.id))) : [],
+      devices: filter.fn === "all" ? each.devices.filter((d) => hit(d.name, searchText(d.id))) : [],
     }))
     .filter(nonEmpty);
 }

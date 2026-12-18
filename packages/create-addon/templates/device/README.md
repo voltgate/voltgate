@@ -24,7 +24,9 @@ Verbindung eintragen (eine echte Steckdose oder das Fake-Gerät aus `npm run fak
 
 - `voltgate-addon.json` – Manifest: Gerätetyp, Capabilities (`switch@1`, `meter.power@1`), Config-Felder
 - `src/worker.ts` – Einstieg des Workers (`defineAddon`)
-- `src/device.ts` – der Gerätetyp: Abfrage, Befehle, Verbindungstest
+- `src/device.ts` – der Gerätetyp: Abfrage, Befehle, Verbindungstest. Der Test meldet in
+  `provides`, was das Gerät wirklich kann (höchstens die `provides` des Manifests), und das Modell;
+  das laufende Gerät liest das Ergebnis aus `ctx.provides` und meldet nur diese Capabilities
 - `src/client.ts` – HTTP-Client des Geräts
 - `i18n/` – Texte (Schlüssel im Namensraum `__ID__`)
 - `test/` – Tests mit `createWorkerHarness` und einem HTTP-Fake des Geräts

@@ -17,6 +17,7 @@ import {
 import { AssetRepo } from "../assets/asset-repo.js";
 import type { SessionStore } from "../auth/sessions.js";
 import { transaction, type Database } from "../db/database.js";
+import { parseProvides, providesText } from "../devices/device-store.js";
 import { HouseRepo } from "../house/house-repo.js";
 import { writeConvertedSite } from "../house/migrate-site.js";
 import { SecretBox } from "../secrets/secret-box.js";
@@ -87,10 +88,13 @@ function strategyTargetsOf(db: Database): BackupStrategyTarget[] {
 }
 
 function deviceOf(row: Row): BackupDevice {
+  const provides = parseProvides(typeof row.provides === "string" ? row.provides : null);
   return {
     ...{ id: String(row.id), addon: String(row.addon), type: String(row.type) },
     ...{ name: String(row.name), config: parse(row.config), enabled: Number(row.enabled) === 1 },
     created: Number(row.created),
+    ...(provides ? { provides } : {}),
+    ...(typeof row.model === "string" ? { model: row.model } : {}),
   };
 }
 
@@ -233,17 +237,13 @@ function writeDevices(
   installed: Set<string>,
 ): void {
   const statement = db.prepare(
-    "INSERT INTO devices (id, addon, type, name, config, enabled, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    `INSERT INTO devices (id, addon, type, name, config, enabled, created, provides, model)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const d of devices.filter((device) => installed.has(device.addon))) {
     statement.run(
-      d.id,
-      d.addon,
-      d.type,
-      d.name,
-      JSON.stringify(d.config),
-      d.enabled ? 1 : 0,
-      d.created,
+      ...[d.id, d.addon, d.type, d.name, JSON.stringify(d.config), d.enabled ? 1 : 0, d.created],
+      ...[providesText(d.provides ?? null), d.model ?? null],
     );
   }
 }

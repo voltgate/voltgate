@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import type { ConsumerList } from "@voltgate/sdk/schema";
 import { voltgateApi, type VoltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addDialog, continueToPlace, pickMaker } from "../helpers/add-device.js";
+import { installHello } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
 import { createDevice, isMobile, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
@@ -199,9 +200,10 @@ test("Gerät hinzufügen: Simulator-Steckdose in drei Schritten", async ({ page,
   await expect(dialog.getByTestId("test-result")).toHaveText("Simuliertes Gerät bereit.");
   let form = await continueToPlace(page);
   await expect(current).toHaveText("3 · Einordnen");
-  await expect(form.getByTestId("connection-head")).toContainText(
-    "Truhe · Simuliertes Gerät bereit.",
-  );
+  const head = form.getByTestId("connection-head");
+  await expect(head.getByTestId("connection-title")).toHaveText("Simulator · Verbindung geprüft");
+  await expect(head.getByTestId("connection-detected")).toHaveText("Erkannt: schalten und messen");
+  await expect(head).toContainText("Simuliertes Gerät bereit.");
 
   // Zurück behält die Werte der Verbindung
   await form.getByRole("button", { name: "Zurück" }).click();
@@ -246,6 +248,81 @@ test("Gerät hinzufügen: PV-Anlage und Hausbatterie an einer Verbindung", async
   expect(battery).toMatchObject({ function: "storage", device: pv?.device });
 });
 
+test("Gerät hinzufügen: erkannte Fähigkeiten und Modell aus dem Verbindungstest", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  await installHello(page, core);
+  const api = voltgateApi(page, core.url);
+  await page.goto(`${core.url}/#/devices/new`);
+  // Standard der Fixture: kann schalten, misst nicht
+  await pickMaker(page, "Hallo Worker", "Hallo-Steckdose");
+  await page.getByLabel("Name").fill("Truhe");
+  const form = await continueToPlace(page);
+  const head = form.getByTestId("connection-head");
+  await expect(head.getByTestId("connection-title")).toHaveText("Hello Plug · Verbindung geprüft");
+  await expect(head.getByTestId("connection-detected")).toHaveText("Erkannt: schalten");
+  await expect(form.getByRole("radio", { name: "Messpunkt" })).toBeDisabled();
+  await expect(form.getByRole("radio", { name: "Erzeuger" })).toBeDisabled();
+  await form.getByRole("radio", { name: "Verbraucher" }).click();
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+
+  await expect(page).toHaveURL(/#\/devices\/truhe$/);
+  await expect(page.getByText("Hello Plug").first()).toBeVisible();
+  const { device } = await api.get<{ device: { provides: string[]; model: string } }>(
+    "/api/v1/devices/truhe",
+  );
+  expect(device).toMatchObject({ provides: ["switch@1"], model: "Hello Plug" });
+  // Die Spalte „Typ“ gibt es nur in der Tabelle auf dem Desktop
+  if (isMobile()) return;
+  await page.goto(`${core.url}/#/devices`);
+  await expect(page.locator("[data-asset=truhe]")).toContainText("Hello Plug");
+});
+
+test("Verbindung bearbeiten: neuer Test ohne Schalten entzieht nach Rückfrage die Erlaubnis", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  await installHello(page, core);
+  const api = voltgateApi(page, core.url);
+  await api.createAsset({
+    device: {
+      addon: "hello-worker",
+      type: "hello-plug",
+      name: "Steckdose",
+      config: { meter: true },
+    },
+    ...{ function: "consumer", name: "Truhe", switchable: true },
+  });
+  await page.goto(`${core.url}/#/devices/truhe`);
+  const connection = page.getByTestId("connection");
+  await connection.getByRole("button", { name: "Bearbeiten" }).click();
+  const dialog = page.getByRole("dialog", { name: "Verbindung bearbeiten" });
+  await dialog.getByLabel("Kann schalten").click();
+  await dialog.getByRole("button", { name: "Verbindung testen" }).click();
+  await expect(dialog.getByTestId("test-result")).toBeVisible();
+
+  // Abbrechen ändert nichts
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  const loss = page.getByRole("dialog", { name: "Schalten fällt weg" });
+  await expect(loss).toContainText("Der Test hat nur „messen“ erkannt. Danach fehlt: schalten.");
+  await expect(loss).toContainText("Truhe misst dann nur");
+  await loss.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(loss).toHaveCount(0);
+  type Asset = { switchable: boolean };
+  expect((await api.get<Asset>("/api/v1/assets/truhe")).switchable).toBe(true);
+
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await loss.getByRole("button", { name: "Trotzdem speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Nur Messen.")).toBeVisible();
+  expect((await api.get<Asset>("/api/v1/assets/truhe")).switchable).toBe(false);
+  const { device } = await api.get<{ device: { provides: string[] } }>("/api/v1/devices/steckdose");
+  expect(device.provides).toEqual(["meter.power@1"]);
+});
+
 test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ page, core }) => {
   await login(page, core, "/login");
   const api = voltgateApi(page, core.url);
@@ -261,7 +338,7 @@ test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ pag
 
   const dialog = page.getByRole("dialog", { name: "Einordnen: Steckdose" });
   const form = dialog.getByTestId("asset-form");
-  await expect(form).toContainText("Kann:");
+  await expect(form.getByTestId("connection-detected")).toHaveText("Erkannt: schalten und messen");
   await form.getByLabel("Name").fill("Gefrierschrank");
   await form.getByLabel("Raum").selectOption({ label: "Keller" });
   await form.getByRole("radio", { name: "Verbraucher" }).click();

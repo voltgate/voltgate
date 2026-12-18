@@ -1,5 +1,5 @@
 import type { DatapointEntry, DeviceInfo } from "@voltgate/sdk/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClock } from "../../src/clock.js";
 import {
   BUNDLED_DIR,
@@ -10,6 +10,7 @@ import {
   zipAddon,
   type TestCore,
   type TestCoreOptions,
+  userSession,
 } from "../helpers.js";
 
 let core: TestCore | undefined;
@@ -133,7 +134,12 @@ describe("Geräte-API mit Simulator", () => {
       type: "sim-pv",
       config: {},
     });
-    expect(ok.json()).toEqual({ ok: true, message: { key: "simulator.test.ok" } });
+    expect(ok.json()).toEqual({
+      ok: true,
+      message: { key: "simulator.test.ok" },
+      provides: ["meter.power@1"],
+      model: "Simulator",
+    });
     const failing = await api("POST", "/api/v1/devices/test", {
       addon: "simulator",
       type: "sim-pv",
@@ -252,6 +258,223 @@ describe("Gerät bei Worker-Absturz", () => {
       return on?.quality === "good" && on.value === false;
     }, 10_000);
   }, 20_000);
+});
+
+/** Admin-Core mit laufendem `hello-worker` (Typ `hello-plug`) */
+async function helloCore() {
+  const ctx = await adminCore();
+  await core!.app.inject({
+    method: "POST",
+    url: "/api/v1/addons",
+    headers: { ...(await headersOf(ctx.api)), "content-type": "application/zip" },
+    payload: Buffer.from(zipAddon(HELLO_DIST)),
+  });
+  await ctx.api("PUT", "/api/v1/addons/hello-worker/enabled", { enabled: true, confirm: true });
+  return ctx;
+}
+
+const plugTest = (config: object) => ({ addon: "hello-worker", type: "hello-plug", config });
+const plugBody = (name: string, extra: object = {}) => ({
+  ...{ addon: "hello-worker", type: "hello-plug", name, config: {} },
+  ...extra,
+});
+
+describe("Erkennung beim Verbindungstest", () => {
+  it("liefert provides und model und verwirft Ergebnisse außerhalb des Typs", async () => {
+    const { api } = await helloCore();
+    const test = async (config: object) =>
+      (await api("POST", "/api/v1/devices/test", plugTest(config))).json();
+    expect(await test({ meter: false })).toMatchObject({
+      ok: true,
+      provides: ["switch@1"],
+      model: "Hello Plug",
+    });
+    expect(await test({ answer: "foreign" })).toEqual({
+      ok: false,
+      message: { key: "core.test.providesInvalid", params: { capability: "battery@1" } },
+    });
+    expect(await test({ answer: "long-model" })).toEqual({
+      ok: false,
+      message: { key: "core.test.resultInvalid" },
+    });
+    expect(await test({ switch: false })).toMatchObject({
+      ok: false,
+      message: { key: "core.test.providesInvalid" },
+    });
+    expect(core!.logs.some((line) => line.includes('msg="device test result invalid"'))).toBe(true);
+  });
+
+  it("speichert erkannte provides und model und prüft sie gegen den Typ", async () => {
+    const { api } = await helloCore();
+    const detected = plugBody("Truhe", { provides: ["switch@1"], model: "Hello Plug" });
+    const created = await api("POST", "/api/v1/devices", detected);
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json()).toMatchObject({ provides: ["switch@1"], model: "Hello Plug" });
+    expect((await api("GET", "/api/v1/devices/truhe")).json().device.provides).toEqual([
+      "switch@1",
+    ]);
+    const foreign = await api(
+      "POST",
+      "/api/v1/devices",
+      plugBody("A", { provides: ["battery@1"] }),
+    );
+    expect(foreign.statusCode).toBe(422);
+    expect(foreign.json()).toMatchObject({
+      code: "provides-invalid",
+      details: { capability: "battery@1" },
+    });
+    const empty = await api("POST", "/api/v1/devices", plugBody("B", { provides: [] }));
+    expect(empty.json()).toMatchObject({ code: "provides-invalid", details: { capability: "" } });
+    const plain = (await api("POST", "/api/v1/devices", plugBody("Ohne"))).json<DeviceInfo>();
+    expect(plain).toMatchObject({ provides: ["switch@1", "meter.power@1"], model: null });
+    expect(core!.logs.some((l) => l.includes("provides=switch@1") && l.includes("truhe"))).toBe(
+      true,
+    );
+  });
+
+  it("lehnt einen ersetzten Typ (replaces) beim Anlegen ab", async () => {
+    const { api } = await helloCore();
+    const body = { ...plugBody("Alt"), type: "hello-meter" };
+    const response = await api("POST", "/api/v1/devices", body);
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: "device-type-unknown" });
+  });
+
+  it("übergibt dem Worker die wirksamen provides", async () => {
+    const { api } = await helloCore();
+    await api("POST", "/api/v1/devices", plugBody("Truhe", { provides: ["meter.power@1"] }));
+    await waitFor(
+      async () =>
+        (await api("GET", "/api/v1/addons/hello-worker/routes/plug/truhe")).json().provides !==
+        null,
+      5000,
+    );
+    const plug = await api("GET", "/api/v1/addons/hello-worker/routes/plug/truhe");
+    expect(plug.json()).toEqual({ provides: ["meter.power@1"] });
+    await waitFor(async () => (await value(api, "truhe", "meter.power@1", "power")) !== undefined);
+    expect(await value(api, "truhe", "switch@1", "on")).toBeUndefined();
+  });
+
+  it("verlangt einen Admin", async () => {
+    const { api } = await helloCore();
+    const anonymous = await core!.app.inject({
+      method: "POST",
+      url: "/api/v1/devices",
+      headers: { origin: "http://localhost:80", host: "localhost:80" },
+      payload: plugBody("X", { provides: ["switch@1"] }),
+    });
+    expect(anonymous.statusCode).toBe(401);
+    const { cookie } = userSession(core!);
+    const user = await core!.app.inject({
+      method: "POST",
+      url: "/api/v1/devices",
+      headers: {
+        cookie: `voltgate_session=${cookie}`,
+        origin: "http://localhost:80",
+        host: "localhost:80",
+      },
+      payload: plugBody("X", { provides: ["switch@1"] }),
+    });
+    expect(user.statusCode).toBe(403);
+    expect((await api("GET", "/api/v1/devices")).json().devices).toEqual([]);
+  });
+});
+
+describe("Neuer Test bei „Verbindung bearbeiten“", () => {
+  async function plug(api: Api, switchable = true) {
+    const device = { addon: "simulator", type: "sim-switch", name: "Plug", config: {} };
+    const assets = [{ function: "consumer", name: "Trockner", switchable }];
+    const created = await api("POST", "/api/v1/assets", { device, assets });
+    expect(created.statusCode, created.body).toBe(201);
+  }
+
+  it("Schalten fällt weg: Erlaubnis entzogen, Modus „Aus“, Handschaltung gelöscht, kein Befehl", async () => {
+    const { api } = await adminCore();
+    await plug(api);
+    await api("PUT", "/api/v1/consumers/trockner/mode", { mode: "on" });
+    core!.ctx.control.store.setManual("trockner", { mode: "on", since: 1, until: null });
+    const commands = vi.spyOn(core!.ctx.devices, "command");
+    const body = { provides: ["meter.power@1"], model: "Plug ohne Relais" };
+    const changed = await api("PUT", "/api/v1/devices/plug", body);
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(changed.json()).toMatchObject({
+      provides: ["meter.power@1"],
+      model: "Plug ohne Relais",
+    });
+    expect((await api("GET", "/api/v1/assets/trockner")).json()).toMatchObject({
+      switchable: false,
+      capability: "meter.power@1",
+    });
+    const consumer = (await api("GET", "/api/v1/consumers")).json().consumers[0];
+    expect(consumer).toMatchObject({ id: "trockner", mode: "off", manual: null, kind: "meter" });
+    expect(commands).not.toHaveBeenCalled();
+    const node = (await api("GET", "/api/v1/site"))
+      .json()
+      .nodes.find((each: { id: string }) => each.id === "trockner");
+    expect(node).toMatchObject({ type: "consumer", capability: "meter.power@1" });
+    expect(core!.logs.join("\n")).toMatch(/device changed.*provides=meter.power@1/);
+  });
+
+  it("Funktion passt nicht mehr: 409 capability-missing, nichts geändert", async () => {
+    const { api } = await adminCore();
+    const device = { addon: "simulator", type: "sim-ess", name: "ESS", config: {} };
+    const assets = [
+      { function: "producer", name: "PV" },
+      { function: "storage", name: "Speicher" },
+    ];
+    expect((await api("POST", "/api/v1/assets", { device, assets })).statusCode).toBe(201);
+    const response = await api("PUT", "/api/v1/devices/ess", { provides: ["meter.power@1"] });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "capability-missing",
+      details: { assets: "speicher" },
+    });
+    const info = (await api("GET", "/api/v1/devices/ess")).json().device;
+    expect(info.provides).toContain("battery@1");
+    expect((await api("GET", "/api/v1/assets/speicher")).json().capability).toBe("battery@1");
+  });
+
+  it("ungültige Config oder provides: 422, die Erlaubnis bleibt", async () => {
+    const { api } = await adminCore();
+    await plug(api);
+    const foreign = await api("PUT", "/api/v1/devices/plug", { provides: ["battery@1"] });
+    expect(foreign.json()).toMatchObject({ code: "provides-invalid" });
+    const invalid = await api("PUT", "/api/v1/devices/plug", {
+      provides: ["meter.power@1"],
+      config: { power: -5 },
+    });
+    expect(invalid.statusCode).toBe(422);
+    expect((await api("GET", "/api/v1/assets/trockner")).json().switchable).toBe(true);
+  });
+
+  it("ohne provides bleibt der Wert; mehr provides ändern die Erlaubnis nicht", async () => {
+    const { api } = await adminCore();
+    await plug(api, false);
+    await api("PUT", "/api/v1/devices/plug", { provides: ["meter.power@1"] });
+    const renamed = await api("PUT", "/api/v1/devices/plug", { name: "Steckdose" });
+    expect(renamed.json()).toMatchObject({ name: "Steckdose", provides: ["meter.power@1"] });
+    const more = await api("PUT", "/api/v1/devices/plug", {
+      provides: ["switch@1", "meter.power@1"],
+    });
+    expect(more.json().provides).toEqual(["switch@1", "meter.power@1"]);
+    expect((await api("GET", "/api/v1/assets/trockner")).json().switchable).toBe(false);
+  });
+
+  it("verlangt einen Admin", async () => {
+    const { api } = await adminCore();
+    await plug(api);
+    const put = (headers: Record<string, string>) =>
+      core!.app.inject({
+        method: "PUT",
+        url: "/api/v1/devices/plug",
+        headers: { origin: "http://localhost:80", host: "localhost:80", ...headers },
+        payload: { provides: ["meter.power@1"] },
+      });
+    expect((await put({})).statusCode).toBe(401);
+    const { cookie } = userSession(core!);
+    expect((await put({ cookie: `voltgate_session=${cookie}` })).statusCode).toBe(403);
+    expect((await api("GET", "/api/v1/assets/trockner")).json().switchable).toBe(true);
+  });
 });
 
 /** FakeClock in Schritten von 4 s; dazwischen beantworten die Worker den Heartbeat */

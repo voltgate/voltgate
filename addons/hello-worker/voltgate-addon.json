@@ -29,6 +29,60 @@
           }
         ]
       }
+    },
+    {
+      "type": "hello-plug",
+      "name": "hello-worker.type.hello-plug",
+      "provides": ["switch@1", "meter.power@1"],
+      "replaces": [
+        {
+          "type": "hello-meter",
+          "provides": ["meter.power@1"],
+          "config": { "meter": true }
+        }
+      ],
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "hello-worker.field.host"
+          },
+          {
+            "type": "boolean",
+            "key": "switch",
+            "label": "hello-worker.field.switch",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "meter",
+            "label": "hello-worker.field.measure",
+            "default": false
+          },
+          {
+            "type": "select",
+            "key": "answer",
+            "label": "hello-worker.field.answer",
+            "default": "normal",
+            "advanced": true,
+            "options": [
+              {
+                "value": "normal",
+                "label": "hello-worker.answer.normal"
+              },
+              {
+                "value": "foreign",
+                "label": "hello-worker.answer.foreign"
+              },
+              {
+                "value": "long-model",
+                "label": "hello-worker.answer.long-model"
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "strategies": [

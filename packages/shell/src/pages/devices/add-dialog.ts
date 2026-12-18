@@ -7,8 +7,6 @@ import type {
   AddonList,
   Asset,
   AssetList,
-  CapabilityDef,
-  CapabilityList,
   DeviceInfo,
   DeviceList,
   DeviceTypeInfo,
@@ -50,7 +48,6 @@ export class AddDialog extends LitElement {
     devices: { state: true },
     assets: { state: true },
     house: { state: true },
-    capabilities: { state: true },
     offers: { state: true },
     offerErrors: { state: true },
     offersError: { state: true },
@@ -77,7 +74,6 @@ export class AddDialog extends LitElement {
   declare devices: DeviceInfo[];
   declare assets: Asset[];
   declare house: HouseInfo | undefined;
-  declare capabilities: CapabilityDef[];
   declare offers: MarketplaceDeviceType[];
   declare offerErrors: MarketplaceCatalogError[];
   declare offersError: string;
@@ -88,7 +84,7 @@ export class AddDialog extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { state: { step: 0 }, types: [], addons: [], devices: [], assets: [] });
-    Object.assign(this, { house: undefined, capabilities: [], offers: [], offerErrors: [] });
+    Object.assign(this, { house: undefined, offers: [], offerErrors: [] });
     Object.assign(this, { offersError: "", error: "" });
   }
 
@@ -171,7 +167,6 @@ export class AddDialog extends LitElement {
       .rooms=${this.house?.rooms ?? []}
       .floors=${this.house?.floors ?? []}
       .circuits=${this.house?.circuits ?? []}
-      .capabilities=${this.capabilities}
       @voltgate-assets-created=${(event: CustomEvent<{ assets: Asset[] }>) =>
         this.created(event.detail.assets)}
       @voltgate-back=${this.goBack}
@@ -212,21 +207,16 @@ export class AddDialog extends LitElement {
   /** Daten aller Schritte; die Angebote getrennt, ein Fehler dort ist nur ein Hinweis */
   private load(): Promise<void> {
     return guarded(this, async () => {
-      const [types, addons, devices, assets, house, capabilities] = await Promise.all([
+      const [types, addons, devices, assets, house] = await Promise.all([
         api<DeviceTypeList>("/api/v1/device-types"),
         api<AddonList>("/api/v1/addons"),
         api<DeviceList>("/api/v1/devices"),
         api<AssetList>("/api/v1/assets"),
         api<HouseInfo>("/api/v1/house"),
-        api<CapabilityList>("/api/v1/capabilities"),
         this.loadOffers(),
       ]);
       Object.assign(this, { types: types.types, addons: addons.addons, devices: devices.devices });
-      Object.assign(this, {
-        assets: assets.assets,
-        house,
-        capabilities: capabilities.capabilities,
-      });
+      Object.assign(this, { assets: assets.assets, house });
     });
   }
 

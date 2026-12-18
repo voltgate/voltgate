@@ -2,6 +2,7 @@ import type {
   Asset,
   ConsumerStatus,
   DeviceInfo,
+  DeviceTypeInfo,
   Floor,
   Room,
   StrategyInfo,
@@ -17,6 +18,7 @@ import {
   NO_FILTER,
   statusOf,
 } from "../src/pages/devices/list-model.js";
+import { deviceLabelOf, searchTextOf } from "../src/pages/devices/type-name.js";
 
 const floors: Floor[] = [
   { id: "kg", level: -1, name: null },
@@ -54,9 +56,22 @@ const device = (
   name = id,
   state: DeviceInfo["status"]["state"] = "ok",
 ): DeviceInfo => ({
-  ...{ id, addon: "shelly", type: "plug", name, enabled: true, created: 0, provides: [] },
+  ...{
+    id,
+    addon: "shelly",
+    type: "plug",
+    name,
+    enabled: true,
+    created: 0,
+    provides: [],
+    model: null,
+  },
   status: { state, message: null },
 });
+const PLUG_TYPE: DeviceTypeInfo = {
+  ...{ addon: "shelly", type: "plug", name: "shelly.type.plug", provides: [] },
+  ...{ config: { fields: [] }, addonEnabled: true },
+};
 const DEVICES = [...ASSETS.map((a) => device(a.device)), device("neu", "Shelly Plug S")];
 
 const consumer = (extra: Partial<ConsumerStatus> = {}): ConsumerStatus => ({
@@ -105,6 +120,29 @@ describe("filterGroups", () => {
       "services",
     ]);
     expect(filterGroups(groups, NO_FILTER, typeName)).toHaveLength(groups.length);
+  });
+
+  it("Suche trifft das Modell und den Typnamen der Verbindung", () => {
+    const types = [{ ...PLUG_TYPE }];
+    const withModel = DEVICES.map((d) =>
+      d.id === "d-herd" ? { ...d, model: "Shelly Pro 1PM" } : d,
+    );
+    const text = (id: string) =>
+      searchTextOf(
+        withModel.find((d) => d.id === id),
+        types,
+      );
+    const search = (query: string) =>
+      filterGroups(groups, { ...NO_FILTER, query }, text).flatMap((g) => g.assets.map((a) => a.id));
+    expect(search("pro 1pm")).toEqual(["herd"]);
+    expect(search("type.plug")).toContain("herd");
+    expect(
+      deviceLabelOf(
+        withModel.find((d) => d.id === "d-herd"),
+        types,
+      ),
+    ).toBe("Shelly Pro 1PM");
+    expect(deviceLabelOf(DEVICES[0], types)).toBe("shelly.type.plug");
   });
 
   it("Funktion blendet „Nicht eingeordnet“ aus", () => {

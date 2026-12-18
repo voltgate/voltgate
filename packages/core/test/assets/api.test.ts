@@ -201,6 +201,29 @@ describe("Geräte-API (Assets)", () => {
     expect((await api("GET", "/api/v1/assets/speicher")).json().switchable).toBe(true);
   });
 
+  it("neue Verbindung mit erkannten provides: Funktionen und Capability folgen ihnen", async () => {
+    const { api } = await adminCore();
+    const detected = (name: string) => ({ ...sim("sim-switch", name), provides: ["switch@1"] });
+    const measuring = await api("POST", "/api/v1/assets", {
+      device: detected("Zähler"),
+      assets: [{ function: "measurement", name: "Messung" }],
+    });
+    expect(measuring.statusCode).toBe(422);
+    expect(measuring.json().code).toBe("function-invalid");
+    expect((await api("GET", "/api/v1/devices")).json().devices).toEqual([]);
+    const [allowed] = await createAssets(api, detected("Truhe"), [
+      { function: "consumer", name: "Truhe", switchable: true },
+    ]);
+    expect(allowed).toMatchObject({ switchable: true, capability: "switch@1" });
+    const [plain] = await createAssets(api, detected("Lampe"), [
+      { function: "consumer", name: "Lampe" },
+    ]);
+    expect(plain).toMatchObject({ switchable: false, capability: null });
+    expect((await api("GET", "/api/v1/devices/truhe")).json().device.provides).toEqual([
+      "switch@1",
+    ]);
+  });
+
   it("Erlaubnis aus: Modus „Aus“, Handschaltung gelöscht, veröffentlicht, kein Befehl", async () => {
     const { api, core: c } = await adminCore();
     await createAssets(api, sim("sim-switch", "Plug"), [

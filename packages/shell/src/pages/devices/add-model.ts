@@ -1,5 +1,6 @@
 // Modell des Dialogs „Gerät hinzufügen“ ohne DOM: Schritte (Gerät → Verbindung → Einordnen),
 // Übernahme eines Fundes, Hersteller aus den installierten Gerätetypen, Fehler je Block
+import { detectedWords } from "@voltgate/sdk/internal";
 import type {
   DeviceCreateBody,
   DeviceTestResult,
@@ -23,9 +24,59 @@ export interface Choice {
 /** Geprüfte Verbindung aus Schritt 2 */
 export interface Draft {
   body: DeviceCreateBody;
+  /** Erkannt beim Test, sonst die des Typs */
   provides: string[];
+  /** Modell aus dem Test */
+  model?: string;
   result: DeviceTestResult;
   host?: string;
+}
+
+/**
+ * Entwurf aus einem erfolgreichen Test: `provides` und `model` aus dem Ergebnis (ohne `provides`
+ * die des Typs); der Body trägt beide nur, wenn das Ergebnis sie nennt
+ */
+export function draftOf(
+  base: Omit<DeviceCreateBody, "provides" | "model">,
+  type: DeviceTypeInfo,
+  result: DeviceTestResult,
+  host?: string,
+): Draft {
+  const { provides, model } = result;
+  const body = { ...base, ...(provides ? { provides } : {}), ...(model ? { model } : {}) };
+  return { body, provides: provides ?? type.provides, model, result, host };
+}
+
+/** „schalten und messen“ aus Core-Capabilities; fremde entfallen, ohne Wörter leer */
+export function abilityList(
+  provides: readonly string[],
+  translate: Translate,
+  locale: string,
+): string {
+  const words = detectedWords(provides).map((key) => translate(key));
+  return words.length === 0
+    ? ""
+    : new Intl.ListFormat(locale, { type: "conjunction" }).format(words);
+}
+
+/** „Erkannt: schalten und messen“, ohne Wörter leer */
+export function detectedLine(
+  provides: readonly string[],
+  translate: Translate,
+  locale: string,
+): string {
+  const list = abilityList(provides, translate, locale);
+  return list ? translate("shell.devices.detectedLine", { list }) : "";
+}
+
+/** Erkannte Capabilities und Modell aus einem erfolgreichen Test, für den Body von PUT */
+export function detectedOf(result: DeviceTestResult | undefined): {
+  provides?: string[];
+  model?: string;
+} {
+  if (nextAction(result) === "test" || !result) return {};
+  const { provides, model } = result;
+  return { ...(provides ? { provides } : {}), ...(model ? { model } : {}) };
 }
 
 export interface AddState {

@@ -121,6 +121,19 @@ describe("voltgate-addon", () => {
     await expect(validateAddon(dir)).rejects.toMatchObject({ code: "manifest-invalid" });
   });
 
+  it("meldet Fehler in devices[].replaces", async () => {
+    const dir = copyHello();
+    const path = join(dir, "voltgate-addon.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    const plug = manifest.devices.findIndex((def: { type: string }) => def.type === "hello-plug");
+    manifest.devices[plug].replaces[0].provides = ["battery@1"];
+    writeFileSync(path, JSON.stringify(manifest));
+    await expect(validateAddon(dir)).rejects.toMatchObject({
+      code: "manifest-invalid",
+      details: { field: `devices[${plug}].replaces[0].provides` },
+    });
+  });
+
   it("verlangt, dass engines.voltgate die API-Version des SDK enthält", async () => {
     const manifest = (range: string) => ({ engines: { voltgate: range } }) as AddonManifest;
     expect(() => assertEngines(manifest("^1.0.0-beta"), "1.0.0-beta.19")).not.toThrow();

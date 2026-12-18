@@ -33,7 +33,14 @@ export const DESCRIPTIONS = {
     "devices[].description": "Hinweis im Dialog, etwa was im Gerät vorher freizuschalten ist",
     "devices[].recommended": "Im Dialog als „empfohlen“ markiert",
     "devices[].provides":
-      "Capabilities, die das Gerät liefert (Core, eigene oder einer Abhängigkeit)",
+      "Capabilities, die ein Gerät dieses Typs höchstens liefert (Core, eigene oder einer Abhängigkeit); was die Verbindung wirklich kann, meldet der Test",
+    "devices[].replaces":
+      "Frühere Typen dieses Addons, die dieser Typ ersetzt; der Core schreibt ihre Verbindungen beim Installieren, beim Update und beim Start um (höchstens 10)",
+    "devices[].replaces[].type": "Früherer Typ; kein Typ dieses Manifests, nur einmal ersetzt",
+    "devices[].replaces[].provides":
+      "Was eine umgeschriebene Verbindung kann (Teilmenge von `provides`), bis ein neuer Test etwas anderes erkennt",
+    "devices[].replaces[].config":
+      "Werte, die beim Umschreiben die gespeicherte Config überschreiben; nur Felder des Typs, keine `secret`-Felder",
     "devices[].config": "Formular für die Gerätekonfiguration",
     "devices[].pollInterval":
       "Abfrageintervall in Sekunden (Hinweis für Alterung und `polledDevice`)",
@@ -124,10 +131,11 @@ export const DESCRIPTIONS = {
     "addon.http.request": "Anfrage an eine Route aus `routes`",
     "addon.stop": "Geordnet beenden, bevor der Worker endet",
     "addon.device.configure":
-      "Gerät anlegen bzw. neu anlegen und starten (auch nach einem Neustart)",
+      "Gerät anlegen bzw. neu anlegen und starten (auch nach einem Neustart); `provides` = was die Verbindung kann (`ctx.provides`)",
     "addon.device.remove": "Gerät stoppen und vergessen (gelöscht oder deaktiviert)",
     "addon.device.command": "Befehl ausführen; der Core wartet auf den gemeldeten Zustand",
-    "addon.device.test": "Konfiguration testen, ohne sie zu speichern",
+    "addon.device.test":
+      "Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann",
     "addon.discover.identify": "mDNS-Treffer prüfen (`null`: kein passendes Gerät)",
     "addon.discover.scan": "Selbst im Netz suchen",
     "addon.strategy.evaluate": "Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s",

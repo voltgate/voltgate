@@ -77,7 +77,16 @@ const asset = (
   ...{ capability: null, settings: {}, sort: 0, created: 0 },
 });
 const device = (id: string, provides: string[]): DeviceInfo => ({
-  ...{ id, addon: "simulator", type: "x", name: id, enabled: true, created: 0, provides },
+  ...{
+    id,
+    addon: "simulator",
+    type: "x",
+    name: id,
+    enabled: true,
+    created: 0,
+    provides,
+    model: null,
+  },
   status: { state: "ok", message: null },
 });
 const GRANT_ASSETS = [

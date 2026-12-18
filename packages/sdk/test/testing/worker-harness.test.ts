@@ -52,6 +52,39 @@ describe("createWorkerHarness", () => {
     expect(harness.problems).toEqual([]);
   });
 
+  it("übergibt provides an das Gerät und prüft Meldungen dagegen", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const plug = await harness.device("hello-plug", {}, "plug", { provides: ["switch@1"] });
+    expect(plug.values("switch@1")).toEqual({ on: false });
+    expect(plug.values("meter.power@1")).toEqual({});
+    expect((await harness.request("GET", "/plug/plug")).body).toEqual({ provides: ["switch@1"] });
+    const full = await harness.device("hello-plug");
+    expect(full.values("meter.power@1")).toEqual({ power: 0, energyImport: 0 });
+    await expect(
+      harness.device("hello-plug", {}, "x", { provides: ["battery@1"] }),
+    ).rejects.toMatchObject({ code: "provides-invalid" });
+    await expect(harness.device("hello-plug", {}, "y", { provides: [] })).rejects.toMatchObject({
+      code: "provides-invalid",
+    });
+    expect(harness.problems).toEqual([]);
+  });
+
+  it("meldet Testergebnisse außerhalb des Typs in problems", async () => {
+    harness = await createWorkerHarness(HELLO);
+    expect(await harness.test("hello-plug", { meter: true })).toMatchObject({
+      ok: true,
+      provides: ["switch@1", "meter.power@1"],
+      model: "Hello Plug",
+    });
+    expect(harness.problems).toEqual([]);
+    await harness.test("hello-plug", { answer: "foreign" });
+    expect(harness.problems).toEqual([expect.stringContaining("battery@1 is not in provides")]);
+    await harness.test("hello-plug", { answer: "long-model" });
+    expect(harness.problems[1]).toMatch(/test hello-plug: .*model/);
+    await harness.test("hello-plug", { switch: false });
+    expect(harness.problems[2]).toMatch(/provides of hello-plug is empty/);
+  });
+
   it("wertet Strategien mit Config-Defaults aus", async () => {
     harness = await createWorkerHarness(HELLO);
     const directives = await harness
@@ -90,6 +123,11 @@ describe("createWorkerHarness", () => {
     expect(await without.location()).toEqual({ lat: null, lon: null, timezone: "Europe/Vienna" });
     const ctx = createTestDeviceContext({ location, permissions: { location: "read" } });
     expect(await ctx.addon.location()).toEqual(location);
+  });
+
+  it("createTestDeviceContext setzt provides (Standard leer)", () => {
+    expect(createTestDeviceContext().provides).toEqual([]);
+    expect(createTestDeviceContext({ provides: ["switch@1"] }).provides).toEqual(["switch@1"]);
   });
 
   it("verweigert history.import ohne Berechtigung wie der Core", async () => {

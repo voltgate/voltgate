@@ -49,7 +49,7 @@ import {
   type ListFilter,
 } from "./list-model.js";
 import "./order-dialog.js";
-import { typeNameOf } from "./type-name.js";
+import { deviceLabelOf, searchTextOf } from "./type-name.js";
 import { currentSession } from "../../access.js";
 
 /** Ereignisse der Gruppen zu einer Verbindung */
@@ -252,7 +252,9 @@ export class DevicesPage extends LitElement {
     if (!house) return html`<p class="hint">${t("shell.loading")}</p>`;
     const all = groupAssets(this.assets, house.rooms, house.floors, this.devices);
     if (all.length === 0) return html`<p class="hint">${t("shell.devices.filter.none")}</p>`;
-    const groups = filterGroups(all, this.filter, (id) => this.typeName(id));
+    const groups = filterGroups(all, this.filter, (id) =>
+      searchTextOf(this.deviceOf(id), this.types),
+    );
     if (groups.length === 0) return html`<p class="hint">${t("shell.devices.filter.empty")}</p>`;
     return html`<voltgate-device-groups
       .groups=${groups}
@@ -274,11 +276,13 @@ export class DevicesPage extends LitElement {
     };
   }
 
+  /** Modell, sonst Typname der Verbindung */
   private typeName(deviceId: string): string {
-    return typeNameOf(
-      this.devices.find((device) => device.id === deviceId),
-      this.types,
-    );
+    return deviceLabelOf(this.deviceOf(deviceId), this.types);
+  }
+
+  private deviceOf(deviceId: string): DeviceInfo | undefined {
+    return this.devices.find((device) => device.id === deviceId);
   }
 
   /** Hauptwert eines Dienstes aus den Datenpunkten (z. B. Strompreis) */
@@ -310,7 +314,6 @@ export class DevicesPage extends LitElement {
         .rooms=${this.house.rooms}
         .floors=${this.house.floors}
         .circuits=${this.house.circuits}
-        .capabilities=${this.capabilities}
         @voltgate-assets-created=${this.assigned}
       ></voltgate-asset-form>
     </voltgate-dialog>`;

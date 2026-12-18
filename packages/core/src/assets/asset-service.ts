@@ -4,6 +4,7 @@
 import { grantable } from "@voltgate/sdk";
 import {
   assetCapability,
+  capabilityLoss,
   controlOwner,
   functionFits,
   hasSwitchOption,
@@ -14,6 +15,7 @@ import {
 import type { Asset, AssetBody, AssetsCreateBody, AssetUpdateBody } from "@voltgate/sdk/schema";
 import { transaction, type Database } from "../db/database.js";
 import type { DeviceManager, PreparedDevice } from "../devices/device-registry.js";
+import { DeviceError } from "../devices/errors.js";
 import type { HouseRepo } from "../house/house-repo.js";
 import type { CoreLogger } from "../logger.js";
 import { checkAsset, type AssetCheck } from "./asset-check.js";
@@ -107,6 +109,24 @@ export class AssetService {
       this.opts.logger.info("switching disabled", { asset: id });
     } else this.opts.logger.info("switching allowed", { asset: id });
     return this.get(id);
+  }
+
+  /**
+   * Vor dem Speichern neuer Capabilities einer Verbindung: passt eine Funktion nicht mehr, 409
+   * `capability-missing` ohne Änderung; sonst verlieren Verbraucher ohne ihre Schalt-Capability die
+   * Erlaubnis (wie `setSwitchable(false)`, solange die alten Capabilities gelten). Liefert sie.
+   */
+  applyProvides(device: string, before: readonly string[], after: readonly string[]): string[] {
+    const loss = capabilityLoss(this.repo.byDevice(device), before, after);
+    if (loss.invalid.length > 0) {
+      const message = `${loss.invalid.join(", ")} no longer fit ${device}`;
+      throw new DeviceError("capability-missing", message, { assets: loss.invalid.join(", ") });
+    }
+    for (const id of loss.revoke) {
+      this.setSwitchable(id, false);
+      this.opts.logger.warn("switching revoked", { asset: id, reason: "capability-lost" });
+    }
+    return loss.revoke;
   }
 
   /** Entfernt das Gerät; mit dem letzten Gerät auch die Verbindung */

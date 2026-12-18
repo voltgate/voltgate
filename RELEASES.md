@@ -1,5 +1,21 @@
 # Releases
 
+## 0.10.0 (18.12.2026)
+
+- Beim Verbindungstest erkennt voltgate, was ein Gerät kann, und zeigt das Modell in Liste und Detail. Im letzten Schritt von „Gerät hinzufügen“ steht oben z. B. „✓ Shelly Plus Plug S · 192.168.1.71 · Verbindung geprüft“ und darunter „Erkannt: schalten und messen“; wählbar sind nur Funktionen, die dazu passen. Bestehende Geräte verhalten sich unverändert, bis du ihre Verbindung neu testest
+- Ein neuer Test unter „Verbindung bearbeiten“ übernimmt, was das Gerät jetzt kann, samt Modell. Fällt das Schalten weg, fragt voltgate nach („Schalten fällt weg“) und nimmt die Erlaubnis zurück: Das Gerät misst dann nur, ohne dass ein Befehl gesendet wird. Passt ein Gerät nicht mehr zur Verbindung, etwa ein Speicher ohne Batterie, speichert voltgate nicht
+- Shelly, LG ESS und Tibber Pulse gibt es je als einen Gerätetyp, sobald du die Addons aktualisierst (Shelly, LG ESS und Tibber 2.0.0). Bestehende Geräte werden dabei übernommen und behalten Raum, Erlaubnis, Modus und Strategien. Tapo und go-e 1.1.0 erkennen beim Test, ob die Steckdose misst bzw. die Wallbox die Phasen umschalten kann
+
+### Für Addon-Autoren
+
+- `TestResult` hat optional `provides` (was das Gerät kann, Teilmenge der `provides` des Typs, nicht leer) und `model` (Klartext, höchstens 80 Zeichen). Ein Ergebnis außerhalb des Typs wird zu `ok: false` (`core.test.providesInvalid` bzw. `core.test.resultInvalid`). `devices[].provides` im Manifest bedeutet jetzt „kann höchstens“
+- `DeviceContext.provides`: was die Verbindung kann (gespeichert beim Anlegen); im Test die `provides` des Typs. Melde nur diese Capabilities
+- Worker-Harness: `device(type, config, id?, { provides })` und Prüfung der Testergebnisse in `problems`; `createTestDeviceContext({ provides })`
+- API: `DeviceInfo.model`, `DeviceCreateBody.provides`/`model` (422 `provides-invalid`), Backup mit `provides`/`model` je Verbindung
+- `PUT /api/v1/devices/:id` nimmt `provides` und `model` (nach einem neuen Test); passt die Funktion eines Geräts nicht mehr, antwortet der Core mit dem neuen Fehlercode 409 `capability-missing` (`details.assets`)
+- Manifest: `devices[].replaces` legt frühere Typen zu einem zusammen. Der Core schreibt deren Verbindungen beim Installieren, beim Update und beim Start auf den neuen Typ um (Config-Werte und `provides` aus dem Eintrag); Geräte, Erlaubnis, Modus und Strategie-Ziele bleiben. `voltgate-addon validate` prüft die Einträge. Siehe „Gerätetypen zusammenlegen“ in der Addon-Doku
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.42`
+
 ## 0.9.0 (18.12.2026)
 
 - Neu unter Haus › Standort: Adresse suchen und einen Treffer wählen. voltgate trägt Breite, Länge und die passende Zeitzone ein („Aus dem Standort vorgeschlagen“). Auf der Karte korrigierst du den Pin per Ziehen, Klick oder Pfeiltasten; „Koordinaten von Hand“ öffnet die Zahlenfelder. Breite und Länge speichern jetzt fünf Nachkommastellen (etwa 1 m), auch über „Aktuellen Standort verwenden“

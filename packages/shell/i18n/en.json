@@ -358,7 +358,6 @@
     },
     "form": {
       "verified": "Connection checked",
-      "can": "Can: {list}",
       "name": "Name",
       "room": "Room",
       "chooseRoom": "Choose a room …",
@@ -389,6 +388,24 @@
       "label": "Favorite",
       "column": "Favorite",
       "toggle": "Favorite: {name}"
+    },
+    "detectedLine": "Detected: {list}",
+    "ability": {
+      "switch": "switch",
+      "meter": "measure",
+      "charger": "charge",
+      "phases": "switch phases",
+      "battery": "storage",
+      "batteryControl": "control storage",
+      "tariff": "electricity price",
+      "forecast": "PV forecast",
+      "weather": "weather"
+    },
+    "loss": {
+      "title": "Switching goes away",
+      "text": "The test only detected “{detected}”. Afterwards missing: {lost}. {assets} will then only measure; permission to switch is withdrawn.",
+      "confirm": "Save anyway",
+      "invalid": "{assets} no longer fits what the test detected. Change the function first."
     }
   },
   "discovery": {

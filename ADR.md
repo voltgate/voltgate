@@ -194,10 +194,12 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Datenpunkte tragen Typ, Einheit, Zeitstempel und Qualität (`good`, `stale`, `error`). Befehl und Zustand sind getrennt; ein Befehl gilt erst als bestätigt, wenn das Gerät den neuen Zustand meldet.
 - Addons dürfen eigene Capabilities unter ihrem Namensraum hinzufügen (`<addon-id>.<name>@<n>`).
 - `weather@1` (ergänzt am 2026-12-18): Wetter am Standort mit `temperature`, `cloudCover`, `isDay` und einer herstellerneutralen Liste von Wetterlagen (`condition` aus `WEATHER_CONDITIONS`). Die Quelle steht in den Daten (`source`, `sourceUrl`, beide optional), damit Views Quellenangaben wie nach CC BY 4.0 erfüllen, ohne den Anbieter zu kennen. Ein unbekannter Code der Quelle lässt `condition` weg. `weather@1` gilt für die ganze Anlage (`SITE_WIDE_CAPABILITIES`); daraus entsteht ein Dienst-Gerät.
+- Erkennung beim Test (ergänzt am 2026-12-18, Plan T5): `devices[].provides` im Manifest nennt, was ein Gerät des Typs **höchstens** kann. Was eine Verbindung wirklich kann, meldet der Verbindungstest (`TestResult.provides`, Teilmenge des Typs, nicht leer; dazu `model`, höchstens 80 Zeichen). Der Core prüft das Ergebnis gegen das Manifest, speichert die Liste je Verbindung und übergibt die wirksamen Capabilities (gespeichert ∩ Typ, ohne Erkennung die des Typs) dem Worker bei `device.configure` (`ctx.provides`). Eine Meldung zur Laufzeit ändert sie nicht.
 
 **Konsequenzen:**
 
 - Eine inkompatible Änderung an einer Capability ist eine neue Version (`@2`), nicht eine Änderung von `@1`.
+- Was voltgate an einer Verbindung schaltet oder misst, ändert sich nur durch eine Aktion des Admins (Anlegen oder neuer Test unter „Verbindung bearbeiten“), nie durch das Gerät selbst. Nimmt ein Addon-Update eine Capability aus dem Typ, entfällt sie auch an gespeicherten Verbindungen.
 - Referenz: `docs/capabilities.md`.
 
 ---
@@ -234,6 +236,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Die Discovery sucht auch nach den mDNS-Typen aus dem Katalog-Cache und aus inaktiven Addons und macht daraus Vorschläge (`install` bzw. `enable`).
 - Neue Berechtigungen (ergänzt am 2026-12-18): `manifest.permissions` im Auszug ist geschlossen und enthält nur die Felder von Core 0.8.0 (`network`, `history`, `upload`), weil ältere Cores sonst den ganzen Katalog als `catalog-invalid` abweisen. Jede neuere Berechtigung, ab `location`, steht unter `manifest.extraPermissions` (offenes Objekt). `catalogExcerpt` teilt auf, `permissionsOf` (`@voltgate/sdk/internal`) führt für Dialog, Plan und Bestätigung zusammen.
 - Angaben zum Release (ergänzt am 2026-12-18): Der Eintrag bekommt optional `added` (Tag der Aufnahme), jedes Release optional `published` (Tag) und `notes` (Klartext, höchstens 4000 Zeichen). `voltgate-addon pack` und `release` lesen beide aus dem Abschnitt der Version in `RELEASES.md` (`releaseNotes`/`releaseDate` in `@voltgate/sdk/internal`); `added` schreibt nur `release` beim ersten Eintrag, ein vorhandenes bleibt. Der Core zeigt ein Addon als „neu“, solange `added` höchstens 30 Tage vor dem früheren von `generated` und der aktuellen Zeit liegt, und gibt `notes` als `AddonInfo.updateNotes` zum Update weiter. „Neu im Katalog“ bleibt so getrennt von „neue Version“.
+- Erkennung und Zusammenlegen (ergänzt am 2026-12-18, Plan T5): `devices[].provides` im Auszug bedeutet „kann höchstens“, wie im Manifest (→ ADR-009); der Marketplace zeigt es so. `devices[].replaces` steht nicht im Auszug, weil nur der Core beim Installieren damit arbeitet; das Index-Schema bleibt unverändert.
 
 **Konsequenzen:**
 
@@ -261,7 +264,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-013: Anlagenmodell aus Geräten abgeleitet, konfiguriert nur über die UI
 
-**Status:** Akzeptiert (Plan E6, neu gefasst am 2026-12-18 mit Teilplan T2 „Haus und Geräte“)
+**Status:** Akzeptiert (Plan E6, neu gefasst am 2026-12-18 mit Teilplan T2 „Haus und Geräte“, ergänzt mit Teilplan T5)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -270,10 +273,13 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Etagen, Räume, Stromkreise (Elternkreis, Grenzen, optional ein Messpunkt als Zähler) und die Netzgrenzen gehören zum Haus.
 - Der Anlagenbaum mit den Knotentypen `grid` (Wurzel), `producer`, `storage`, `consumer`, `measurement` und `circuit` wird aus Geräten, Stromkreisen und Netzgrenzen abgeleitet und ist nur lesbar. Knoten-IDs sind die IDs der Geräte bzw. Stromkreise (ein Namensraum); ohne Netz-Gerät heißt die Wurzel `grid`.
 - Konfiguriert wird nur über die UI, gespeichert in SQLite, mit Export und Import als Datei. Eine YAML-Datei gibt es nicht.
+- Eine Verbindung trägt die beim Test erkannten Capabilities und das Modell (ergänzt am 2026-12-18, Plan T5; Spalten `devices.provides` und `devices.model`, `NULL` = unbekannt). Baum, Belegung, Funktionen, „Schalten erlauben“, Freigaben, Datenpunkte, Befehle und Dienst-Geräte nutzen nur die wirksamen Capabilities der Verbindung (→ ADR-009). Das Modell ist Inhalt vom Gerät und wird nur als Text angezeigt.
+- Typ wechseln nur über `replaces` (ergänzt am 2026-12-18, Plan T5): Der Typ einer Verbindung ändert sich nur, wenn ein Typ desselben Addons ihn in `devices[].replaces` ersetzt. Der Core schreibt dann beim Installieren oder Update (vor dem Start des Workers) und bei jedem Start alle Verbindungen des alten Typs in einer Transaktion um: neuer Typ, gespeicherte Config mit den Werten des Eintrags, `provides` des Eintrags. Kennung, Geräte, Erlaubnis, Modus, Freigaben und Strategie-Ziele bleiben. Ein ersetzter Typ lässt sich nicht mehr anlegen; einen Wechsel des Typs über die API gibt es nicht.
 
 **Konsequenzen:**
 
 - Energiefluss und Regelung lesen denselben abgeleiteten Baum; Circuit-Grenzen gelten entlang des Pfads.
+- Ein Gerätetyp kann eine Produktfamilie abdecken (z. B. Shelly-Steckdosen, -Relais und -Zähler); Geräteliste und Detail zeigen das Modell statt des Typnamens.
 - Eine gemeinsame Prioritätsliste für alle Verbraucher.
 - Ein Gerät mit mehreren Funktionen (z. B. LG ESS mit PV und Speicher) sind zwei Geräte an einer Verbindung.
 - Bestehende Bäume wandelt die Migration 007 um (→ ADR-019); `PUT /api/v1/site` entfällt.
@@ -302,7 +308,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-015: Sicherheitsverhalten der Regelung
 
-**Status:** Akzeptiert (Plan E18)
+**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18)
 **Datum:** 2026-12-13
 
 **Kontext:**
@@ -314,6 +320,7 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 - Handschaltung am Gerät: Standard „Modus mit Ablauf“ (bis zum Gegenzustand oder zur eingestellten Zeit, Standard Mitternacht); wählbar „bleibt“ (Standard für Wallboxen) und „ignorieren“.
 - Nach einem Neustart schaltet die Regelung erst nach 2 vollständigen Zyklen. Gegenläufige Befehle werden 2 s unterdrückt.
 - „Schalten erlauben“ (ergänzt am 2026-12-18): Die Erlaubnis gibt es nur für Verbraucher, deren Verbindung `switch@1` oder `charger@1` hat; voltgate schaltet sie nur mit Erlaubnis. Ohne Erlaubnis misst die Regelung nur (Verbraucher mit `meter.power@1`, Art `meter`) und verwirft Vorgaben von Strategien; Modus und steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`) über die API werden mit 409 `switching-not-allowed` abgewiesen, auch für API-Tokens. Neue Verbraucher starten ohne Erlaubnis, die Migration gibt sie denen, die bisher geschaltet wurden. Wer die Erlaubnis wegnimmt, setzt den Modus auf „Aus“ und beendet die Handschaltung, ohne dass ein Befehl gesendet wird. Speicher dürfen immer geschaltet werden (Batteriemodus der Strategien, Rückkehr auf `normal`); ihre Erlaubnis lässt sich nicht abschalten, damit kein Speicher in einem Modus wie `charge` stehen bleibt.
+- Weniger Capabilities nach einem neuen Test (ergänzt am 2026-12-18, Plan T5): Verliert ein Verbraucher mit Erlaubnis unter „Verbindung bearbeiten“ seine Schalt-Capability (`switch@1` bzw. `charger@1`) oder wechselt sie (Wallbox ohne `charger@1`, aber mit `switch@1`), entzieht der Core die Erlaubnis wie beim Abschalten von Hand: Modus „Aus“, Handschaltung beendet, kein Befehl. Passt die Funktion eines Geräts nicht mehr zu den neuen Capabilities (z. B. Speicher ohne `battery@1`), lehnt der Core mit 409 `capability-missing` ab und ändert nichts; Dienst-Geräte zählen nie dazu. Reihenfolge: Eingaben prüfen, Funktionen prüfen, Erlaubnis entziehen, Verbindung speichern; scheitert das Speichern, bleibt der sichere Zustand. Die Shell warnt vorher („Schalten fällt weg“). Mehr Capabilities ändern an den Geräten nichts.
 
 **Konsequenzen:**
 

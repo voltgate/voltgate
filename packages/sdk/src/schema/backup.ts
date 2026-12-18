@@ -1,6 +1,7 @@
 // Backup der Konfiguration (versioniertes JSON) und Ergebnis eines Imports
 import Type, { type Static } from "typebox";
 import { Login, Scope, UserName, UserRole } from "./api/auth.js";
+import { DetectedProvides, DeviceModel } from "./api/devices.js";
 import { Asset } from "./asset.js";
 import { Circuit, Floor, GridLimits, Room } from "./house.js";
 import { SiteNode } from "./site.js";
@@ -31,6 +32,9 @@ export const BackupDevice = Type.Object({
   config: Values,
   enabled: Type.Boolean(),
   created: Type.Number(),
+  /** Beim Test erkannte Capabilities; fehlt = unbekannt */
+  provides: Type.Optional(DetectedProvides),
+  model: Type.Optional(DeviceModel),
 });
 export type BackupDevice = Static<typeof BackupDevice>;
 

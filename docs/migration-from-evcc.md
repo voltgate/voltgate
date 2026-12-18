@@ -9,7 +9,7 @@ die Regelung. Ein Rückweg zu evcc ist bis zum Schluss möglich.
 
 1. **voltgate installieren und einrichten.** Ist Port 80 belegt (evcc-addons), läuft voltgate automatisch
    auf Port 8080. Haus und Geräte einrichten, der Probelauf (`dryRun=true`) ist Standard.
-2. **Zähler für den Schattenbetrieb:** `tibber-pulse-local` statt `tibber-pulse-cloud` verwenden.
+2. **Zähler für den Schattenbetrieb:** Tibber Pulse (`tibber-pulse`) über die Bridge statt über die Cloud verwenden.
 3. **Mindestens 7 Tage beobachten** und das Entscheidungs-Log von voltgate mit evcc vergleichen.
    Abweichungen begründen oder beheben.
 4. **Optional die Historie importieren** mit dem Addon `evcc-import`.
@@ -64,8 +64,9 @@ Danach in voltgate:
 ## 2. Zähler für den Schattenbetrieb
 
 Die Tibber-Pulse-Cloud erlaubt je Token nur eine begrenzte Zahl gleichzeitiger Verbindungen, und
-evcc ist bereits verbunden. Für den Schattenbetrieb darum den Gerätetyp `tibber-pulse-local`
-verwenden: Er liest die Pulse-Bridge direkt im lokalen Netz. Nach der Umstellung kann er bleiben.
+evcc ist bereits verbunden. Für den Schattenbetrieb darum beim Gerätetyp „Tibber Pulse“
+(`tibber-pulse`) unter „Verbindung“ die Bridge wählen: Sie liest die Pulse-Bridge direkt im lokalen
+Netz. Nach der Umstellung kann sie bleiben.
 
 ## 3. Mindestens 7 Tage beobachten
 

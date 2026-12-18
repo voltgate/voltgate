@@ -14,7 +14,10 @@
     "host": "Host",
     "interval": "Abfrageintervall",
     "tags": "Schlagwörter",
-    "meter": "Zähler"
+    "meter": "Zähler",
+    "switch": "Kann schalten",
+    "measure": "Kann messen",
+    "answer": "Testantwort"
   },
   "mode": {
     "normal": "Normal",
@@ -24,7 +27,8 @@
     "host": "IP-Adresse oder Hostname im lokalen Netz"
   },
   "type": {
-    "hello-switch": "Hallo-Schalter"
+    "hello-switch": "Hallo-Schalter",
+    "hello-plug": "Hallo-Steckdose"
   },
   "card": {
     "title": "Hallo-Karte"
@@ -48,5 +52,13 @@
     "normal": "Normal",
     "hold": "Halten",
     "charge": "Laden"
+  },
+  "answer": {
+    "normal": "Normal",
+    "foreign": "Fremde Capability",
+    "long-model": "Zu langes Modell"
+  },
+  "test": {
+    "ok": "Hallo-Steckdose erreicht"
   }
 }

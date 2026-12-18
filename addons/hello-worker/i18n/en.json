@@ -14,7 +14,10 @@
     "host": "Host",
     "interval": "Poll interval",
     "tags": "Tags",
-    "meter": "Meter"
+    "meter": "Meter",
+    "switch": "Can switch",
+    "measure": "Can measure",
+    "answer": "Test answer"
   },
   "mode": {
     "normal": "Normal",
@@ -24,7 +27,8 @@
     "host": "IP address or host name in the local network"
   },
   "type": {
-    "hello-switch": "Hello switch"
+    "hello-switch": "Hello switch",
+    "hello-plug": "Hello plug"
   },
   "card": {
     "title": "Hello card"
@@ -48,5 +52,13 @@
     "normal": "Normal",
     "hold": "Hold",
     "charge": "Charge"
+  },
+  "answer": {
+    "normal": "Normal",
+    "foreign": "Foreign capability",
+    "long-model": "Model too long"
+  },
+  "test": {
+    "ok": "Hello plug reached"
   }
 }

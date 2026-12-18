@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.39"
+    "version": "1.0.0-beta.42"
   },
   "components": {
     "securitySchemes": {
@@ -17881,6 +17881,7 @@
                           "enabled",
                           "created",
                           "provides",
+                          "model",
                           "status"
                         ],
                         "properties": {
@@ -17911,6 +17912,19 @@
                               "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
                               "maxLength": 80
                             }
+                          },
+                          "model": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "description": "Model as reported by the device, plain text"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "status": {
                             "type": "object",
@@ -18194,6 +18208,23 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "provides": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                      "maxLength": 80
+                    },
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "description": "Capabilities detected by the connection test (subset of the type's provides)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Model as reported by the device, plain text"
                   }
                 },
                 "additionalProperties": false
@@ -18225,6 +18256,7 @@
                     "enabled",
                     "created",
                     "provides",
+                    "model",
                     "status"
                   ],
                   "properties": {
@@ -18255,6 +18287,19 @@
                         "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
                         "maxLength": 80
                       }
+                    },
+                    "model": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "description": "Model as reported by the device, plain text"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "status": {
                       "type": "object",
@@ -18547,6 +18592,7 @@
                         "enabled",
                         "created",
                         "provides",
+                        "model",
                         "status"
                       ],
                       "properties": {
@@ -18577,6 +18623,19 @@
                             "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
                             "maxLength": 80
                           }
+                        },
+                        "model": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "description": "Model as reported by the device, plain text"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "object",
@@ -18938,6 +18997,7 @@
         "tags": [
           "devices"
         ],
+        "description": "Change a connection; provides/model only after a successful new test",
         "requestBody": {
           "required": true,
           "content": {
@@ -18956,6 +19016,23 @@
                   "config": {
                     "type": "object",
                     "additionalProperties": {}
+                  },
+                  "provides": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                      "maxLength": 80
+                    },
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "description": "Capabilities detected by the connection test (subset of the type's provides)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Model as reported by the device, plain text"
                   }
                 },
                 "additionalProperties": false
@@ -18998,6 +19075,7 @@
                     "enabled",
                     "created",
                     "provides",
+                    "model",
                     "status"
                   ],
                   "properties": {
@@ -19028,6 +19106,19 @@
                         "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
                         "maxLength": 80
                       }
+                    },
+                    "model": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "description": "Model as reported by the device, plain text"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "status": {
                       "type": "object",
@@ -20961,6 +21052,23 @@
                     "details": {
                       "type": "object",
                       "additionalProperties": {}
+                    },
+                    "provides": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                        "maxLength": 80
+                      },
+                      "maxItems": 20,
+                      "uniqueItems": true,
+                      "description": "Capabilities detected by the connection test (subset of the type's provides)"
+                    },
+                    "model": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "description": "Model as reported by the device, plain text"
                     }
                   }
                 }
@@ -22039,6 +22147,23 @@
                           },
                           "enabled": {
                             "type": "boolean"
+                          },
+                          "provides": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                              "maxLength": 80
+                            },
+                            "maxItems": 20,
+                            "uniqueItems": true,
+                            "description": "Capabilities detected by the connection test (subset of the type's provides)"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "description": "Model as reported by the device, plain text"
                           }
                         },
                         "additionalProperties": false
@@ -41147,6 +41272,23 @@
                           },
                           "created": {
                             "type": "number"
+                          },
+                          "provides": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                              "maxLength": 80
+                            },
+                            "maxItems": 20,
+                            "uniqueItems": true,
+                            "description": "Capabilities detected by the connection test (subset of the type's provides)"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "description": "Model as reported by the device, plain text"
                           }
                         }
                       },
@@ -41961,6 +42103,23 @@
                         },
                         "created": {
                           "type": "number"
+                        },
+                        "provides": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,2}$",
+                            "maxLength": 80
+                          },
+                          "maxItems": 20,
+                          "uniqueItems": true,
+                          "description": "Capabilities detected by the connection test (subset of the type's provides)"
+                        },
+                        "model": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "description": "Model as reported by the device, plain text"
                         }
                       }
                     },

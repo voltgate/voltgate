@@ -121,7 +121,7 @@ class AddonRuntime {
     if (method === "device.configure") return (await devices.configure(p), {});
     if (method === "device.remove") return (await devices.remove(p.id), {});
     if (method === "device.command") return (await devices.command(p), {});
-    if (method === "device.test") return devices.test(p.type, p.config);
+    if (method === "device.test") return devices.test(p.type, p.config, p.provides);
     throw new RpcError("unknown-method", `Unknown method ${method}`);
   }
 

@@ -47,7 +47,7 @@ import { FavoritesController } from "./favorites.js";
 import { DatapointCache } from "./device-view.js";
 import "./now-card.js";
 import "./order-dialog.js";
-import { typeNameOf } from "./type-name.js";
+import { deviceLabelOf } from "./type-name.js";
 
 const NS = "shell.devices.detail";
 const LEFT: CardKind[] = ["now", "control", "strategies"];
@@ -186,7 +186,7 @@ export class DevicePage extends LitElement {
   private renderHeader(asset: Asset, house: HouseInfo) {
     const device = this.deviceOf(asset);
     const room = house.rooms.find((each) => each.id === asset.room);
-    const subtitle = subtitleOf(room, house.floors, typeNameOf(device, this.types), t);
+    const subtitle = subtitleOf(room, house.floors, deviceLabelOf(device, this.types), t);
     const extra = html`${this.renderPill(asset)}${this.renderFavorite(asset)}`;
     return this.renderBackHeader(asset.name, subtitle, extra);
   }

@@ -37,6 +37,7 @@ export interface AddonManagerParts {
 
 export class AddonManager {
   private readonly removeChecks: ((id: string) => void)[] = [];
+  private readonly installHooks: ((addon: InstalledAddon) => void)[] = [];
   private readonly changeListeners: (() => void)[] = [];
   private updateLookup: (addon: InstalledAddon) => AddonUpdate | null = () => null;
 
@@ -45,6 +46,11 @@ export class AddonManager {
   /** Prüfung vor dem Löschen (z. B. „hat noch Geräte“); wirft, um das Löschen zu verhindern */
   addRemoveCheck(check: (id: string) => void): void {
     this.removeChecks.push(check);
+  }
+
+  /** Nach dem Speichern einer Installation, bevor der Worker startet (z. B. Typ-Migration) */
+  addInstallHook(hook: (addon: InstalledAddon) => void): void {
+    this.installHooks.push(hook);
   }
 
   /** Nach jeder Änderung (Installation, Aktivierung, Entfernen, Statuswechsel) */
@@ -125,6 +131,7 @@ export class AddonManager {
   async install(pkg: AddonPackage, options: InstallOptions) {
     assertEngine(pkg.manifest);
     const { addon, previousVersion } = await this.parts.store.install(pkg, options);
+    this.runInstallHooks(addon);
     await this.changed(addon);
     const { id, version } = addon.manifest;
     this.parts.logger.info("addon installed", {
@@ -219,6 +226,20 @@ export class AddonManager {
           permissions,
         },
       );
+    }
+  }
+
+  /** Fehler eines Hooks brechen die Installation nicht ab; der nächste Start versucht es erneut */
+  private runInstallHooks(addon: InstalledAddon): void {
+    for (const hook of this.installHooks) {
+      try {
+        hook(addon);
+      } catch (err) {
+        this.parts.logger.error("device type migration failed", {
+          addon: addon.manifest.id,
+          error: errorMessage(err),
+        });
+      }
     }
   }
 

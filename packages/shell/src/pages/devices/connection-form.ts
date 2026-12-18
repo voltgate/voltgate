@@ -1,8 +1,12 @@
 // Schritt 2 von „Gerät hinzufügen“ und „Verbindung bearbeiten“: Name der Verbindung, Formular des
 // Gerätetyps (`voltgate-form`) und „Verbindung testen“. Beim Anlegen testet „Weiter“ die Werte und
 // meldet erst nach einem erfolgreichen Test `voltgate-connected` mit dem Entwurf (`Draft`); beim
-// Bearbeiten speichert „Speichern“ über `PUT /api/v1/devices/:id` und meldet `voltgate-saved`.
+// Bearbeiten speichert „Speichern“ über `PUT /api/v1/devices/:id` und meldet `voltgate-saved`; nach
+// einem erfolgreichen neuen Test mit den erkannten Capabilities. Fällt dabei das Schalten weg, fragt
+// es vorher nach („Schalten fällt weg“); passt eine Funktion nicht mehr, speichert es nicht.
+import { capabilityLoss, type CapabilityLoss } from "@voltgate/sdk/internal";
 import type {
+  Asset,
   DeviceConfig,
   DeviceInfo,
   DeviceTestResult,
@@ -13,9 +17,11 @@ import type { DeviceOption, FormErrors, FormValue, VoltgateForm } from "@voltgat
 import { css, html, LitElement, nothing } from "lit";
 import { api, ApiError } from "../../api.js";
 import { errorText } from "../../errors.js";
-import { StoreController, t } from "../../store.js";
+import type { ConfirmDialog } from "../../confirm-dialog.js";
+import "../../confirm-dialog.js";
+import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
-import { nextAction, type Draft } from "./add-model.js";
+import { abilityList, detectedOf, draftOf, nextAction } from "./add-model.js";
 
 const translate = (key: string, params?: Record<string, string | number>) => t(key, params);
 
@@ -23,6 +29,7 @@ export class ConnectionForm extends LitElement {
   static override properties = {
     type: { attribute: false },
     device: { attribute: false },
+    assets: { attribute: false },
     name: { attribute: false },
     values: { attribute: false },
     result: { attribute: false },
@@ -51,6 +58,8 @@ export class ConnectionForm extends LitElement {
   declare type: DeviceTypeInfo;
   /** Gesetzt beim Bearbeiten, sonst entsteht ein Entwurf für Schritt 3 */
   declare device: DeviceInfo | undefined;
+  /** Geräte der Verbindung (beim Bearbeiten, für die Warnung vor weniger Capabilities) */
+  declare assets: Asset[];
   declare name: string;
   declare values: Record<string, unknown>;
   /** Ergebnis des letzten Tests der aktuellen Werte */
@@ -66,7 +75,7 @@ export class ConnectionForm extends LitElement {
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { device: undefined, name: "", values: {}, result: undefined });
+    Object.assign(this, { device: undefined, assets: [], name: "", values: {}, result: undefined });
     Object.assign(this, { host: undefined, deviceOptions: [], schema: undefined, errors: {} });
     Object.assign(this, { busy: false, error: "" });
   }
@@ -89,6 +98,7 @@ export class ConnectionForm extends LitElement {
       ${this.renderType()} ${this.renderName()}
       ${this.schema ? this.renderForm(this.schema) : nothing} ${this.renderResult()}
       ${this.renderActions()}
+      <voltgate-confirm-dialog></voltgate-confirm-dialog>
     </form>`;
   }
 
@@ -185,18 +195,51 @@ export class ConnectionForm extends LitElement {
     const result = this.result;
     if (!config || !result?.ok) return;
     const body = { addon: this.type.addon, type: this.type.type, name: this.name.trim(), config };
-    const draft: Draft = { body, provides: this.type.provides, result, host: this.host };
-    this.emit("voltgate-connected", draft);
+    this.emit("voltgate-connected", draftOf(body, this.type, result, this.host));
   }
 
-  private save(device: DeviceInfo): Promise<void> {
+  /** Mit erkannten Capabilities nur nach erfolgreichem Test und, falls nötig, nach Rückfrage */
+  private async save(device: DeviceInfo): Promise<void> {
     const config = this.formValues();
-    if (!config) return Promise.resolve();
-    return this.run(async () => {
-      const body = { name: this.name.trim(), config };
+    if (!config) return;
+    const detected = detectedOf(this.result);
+    if (detected.provides && !(await this.acceptLoss(device, detected.provides))) return;
+    await this.run(async () => {
+      const body = { name: this.name.trim(), config, ...detected };
       const saved = await api<DeviceInfo>(`/api/v1/devices/${device.id}`, { method: "PUT", body });
       this.emit("voltgate-saved", saved);
     });
+  }
+
+  /** Funktion passt nicht mehr: Fehlerzeile; Schalten fällt weg: Rückfrage */
+  private async acceptLoss(device: DeviceInfo, provides: string[]): Promise<boolean> {
+    const loss = capabilityLoss(this.assets, device.provides, provides);
+    if (loss.invalid.length > 0) {
+      this.error = t("shell.devices.loss.invalid", { assets: this.assetNames(loss.invalid) });
+      return false;
+    }
+    if (loss.revoke.length === 0) return true;
+    const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
+    if (!dialog) throw new Error("confirm dialog not rendered");
+    return dialog.ask({
+      heading: t("shell.devices.loss.title"),
+      body: this.lossText(device.provides, provides, loss),
+      confirm: t("shell.devices.loss.confirm"),
+    });
+  }
+
+  private lossText(before: readonly string[], after: string[], loss: CapabilityLoss): string {
+    const words = (list: readonly string[]) => abilityList(list, t, store.i18n.locale);
+    return t("shell.devices.loss.text", {
+      detected: words(after),
+      lost: words(before.filter((capability) => !after.includes(capability))),
+      assets: this.assetNames(loss.revoke),
+    });
+  }
+
+  private assetNames(ids: readonly string[]): string {
+    const names = ids.map((id) => this.assets.find((asset) => asset.id === id)?.name ?? id);
+    return new Intl.ListFormat(store.i18n.locale, { type: "conjunction" }).format(names);
   }
 
   private readonly leave = () => this.emit("voltgate-back", undefined);

@@ -14,6 +14,8 @@ export interface ConfigureRequest {
   id: string;
   type: string;
   config: SettingValues;
+  /** Wirksame Capabilities der Verbindung */
+  provides: readonly string[];
 }
 
 export interface CommandRequest {
@@ -38,9 +40,10 @@ export class DeviceHost {
   ) {}
 
   /** Ersetzt eine laufende Instanz (neue Config) und startet sie */
-  async configure({ id, type, config }: ConfigureRequest): Promise<void> {
+  async configure({ id, type, config, provides }: ConfigureRequest): Promise<void> {
     await this.remove(id);
-    const handle = await this.typeOf(type).create(this.contextOf(id, type), config as never);
+    const ctx = this.contextOf(id, type, provides);
+    const handle = await this.typeOf(type).create(ctx, config as never);
     this.running.set(id, { type, handle });
     await handle.start?.();
   }
@@ -60,8 +63,12 @@ export class DeviceHost {
   }
 
   /** Testet mit einer eigenen Instanz, die nicht gestartet wird und nichts meldet */
-  async test(type: string, config: SettingValues): Promise<TestResult> {
-    const ctx = { ...this.contextOf("test", type), publish: () => {}, status: () => {} };
+  async test(
+    type: string,
+    config: SettingValues,
+    provides: readonly string[],
+  ): Promise<TestResult> {
+    const ctx = { ...this.contextOf("test", type, provides), publish: () => {}, status: () => {} };
     const handle = await this.typeOf(type).create(ctx, config as never);
     try {
       return handle.test ? await handle.test() : { ok: true, message: { key: "core.test.ok" } };
@@ -85,11 +92,13 @@ export class DeviceHost {
     return deviceType;
   }
 
-  private contextOf(id: string, type: string): DeviceContext {
+  private contextOf(id: string, type: string, provides: readonly string[]): DeviceContext {
     const { channel, addon } = this;
     return {
       id,
       type,
+      // Ältere Cores senden kein `provides`
+      provides: [...(provides ?? [])],
       logger: addon.logger.child({ device: id }),
       clock: addon.clock,
       addon,

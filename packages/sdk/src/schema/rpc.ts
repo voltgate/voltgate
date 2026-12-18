@@ -189,7 +189,8 @@ export const RPC_METHODS = {
     "device.configure": {
       params: DeviceConfigure,
       result: Empty,
-      description: "Create or recreate a device and start it (also after a restart)",
+      description:
+        "Create or recreate a device and start it (also after a restart); provides = what the connection can do",
     },
     "device.remove": {
       params: Type.Object({ id: DeviceId }),
@@ -207,9 +208,14 @@ export const RPC_METHODS = {
       description: "Execute a command; the core waits for the reported state",
     },
     "device.test": {
-      params: Type.Object({ type: Type.String(), config: SettingValues }),
+      params: Type.Object({
+        type: Type.String(),
+        config: SettingValues,
+        provides: Type.Array(CapabilityId),
+      }),
       result: DeviceTestResult,
-      description: "Test a config without saving it",
+      description:
+        "Test a config without saving it; provides = those of the type, the result names what the device can do",
     },
     "discover.identify": {
       params: MdnsService,

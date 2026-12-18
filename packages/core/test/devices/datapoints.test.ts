@@ -61,6 +61,21 @@ describe("Datenpunkte", () => {
     expect(logs.some((l) => l.includes("capability not provided"))).toBe(true);
   });
 
+  it("verwirft Werte einer Capability, die die Verbindung nicht hat", () => {
+    const { store, logs, clock } = setup();
+    store.track({ ...DEVICE, id: "truhe", provides: ["switch@1"] }, false);
+    const ts = clock.now();
+    store.publish("sim", {
+      device: "truhe",
+      capability: "meter.power@1",
+      values: { power: 5 },
+      ts,
+    });
+    store.publish("sim", { device: "truhe", capability: "switch@1", values: { on: true }, ts });
+    expect(store.entries({ device: "truhe" }).map((e) => e.capability)).toEqual(["switch@1"]);
+    expect(logs.some((l) => l.includes("truhe"))).toBe(true);
+  });
+
   it("altert good → stale nach staleAfter, loggt einmal und meldet den Wechsel", () => {
     const { store, clock, logs, changes } = setup();
     store.start();

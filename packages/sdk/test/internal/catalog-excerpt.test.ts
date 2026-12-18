@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import type { TSchema } from "typebox";
 import { describe, expect, it } from "vitest";
 import { catalogExcerpt } from "../../src/internal/catalog-excerpt.js";
 import { schemaIssues } from "../../src/internal/validate.js";
@@ -98,5 +100,25 @@ describe("catalogExcerpt", () => {
     expect(catalogExcerpt(pack, {}).manifest.texts).toEqual({
       en: { name: "goe", description: "" },
     });
+  });
+});
+
+describe("catalogExcerpt mit replaces", () => {
+  it("übernimmt replaces nicht; der Index besteht das Schema von Core 0.8.0", () => {
+    const schema = JSON.parse(
+      readFileSync(new URL("../fixtures/catalog-index-0.8.0.schema.json", import.meta.url), "utf8"),
+    ) as TSchema;
+    const [charger, meter] = MANIFEST.devices ?? [];
+    const replaces = [{ type: "goe-old", provides: ["meter.power@1"] }];
+    const withReplaces = { ...MANIFEST, devices: [{ ...charger, replaces }, meter] };
+    const { manifest } = catalogExcerpt(withReplaces, FILES);
+    expect(JSON.stringify(manifest)).not.toContain("replaces");
+    const release = { version: "1.0.0", url: "https://x.test/goe.zip", sha256: "a".repeat(64) };
+    const entry = { id: "goe", tier: "official", homepage: "https://x.test", license: "MIT" };
+    const index = {
+      generated: "2026-12-18T00:00:00Z",
+      entries: [{ ...entry, channels: { stable: { ...release, manifest } } }],
+    };
+    expect(schemaIssues(schema, index)).toEqual([]);
   });
 });

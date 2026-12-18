@@ -1,6 +1,6 @@
 # Capabilities
 
-Eine Capability ist ein versionierter Vertrag zwischen einem Geräte-Addon und dem Rest von voltgate. Sie besteht aus Datenpunkten, die das Gerät meldet, und aus Befehlen, die voltgate an das Gerät schickt. Ein Gerätetyp nennt seine Capabilities in `devices[].provides` von `voltgate-addon.json`.
+Eine Capability ist ein versionierter Vertrag zwischen einem Geräte-Addon und dem Rest von voltgate. Sie besteht aus Datenpunkten, die das Gerät meldet, und aus Befehlen, die voltgate an das Gerät schickt. Ein Gerätetyp nennt in `devices[].provides` von `voltgate-addon.json`, welche Capabilities ein Gerät dieses Typs höchstens hat. Was eine Verbindung wirklich kann, erkennt der Verbindungstest (`TestResult.provides`); der Core speichert das je Verbindung und übergibt es dem Gerät als `ctx.provides`.
 
 Die Definitionen stehen in `packages/sdk/src/schema/core-capabilities.ts`. Die Prüfung der Werte steht in `packages/sdk/src/internal/capabilities.ts`.
 
@@ -160,6 +160,12 @@ Dienst. Jede Capability einer Verbindung gehört höchstens einem Gerät:
 | Verbraucher | `charger@1` bzw. `switch@1` (Wallbox vor Schalter) und `meter.power@1` |
 | Dienst | die ganze Verbindung (nur Tarif, Prognose, Wetter und andere anlagenweite Capabilities) |
 
+Welche Capabilities eine Verbindung hat, erkennt der Verbindungstest. Erkennt ein neuer Test unter
+„Verbindung bearbeiten“ weniger, gilt (`capabilityLoss` in `@voltgate/sdk/internal`): Ein
+Verbraucher mit „Schalten erlauben“, dessen `switch@1` bzw. `charger@1` wegfällt oder wechselt,
+verliert die Erlaubnis (Modus „Aus“, ohne Befehl). Passt die Funktion eines Geräts nicht mehr, etwa
+ein Speicher ohne `battery@1`, lehnt voltgate das Speichern mit 409 `capability-missing` ab.
+
 Verbraucher mit `switch@1` bzw. `charger@1` schaltet voltgate nur mit „Schalten erlauben“. Ohne
 Erlaubnis liest die Regelung sie nur über `meter.power@1` (Art `meter`), sendet keinen Befehl und
 verwirft Vorgaben von Strategien. Speicher dürfen immer schalten. Steuernde Befehle über die API
@@ -179,10 +185,10 @@ Strategie-Ziele. Die Beispiele stammen aus den Addons
 | Gerät | Verbindung (Typ) | Capability | Wert |
 |---|---|---|---|
 | Netz | `lg-ess-grid` | `meter.power@1` | Netz, positiv = Bezug (aus `direction.is_grid_selling_`) |
-| Erzeuger „PV“ | `lg-ess-home-8-10` bzw. `lg-ess-home-15` | `meter.power@1` | PV-Leistung |
+| Erzeuger „PV“ | `lg-ess` (Home 8/10 und Home 15, Modell erkennt der Test) | `meter.power@1` | PV-Leistung |
 | Speicher | dieselbe Verbindung | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`) |
 
-`battery.control@1` gehört zum Speicher derselben Verbindung (ab Firmware-Build 7430).
+`battery.control@1` gehört zum Speicher derselben Verbindung, wenn der Verbindungstest die Steuerung erkannt hat (ab Firmware-Build 7430).
 `lg-ess-grid` ist eine eigene Verbindung, weil der Erzeuger `meter.power@1` der ESS-Verbindung schon
 belegt; beide teilen sich im Addon Anmeldung und Abfrage. Misst ein anderer Zähler das Netz (z. B.
 Tibber Pulse), entfällt `lg-ess-grid`.

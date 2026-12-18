@@ -17,6 +17,7 @@ export {
   HarnessDevice,
   WorkerHarness,
   type DeviceState,
+  type HarnessDeviceOptions,
   type HarnessResponse,
   type HarnessStrategy,
   type HarnessTarget,

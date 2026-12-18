@@ -4,6 +4,7 @@ import {
   isSafeRelativePath,
   missingPackageFiles,
   parseManifest,
+  replacedTypes,
 } from "../../src/internal/index.js";
 
 function manifest(extra: Record<string, unknown> = {}) {
@@ -95,6 +96,60 @@ describe("parseManifest", () => {
       devices: device(["modbus.register@1"]),
     };
     expect(parseManifest(manifest(viaDependency)).devices).toHaveLength(1);
+  });
+
+  it("prüft ersetzte Gerätetypen (replaces)", () => {
+    const config = {
+      fields: [
+        {
+          type: "select",
+          key: "mode",
+          label: "hello.mode",
+          options: [
+            { value: "a", label: "hello.a" },
+            { value: "b", label: "hello.b" },
+          ],
+        },
+        { type: "secret", key: "token", label: "hello.token" },
+      ],
+    };
+    const plug = (replaces: object[]) => ({
+      ...{ type: "plug", name: "hello.plug", provides: ["switch@1", "meter.power@1"], config },
+      replaces,
+    });
+    const meter = { type: "meter", provides: ["meter.power@1"], config: { mode: "b" } };
+    expect(parseManifest(manifest({ devices: [plug([meter])] })).devices?.[0]?.replaces).toEqual([
+      meter,
+    ]);
+    const fieldOf = (devices: object[]) => errorOf(manifest({ devices })).details.field;
+    const other = { type: "meter", name: "hello.meter", provides: ["meter.power@1"] };
+    expect(fieldOf([plug([meter]), other])).toBe("devices[0].replaces[0].type");
+    expect(fieldOf([plug([meter, meter])])).toBe("devices[0].replaces[1].type");
+    const second = {
+      type: "socket",
+      name: "hello.socket",
+      provides: ["switch@1"],
+      replaces: [meter],
+    };
+    expect(fieldOf([plug([meter]), second])).toBe("devices[1].replaces[0].type");
+    expect(fieldOf([plug([{ ...meter, provides: ["battery@1"] }])])).toBe(
+      "devices[0].replaces[0].provides",
+    );
+    expect(fieldOf([plug([{ ...meter, provides: [] }])])).toBe("devices[0].replaces[0].provides");
+    expect(fieldOf([plug([{ ...meter, config: { nope: 1 } }])])).toBe(
+      "devices[0].replaces[0].config.nope",
+    );
+    expect(fieldOf([plug([{ ...meter, config: { mode: "c" } }])])).toBe(
+      "devices[0].replaces[0].config.mode",
+    );
+    expect(fieldOf([plug([{ ...meter, config: { token: "x" } }])])).toBe(
+      "devices[0].replaces[0].config.token",
+    );
+    const many = Array.from({ length: 11 }, (_, i) => ({ ...meter, type: `old-${i}` }));
+    expect(fieldOf([plug(many)])).toBe("devices[0].replaces");
+    expect(replacedTypes(parseManifest(manifest({ devices: [plug([meter])] })))).toEqual(
+      new Map([["meter", { type: "plug", provides: ["meter.power@1"], config: { mode: "b" } }]]),
+    );
   });
 
   it("prüft Views: Namensraum, Label von Seiten, Pfade und requires", () => {

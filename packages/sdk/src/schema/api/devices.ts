@@ -43,6 +43,20 @@ export const DeviceStatus = Type.Object({
 });
 export type DeviceStatus = Static<typeof DeviceStatus>;
 
+/** Capabilities, die der Verbindungstest erkannt hat; Teilmenge der `provides` des Typs */
+export const DetectedProvides = Type.Array(CapabilityId, {
+  maxItems: 20,
+  uniqueItems: true,
+  description: "Capabilities detected by the connection test (subset of the type's provides)",
+});
+
+/** Modell im Klartext, wie es das Gerät meldet (z. B. „Shelly Plus Plug S“) */
+export const DeviceModel = Type.String({
+  minLength: 1,
+  maxLength: 80,
+  description: "Model as reported by the device, plain text",
+});
+
 export const DeviceInfo = Type.Object({
   id: DeviceId,
   addon: AddonId,
@@ -50,7 +64,10 @@ export const DeviceInfo = Type.Object({
   name: Type.String(),
   enabled: Type.Boolean(),
   created: Type.Number(),
+  /** Wirksame Capabilities: erkannt beim Test ∩ Typ, ohne Erkennung die des Typs */
   provides: Type.Array(CapabilityId),
+  /** Modell aus dem letzten Test, `null` = unbekannt */
+  model: Type.Union([DeviceModel, Type.Null()]),
   status: DeviceStatus,
 });
 export type DeviceInfo = Static<typeof DeviceInfo>;
@@ -73,17 +90,26 @@ export const DeviceCreateBody = Type.Object(
     name: DeviceName,
     config: Type.Record(Type.String(), Type.Unknown()),
     enabled: Type.Optional(Type.Boolean()),
+    /** Aus dem erfolgreichen Test; ohne gelten die `provides` des Typs */
+    provides: Type.Optional(DetectedProvides),
+    model: Type.Optional(DeviceModel),
   },
   { additionalProperties: false },
 );
 export type DeviceCreateBody = Static<typeof DeviceCreateBody>;
 
-/** Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“ */
+/**
+ * Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“. `provides` und `model`
+ * nur nach einem erfolgreichen neuen Test; fällt dabei das Schalten weg, entzieht der Core die
+ * Erlaubnis, passt eine Funktion nicht mehr, kommt 409 `capability-missing`
+ */
 export const DeviceUpdateBody = Type.Object(
   {
     name: Type.Optional(DeviceName),
     enabled: Type.Optional(Type.Boolean()),
     config: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    provides: Type.Optional(DetectedProvides),
+    model: Type.Optional(DeviceModel),
   },
   { additionalProperties: false },
 );
@@ -116,6 +142,9 @@ export const DeviceTestResult = Type.Object({
   ok: Type.Boolean(),
   message: TestMessage,
   details: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  /** Was das Gerät kann (⊆ `provides` des Typs); ohne gelten die des Typs */
+  provides: Type.Optional(DetectedProvides),
+  model: Type.Optional(DeviceModel),
 });
 export type DeviceTestResult = Static<typeof DeviceTestResult>;
 
@@ -143,4 +172,6 @@ export const DeviceConfigure = Type.Object({
   id: DeviceId,
   type: Type.String(),
   config: SettingValues,
+  /** Wirksame Capabilities der Verbindung (`ctx.provides`) */
+  provides: Type.Array(CapabilityId),
 });

@@ -65,7 +65,9 @@ async function configureHouse(api: Api) {
     ["pv", "sim-pv", "producer"],
     ["uv", "sim-house", "measurement"],
   ]) {
-    const device = { addon: "simulator", type, name, config: {} };
+    // Der Messpunkt trägt erkannte Capabilities und Modell (Roundtrip im Backup)
+    const detected = name === "uv" ? { provides: ["meter.power@1"], model: "Simulator" } : {};
+    const device = { addon: "simulator", type, name, config: {}, ...detected };
     const res = await api("POST", "/api/v1/assets", {
       device,
       assets: [{ function: fn, name, room: "technik" }],
@@ -144,6 +146,11 @@ describe("Backup der Konfiguration", () => {
     ]);
     const hello = backup.addons.find((addon) => addon.id === "hello-worker");
     expect(String(hello?.settings.token)).toMatch(/^enc:v1:/);
+    expect(backup.devices.find((device) => device.id === "uv")).toMatchObject({
+      provides: ["meter.power@1"],
+      model: "Simulator",
+    });
+    expect(backup.devices.find((device) => device.id === "pv")).not.toHaveProperty("provides");
     // Ende des Probelaufs liegt über das Präfix `control.` im Export
     expect(backup.settings["control.shadowEnded"]).toEqual(expect.any(Number));
 

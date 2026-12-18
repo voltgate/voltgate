@@ -238,6 +238,11 @@ function createHouse(
   house.onChanged(refresh);
   assets.onChanged(refresh);
   addons.onChanged(refresh);
+  // Neue Capabilities einer Verbindung: Baum und Dienst-Geräte neu ableiten
+  devices.onChanged(() => {
+    assets.ensureServiceAssets();
+    refresh();
+  });
   return { house, assets, site };
 }
 

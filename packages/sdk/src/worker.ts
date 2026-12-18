@@ -160,6 +160,11 @@ export type RouteTable = Record<`${RouteMethod} /${string}`, RouteDef>;
 export interface DeviceContext {
   id: string;
   type: string;
+  /**
+   * Was diese Verbindung kann: erkannt beim Test und je Verbindung gespeichert (⊆ `provides` des
+   * Typs); im Test selbst (`test()`) die des Typs. Nur diese Capabilities veröffentlichen.
+   */
+  provides: readonly string[];
   /** Logger mit `device=<id>` */
   logger: Logger;
   clock: Clock;
@@ -175,6 +180,10 @@ export interface TestResult {
   ok: boolean;
   message: { key: string; params?: Record<string, string | number> };
   details?: Record<string, unknown>;
+  /** Was das Gerät kann (⊆ `provides` des Typs, nicht leer); ohne gelten die des Typs */
+  provides?: string[];
+  /** Modell im Klartext, höchstens 80 Zeichen (z. B. „Shelly Plus Plug S“) */
+  model?: string;
 }
 
 export interface DeviceHandle {

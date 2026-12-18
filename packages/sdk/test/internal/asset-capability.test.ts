@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   allowedFunctions,
   assetCapability,
+  capabilityLoss,
   hasSwitchOption,
   storedSwitchable,
   controlOwner,
   functionProblem,
   reservedCapabilities,
   usedCapabilities,
+  type AssetFn,
 } from "../../src/internal/index.js";
 
 const LG_ESS = ["meter.power@1", "battery@1", "battery.control@1"];
@@ -124,5 +126,53 @@ describe("hasSwitchOption und storedSwitchable", () => {
     expect(storedSwitchable("consumer", true, ["meter.power@1"])).toBe(false);
     expect(storedSwitchable("consumer", true, undefined)).toBe(true);
     expect(storedSwitchable("producer", true, LG_ESS)).toBe(false);
+  });
+});
+
+describe("capabilityLoss", () => {
+  const asset = (id: string, fn: AssetFn, switchable = false) => ({ id, function: fn, switchable });
+  const METER = ["meter.power@1"];
+
+  it("Verbraucher mit Erlaubnis verliert das Schalten: Erlaubnis entziehen", () => {
+    expect(capabilityLoss([asset("trockner", "consumer", true)], SHELLY, METER)).toEqual({
+      revoke: ["trockner"],
+      invalid: [],
+    });
+  });
+
+  it("Verbraucher ohne Erlaubnis bleibt unverändert", () => {
+    expect(capabilityLoss([asset("trockner", "consumer")], SHELLY, METER)).toEqual({
+      revoke: [],
+      invalid: [],
+    });
+  });
+
+  it("Wallbox ohne charger@1, aber mit Schalter: Erlaubnis entziehen", () => {
+    const after = ["switch@1", "meter.power@1"];
+    expect(capabilityLoss([asset("wallbox", "consumer", true)], GOE, after).revoke).toEqual([
+      "wallbox",
+    ]);
+  });
+
+  it("Speicher ohne battery@1 und Messpunkt ohne Messung passen nicht mehr", () => {
+    const assets = [asset("pv", "producer"), asset("speicher", "storage", true)];
+    expect(capabilityLoss(assets, LG_ESS, METER)).toEqual({ revoke: [], invalid: ["speicher"] });
+    expect(capabilityLoss([asset("m", "measurement")], SHELLY, PLAIN_SWITCH)).toEqual({
+      revoke: [],
+      invalid: ["m"],
+    });
+  });
+
+  it("Verbraucher ohne Schalten und Messen passt nicht mehr, Dienste nie", () => {
+    const assets = [asset("lampe", "consumer", true), asset("tarif", "service")];
+    expect(capabilityLoss(assets, SHELLY, ["battery@1"])).toEqual({
+      revoke: [],
+      invalid: ["lampe"],
+    });
+  });
+
+  it("mehr Capabilities ändern nichts", () => {
+    const assets = [asset("trockner", "consumer", true), asset("m", "consumer")];
+    expect(capabilityLoss(assets, PLAIN_SWITCH, SHELLY)).toEqual({ revoke: [], invalid: [] });
   });
 });

@@ -17,10 +17,12 @@ export type SwitchConfig = {
 export const plugSwitch: DeviceType<SwitchConfig> = {
   create(ctx, config) {
     const client = new PlugClient(config);
+    // `ctx.provides`: was der Verbindungstest erkannt hat; nur diese Capabilities melden
     const poll = async () => {
       const status = await client.status();
-      ctx.publish("switch@1", { on: status.on });
-      ctx.publish("meter.power@1", { power: status.power, energyImport: status.energy });
+      if (ctx.provides.includes("switch@1")) ctx.publish("switch@1", { on: status.on });
+      if (ctx.provides.includes("meter.power@1"))
+        ctx.publish("meter.power@1", { power: status.power, energyImport: status.energy });
     };
     return polledDevice(ctx, POLL_MS, poll, (refresh) => ({
       // Bestätigt ist der Befehl, sobald das Gerät den neuen Zustand meldet: deshalb sofort abfragen
@@ -33,11 +35,15 @@ export const plugSwitch: DeviceType<SwitchConfig> = {
   },
 };
 
-/** „Verbindung testen“ im Dialog: Antwort mit Leistung oder Fehlermeldung */
+/**
+ * „Verbindung testen“ im Dialog: Antwort mit Leistung oder Fehlermeldung. `provides` meldet, was
+ * dieses Gerät kann (Teilmenge der `provides` im Manifest), `model` erscheint in Liste und Detail.
+ */
 export async function testConnection(client: PlugClient): Promise<TestResult> {
   try {
     const status = await client.status();
-    return { ok: true, message: { key: `${NS}.test.ok`, params: { power: status.power } } };
+    const message = { key: `${NS}.test.ok`, params: { power: status.power } };
+    return { ok: true, message, provides: ["switch@1", "meter.power@1"], model: "Example Plug" };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     return { ok: false, message: { key: `${NS}.test.failed`, params: { error } } };

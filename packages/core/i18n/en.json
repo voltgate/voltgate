@@ -89,7 +89,9 @@
     "backup-no-admin": "The backup contains no admin.",
     "backup-invalid": "The backup is invalid: login names or tokens appear twice.",
     "geocode-disabled": "Address search is not set up. Enter latitude and longitude by hand.",
-    "geocode-failed": "Address search is not reachable right now. Enter latitude and longitude by hand."
+    "geocode-failed": "Address search is not reachable right now. Enter latitude and longitude by hand.",
+    "provides-invalid": "The device reports a capability its type does not know.",
+    "capability-missing": "{assets} no longer fit what the device can do. Change their function first."
   },
   "scope": {
     "read": "Read",
@@ -229,7 +231,9 @@
   },
   "test": {
     "ok": "Connection successful.",
-    "failed": "Connection failed: {error}"
+    "failed": "Connection failed: {error}",
+    "providesInvalid": "The addon reports {capability}, which the device type does not provide.",
+    "resultInvalid": "The addon returned an invalid test result."
   },
   "reason": {
     "surplus": "PV surplus is enough: {available} W for {need} W (solar share {sunShare} %)",

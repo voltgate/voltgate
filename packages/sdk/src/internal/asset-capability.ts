@@ -123,3 +123,30 @@ export function storedSwitchable(
   if (provides === undefined) return fn === "consumer" && wanted;
   return wanted && hasSwitchOption(fn, provides);
 }
+
+/** Folgen weniger Capabilities an einer Verbindung für ihre Geräte */
+export interface CapabilityLoss {
+  /** Verbraucher mit Erlaubnis, deren Schalt-Capability wegfällt oder wechselt */
+  revoke: string[];
+  /** Geräte (außer Diensten), deren Funktion nicht mehr zur Verbindung passt */
+  invalid: string[];
+}
+
+/**
+ * Vergleicht die Capabilities einer Verbindung vor und nach einem neuen Test; mehr Capabilities
+ * ändern nichts. Genutzt vom Core (Prüfung beim Speichern) und der Shell (Warnung vorher).
+ */
+export function capabilityLoss(
+  assets: readonly { id: string; function: AssetFn; switchable: boolean }[],
+  before: readonly string[],
+  after: readonly string[],
+): CapabilityLoss {
+  const invalid = assets
+    .filter((asset) => asset.function !== "service" && !functionFits(asset.function, after))
+    .map((asset) => asset.id);
+  const revoke = assets
+    .filter((asset) => asset.function === "consumer" && asset.switchable)
+    .filter((asset) => !invalid.includes(asset.id) && switchOf(before) !== switchOf(after))
+    .map((asset) => asset.id);
+  return { revoke, invalid };
+}

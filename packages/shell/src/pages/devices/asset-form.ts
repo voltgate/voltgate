@@ -13,7 +13,6 @@ import type {
   Asset,
   AssetBody,
   AssetList,
-  CapabilityDef,
   Circuit,
   DeviceInfo,
   Floor,
@@ -24,10 +23,10 @@ import { css, html, LitElement, nothing } from "lit";
 import { api, ApiError } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { errorText } from "../../errors.js";
-import { StoreController, t } from "../../store.js";
+import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel, floorsTopDown } from "../house/house-model.js";
-import { blockOfError, type Draft } from "./add-model.js";
+import { blockOfError, detectedLine, type Draft } from "./add-model.js";
 
 /** Funktionen als Kacheln; Dienste legt der Core selbst an */
 const TILE_FUNCTIONS: readonly AssetFn[] = [
@@ -64,7 +63,6 @@ export class AssetForm extends LitElement {
     rooms: { attribute: false },
     floors: { attribute: false },
     circuits: { attribute: false },
-    capabilities: { attribute: false },
     blocks: { state: true },
     error: { state: true },
     errorBlock: { state: true },
@@ -111,7 +109,6 @@ export class AssetForm extends LitElement {
   declare rooms: Room[];
   declare floors: Floor[];
   declare circuits: Circuit[];
-  declare capabilities: CapabilityDef[];
   declare blocks: Block[];
   declare error: string;
   /** Block des Fehlers, `-1`: unter allen Blöcken */
@@ -122,7 +119,7 @@ export class AssetForm extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { device: undefined, draft: undefined, assets: [], rooms: [], floors: [] });
-    Object.assign(this, { circuits: [], capabilities: [], blocks: [], error: "", errorBlock: -1 });
+    Object.assign(this, { circuits: [], blocks: [], error: "", errorBlock: -1 });
     this.busy = false;
   }
 
@@ -174,24 +171,34 @@ export class AssetForm extends LitElement {
     return this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing;
   }
 
-  /** „✓ Verbindung · Host · Testergebnis“ und „Kann: …“ aus den Capabilities der Verbindung */
+  /**
+   * „✓ Modell bzw. Name · Host · Verbindung geprüft“, darunter „Erkannt: …“ aus den Capabilities
+   * der Verbindung und die Meldung des Addons; Modell und Meldung nur als Text
+   */
   private renderHead() {
-    const names = this.provides().map((id) => {
-      const def = this.capabilities.find((each) => each.id === id);
-      return def ? t(def.name) : id;
-    });
-    const can = t("shell.devices.form.can", { list: names.join(", ") });
+    const detected = detectedLine(this.provides(), t, store.i18n.locale);
+    const message = this.draft
+      ? t(this.draft.result.message.key, this.draft.result.message.params)
+      : "";
     return html`<div class="note" data-testid="connection-head">
       <voltgate-icon name="check" size="16"></voltgate-icon>
-      <span><b>${this.connectionName()}</b> · ${this.headStatus()}<br />${can}</span>
+      <span
+        ><span data-testid="connection-title"
+          ><b>${this.headLabel()}</b> · ${this.headStatus()}</span
+        >${detected ? html`<br /><span data-testid="connection-detected">${detected}</span>` : nothing}${
+          message ? html`<br /><span class="hint">${message}</span>` : nothing
+        }</span
+      >
     </div>`;
   }
 
+  private headLabel(): string {
+    return this.draft?.model ?? this.device?.model ?? this.connectionName();
+  }
+
   private headStatus(): string {
-    const draft = this.draft;
-    if (!draft) return t("shell.devices.form.verified");
-    const { key, params } = draft.result.message;
-    return [draft.host, t(key, params)].filter(Boolean).join(" · ");
+    const verified = t("shell.devices.form.verified");
+    return [this.draft?.host, verified].filter(Boolean).join(" · ");
   }
 
   private renderBlock(block: Block, index: number) {

@@ -2,7 +2,7 @@
 import Type, { type Static, type TLiteral } from "typebox";
 import { VERSION_PATTERN } from "../internal/semver.js";
 import { CapabilityDef, CapabilityId } from "./capabilities.js";
-import { I18nKey, SettingsSchema, SETTING_KEY_PATTERN } from "./settings-schema.js";
+import { I18nKey, SettingsSchema, SettingValue, SETTING_KEY_PATTERN } from "./settings-schema.js";
 import { VIEW_ICON_NAMES } from "./view-icons.js";
 
 export const MANIFEST_FILE = "voltgate-addon.json";
@@ -66,9 +66,28 @@ export const MAX_DEVICE_TYPES = 50;
 /** Höchstzahl an Capabilities, die ein Gerätetyp liefert */
 export const MAX_DEVICE_PROVIDES = 20;
 
+/** Höchstzahl früherer Typen, die ein Gerätetyp ersetzt */
+export const MAX_DEVICE_REPLACES = 10;
+
 /**
- * Gerätetyp eines Addons. `provides` nennt Core-Capabilities, eigene (`<id>.<name>@<n>` unter
- * `capabilities`) oder die einer Abhängigkeit. Datenpunkte gelten nach `staleAfter` Sekunden als
+ * Früherer Gerätetyp desselben Addons, den dieser Typ ersetzt: Der Core schreibt Verbindungen des
+ * alten Typs beim Installieren, Aktualisieren und Start um (`type` = dieser Typ, `provides` aus dem
+ * Eintrag, `config` = gespeichert ergänzt um `config` des Eintrags)
+ */
+export const ReplacedDeviceType = Type.Object(
+  {
+    type: Type.String({ pattern: DEVICE_TYPE_PATTERN }),
+    provides: Type.Array(CapabilityId, { maxItems: MAX_DEVICE_PROVIDES, uniqueItems: true }),
+    config: Type.Optional(Type.Record(Type.String({ pattern: SETTING_KEY_PATTERN }), SettingValue)),
+  },
+  { additionalProperties: false },
+);
+export type ReplacedDeviceType = Static<typeof ReplacedDeviceType>;
+
+/**
+ * Gerätetyp eines Addons. `provides` nennt, was ein Gerät des Typs höchstens kann: Core-Capabilities,
+ * eigene (`<id>.<name>@<n>` unter `capabilities`) oder die einer Abhängigkeit; was eine Verbindung
+ * wirklich kann, meldet der Verbindungstest. Datenpunkte gelten nach `staleAfter` Sekunden als
  * veraltet (Standard 3 × `pollInterval`, mindestens 30 s).
  */
 export const DeviceTypeDef = Type.Object(
@@ -83,6 +102,7 @@ export const DeviceTypeDef = Type.Object(
     config: Type.Optional(SettingsSchema),
     pollInterval: Type.Optional(Type.Number({ minimum: 0.1, maximum: 86400 })),
     staleAfter: Type.Optional(Type.Number({ minimum: 30, maximum: 86400 })),
+    replaces: Type.Optional(Type.Array(ReplacedDeviceType, { maxItems: MAX_DEVICE_REPLACES })),
   },
   { additionalProperties: false },
 );

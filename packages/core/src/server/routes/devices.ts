@@ -77,15 +77,27 @@ function writeRoutes(app: App, ctx: CoreContext): void {
   app.post("/api/v1/devices", { config: ADMIN, schema: createSchema }, async (request, reply) =>
     reply.status(201).send(await ctx.devices.create(request.body)),
   );
+  updateRoute(app, ctx);
+  deleteRoute(app, ctx);
+}
+
+/**
+ * Erst alles prüfen (422), dann die Funktionen der Geräte (409), dann bei verlorenem Schalten die
+ * Erlaubnis entziehen, zuletzt speichern; scheitert das Speichern, bleibt der sichere Zustand
+ */
+function updateRoute(app: App, ctx: CoreContext): void {
   const updateSchema = {
     ...params,
+    description: "Change a connection; provides/model only after a successful new test",
     body: DeviceUpdateBody,
     response: { 200: DeviceInfo, ...errors },
   };
-  app.put("/api/v1/devices/:id", { config: ADMIN, schema: updateSchema }, async (request) =>
-    ctx.devices.update(request.params.id, request.body),
-  );
-  deleteRoute(app, ctx);
+  app.put("/api/v1/devices/:id", { config: ADMIN, schema: updateSchema }, async (request) => {
+    const prepared = ctx.devices.prepareUpdate(request.params.id, request.body);
+    if (request.body.provides)
+      ctx.assets.applyProvides(request.params.id, prepared.before, prepared.after);
+    return ctx.devices.commitUpdate(prepared);
+  });
 }
 
 function deleteRoute(app: App, ctx: CoreContext): void {

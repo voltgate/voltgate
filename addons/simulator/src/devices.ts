@@ -5,6 +5,7 @@ import {
   type DeviceHandle,
   type DeviceType,
   type SettingValues,
+  type TestResult,
 } from "@voltgate/sdk/worker";
 import {
   MIN_CURRENT,
@@ -50,11 +51,15 @@ function createHandle(
     start: () => sim.attach(device.members, report),
     stop: () => sim.detach(device.members),
     command: (capability, name, args) => runCommand(sim, device, fault(), [capability, name, args]),
-    test: () =>
-      fault() === "timeout"
-        ? { ok: false, message: { key: "simulator.test.timeout" } }
-        : { ok: true, message: { key: "simulator.test.ok" } },
+    test: () => testResult(ctx, fault()),
   };
+}
+
+/** Test: Zeitüberschreitung im Fehlermodus, sonst die Capabilities des Typs und Modell „Simulator“ */
+function testResult(ctx: DeviceContext, fault: Fault): TestResult {
+  if (fault === "timeout") return { ok: false, message: { key: "simulator.test.timeout" } };
+  const message = { key: "simulator.test.ok" };
+  return { ok: true, message, provides: [...ctx.provides], model: "Simulator" };
 }
 
 /** Befehl ausführen und sofort neu berechnen, damit die Bestätigung schnell kommt */

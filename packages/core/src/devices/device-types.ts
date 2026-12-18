@@ -47,3 +47,32 @@ export function staleAfterMs(def: DeviceTypeDef, config: Record<string, unknown>
   const seconds = def.staleAfter ?? 3 * (poll ?? DEFAULT_POLL_S);
   return Math.max(MIN_STALE_S, seconds) * 1000;
 }
+
+/**
+ * Wirksame Capabilities einer Verbindung: erkannt beim Test ∩ Typ, ohne Erkennung die des Typs.
+ * Nimmt ein Addon-Update eine Capability aus dem Typ, gilt sie auch für gespeicherte nicht mehr.
+ */
+export function effectiveProvides(
+  record: { provides: readonly string[] | null },
+  def: DeviceTypeDef,
+): string[] {
+  if (record.provides === null) return [...def.provides];
+  return record.provides.filter((capability) => def.provides.includes(capability));
+}
+
+/** Erste Capability außerhalb des Typs, `""` für eine leere Liste bei einem Typ mit Capabilities */
+export function providesViolation(def: DeviceTypeDef, provides: readonly string[]): string | null {
+  const foreign = provides.find((capability) => !def.provides.includes(capability));
+  if (foreign !== undefined) return foreign;
+  return provides.length === 0 && def.provides.length > 0 ? "" : null;
+}
+
+/** 422 `provides-invalid` mit `details.capability`, wenn die Liste nicht zum Typ passt */
+export function checkProvides(def: DeviceTypeDef, provides: readonly string[]): void {
+  const capability = providesViolation(def, provides);
+  if (capability === null) return;
+  throw new DeviceError("provides-invalid", `Invalid provides for ${def.type}: "${capability}"`, {
+    type: def.type,
+    capability,
+  });
+}

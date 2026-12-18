@@ -40,6 +40,26 @@ describe("migrate", () => {
     );
   });
 
+  it("Migration 009: bestehende Verbindungen behalten alles, provides und model sind NULL", () => {
+    const db = openDatabase(":memory:");
+    const before = VOLTGATE_MIGRATIONS.filter((m) => m.version < 9);
+    migrate(db, before);
+    db.prepare(
+      "INSERT INTO addons (id, version, installed_at, source, tier) VALUES (?, ?, ?, ?, ?)",
+    ).run("shelly", "1.0.0", 1, "catalog", "official");
+    db.prepare(
+      `INSERT INTO devices (id, addon, type, name, config, enabled, created)
+       VALUES ('plug', 'shelly', 'shelly', 'Plug', '{"host":"1.2.3.4"}', 1, 42)`,
+    ).run();
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([9]);
+    expect(db.prepare("SELECT * FROM devices").all()).toEqual([
+      {
+        ...{ id: "plug", addon: "shelly", type: "shelly", name: "Plug" },
+        ...{ config: '{"host":"1.2.3.4"}', enabled: 1, created: 42, provides: null, model: null },
+      },
+    ]);
+  });
+
   it("wendet nur neue Migrationen in Reihenfolge an", () => {
     const db = openDatabase(":memory:");
     migrate(db, [{ version: 1, name: "001", sql: "CREATE TABLE a (x)" }]);
@@ -209,7 +229,7 @@ describe("migrate", () => {
 
     it("macht User 1 zum Admin „Admin“ (`admin`), behält Sitzung und Token", () => {
       const db = schema7();
-      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8]);
+      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8, 9]);
       expect(db.prepare("SELECT * FROM users").all()).toEqual([
         {
           ...{ id: 1, password_hash: "scrypt$x", created: 5, login: "admin", name: "Admin" },

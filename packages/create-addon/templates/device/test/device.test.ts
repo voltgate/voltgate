@@ -55,6 +55,12 @@ describe(TYPE, () => {
       code: "settings-invalid",
     });
     const result = await harness.test(TYPE, { host: plug.host, port: plug.port });
-    expect(result).toEqual({ ok: true, message: { key: `${NS}.test.ok`, params: { power: 0 } } });
+    expect(result).toEqual({
+      ok: true,
+      message: { key: `${NS}.test.ok`, params: { power: 0 } },
+      provides: ["switch@1", "meter.power@1"],
+      model: "Example Plug",
+    });
+    expect(harness.problems).toEqual([]);
   });
 });

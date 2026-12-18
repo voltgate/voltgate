@@ -1,7 +1,7 @@
 // Geräte-Instanzen in voltgate.db (Tabelle `devices`); Config mit versiegelten Secrets
 import type { SettingValues } from "@voltgate/sdk/schema";
 import { isRecord } from "@voltgate/sdk/internal";
-import type { Database } from "../db/database.js";
+import { transaction, type Database } from "../db/database.js";
 import { deviceNotFound } from "./errors.js";
 
 export interface DeviceRecord {
@@ -12,6 +12,10 @@ export interface DeviceRecord {
   config: SettingValues;
   enabled: boolean;
   created: number;
+  /** Beim Test erkannte Capabilities; `null` = unbekannt (es gelten die des Typs) */
+  provides: string[] | null;
+  /** Modell aus dem Test; `null` = unbekannt */
+  model: string | null;
 }
 
 interface Row {
@@ -22,6 +26,8 @@ interface Row {
   config: string;
   enabled: number;
   created: number;
+  provides: string | null;
+  model: string | null;
 }
 
 export class DeviceStore {
@@ -50,16 +56,35 @@ export class DeviceStore {
   insert(device: DeviceRecord): void {
     this.db
       .prepare(
-        `INSERT INTO devices (id, addon, type, name, config, enabled, created)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO devices (id, addon, type, name, config, enabled, created, provides, model)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(...[device.id, device.addon, device.type, device.name], ...rowValues(device));
   }
 
   update(device: DeviceRecord): void {
     this.db
-      .prepare("UPDATE devices SET name = ?, config = ?, enabled = ? WHERE id = ?")
-      .run(device.name, JSON.stringify(device.config), device.enabled ? 1 : 0, device.id);
+      .prepare(
+        "UPDATE devices SET name = ?, config = ?, enabled = ?, provides = ?, model = ? WHERE id = ?",
+      )
+      .run(
+        ...[device.name, JSON.stringify(device.config), device.enabled ? 1 : 0],
+        ...[providesText(device.provides), device.model, device.id],
+      );
+  }
+
+  /** Typ, Config und erkannte Capabilities mehrerer Verbindungen in einer Transaktion ändern */
+  retypeAll(changes: readonly DeviceRecord[]): void {
+    const statement = this.db.prepare(
+      "UPDATE devices SET type = ?, config = ?, provides = ? WHERE id = ?",
+    );
+    transaction(this.db, () => {
+      for (const device of changes)
+        statement.run(
+          ...[device.type, JSON.stringify(device.config)],
+          ...[providesText(device.provides), device.id],
+        );
+    });
   }
 
   delete(id: string): void {
@@ -80,8 +105,27 @@ export function uniqueSlug(name: string, taken: (id: string) => boolean, fallbac
   return id;
 }
 
-function rowValues(device: DeviceRecord): [string, number, number] {
-  return [JSON.stringify(device.config), device.enabled ? 1 : 0, device.created];
+function rowValues(device: DeviceRecord): [string, number, number, string | null, string | null] {
+  const config = JSON.stringify(device.config);
+  const fields = [device.enabled ? 1 : 0, device.created] as const;
+  return [config, ...fields, providesText(device.provides), device.model];
+}
+
+export function providesText(provides: readonly string[] | null): string | null {
+  return provides === null ? null : JSON.stringify(provides);
+}
+
+/** Gespeicherte Liste; ungültiges JSON gilt als unbekannt */
+export function parseProvides(text: string | null): string[] | null {
+  if (text === null) return null;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!Array.isArray(value)) return null;
+    return value.every((item) => typeof item === "string") ? value : null;
+  } catch {
+    // Von Hand geänderte Datenbank: wie ohne Erkennung behandeln
+    return null;
+  }
 }
 
 function fromRow(row: Row): DeviceRecord {
@@ -91,6 +135,8 @@ function fromRow(row: Row): DeviceRecord {
     config: isRecord(config) ? (config as SettingValues) : {},
     enabled: row.enabled === 1,
     created: row.created,
+    provides: parseProvides(row.provides),
+    model: row.model,
   };
 }
 

@@ -971,6 +971,10 @@ export declare const DeviceStatus: Type.TObject<{
     message: Type.TUnion<[Type.TString, Type.TNull]>;
 }>;
 export type DeviceStatus = Static<typeof DeviceStatus>;
+/** Capabilities, die der Verbindungstest erkannt hat; Teilmenge der `provides` des Typs */
+export declare const DetectedProvides: Type.TArray<Type.TString>;
+/** Modell im Klartext, wie es das Gerät meldet (z. B. „Shelly Plus Plug S“) */
+export declare const DeviceModel: Type.TString;
 export declare const DeviceInfo: Type.TObject<{
     id: Type.TString;
     addon: Type.TString;
@@ -978,7 +982,10 @@ export declare const DeviceInfo: Type.TObject<{
     name: Type.TString;
     enabled: Type.TBoolean;
     created: Type.TNumber;
+    /** Wirksame Capabilities: erkannt beim Test ∩ Typ, ohne Erkennung die des Typs */
     provides: Type.TArray<Type.TString>;
+    /** Modell aus dem letzten Test, `null` = unbekannt */
+    model: Type.TUnion<[Type.TString, Type.TNull]>;
     status: Type.TObject<{
         state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"error">, Type.TLiteral<"disabled">, Type.TLiteral<"offline">]>;
         message: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -993,7 +1000,10 @@ export declare const DeviceList: Type.TObject<{
         name: Type.TString;
         enabled: Type.TBoolean;
         created: Type.TNumber;
+        /** Wirksame Capabilities: erkannt beim Test ∩ Typ, ohne Erkennung die des Typs */
         provides: Type.TArray<Type.TString>;
+        /** Modell aus dem letzten Test, `null` = unbekannt */
+        model: Type.TUnion<[Type.TString, Type.TNull]>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"error">, Type.TLiteral<"disabled">, Type.TLiteral<"offline">]>;
             message: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -1009,7 +1019,10 @@ export declare const DeviceDetail: Type.TObject<{
         name: Type.TString;
         enabled: Type.TBoolean;
         created: Type.TNumber;
+        /** Wirksame Capabilities: erkannt beim Test ∩ Typ, ohne Erkennung die des Typs */
         provides: Type.TArray<Type.TString>;
+        /** Modell aus dem letzten Test, `null` = unbekannt */
+        model: Type.TUnion<[Type.TString, Type.TNull]>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"error">, Type.TLiteral<"disabled">, Type.TLiteral<"offline">]>;
             message: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -1032,13 +1045,22 @@ export declare const DeviceCreateBody: Type.TObject<{
     name: Type.TString;
     config: Type.TRecord<"^.*$", Type.TUnknown>;
     enabled: Type.TOptional<Type.TBoolean>;
+    /** Aus dem erfolgreichen Test; ohne gelten die `provides` des Typs */
+    provides: Type.TOptional<Type.TArray<Type.TString>>;
+    model: Type.TOptional<Type.TString>;
 }>;
 export type DeviceCreateBody = Static<typeof DeviceCreateBody>;
-/** Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“ */
+/**
+ * Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“. `provides` und `model`
+ * nur nach einem erfolgreichen neuen Test; fällt dabei das Schalten weg, entzieht der Core die
+ * Erlaubnis, passt eine Funktion nicht mehr, kommt 409 `capability-missing`
+ */
 export declare const DeviceUpdateBody: Type.TObject<{
     name: Type.TOptional<Type.TString>;
     enabled: Type.TOptional<Type.TBoolean>;
     config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    provides: Type.TOptional<Type.TArray<Type.TString>>;
+    model: Type.TOptional<Type.TString>;
 }>;
 export type DeviceUpdateBody = Static<typeof DeviceUpdateBody>;
 export declare const DeviceConfig: Type.TObject<{
@@ -1228,6 +1250,9 @@ export declare const DeviceTestResult: Type.TObject<{
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>>;
     }>;
     details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    /** Was das Gerät kann (⊆ `provides` des Typs); ohne gelten die des Typs */
+    provides: Type.TOptional<Type.TArray<Type.TString>>;
+    model: Type.TOptional<Type.TString>;
 }>;
 export type DeviceTestResult = Static<typeof DeviceTestResult>;
 export declare const DeviceParams: Type.TObject<{
@@ -1262,6 +1287,8 @@ export declare const DeviceConfigure: Type.TObject<{
     id: Type.TString;
     type: Type.TString;
     config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
+    /** Wirksame Capabilities der Verbindung (`ctx.provides`) */
+    provides: Type.TArray<Type.TString>;
 }>;
 
 // ── schema/api/favorites.d.ts ──
@@ -2700,6 +2727,8 @@ export declare const AssetsCreateBody: Type.TObject<{
         name: Type.TString;
         config: Type.TRecord<"^.*$", Type.TUnknown>;
         enabled: Type.TOptional<Type.TBoolean>;
+        provides: Type.TOptional<Type.TArray<Type.TString>>;
+        model: Type.TOptional<Type.TString>;
     }>, Type.TObject<{
         id: Type.TString;
     }>]>;
@@ -2739,6 +2768,9 @@ export declare const BackupDevice: Type.TObject<{
     config: Type.TRecord<"^.*$", Type.TUnknown>;
     enabled: Type.TBoolean;
     created: Type.TNumber;
+    /** Beim Test erkannte Capabilities; fehlt = unbekannt */
+    provides: Type.TOptional<Type.TArray<Type.TString>>;
+    model: Type.TOptional<Type.TString>;
 }>;
 export type BackupDevice = Static<typeof BackupDevice>;
 /** Config einer Strategie für einen Knoten (Tabelle `strategy_targets`) */
@@ -2894,6 +2926,9 @@ export declare const ConfigBackup: Type.TObject<{
         config: Type.TRecord<"^.*$", Type.TUnknown>;
         enabled: Type.TBoolean;
         created: Type.TNumber;
+        /** Beim Test erkannte Capabilities; fehlt = unbekannt */
+        provides: Type.TOptional<Type.TArray<Type.TString>>;
+        model: Type.TOptional<Type.TString>;
     }>>;
     strategyTargets: Type.TOptional<Type.TArray<Type.TObject<{
         addon: Type.TString;
@@ -4567,9 +4602,23 @@ export declare const DEVICE_TYPE_PATTERN = "^[a-z][a-z0-9-]{0,39}$";
 export declare const MAX_DEVICE_TYPES = 50;
 /** Höchstzahl an Capabilities, die ein Gerätetyp liefert */
 export declare const MAX_DEVICE_PROVIDES = 20;
+/** Höchstzahl früherer Typen, die ein Gerätetyp ersetzt */
+export declare const MAX_DEVICE_REPLACES = 10;
 /**
- * Gerätetyp eines Addons. `provides` nennt Core-Capabilities, eigene (`<id>.<name>@<n>` unter
- * `capabilities`) oder die einer Abhängigkeit. Datenpunkte gelten nach `staleAfter` Sekunden als
+ * Früherer Gerätetyp desselben Addons, den dieser Typ ersetzt: Der Core schreibt Verbindungen des
+ * alten Typs beim Installieren, Aktualisieren und Start um (`type` = dieser Typ, `provides` aus dem
+ * Eintrag, `config` = gespeichert ergänzt um `config` des Eintrags)
+ */
+export declare const ReplacedDeviceType: Type.TObject<{
+    type: Type.TString;
+    provides: Type.TArray<Type.TString>;
+    config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>>;
+}>;
+export type ReplacedDeviceType = Static<typeof ReplacedDeviceType>;
+/**
+ * Gerätetyp eines Addons. `provides` nennt, was ein Gerät des Typs höchstens kann: Core-Capabilities,
+ * eigene (`<id>.<name>@<n>` unter `capabilities`) oder die einer Abhängigkeit; was eine Verbindung
+ * wirklich kann, meldet der Verbindungstest. Datenpunkte gelten nach `staleAfter` Sekunden als
  * veraltet (Standard 3 × `pollInterval`, mindestens 30 s).
  */
 export declare const DeviceTypeDef: Type.TObject<{
@@ -4744,6 +4793,11 @@ export declare const DeviceTypeDef: Type.TObject<{
     }>>;
     pollInterval: Type.TOptional<Type.TNumber>;
     staleAfter: Type.TOptional<Type.TNumber>;
+    replaces: Type.TOptional<Type.TArray<Type.TObject<{
+        type: Type.TString;
+        provides: Type.TArray<Type.TString>;
+        config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>>;
+    }>>>;
 }>;
 export type DeviceTypeDef = Static<typeof DeviceTypeDef>;
 /** Zielknoten einer Strategie: Verbraucher bzw. Speicher */
@@ -5309,6 +5363,11 @@ export declare const AddonManifest: Type.TObject<{
         }>>;
         pollInterval: Type.TOptional<Type.TNumber>;
         staleAfter: Type.TOptional<Type.TNumber>;
+        replaces: Type.TOptional<Type.TArray<Type.TObject<{
+            type: Type.TString;
+            provides: Type.TArray<Type.TString>;
+            config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>>;
+        }>>>;
     }>>>;
     capabilities: Type.TOptional<Type.TArray<Type.TObject<{
         id: Type.TString;
@@ -6139,9 +6198,10 @@ export declare const RPC_METHODS: {
                 id: Type.TString;
                 type: Type.TString;
                 config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
+                provides: Type.TArray<Type.TString>;
             }>;
             readonly result: Type.TObject<{}>;
-            readonly description: "Create or recreate a device and start it (also after a restart)";
+            readonly description: "Create or recreate a device and start it (also after a restart); provides = what the connection can do";
         };
         readonly "device.remove": {
             readonly params: Type.TObject<{
@@ -6164,6 +6224,7 @@ export declare const RPC_METHODS: {
             readonly params: Type.TObject<{
                 type: Type.TString;
                 config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
+                provides: Type.TArray<Type.TString>;
             }>;
             readonly result: Type.TObject<{
                 ok: Type.TBoolean;
@@ -6172,8 +6233,10 @@ export declare const RPC_METHODS: {
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>>;
                 }>;
                 details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+                provides: Type.TOptional<Type.TArray<Type.TString>>;
+                model: Type.TOptional<Type.TString>;
             }>;
-            readonly description: "Test a config without saving it";
+            readonly description: "Test a config without saving it; provides = those of the type, the result names what the device can do";
         };
         readonly "discover.identify": {
             readonly params: Type.TObject<{
@@ -8156,6 +8219,8 @@ export interface TestDeviceContext extends DeviceContext {
 export interface TestDeviceOptions extends TestAddonOptions {
     id?: string;
     type?: string;
+    /** `ctx.provides` der Verbindung; Standard leer */
+    provides?: readonly string[];
 }
 export declare function createTestDeviceContext(options?: TestDeviceOptions): TestDeviceContext;
 
@@ -8260,7 +8325,6 @@ export declare class FakeCore {
     /** Gerätetypen der konfigurierten Geräte (für `provides`) */
     readonly devices: Map<string, {
         description?: string | undefined;
-        recommended?: boolean | undefined;
         config?: {
             groups?: {
                 label: string;
@@ -8423,8 +8487,14 @@ export declare class FakeCore {
                 nodeType: "consumer" | "storage" | "producer" | "circuit";
             })[];
         } | undefined;
+        recommended?: boolean | undefined;
         pollInterval?: number | undefined;
         staleAfter?: number | undefined;
+        replaces?: {
+            config?: Record<string, string | number | boolean | (string | number)[] | null> | undefined;
+            type: string;
+            provides: string[];
+        }[] | undefined;
         type: string;
         name: string;
         provides: string[];
@@ -8503,7 +8573,7 @@ export { createTestLogger, type TestLogger } from "./logfmt.js";
 export { createTestAddonContext, type TestAddonContext, type TestAddonOptions, } from "./addon-context.js";
 export { createTestDeviceContext, type TestDeviceContext, type TestDeviceOptions, } from "./device-context.js";
 export { testStrategyImage, type TestImageInput, type TestNodeInput } from "./strategy-image.js";
-export { createWorkerHarness, HarnessDevice, WorkerHarness, type DeviceState, type HarnessResponse, type HarnessStrategy, type HarnessTarget, type Publication, type WorkerHarnessOptions, } from "./worker-harness.js";
+export { createWorkerHarness, HarnessDevice, WorkerHarness, type DeviceState, type HarnessDeviceOptions, type HarnessResponse, type HarnessStrategy, type HarnessTarget, type Publication, type WorkerHarnessOptions, } from "./worker-harness.js";
 export { createViewContext, loadViewMessages, renderView, viewApiError, type ApiResponder, type FakeViewContext, type RenderedView, type RenderOptions, type ViewContextOptions, } from "./view-harness.js";
 export { waitFor, type WaitOptions } from "./wait.js";
 export { ImportedHistory } from "./history-import.js";
@@ -8776,6 +8846,11 @@ export interface HarnessResponse {
     status: number;
     body: unknown;
 }
+/** Optionen eines Geräts im Harness */
+export interface HarnessDeviceOptions {
+    /** Erkannte Capabilities der Verbindung (`ctx.provides`); Standard: die des Typs */
+    provides?: readonly string[];
+}
 /** Startet das Addon (`start`) und wartet auf `ready`; `fatal` lehnt mit der Meldung ab */
 export declare function createWorkerHarness(addonDir: string, options?: WorkerHarnessOptions): Promise<WorkerHarness>;
 export declare class WorkerHarness {
@@ -8799,12 +8874,18 @@ export declare class WorkerHarness {
     get settings(): SettingValues;
     /** @internal Sendet `init` und wartet auf `ready` */
     init(options: WorkerHarnessOptions): Promise<void>;
-    /** Legt ein Gerät an und startet es wie der Core (Config geprüft, mit Defaults) */
-    device(type: string, config?: SettingValues, id?: string): Promise<HarnessDevice>;
+    /**
+     * Legt ein Gerät an und startet es wie der Core (Config geprüft, mit Defaults); `provides` muss
+     * wie beim Anlegen im Core eine nicht leere Teilmenge der `provides` des Typs sein
+     */
+    device(type: string, config?: SettingValues, id?: string, options?: HarnessDeviceOptions): Promise<HarnessDevice>;
     /** Befehl an ein Gerät; Capability, Befehl und Argumente prüft der Harness wie der Core */
     command(id: string, capability: string, name: string, args?: Record<string, unknown>): Promise<void>;
     removeDevice(id: string): Promise<void>;
-    /** „Verbindung testen“ ohne Gerät anzulegen */
+    /**
+     * „Verbindung testen“ ohne Gerät anzulegen; ein Ergebnis, das der Core verwerfen würde (Schema,
+     * `provides` außerhalb des Typs oder leer), steht in `problems`
+     */
     test(type: string, config?: SettingValues): Promise<TestResult>;
     strategy(id: string): HarnessStrategy;
     /** Anfrage an eine Route wie über `/api/v1/addons/<id>/routes<path>` (ohne Scope-Prüfung) */
@@ -9027,6 +9108,8 @@ export interface ConfigureRequest {
     id: string;
     type: string;
     config: SettingValues;
+    /** Wirksame Capabilities der Verbindung */
+    provides: readonly string[];
 }
 export interface CommandRequest {
     id: string;
@@ -9041,11 +9124,11 @@ export declare class DeviceHost {
     private readonly running;
     constructor(types: Record<string, DeviceType<never>>, channel: RpcChannel, addon: AddonContext);
     /** Ersetzt eine laufende Instanz (neue Config) und startet sie */
-    configure({ id, type, config }: ConfigureRequest): Promise<void>;
+    configure({ id, type, config, provides }: ConfigureRequest): Promise<void>;
     remove(id: string): Promise<void>;
     command({ id, capability, name, args }: CommandRequest): Promise<void>;
     /** Testet mit einer eigenen Instanz, die nicht gestartet wird und nichts meldet */
-    test(type: string, config: SettingValues): Promise<TestResult>;
+    test(type: string, config: SettingValues, provides: readonly string[]): Promise<TestResult>;
     /** Stoppt alle Geräte; ein Fehler betrifft nur das jeweilige Gerät */
     stopAll(): Promise<void>;
     private typeOf;
@@ -9255,6 +9338,11 @@ export type RouteTable = Record<`${RouteMethod} /${string}`, RouteDef>;
 export interface DeviceContext {
     id: string;
     type: string;
+    /**
+     * Was diese Verbindung kann: erkannt beim Test und je Verbindung gespeichert (⊆ `provides` des
+     * Typs); im Test selbst (`test()`) die des Typs. Nur diese Capabilities veröffentlichen.
+     */
+    provides: readonly string[];
     /** Logger mit `device=<id>` */
     logger: Logger;
     clock: Clock;
@@ -9272,6 +9360,10 @@ export interface TestResult {
         params?: Record<string, string | number>;
     };
     details?: Record<string, unknown>;
+    /** Was das Gerät kann (⊆ `provides` des Typs, nicht leer); ohne gelten die des Typs */
+    provides?: string[];
+    /** Modell im Klartext, höchstens 80 Zeichen (z. B. „Shelly Plus Plug S“) */
+    model?: string;
 }
 export interface DeviceHandle {
     start?(): void | Promise<void>;

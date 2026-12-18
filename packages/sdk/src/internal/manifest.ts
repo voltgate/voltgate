@@ -5,13 +5,16 @@ import {
   ADDON_ID_PATTERN,
   AddonManifest,
   MANIFEST_FILE,
+  type DeviceTypeDef,
+  type ReplacedDeviceType,
   type StrategyDef,
   type StrategyTargetType,
   type ViewDef,
 } from "../schema/manifest.js";
-import type { SettingsSchema } from "../schema/settings-schema.js";
+import type { SettingsSchema, SettingValue, SettingValues } from "../schema/settings-schema.js";
 import { HttpError } from "./errors.js";
 import { isValidRange } from "./semver.js";
+import { fieldOf, valueError } from "./settings.js";
 import { schemaIssues, type SchemaIssue } from "./validate.js";
 
 const ADDON_ID = new RegExp(ADDON_ID_PATTERN);
@@ -133,7 +136,69 @@ function deviceProblems(manifest: AddonManifest): SchemaIssue[] {
         problems.push(issue(`devices[${index}].provides[${at}]`, `unknown capability "${id}"`));
     });
   });
+  return [...problems, ...replacesProblems(devices)];
+}
+
+/** Ersetzte Typen: kein eigener Typ, nicht doppelt, `provides` ⊆ Typ, `config` mit Feldern des Typs */
+function replacesProblems(devices: readonly DeviceTypeDef[]): SchemaIssue[] {
+  const own = new Set(devices.map((device) => device.type));
+  const seen = new Set<string>();
+  return devices.flatMap((device, index) =>
+    (device.replaces ?? []).flatMap((entry, at) => {
+      const path = `devices[${index}].replaces[${at}]`;
+      const clash = own.has(entry.type) ? "is a device type of this addon" : null;
+      const twice = seen.has(entry.type) ? "is replaced twice" : null;
+      seen.add(entry.type);
+      const typeIssues = [clash, twice].flatMap((p) => (p ? [issue(`${path}.type`, p)] : []));
+      return [...typeIssues, ...replacedEntryProblems(device, entry, path)];
+    }),
+  );
+}
+
+function replacedEntryProblems(
+  device: DeviceTypeDef,
+  entry: ReplacedDeviceType,
+  path: string,
+): SchemaIssue[] {
+  const problems = entry.provides
+    .filter((id) => !device.provides.includes(id))
+    .map((id) => issue(`${path}.provides`, `"${id}" is not in provides of ${device.type}`));
+  if (entry.provides.length === 0 && device.provides.length > 0)
+    problems.push(issue(`${path}.provides`, "must not be empty"));
+  for (const [key, value] of Object.entries(entry.config ?? {})) {
+    const problem = configValueProblem(device, key, value);
+    if (problem) problems.push(issue(`${path}.config.${key}`, problem));
+  }
   return problems;
+}
+
+/** Wert aus `replaces[].config`: Feld des Typs, kein Secret, gültig (Pflicht gilt nicht) */
+function configValueProblem(
+  device: DeviceTypeDef,
+  key: string,
+  value: SettingValue,
+): string | null {
+  const field = fieldOf(device.config ?? { fields: [] }, key);
+  if (!field) return `no field "${key}" in ${device.type}`;
+  if (field.type === "secret") return "secret fields cannot be set";
+  const error = valueError(field, value);
+  return error ? `invalid value (${error.code})` : null;
+}
+
+/** Ersetzte Typen eines Addons: alter Typ → neuer Typ mit `provides` und `config` */
+export function replacedTypes(
+  manifest: AddonManifest,
+): Map<string, { type: string; provides: string[]; config: SettingValues }> {
+  const map = new Map<string, { type: string; provides: string[]; config: SettingValues }>();
+  for (const device of manifest.devices ?? []) {
+    for (const entry of device.replaces ?? [])
+      map.set(entry.type, {
+        type: device.type,
+        provides: entry.provides,
+        config: entry.config ?? {},
+      });
+  }
+  return map;
 }
 
 /** Core-Capability, eigene oder eine aus dem Namensraum einer Abhängigkeit */

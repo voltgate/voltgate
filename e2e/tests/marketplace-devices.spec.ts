@@ -21,9 +21,10 @@ test("Gerät aus dem Marketplace: Addon installieren, dann Schritt 2 und 3", asy
   try {
     await login(page, core);
     await page.getByRole("link", { name: "Gerät hinzufügen" }).click();
-    const offer = addDialog(page).getByTestId("marketplace").getByTestId("offer");
-    await expect(offer).toHaveCount(1);
-    await expect(offer).toContainText("Hallo-Schalter");
+    // Je Gerätetyp eine Karte (Hallo-Schalter, Hallo-Steckdose)
+    const offers = addDialog(page).getByTestId("marketplace").getByTestId("offer");
+    await expect(offers).toHaveCount(2);
+    const offer = offers.filter({ hasText: "Hallo-Schalter" });
     await expect(offer).toContainText("Addon „Hallo Worker“ 1.0.0");
     await offer.getByRole("button", { name: "Addon installieren" }).click();
 
@@ -65,7 +66,9 @@ test("ohne installierte Geräte-Addons bietet der Dialog den Marketplace an", as
     await expect(addDialog(page).getByTestId("makers")).toContainText(
       "Noch keine Geräte-Addons installiert.",
     );
-    await expect(addDialog(page).getByTestId("offer")).toContainText("Hallo-Schalter");
+    await expect(
+      addDialog(page).getByTestId("offer").filter({ hasText: "Hallo-Schalter" }),
+    ).toBeVisible();
   } finally {
     await cleanup();
     rmSync(empty, { recursive: true, force: true });
@@ -91,7 +94,9 @@ test("nicht erreichbarer Katalog von Dritten: Hinweis, installierte Typen bleibe
     await expect(page.getByTestId("offer-error")).toContainText(
       "Marketplace 127-0-0-1 nicht erreichbar",
     );
-    await expect(addDialog(page).getByTestId("offer")).toContainText("Hallo-Schalter");
+    await expect(
+      addDialog(page).getByTestId("offer").filter({ hasText: "Hallo-Schalter" }),
+    ).toBeVisible();
     await pickMaker(page, "Simulator", "Simulierter Netzzähler");
     await expect(page.getByLabel("Name")).toHaveValue("Simulierter Netzzähler");
   } finally {

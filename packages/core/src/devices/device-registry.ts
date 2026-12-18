@@ -13,9 +13,11 @@ import {
   type DeviceTestBody,
   type DeviceTestResult,
   type DeviceUpdateBody,
+  DeviceTestResult as DeviceTestResultSchema,
 } from "@voltgate/sdk/schema";
 import { Value } from "typebox/value";
 import type { AddonManager } from "../addons/manager.js";
+import type { InstalledAddon } from "../addons/store.js";
 import { applySettingsInput, maskSettings, revealSettings } from "../addons/settings.js";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
@@ -23,9 +25,18 @@ import type { CapabilityRegistry } from "./capability-registry.js";
 import type { CommandService, ExternalChange } from "./commands.js";
 import type { DatapointStore } from "./datapoints.js";
 import type { DeviceRecord, DeviceStore } from "./device-store.js";
-import { listDeviceTypes, resolveType, staleAfterMs, type ResolvedType } from "./device-types.js";
+import {
+  checkProvides,
+  effectiveProvides,
+  listDeviceTypes,
+  providesViolation,
+  resolveType,
+  staleAfterMs,
+  type ResolvedType,
+} from "./device-types.js";
 import { DeviceError } from "./errors.js";
 import { normalizeMac } from "./discovery.js";
+import { migrateReplacedTypes } from "./type-migration.js";
 
 /** Wartezeit auf das Ergebnis von „Verbindung testen“ */
 const TEST_TIMEOUT_MS = 15_000;
@@ -49,12 +60,22 @@ export interface PreparedDevice {
   provides: readonly string[];
 }
 
+/** Geänderte Verbindung, geprüft, aber noch nicht gespeichert */
+export interface PreparedUpdate {
+  previous: DeviceRecord;
+  next: DeviceRecord;
+  /** Wirksame Capabilities vor und nach der Änderung */
+  before: readonly string[];
+  after: readonly string[];
+}
+
 /** Prüfung vor einem Befehl; wirft, um ihn abzuweisen (z. B. ohne „Schalten erlauben“) */
 export type CommandGuard = (device: string, capability: string) => void;
 
 export class DeviceManager {
   private guard: CommandGuard = () => undefined;
   private readonly createdListeners = new Set<(device: string) => void>();
+  private readonly changedListeners = new Set<(device: string) => void>();
 
   constructor(private readonly opts: DeviceManagerOptions) {
     opts.addons.host.listen({
@@ -63,6 +84,7 @@ export class DeviceManager {
       event: (addon, event, payload) => this.workerEvent(addon, event, payload),
     });
     opts.addons.addRemoveCheck((addon) => this.assertNoDevices(addon));
+    opts.addons.addInstallHook((addon) => this.migrateTypes(addon));
   }
 
   get datapoints(): DatapointStore {
@@ -80,12 +102,29 @@ export class DeviceManager {
 
   /** Aktive Geräte anmelden (Werte erst nach `ready` des Addons), Alterung starten */
   start(): void {
+    for (const addon of this.opts.addons.store.list()) this.migrateOnStart(addon);
     for (const device of this.opts.store.list()) this.track(device);
     this.opts.datapoints.start();
   }
 
   stop(): void {
     this.opts.datapoints.stop();
+  }
+
+  /** Wie beim Installieren: ein Fehler bleibt im Log, der Start läuft weiter */
+  private migrateOnStart(addon: InstalledAddon): void {
+    try {
+      this.migrateTypes(addon);
+    } catch (err) {
+      const fields = { addon: addon.manifest.id, error: errorMessage(err) };
+      this.opts.logger.error("device type migration failed", fields);
+    }
+  }
+
+  /** Verbindungen ersetzter Typen auf den neuen Typ umschreiben (`devices[].replaces`) */
+  private migrateTypes(addon: InstalledAddon): void {
+    const { store, logger } = this.opts;
+    migrateReplacedTypes(store, addon.manifest.id, addon.manifest, logger);
   }
 
   types() {
@@ -126,7 +165,7 @@ export class DeviceManager {
     const map = new Map<string, readonly string[]>();
     for (const device of this.opts.store.list()) {
       const resolved = this.tryResolve(device);
-      if (resolved) map.set(device.id, resolved.def.provides);
+      if (resolved) map.set(device.id, effectiveProvides(device, resolved.def));
     }
     return map;
   }
@@ -142,6 +181,12 @@ export class DeviceManager {
     return () => this.createdListeners.delete(listener);
   }
 
+  /** Nach jeder gespeicherten Änderung einer Verbindung */
+  onChanged(listener: (device: string) => void): () => void {
+    this.changedListeners.add(listener);
+    return () => this.changedListeners.delete(listener);
+  }
+
   /** Inaktive Addons werden vorher aktiviert (Entscheidung 21) */
   async create(body: DeviceCreateBody): Promise<DeviceInfo> {
     const prepared = this.prepare(body);
@@ -151,16 +196,18 @@ export class DeviceManager {
     return this.toInfo(prepared.record);
   }
 
-  /** Typ und Config prüfen, Kennung vergeben; speichert nichts */
+  /** Typ, Config und erkannte Capabilities prüfen, Kennung vergeben; speichert nichts */
   prepare(body: DeviceCreateBody): PreparedDevice {
     const resolved = resolveType(this.opts.addons.store, body.addon, body.type);
     this.opts.registry.assertKnown(resolved.def.provides);
+    if (body.provides) checkProvides(resolved.def, body.provides);
     const config = applySettingsInput(resolved.schema, body.config, {}, this.opts.box);
     const record: DeviceRecord = {
       ...{ id: this.opts.store.uniqueId(body.name), addon: body.addon, type: body.type },
       ...{ name: body.name, config, enabled: body.enabled ?? true, created: this.opts.clock.now() },
+      ...{ provides: body.provides ?? null, model: body.model ?? null },
     };
-    return { record, provides: resolved.def.provides };
+    return { record, provides: effectiveProvides(record, resolved.def) };
   }
 
   /** Addon einer aktiven neuen Verbindung starten (vor dem Speichern) */
@@ -173,7 +220,7 @@ export class DeviceManager {
     const { record } = prepared;
     this.opts.store.insert(record);
     const fields = { device: record.id, addon: record.addon, type: record.type };
-    this.opts.logger.info("device created", fields);
+    this.opts.logger.info("device created", { ...fields, provides: prepared.provides.join(",") });
   }
 
   /** Nach dem Speichern: im Worker konfigurieren, Listener benachrichtigen */
@@ -183,23 +230,43 @@ export class DeviceManager {
   }
 
   async update(id: string, body: DeviceUpdateBody): Promise<DeviceInfo> {
-    const device = this.opts.store.get(id);
-    const { schema } = this.resolve(device);
+    return this.commitUpdate(this.prepareUpdate(id, body));
+  }
+
+  /** Config, erkannte Capabilities und Modell prüfen; speichert nichts */
+  prepareUpdate(id: string, body: DeviceUpdateBody): PreparedUpdate {
+    const previous = this.opts.store.get(id);
+    const { schema, def } = this.resolve(previous);
+    if (body.provides) checkProvides(def, body.provides);
     const config = body.config
-      ? applySettingsInput(schema, body.config, device.config, this.opts.box)
-      : device.config;
-    const next = {
-      ...device,
-      config,
-      name: body.name ?? device.name,
-      enabled: body.enabled ?? device.enabled,
+      ? applySettingsInput(schema, body.config, previous.config, this.opts.box)
+      : previous.config;
+    const next: DeviceRecord = {
+      ...{ ...previous, config, name: body.name ?? previous.name },
+      ...{
+        enabled: body.enabled ?? previous.enabled,
+        provides: body.provides ?? previous.provides,
+      },
+      model: body.model ?? previous.model,
     };
-    if (next.enabled && !device.enabled) await this.opts.addons.ensureRunning(device.addon);
+    const [before, after] = [effectiveProvides(previous, def), effectiveProvides(next, def)];
+    return { previous, next, before, after };
+  }
+
+  /** Speichern, im Worker neu konfigurieren bzw. entfernen, Listener benachrichtigen */
+  async commitUpdate({ previous, next, before, after }: PreparedUpdate): Promise<DeviceInfo> {
+    if (next.enabled && !previous.enabled) await this.opts.addons.ensureRunning(next.addon);
     this.opts.store.update(next);
-    this.opts.commands.forget(id);
+    this.opts.commands.forget(next.id);
     if (next.enabled) await this.configure(next);
     else await this.unconfigure(next);
-    this.opts.logger.info("device changed", { device: id, enabled: next.enabled });
+    const changed = before.join(",") !== after.join(",");
+    const fields = { device: next.id, enabled: next.enabled };
+    this.opts.logger.info(
+      "device changed",
+      changed ? { ...fields, provides: after.join(",") } : fields,
+    );
+    for (const listener of this.changedListeners) listener(next.id);
     return this.toInfo(next);
   }
 
@@ -211,7 +278,10 @@ export class DeviceManager {
     this.opts.logger.info("device removed", { device: id });
   }
 
-  /** Prüft die Config im Worker, ohne zu speichern; Fehler des Workers werden zum Ergebnis */
+  /**
+   * Prüft die Config im Worker, ohne zu speichern; Fehler des Workers und Ergebnisse, die nicht
+   * zum Typ passen, werden zum Ergebnis `ok: false`
+   */
   async test(body: DeviceTestBody): Promise<DeviceTestResult> {
     const resolved = resolveType(this.opts.addons.store, body.addon, body.type);
     const stored = body.device ? this.opts.store.get(body.device).config : {};
@@ -219,8 +289,10 @@ export class DeviceManager {
     const config = revealSettings(resolved.schema, sealed, this.opts.box);
     await this.opts.addons.ensureRunning(body.addon);
     try {
-      const params = { type: body.type, config };
-      return await this.opts.addons.host.call(body.addon, "device.test", params, TEST_TIMEOUT_MS);
+      const params = { type: body.type, config, provides: resolved.def.provides };
+      const { host } = this.opts.addons;
+      const result = await host.call<unknown>(body.addon, "device.test", params, TEST_TIMEOUT_MS);
+      return this.checkedResult(resolved, result);
     } catch (err) {
       return {
         ok: false,
@@ -229,13 +301,27 @@ export class DeviceManager {
     }
   }
 
+  /** Ergebnis des Workers gegen das Schema und die `provides` des Typs prüfen */
+  private checkedResult(resolved: ResolvedType, result: unknown): DeviceTestResult {
+    const fields = { addon: resolved.addon.manifest.id, type: resolved.def.type };
+    if (!Value.Check(DeviceTestResultSchema, result)) {
+      this.opts.logger.warn("device test result invalid", fields);
+      return { ok: false, message: { key: "core.test.resultInvalid" } };
+    }
+    const capability = result.provides ? providesViolation(resolved.def, result.provides) : null;
+    if (capability === null) return result;
+    this.opts.logger.warn("device test result invalid", { ...fields, capability });
+    const params = { capability: capability || "[]" };
+    return { ok: false, message: { key: "core.test.providesInvalid", params } };
+  }
+
   async command(id: string, body: CommandBody): Promise<CommandResult> {
     const device = this.opts.store.get(id);
     if (!device.enabled)
       throw new DeviceError("device-disabled", `Device ${id} is disabled`, { id });
     const { def } = this.resolve(device);
     this.guard(id, body.capability);
-    const target = { id, addon: device.addon, provides: def.provides };
+    const target = { id, addon: device.addon, provides: effectiveProvides(device, def) };
     return this.opts.commands.execute(target, body.capability, body.name, body.args);
   }
 
@@ -257,7 +343,8 @@ export class DeviceManager {
     if (!resolved || !device.enabled || !this.opts.addons.host.isRunning(device.addon)) return;
     const config = revealSettings(resolved.schema, device.config, this.opts.box);
     try {
-      const params = { id: device.id, type: device.type, config };
+      const provides = effectiveProvides(device, resolved.def);
+      const params = { id: device.id, type: device.type, config, provides };
       await this.opts.addons.host.call(device.addon, "device.configure", params);
     } catch (err) {
       const message = errorMessage(err);
@@ -288,7 +375,7 @@ export class DeviceManager {
     }
     const config = revealSettings(resolved.schema, device.config, this.opts.box);
     const tracked = {
-      ...{ id: device.id, addon: device.addon, provides: resolved.def.provides },
+      ...{ id: device.id, addon: device.addon, provides: effectiveProvides(device, resolved.def) },
       staleAfterMs: staleAfterMs(resolved.def, config),
     };
     this.opts.datapoints.track(tracked, !this.opts.addons.host.isRunning(device.addon));
@@ -331,7 +418,8 @@ export class DeviceManager {
     return {
       ...{ id: device.id, addon: device.addon, type: device.type, name: device.name },
       ...{ enabled: device.enabled, created: device.created },
-      provides: resolved?.def.provides ?? [],
+      provides: resolved ? effectiveProvides(device, resolved.def) : [],
+      model: device.model,
       status: resolved
         ? this.statusOf(device)
         : { state: "error", message: "core.device.typeMissing" },

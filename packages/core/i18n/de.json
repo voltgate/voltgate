@@ -89,7 +89,9 @@
     "backup-no-admin": "Das Backup enthält keinen Admin.",
     "backup-invalid": "Das Backup ist ungültig: Anmeldenamen bzw. Tokens kommen doppelt vor.",
     "geocode-disabled": "Die Adresssuche ist nicht eingerichtet. Trag Breite und Länge von Hand ein.",
-    "geocode-failed": "Die Adresssuche ist gerade nicht erreichbar. Trag Breite und Länge von Hand ein."
+    "geocode-failed": "Die Adresssuche ist gerade nicht erreichbar. Trag Breite und Länge von Hand ein.",
+    "provides-invalid": "Das Gerät meldet eine Fähigkeit, die sein Typ nicht kennt.",
+    "capability-missing": "{assets} passen nicht mehr zu dem, was das Gerät kann. Ändere zuerst ihre Funktion."
   },
   "scope": {
     "read": "Lesen",
@@ -229,7 +231,9 @@
   },
   "test": {
     "ok": "Verbindung erfolgreich.",
-    "failed": "Verbindung fehlgeschlagen: {error}"
+    "failed": "Verbindung fehlgeschlagen: {error}",
+    "providesInvalid": "Das Addon meldet {capability}, das der Gerätetyp nicht vorsieht.",
+    "resultInvalid": "Das Addon hat ein ungültiges Testergebnis geliefert."
   },
   "reason": {
     "surplus": "PV-Überschuss reicht: {available} W für {need} W (Sonnenanteil {sunShare} %)",

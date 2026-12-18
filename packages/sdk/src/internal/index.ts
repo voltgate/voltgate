@@ -22,6 +22,7 @@ export * from "./required-addons.js";
 export * from "./retired-addons.js";
 export * from "./asset-capability.js";
 export * from "./asset-icon.js";
+export * from "./capability-words.js";
 export * from "./site-convert.js";
 export * from "./minisign.js";
 export * from "./platform.js";

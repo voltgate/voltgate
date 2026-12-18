@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addDialog, continueToPlace } from "../helpers/add-device.js";
-import { addonZip } from "../helpers/addon-zip.js";
+import { addonZip, installHello } from "../helpers/addon-zip.js";
 import { startCatalogCore } from "../helpers/catalog-core.js";
 import { builtAddonZip } from "../helpers/fake-catalog.mjs";
 import { expect, test } from "../helpers/fixtures.js";
@@ -20,20 +20,6 @@ const START = new Date(2026, 5, 21, 11, 0).toISOString();
 test.use({
   coreArgs: ["--time-scale", "60", "--start-time", START, "--mdns-file", helloMdnsFile()],
 });
-
-/** hello-worker hochladen und aktivieren (Upload-Berechtigung bestätigt) */
-async function installHello(page: Page, core: StartedCore): Promise<void> {
-  const zip = addonZip("hello-worker");
-  const upload = await page.request.post(`${core.url}/api/v1/addons`, {
-    data: zip.buffer,
-    headers: { origin: core.url, "content-type": zip.mimeType },
-  });
-  expect(upload.status(), await upload.text()).toBe(201);
-  const api = voltgateApi(page, core.url);
-  await api.put("/api/v1/addons/hello-worker/enabled", { enabled: true, confirm: true });
-  // Hochgeladen über die API: die Seite lädt die Texte des Addons erst neu
-  await page.reload();
-}
 
 /** Netz, PV (8 kWp) und Haus aus dem Simulator; der Heizstab mit Nennleistung */
 async function plant(page: Page, core: StartedCore): Promise<void> {

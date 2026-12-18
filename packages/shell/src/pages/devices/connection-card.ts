@@ -29,7 +29,7 @@ import "./asset-form.js";
 import "./device-command.js";
 import "./connection-form.js";
 import { qualityBadge, STATE_VARIANT, valueTemplate } from "./device-view.js";
-import { typeNameOf } from "./type-name.js";
+import { typeFactOf } from "./type-name.js";
 import { canSwitchAsset } from "../../access.js";
 
 const NS = "shell.devices.connection";
@@ -133,7 +133,7 @@ export class ConnectionCard extends LitElement {
   private renderFacts() {
     const facts: [string, string][] = [
       [t(`${NS}.addon`), this.addon ? t(this.addon.name) : this.device.addon],
-      [t(`${NS}.type`), typeNameOf(this.device, this.types)],
+      [t(`${NS}.type`), typeFactOf(this.device, this.types)],
     ];
     if (this.host) facts.push([t(`${NS}.host`), this.host]);
     if (this.addon) facts.push([t(`${NS}.version`), this.addon.version]);
@@ -286,7 +286,6 @@ export class ConnectionCard extends LitElement {
       .rooms=${this.house.rooms}
       .floors=${this.house.floors}
       .circuits=${this.house.circuits}
-      .capabilities=${this.capabilities}
       @voltgate-assets-created=${this.done}
     ></voltgate-asset-form>`;
   }
@@ -303,6 +302,7 @@ export class ConnectionCard extends LitElement {
     return html`<voltgate-connection-form
       .type=${type}
       .device=${this.device}
+      .assets=${this.assets.filter((each) => each.device === this.device.id)}
       .name=${this.device.name}
       @voltgate-saved=${this.done}
       @voltgate-back=${this.close}

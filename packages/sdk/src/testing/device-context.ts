@@ -18,6 +18,8 @@ export interface TestDeviceContext extends DeviceContext {
 export interface TestDeviceOptions extends TestAddonOptions {
   id?: string;
   type?: string;
+  /** `ctx.provides` der Verbindung; Standard leer */
+  provides?: readonly string[];
 }
 
 export function createTestDeviceContext(options: TestDeviceOptions = {}): TestDeviceContext {
@@ -27,6 +29,7 @@ export function createTestDeviceContext(options: TestDeviceOptions = {}): TestDe
   const statuses: TestDeviceContext["statuses"] = [];
   return {
     ...{ id: options.id ?? "test-device", type: options.type ?? "test", logger, clock, addon },
+    provides: [...(options.provides ?? [])],
     ...{ published, statuses, kvData, lines },
     publish: (capability, values) => void published.push({ capability, values }),
     status: (state, message) => void statuses.push({ state, message }),

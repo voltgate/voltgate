@@ -11,7 +11,9 @@ import {
   type DiscoveredDevice,
   type HistoryImport,
   type MdnsService,
+  type SettingValues,
   type Strategy,
+  type TestResult,
   type TimerHandle,
   type VoltgateEvent,
 } from "@voltgate/sdk/worker";
@@ -53,6 +55,45 @@ const helloSwitch: DeviceType = {
   },
 };
 
+/** Wirksame Capabilities je Gerät aus `device.configure` (Route `GET /plug/:id`) */
+const configured = new Map<string, readonly string[]>();
+
+/** Was `hello-plug` im Test meldet: nach den Feldern `switch` und `meter`, Modell „Hello Plug“ */
+function plugTest(config: SettingValues): TestResult {
+  const answer = config.answer;
+  const provides = [
+    ...(config.switch === true ? ["switch@1"] : []),
+    ...(config.meter === true ? ["meter.power@1"] : []),
+    ...(answer === "foreign" ? ["battery@1"] : []),
+  ];
+  const model = answer === "long-model" ? "Hello Plug ".padEnd(81, "x") : "Hello Plug";
+  return { ok: true, message: { key: "hello-worker.test.ok" }, provides, model };
+}
+
+/** Gerät `hello-plug`: meldet nur, was `ctx.provides` erlaubt; Schalter und 100 W bei „an“ */
+const helloPlug: DeviceType = {
+  create(ctx, config) {
+    let on = false;
+    const report = () => {
+      if (ctx.provides.includes("switch@1")) ctx.publish("switch@1", { on });
+      if (ctx.provides.includes("meter.power@1"))
+        ctx.publish("meter.power@1", { power: on ? 100 : 0, energyImport: 0 });
+    };
+    return {
+      start: () => {
+        configured.set(ctx.id, ctx.provides);
+        report();
+      },
+      stop: () => void configured.delete(ctx.id),
+      command: (_capability, _name, args) => {
+        on = args.on === true;
+        report();
+      },
+      test: () => plugTest(config),
+    };
+  },
+};
+
 /** Strategie-Fixture: Vorgaben nach der Config des Ziels, gültig 1 min; `stall` antwortet nie */
 const hello: Strategy = {
   evaluate(_image, targets, now) {
@@ -86,7 +127,7 @@ function identify(service: MdnsService): DiscoveredDevice | null {
 }
 
 export default defineAddon({
-  devices: { "hello-switch": helloSwitch },
+  devices: { "hello-switch": helloSwitch, "hello-plug": helloPlug },
   strategies: { hello },
   discover: { identify },
   start(ctx) {
@@ -129,6 +170,10 @@ export default defineAddon({
       },
     },
     "GET /location": { scope: "read", handler: (_request, ctx) => ctx.location() },
+    "GET /plug/:id": {
+      scope: "read",
+      handler: (request) => ({ provides: configured.get(request.params.id ?? "") ?? null }),
+    },
     // Schreibende Route mit Stufe `read` (Test der Sperre nach einem Startpasswort)
     "POST /ping": { scope: "read", handler: () => ({ pong: true }) },
     "GET /history": {

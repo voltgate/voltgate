@@ -10,7 +10,9 @@ export type DeviceErrorCode =
   | "command-failed"
   | "command-unconfirmed"
   | "device-disabled"
-  | "addon-has-devices";
+  | "addon-has-devices"
+  | "provides-invalid"
+  | "capability-missing";
 
 const STATUS: Record<DeviceErrorCode, number> = {
   "device-not-found": 404,
@@ -22,6 +24,8 @@ const STATUS: Record<DeviceErrorCode, number> = {
   "command-unconfirmed": 504,
   "device-disabled": 409,
   "addon-has-devices": 409,
+  "provides-invalid": 422,
+  "capability-missing": 409,
 };
 
 export class DeviceError extends HttpError {
