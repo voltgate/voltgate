@@ -43,7 +43,7 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
   try {
     await login(page, core, "/settings");
     const section = page.getByTestId("system-update");
-    await expect(section.getByTestId("update-current")).toHaveText("0.10.0");
+    await expect(section.getByTestId("update-current")).toHaveText("0.10.1");
     await expect(section.getByTestId("update-latest")).toHaveText("9.9.0");
     await section.getByRole("button", { name: "Release-Hinweise" }).click();
     const notes = page.getByRole("dialog", { name: "Release-Hinweise 9.9.0" });
