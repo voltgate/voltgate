@@ -1,6 +1,8 @@
 // Reine Hilfen der Geräteliste: Gruppen nach Raum (Etagen von unten nach oben, dann Außen), „Ohne
-// Raum“, „Nicht eingeordnet“ (Verbindungen ohne Gerät) und „Dienste“; Filter, Kopfzahlen, Status und
-// was die Spalte „Steuerung“ zeigt.
+// Raum“, „Nicht eingeordnet“ (Verbindungen ohne Gerät oder mit noch freier Funktion, d. h.
+// unvollständig eingeordnet) und „Dienste“; Filter, Kopfzahlen, Status und was die Spalte
+// „Steuerung“ zeigt.
+import { missingSuggested, openFunctions, type AssetFn } from "@voltgate/sdk/internal";
 import type {
   Asset,
   ConsumerMode,
@@ -26,9 +28,21 @@ export interface DeviceGroup {
   /** Etage des Raums, `null` = Außen */
   floor?: Floor | null;
   assets: Asset[];
-  /** Nur „Nicht eingeordnet“: Verbindungen ohne Gerät */
-  devices: DeviceInfo[];
+  /** Nur „Nicht eingeordnet“: Verbindungen ohne Gerät oder mit noch freier Funktion */
+  devices: PendingConnection[];
 }
+
+/** Verbindung unter „Nicht eingeordnet“: ohne Gerät oder mit noch freier Funktion */
+export interface PendingConnection {
+  device: DeviceInfo;
+  /** Hat schon Geräte (unvollständig eingeordnet) */
+  partial: boolean;
+  /** Nächste fehlende Funktion aus `assets` des Gerätetyps, sonst `null` */
+  missing: AssetFn | null;
+}
+
+/** Vorgeschlagene Geräte des Gerätetyps einer Verbindung (`DeviceTypeInfo.assets`) */
+export type SuggestedOf = (device: DeviceInfo) => readonly AssetFn[];
 
 const bySort = (a: { sort: number }, b: { sort: number }) => a.sort - b.sort;
 
@@ -40,7 +54,7 @@ function orderedRooms(rooms: readonly Room[], floors: readonly Floor[]): Room[] 
   return [...rooms].sort((a, b) => rank(a) - rank(b) || a.sort - b.sort);
 }
 
-function group(kind: GroupKind, key: string, assets: Asset[], devices: DeviceInfo[] = []) {
+function group(kind: GroupKind, key: string, assets: Asset[], devices: PendingConnection[] = []) {
   return { kind, key, assets: [...assets].sort(bySort), devices };
 }
 
@@ -63,18 +77,37 @@ function roomGroups(
 
 const nonEmpty = (each: DeviceGroup) => each.assets.length > 0 || each.devices.length > 0;
 
+/**
+ * Verbindungen ohne Gerät und unvollständig eingeordnete: mit Gerät und noch einer freien Funktion
+ * außer Dienst (`openFunctions`); `missing` ist die nächste fehlende aus `suggestedOf`
+ */
+export function pendingConnections(
+  assets: readonly Asset[],
+  devices: readonly DeviceInfo[],
+  suggestedOf: SuggestedOf,
+): PendingConnection[] {
+  const hasGrid = assets.some((asset) => asset.function === "grid");
+  return devices.flatMap((device): PendingConnection[] => {
+    const own = assets.filter((asset) => asset.device === device.id);
+    if (own.length === 0) return [{ device, partial: false, missing: null }];
+    if (openFunctions(device.provides, own, hasGrid).length === 0) return [];
+    const missing = missingSuggested(suggestedOf(device), device.provides, own, hasGrid);
+    return [{ device, partial: true, missing: missing[0] ?? null }];
+  });
+}
+
 /** Gruppen der Liste; leere Gruppen entfallen */
 export function groupAssets(
   assets: readonly Asset[],
   rooms: readonly Room[],
   floors: readonly Floor[],
   devices: readonly DeviceInfo[],
+  suggestedOf: SuggestedOf = () => [],
 ): DeviceGroup[] {
   const placed = assets.filter((asset) => asset.function !== "service");
-  const used = new Set(assets.map((asset) => asset.device));
   const services = assets.filter((asset) => asset.function === "service");
   const withoutRoom = placed.filter((asset) => asset.room === null);
-  const unassigned = devices.filter((device) => !used.has(device.id));
+  const unassigned = pendingConnections(assets, devices, suggestedOf);
   const groups: DeviceGroup[] = [
     ...roomGroups(placed, rooms, floors),
     group("none", "none", withoutRoom),
@@ -101,6 +134,13 @@ function floorMatches(group: DeviceGroup, floor: string): boolean {
   return floor === "outside" ? group.room?.floor === null : group.room?.floor === floor;
 }
 
+/** Trifft die Suche einen der Texte? Ohne Groß- und Kleinschreibung, leer trifft alles */
+function searchHit(query: string): (...texts: string[]) => boolean {
+  const needle = query.trim().toLocaleLowerCase();
+  return (...texts) =>
+    needle === "" || texts.some((text) => text.toLocaleLowerCase().includes(needle));
+}
+
 /**
  * Filtert die Gruppen; die Suche trifft Name, Modell und Typ der Verbindung (über `searchText`) und
  * Raum, ohne Groß- und Kleinschreibung
@@ -110,18 +150,18 @@ export function filterGroups(
   filter: ListFilter,
   searchText: (device: string) => string,
 ): DeviceGroup[] {
-  const query = filter.query.trim().toLocaleLowerCase();
-  const hit = (...texts: string[]) =>
-    query === "" || texts.some((text) => text.toLocaleLowerCase().includes(query));
+  const hit = searchHit(filter.query);
   const fits = (asset: Asset, room: string) =>
     (filter.fn === "all" || asset.function === filter.fn) &&
     hit(asset.name, searchText(asset.device), room);
+  const pending = (each: PendingConnection) =>
+    filter.fn === "all" && hit(each.device.name, searchText(each.device.id));
   return groups
     .filter((each) => floorMatches(each, filter.floor))
     .map((each) => ({
       ...each,
       assets: each.assets.filter((asset) => fits(asset, each.room?.name ?? "")),
-      devices: filter.fn === "all" ? each.devices.filter((d) => hit(d.name, searchText(d.id))) : [],
+      devices: each.devices.filter(pending),
     }))
     .filter(nonEmpty);
 }

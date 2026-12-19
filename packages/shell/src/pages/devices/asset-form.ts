@@ -3,9 +3,12 @@
 // „Schalten erlauben“; alle Geräte entstehen in einem Aufruf (`POST /api/v1/assets`), mit `draft`
 // zusammen mit der neuen Verbindung. Meldet `voltgate-assets-created` mit `{assets}`, mit `draft`
 // auch `voltgate-back` („Zurück“). Ein Fehler erscheint im Block, zu dem er gehört.
+// `suggested` (`assets` des Gerätetyps) bestimmt die Startblöcke: je ein Block für jede fehlende,
+// freie Funktion, sonst einer mit der ersten freien; der Link nennt die nächste fehlende Funktion.
 import {
   allowedFunctions,
   hasSwitchOption,
+  missingSuggested,
   usedCapabilities,
   type AssetFn,
 } from "@voltgate/sdk/internal";
@@ -26,7 +29,14 @@ import { errorText } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel, floorsTopDown } from "../house/house-model.js";
-import { blockOfError, detectedLine, type Draft } from "./add-model.js";
+import {
+  blockName,
+  blockOfError,
+  detectedLine,
+  initialFunctions,
+  nextFunction,
+  type Draft,
+} from "./add-model.js";
 
 /** Funktionen als Kacheln; Dienste legt der Core selbst an */
 const TILE_FUNCTIONS: readonly AssetFn[] = [
@@ -59,6 +69,7 @@ export class AssetForm extends LitElement {
   static override properties = {
     device: { attribute: false },
     draft: { attribute: false },
+    suggested: { attribute: false },
     assets: { attribute: false },
     rooms: { attribute: false },
     floors: { attribute: false },
@@ -104,6 +115,8 @@ export class AssetForm extends LitElement {
   declare device: DeviceInfo | undefined;
   /** Geprüfte neue Verbindung aus Schritt 2 */
   declare draft: Draft | undefined;
+  /** Vorgeschlagene Geräte des Gerätetyps (`DeviceTypeInfo.assets`) */
+  declare suggested: AssetFn[];
   /** Alle Geräte (für Belegung der Verbindung und „ein Netz“) */
   declare assets: Asset[];
   declare rooms: Room[];
@@ -118,16 +131,23 @@ export class AssetForm extends LitElement {
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { device: undefined, draft: undefined, assets: [], rooms: [], floors: [] });
-    Object.assign(this, { circuits: [], blocks: [], error: "", errorBlock: -1 });
-    this.busy = false;
+    Object.assign(this, { device: undefined, draft: undefined, suggested: [], assets: [] });
+    Object.assign(this, { rooms: [], floors: [], circuits: [], blocks: [], error: "" });
+    Object.assign(this, { errorBlock: -1, busy: false });
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    const fn = this.freeFunctions(-1)[0];
-    const name = this.ownAssets().length === 0 ? this.connectionName() : "";
-    this.blocks = [this.newBlock(fn ?? "", name)];
+    this.blocks = this.initialBlocks();
+  }
+
+  /** Je fehlender Vorschlag ein Block, sonst einer mit der ersten freien Funktion */
+  private initialBlocks(): Block[] {
+    const own = this.ownAssets();
+    const missing = missingSuggested(this.suggested, this.provides(), own, this.hasGrid(own));
+    const fns = initialFunctions(missing, this.freeFunctions(-1)[0]);
+    const single = fns.length === 1 && own.length === 0;
+    return fns.map((fn) => this.newBlock(fn, blockName(this.connectionName(), fn, single, t)));
   }
 
   /** Capabilities der Verbindung (vorhanden oder Entwurf) */
@@ -140,7 +160,7 @@ export class AssetForm extends LitElement {
   }
 
   override render() {
-    const next = this.freeFunctions(this.blocks.length)[0];
+    const next = this.nextBlockFunction();
     return html`<form @submit=${this.submit} data-testid="asset-form">
       ${this.renderHead()} ${this.blocks.map((block, index) => this.renderBlock(block, index))}
       ${
@@ -343,19 +363,31 @@ export class AssetForm extends LitElement {
     return id === undefined ? [] : this.assets.filter((asset) => asset.device === id);
   }
 
+  /** Eigene Geräte der Verbindung und alle Blöcke außer `index` (−1: alle) mit Funktion */
+  private taken(index: number): { function: AssetFn }[] {
+    const others = this.blocks.filter((block, i) => i !== index && block.fn !== "");
+    return [...this.ownAssets(), ...others.map((block) => ({ function: block.fn as AssetFn }))];
+  }
+
+  /** Gibt es schon ein Netz (in `taken` oder in der Anlage)? */
+  private hasGrid(taken: readonly { function: AssetFn }[]): boolean {
+    const isGrid = (each: { function: AssetFn }) => each.function === "grid";
+    return taken.some(isGrid) || this.assets.some(isGrid);
+  }
+
   /** Freie Funktionen für den Block `index` (−1: vor dem ersten Block) gegen alle anderen */
   private freeFunctions(index: number): AssetFn[] {
-    const others = this.blocks.filter((block, i) => i !== index && block.fn !== "");
-    const taken = [
-      ...this.ownAssets(),
-      ...others.map((block) => ({ function: block.fn as AssetFn })),
-    ];
+    const taken = this.taken(index);
     const used = usedCapabilities(taken, this.provides());
-    const hasGrid =
-      taken.some((each) => each.function === "grid") ||
-      this.assets.some((asset) => asset.function === "grid");
-    const allowed = allowedFunctions(this.provides(), used, hasGrid);
+    const allowed = allowedFunctions(this.provides(), used, this.hasGrid(taken));
     return TILE_FUNCTIONS.filter((fn) => allowed.has(fn));
+  }
+
+  /** Funktion des Links „+ Weiteres Gerät“: nächste fehlende aus `suggested`, sonst die erste freie */
+  private nextBlockFunction(): AssetFn | undefined {
+    const taken = this.taken(-1);
+    const missing = missingSuggested(this.suggested, this.provides(), taken, this.hasGrid(taken));
+    return nextFunction(missing, this.freeFunctions(this.blocks.length));
   }
 
   private newBlock(fn: AssetFn | "", name = ""): Block {
@@ -363,7 +395,8 @@ export class AssetForm extends LitElement {
   }
 
   private addBlock(fn: AssetFn): void {
-    this.blocks = [...this.blocks, this.newBlock(fn)];
+    const name = blockName(this.connectionName(), fn, false, t);
+    this.blocks = [...this.blocks, this.newBlock(fn, name)];
   }
 
   private setFunction(index: number, fn: AssetFn): void {

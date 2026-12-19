@@ -99,8 +99,72 @@ describe("groupAssets", () => {
     expect(groups[1]?.floor?.id).toBe("kg");
     expect(groups[3]?.floor).toBeNull();
     expect(groups.find((g) => g.kind === "none")?.assets.map((a) => a.id)).toEqual(["pv"]);
-    expect(groups.find((g) => g.kind === "unassigned")?.devices.map((d) => d.id)).toEqual(["neu"]);
+    expect(groups.find((g) => g.kind === "unassigned")?.devices.map((d) => d.device.id)).toEqual([
+      "neu",
+    ]);
     expect(groups.at(-1)?.assets.map((a) => a.id)).toEqual(["tarif"]);
+  });
+});
+
+describe("groupAssets: unvollständig eingeordnet", () => {
+  const ESS = ["meter.power@1", "battery@1", "battery.control@1"];
+  const connection = (id: string, provides: string[]): DeviceInfo => ({
+    ...device(id),
+    provides,
+  });
+  const at = (id: string, fn: Asset["function"], deviceId: string) =>
+    asset(id, fn, "technik", { device: deviceId });
+  const SUGGESTED = ["storage", "producer"] as const;
+  const suggestedOf = (d: DeviceInfo) => (d.id === "ess" ? SUGGESTED : []);
+  const pending = (assets: Asset[], devices: DeviceInfo[], of = suggestedOf) =>
+    groupAssets(assets, ROOMS, floors, devices, of).find((g) => g.kind === "unassigned")?.devices ??
+    [];
+
+  it("ESS nur mit Speicher: unvollständig, es fehlt der Erzeuger", () => {
+    const ess = connection("ess", ESS);
+    expect(pending([at("speicher", "storage", "ess")], [ess])).toEqual([
+      { device: ess, partial: true, missing: "producer" },
+    ]);
+  });
+
+  it("ESS ohne `assets`: unvollständig ohne fehlende Funktion", () => {
+    const ess = connection("ess", ESS);
+    expect(pending([at("speicher", "storage", "ess")], [ess], () => [])).toEqual([
+      { device: ess, partial: true, missing: null },
+    ]);
+  });
+
+  it("vollständig: ESS mit Speicher und Erzeuger, go-e, Shelly als Messpunkt", () => {
+    const assets = [
+      at("speicher", "storage", "ess"),
+      at("pv", "producer", "ess"),
+      at("wallbox", "consumer", "goe"),
+      at("zaehler", "measurement", "shelly"),
+    ];
+    const devices = [
+      connection("ess", ESS),
+      connection("goe", ["charger@1", "charger.phases@1", "meter.power@1"]),
+      connection("shelly", ["switch@1", "meter.power@1"]),
+    ];
+    expect(pending(assets, devices)).toEqual([]);
+  });
+
+  it("Verbindung ohne Gerät: nicht unvollständig, sondern frei", () => {
+    const ess = connection("ess", ESS);
+    expect(pending([], [ess])).toEqual([{ device: ess, partial: false, missing: null }]);
+  });
+
+  it("Filter nach Funktion blendet beide aus", () => {
+    const groups = groupAssets(
+      [at("speicher", "storage", "ess")],
+      ROOMS,
+      floors,
+      [connection("ess", ESS), connection("frei", ESS)],
+      suggestedOf,
+    );
+    expect(groups.find((g) => g.kind === "unassigned")?.devices).toHaveLength(2);
+    const filtered = filterGroups(groups, { ...NO_FILTER, fn: "storage" }, () => "");
+    expect(filtered.some((g) => g.kind === "unassigned")).toBe(false);
   });
 });
 
@@ -155,7 +219,7 @@ describe("filterGroups", () => {
     const search = (query: string) =>
       filterGroups(groups, { ...NO_FILTER, query }, typeName).flatMap((g) => [
         ...g.assets.map((a) => a.id),
-        ...g.devices.map((d) => d.id),
+        ...g.devices.map((d) => d.device.id),
       ]);
     expect(search("HEIZ")).toEqual(["heizstab"]);
     expect(search("pro 1pm")).toEqual(["herd"]);

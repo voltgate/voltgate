@@ -1,16 +1,20 @@
 import type { DeviceTestResult, DeviceTypeInfo, DiscoveryEntry } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
+import { missingSuggested } from "@voltgate/sdk/internal";
 import {
   back,
+  blockName,
   blockOfError,
   choiceOf,
   connect,
   detectedLine,
   detectedOf,
   draftOf,
+  initialFunctions,
   makerIcon,
   makersOf,
   nextAction,
+  nextFunction,
   pick,
   type Draft,
 } from "../src/pages/devices/add-model.js";
@@ -164,5 +168,56 @@ describe("detectedOf", () => {
       provides: ["meter.power@1"],
       model: "Pro 3EM",
     });
+  });
+});
+
+describe("Startblöcke und Namen im Formular „Einordnen“", () => {
+  const ESS = ["meter.power@1", "battery@1", "battery.control@1"];
+  const names: Record<string, string> = {
+    "shell.devices.fn.storage": "Speicher",
+    "shell.devices.fn.producer": "Erzeuger",
+    "shell.devices.fn.grid": "Netzanschluss",
+    "shell.devices.fn.consumer": "Verbraucher",
+  };
+  const words = (key: string) => names[key] ?? key;
+  /** Namen der Startblöcke wie im Formular */
+  const start = (missing: ("storage" | "producer" | "grid")[], firstFree?: "consumer") => {
+    const fns = initialFunctions(missing, firstFree);
+    return fns.map((fn) => blockName("LG ESS", fn, fns.length === 1, words));
+  };
+
+  it("ESS neu: zwei Blöcke „Speicher“ und „Erzeuger“", () => {
+    const missing = missingSuggested(["storage", "producer"], ESS, [], false);
+    expect(initialFunctions(missing, "consumer")).toEqual(["storage", "producer"]);
+    expect(start(["storage", "producer"])).toEqual(["LG ESS Speicher", "LG ESS Erzeuger"]);
+  });
+
+  it("ohne Vorschlag: ein Block mit der ersten freien Funktion und dem Verbindungsnamen", () => {
+    expect(initialFunctions([], "consumer")).toEqual(["consumer"]);
+    expect(initialFunctions([], undefined)).toEqual([""]);
+    expect(start([], "consumer")).toEqual(["LG ESS"]);
+  });
+
+  it("Vorschlag „Netz“ mit einem Block: Verbindungsname", () => {
+    expect(start(["grid"])).toEqual(["LG ESS"]);
+  });
+
+  it("an einer Verbindung mit Geräten: „<Verbindung> <Funktion>“", () => {
+    expect(blockName("LG ESS", "producer", false, words)).toBe("LG ESS Erzeuger");
+    expect(blockName("LG ESS", "", false, words)).toBe("");
+  });
+
+  it("kürzt auf 80 Zeichen und behält die Funktion", () => {
+    const long = "x".repeat(80);
+    const name = blockName(long, "producer", false, words);
+    expect(name).toHaveLength(80);
+    expect(name.endsWith(" Erzeuger")).toBe(true);
+    expect(blockName("y".repeat(90), "producer", true, words)).toHaveLength(80);
+  });
+
+  it("Link: nächste fehlende Funktion, sonst die erste freie", () => {
+    expect(nextFunction(["producer"], ["consumer", "producer"])).toBe("producer");
+    expect(nextFunction([], ["consumer", "producer"])).toBe("consumer");
+    expect(nextFunction([], [])).toBeUndefined();
   });
 });

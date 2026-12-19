@@ -1,7 +1,9 @@
 // Gruppen der Geräteliste: auf dem Desktop eine Tabelle mit Gruppenzeilen (Gerät, Funktion, Leistung,
 // Steuerung, Status), auf dem Telefon je Raum eine Karte mit Gerätezeilen und kompaktem Modus.
 // Eine Zeile öffnet das Gerät; der Modus-Schalter setzt den Modus, ohne die Zeile zu öffnen.
-// „Nicht eingeordnet“ meldet `voltgate-assign` bzw. `voltgate-remove-connection` mit `{device}`.
+// „Nicht eingeordnet“ zeigt Verbindungen ohne Gerät („· Verbindung“) und unvollständig eingeordnete
+// („· noch frei: <Funktion>“ bzw. „· noch nicht alle Messwerte genutzt“) und meldet `voltgate-assign`
+// bzw. (nur ohne Gerät) `voltgate-remove-connection` mit `{device}`.
 import { assetIcon } from "@voltgate/sdk/internal";
 import type { SwitchSession } from "@voltgate/sdk/view";
 import type {
@@ -26,7 +28,13 @@ import { pageStyles } from "../../styles.js";
 import { floorLabel } from "../house/house-model.js";
 import { modeOptions } from "./consumer-model.js";
 import { FavoritesController } from "./favorites.js";
-import { controlOf, statusOf, type Control, type DeviceGroup } from "./list-model.js";
+import {
+  controlOf,
+  statusOf,
+  type Control,
+  type DeviceGroup,
+  type PendingConnection,
+} from "./list-model.js";
 
 /** Was die Zeilen zum Zeichnen brauchen; die Seite hält die Daten */
 export interface DeviceLookups {
@@ -182,7 +190,7 @@ export class DeviceGroups extends LitElement {
         <td colspan=${this.columns}>${groupTitle(group)}</td>
       </tr>
       ${group.assets.map((asset) => this.renderRow(asset))}
-      ${group.devices.map((device) => this.renderConnectionRow(device))}`;
+      ${group.devices.map((pending) => this.renderConnectionRow(pending))}`;
   }
 
   private renderRow(asset: Asset) {
@@ -262,25 +270,29 @@ export class DeviceGroups extends LitElement {
     return renderControlOf(control, compact, (mode) => void this.setMode(asset, mode), asset.name);
   }
 
-  private renderConnectionRow(device: DeviceInfo) {
-    return html`<tr data-device=${device.id}>
-      <td colspan=${this.columns}>${this.renderConnection(device)}</td>
+  private renderConnectionRow(pending: PendingConnection) {
+    return html`<tr data-device=${pending.device.id}>
+      <td colspan=${this.columns}>${this.renderConnection(pending)}</td>
     </tr>`;
   }
 
-  /** Verbindung ohne Gerät: Name, Typ und für den Admin „Einordnen“ und „Entfernen“ */
-  private renderConnection(device: DeviceInfo) {
+  /**
+   * Verbindung ohne Gerät bzw. unvollständig eingeordnet: Name, Typ mit Zustand und für den Admin
+   * „Einordnen“ (und ohne Gerät „Entfernen“)
+   */
+  private renderConnection(pending: PendingConnection) {
+    const { device } = pending;
     const admin = this.lookups.scope === "admin";
     return html`<div class="conn" data-device=${this.wide ? nothing : device.id}>
       <b>${device.name}</b>
-      <span class="muted grow"
-        >${this.lookups.typeName(device.id)} · ${t("shell.devices.group.connection")}</span
+      <span class="muted grow" data-testid="pending"
+        >${this.lookups.typeName(device.id)} · ${pendingText(pending)}</span
       >
-      ${admin ? this.renderConnectionActions(device) : nothing}
+      ${admin ? this.renderConnectionActions(pending) : nothing}
     </div>`;
   }
 
-  private renderConnectionActions(device: DeviceInfo) {
+  private renderConnectionActions({ device, partial }: PendingConnection) {
     const emit = (name: string) =>
       this.dispatchEvent(
         new CustomEvent(name, { detail: { device }, bubbles: true, composed: true }),
@@ -288,9 +300,13 @@ export class DeviceGroups extends LitElement {
     return html`<voltgate-button size="sm" variant="primary" @click=${() => emit("voltgate-assign")}
         >${t("shell.devices.assign")}</voltgate-button
       >
-      <voltgate-button size="sm" @click=${() => emit("voltgate-remove-connection")}
-        >${t("shell.devices.removeConnection")}</voltgate-button
-      >`;
+      ${
+        partial
+          ? nothing
+          : html`<voltgate-button size="sm" @click=${() => emit("voltgate-remove-connection")}
+              >${t("shell.devices.removeConnection")}</voltgate-button
+            >`
+      }`;
   }
 
   /** Telefon: je Gruppe eine Karte mit Gerätezeilen */
@@ -303,7 +319,7 @@ export class DeviceGroups extends LitElement {
       }
       <div class="rows">
         ${group.assets.map((asset) => this.renderDeviceRow(asset))}
-        ${group.devices.map((device) => this.renderConnection(device))}
+        ${group.devices.map((pending) => this.renderConnection(pending))}
       </div>
     </voltgate-card>`;
   }
@@ -382,6 +398,13 @@ function lockText(text: string, label = text) {
   return html`<span class="lock" title=${label}
     ><voltgate-icon name="lock" size="14"></voltgate-icon>${text}</span
   >`;
+}
+
+/** „Verbindung“, „noch frei: <Funktion>“ bzw. „noch nicht alle Messwerte genutzt“ */
+function pendingText({ partial, missing }: PendingConnection): string {
+  if (!partial) return t("shell.devices.group.connection");
+  if (missing === null) return t("shell.devices.group.unused");
+  return t("shell.devices.group.missing", { fn: t(`shell.devices.fn.${missing}`) });
 }
 
 function floorShort(group: DeviceGroup): string {

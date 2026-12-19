@@ -1,6 +1,7 @@
 // Capability eines Geräts (Asset) aus Funktion, Erlaubnis und den Capabilities seiner Verbindung,
-// Belegung der Capabilities einer Verbindung und welche Funktionen ein Gerät dort haben kann.
-// Genutzt von Core (abgeleiteter Baum, Prüfung, Befehle) und Shell (Kacheln „Funktion“).
+// Belegung der Capabilities einer Verbindung, welche Funktionen ein Gerät dort haben kann und welche
+// vorgeschlagenen Geräte noch fehlen. Genutzt von Core (abgeleiteter Baum, Prüfung, Befehle), Shell
+// (Kacheln „Funktion“, Vorschläge, „unvollständig eingeordnet“) und der Manifestprüfung.
 import { SITE_WIDE_CAPABILITIES } from "../schema/site-nodes.js";
 
 /** Funktionen eines Geräts (wie `AssetFunction`, ohne TypeBox) */
@@ -103,6 +104,40 @@ export function usedCapabilities(
   provides: readonly string[],
 ): Set<string> {
   return new Set(others.flatMap((asset) => reservedCapabilities(asset.function, provides)));
+}
+
+/** Funktionen (außer Dienst), die ein weiteres Gerät an der Verbindung noch haben kann */
+export function openFunctions(
+  provides: readonly string[],
+  own: readonly { function: AssetFn }[],
+  hasGrid: boolean,
+): AssetFn[] {
+  const allowed = allowedFunctions(provides, usedCapabilities(own, provides), hasGrid);
+  return ASSET_FUNCTIONS.filter((fn) => fn !== "service" && allowed.has(fn));
+}
+
+/**
+ * Vorgeschlagene Funktionen (`devices[].assets`), die an der Verbindung fehlen und – nacheinander
+ * belegt – noch frei sind, in der Reihenfolge von `suggested`. `own` sind die Geräte der Verbindung
+ * (im Formular samt seiner Blöcke), `hasGrid`, ob es in der Anlage schon ein Netz gibt.
+ */
+export function missingSuggested(
+  suggested: readonly AssetFn[],
+  provides: readonly string[],
+  own: readonly { function: AssetFn }[],
+  hasGrid: boolean,
+): AssetFn[] {
+  const taken = [...own];
+  let grid = hasGrid;
+  const missing: AssetFn[] = [];
+  for (const fn of suggested) {
+    if (own.some((asset) => asset.function === fn)) continue;
+    if (functionProblem(fn, provides, usedCapabilities(taken, provides), grid) !== null) continue;
+    missing.push(fn);
+    taken.push({ function: fn });
+    grid ||= fn === "grid";
+  }
+  return missing;
 }
 
 /** „Schalten erlauben“ gibt es nur für Verbraucher mit Schalter bzw. Wallbox; Speicher dürfen immer */

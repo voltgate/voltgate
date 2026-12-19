@@ -74,6 +74,9 @@ describe("Geräte-API mit Simulator", () => {
       ]),
     );
     expect(types[0].addonEnabled).toBe(false);
+    const typeOf = (type: string) => types.find((each: { type: string }) => each.type === type);
+    expect(typeOf("sim-ess").assets).toEqual(["storage", "producer"]);
+    expect(typeOf("sim-switch")).not.toHaveProperty("assets");
     const capabilities = (await api("GET", "/api/v1/capabilities")).json().capabilities;
     expect(capabilities.map((c: { id: string }) => c.id)).toContain("charger.phases@1");
 

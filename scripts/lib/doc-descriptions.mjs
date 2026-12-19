@@ -41,6 +41,8 @@ export const DESCRIPTIONS = {
       "Was eine umgeschriebene Verbindung kann (Teilmenge von `provides`), bis ein neuer Test etwas anderes erkennt",
     "devices[].replaces[].config":
       "Werte, die beim Umschreiben die gespeicherte Config überschreiben; nur Felder des Typs, keine `secret`-Felder",
+    "devices[].assets":
+      "Geräte, die das Formular „Einordnen“ für eine Verbindung dieses Typs vorschlägt (Funktionen in dieser Reihenfolge); jede passt zu `provides` und belegt eigene Capabilities",
     "devices[].config": "Formular für die Gerätekonfiguration",
     "devices[].pollInterval":
       "Abfrageintervall in Sekunden (Hinweis für Alterung und `polledDevice`)",

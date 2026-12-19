@@ -1,6 +1,7 @@
 // Modell des Dialogs „Gerät hinzufügen“ ohne DOM: Schritte (Gerät → Verbindung → Einordnen),
-// Übernahme eines Fundes, Hersteller aus den installierten Gerätetypen, Fehler je Block
-import { detectedWords } from "@voltgate/sdk/internal";
+// Übernahme eines Fundes, Hersteller aus den installierten Gerätetypen, Startblöcke und Namen im
+// Formular „Einordnen“, Fehler je Block
+import { detectedWords, type AssetFn } from "@voltgate/sdk/internal";
 import type {
   DeviceCreateBody,
   DeviceTestResult,
@@ -158,6 +159,42 @@ const MAKER_ICONS: [string, string][] = [
 export function makerIcon(types: readonly DeviceTypeInfo[]): string {
   const provides = new Set(types.flatMap((type) => type.provides));
   return MAKER_ICONS.find(([capability]) => provides.has(capability))?.[1] ?? "tag";
+}
+
+/** Höchstlänge eines Gerätenamens (wie `AssetBody.name`) */
+const MAX_NAME = 80;
+
+/** Funktionen der Startblöcke: fehlende Vorschläge, sonst die erste freie (oder keine) */
+export function initialFunctions(
+  missing: readonly AssetFn[],
+  firstFree: AssetFn | undefined,
+): (AssetFn | "")[] {
+  return missing.length > 0 ? [...missing] : [firstFree ?? ""];
+}
+
+/**
+ * Name eines Blocks: Verbindungsname bei genau einem Block an einer Verbindung ohne Gerät (`single`),
+ * sonst „<Verbindung> <Funktion>“; gekürzt wird der Verbindungsname, damit die Funktion bleibt
+ */
+export function blockName(
+  connection: string,
+  fn: AssetFn | "",
+  single: boolean,
+  translate: Translate,
+): string {
+  if (single) return connection.slice(0, MAX_NAME);
+  if (fn === "") return "";
+  const label = translate(`shell.devices.fn.${fn}`);
+  const room = Math.max(0, MAX_NAME - label.length - 1);
+  return `${connection.slice(0, room).trimEnd()} ${label}`.trim().slice(0, MAX_NAME);
+}
+
+/** Funktion des Links „+ Weiteres Gerät“: nächste fehlende aus `missing`, sonst die erste freie */
+export function nextFunction(
+  missing: readonly AssetFn[],
+  free: readonly AssetFn[],
+): AssetFn | undefined {
+  return missing[0] ?? free[0];
 }
 
 /** Ausschnitt eines Blocks in Schritt 3, an dem ein Fehler hängen kann */

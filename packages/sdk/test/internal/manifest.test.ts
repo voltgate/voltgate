@@ -152,6 +152,28 @@ describe("parseManifest", () => {
     );
   });
 
+  it("prüft vorgeschlagene Geräte (assets)", () => {
+    const ess = (assets: unknown[], provides = ["meter.power@1", "battery@1"]) => ({
+      ...{ type: "ess", name: "hello.ess", provides },
+      assets,
+    });
+    const ok = parseManifest(manifest({ devices: [ess(["storage", "producer"])] }));
+    expect(ok.devices?.[0]?.assets).toEqual(["storage", "producer"]);
+    const errorFor = (device: object) => errorOf(manifest({ devices: [device] })).details;
+    expect(errorFor(ess(["storage"], ["meter.power@1"]))).toMatchObject({
+      field: "devices[0].assets[0]",
+    });
+    expect(errorOf(manifest({ devices: [ess(["storage"], ["meter.power@1"])] })).message).toContain(
+      "does not fit provides of ess",
+    );
+    const shared = errorOf(manifest({ devices: [ess(["producer", "measurement"])] }));
+    expect(shared.details.field).toBe("devices[0].assets[1]");
+    expect(shared.message).toContain("shares a capability with an earlier entry");
+    expect(errorFor(ess(["service"])).field).toBe("devices[0].assets[0]");
+    expect(errorFor(ess(["storage", "storage"])).field).toBe("devices[0].assets");
+    expect(errorFor(ess([])).field).toBe("devices[0].assets");
+  });
+
   it("prüft Views: Namensraum, Label von Seiten, Pfade und requires", () => {
     const view = (extra: object) => ({
       slot: "page",

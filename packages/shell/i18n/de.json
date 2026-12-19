@@ -232,7 +232,9 @@
       "none": "Ohne Raum",
       "unassigned": "Nicht eingeordnet",
       "services": "Dienste",
-      "connection": "Verbindung"
+      "connection": "Verbindung",
+      "missing": "noch frei: {fn}",
+      "unused": "noch nicht alle Messwerte genutzt"
     },
     "fn": {
       "grid": "Netzanschluss",
@@ -354,7 +356,10 @@
       "removeIntro": "Das Gerät wird entfernt; Messreihen und Sitzungen bleiben im Verlauf.",
       "removeLast": "Es ist das letzte Gerät dieser Verbindung, die Verbindung wird mit entfernt.",
       "locked": "Steuernde Befehle gibt es nur mit „Schalten erlauben“.",
-      "editTitle": "Verbindung bearbeiten"
+      "editTitle": "Verbindung bearbeiten",
+      "open": "Diese Verbindung kann noch ein Gerät „{fn}“ tragen.",
+      "unused": "Diese Verbindung liefert noch Messwerte, die kein Gerät nutzt.",
+      "addOpen": "Gerät anlegen"
     },
     "form": {
       "verified": "Verbindung geprüft",

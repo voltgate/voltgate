@@ -136,7 +136,7 @@ export class AddDialog extends LitElement {
   private renderStep() {
     const { step, choice, draft } = this.state;
     if (step === 1 && choice) return this.renderConnection(choice);
-    if (step === 2 && draft) return this.renderPlace(draft);
+    if (step === 2 && choice && draft) return this.renderPlace(choice, draft);
     return html`<voltgate-add-pick
       .types=${this.types}
       .addons=${this.addons}
@@ -160,9 +160,10 @@ export class AddDialog extends LitElement {
     ></voltgate-connection-form>`;
   }
 
-  private renderPlace(draft: Draft) {
+  private renderPlace(choice: Choice, draft: Draft) {
     return html`<voltgate-asset-form
       .draft=${draft}
+      .suggested=${choice.type.assets ?? []}
       .assets=${this.assets}
       .rooms=${this.house?.rooms ?? []}
       .floors=${this.house?.floors ?? []}

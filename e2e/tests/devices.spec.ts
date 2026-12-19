@@ -1,6 +1,7 @@
 // Geräte: Liste nach Raum mit Filtern, Suche, Modus und Reihenfolge; Gerätedetail mit Regelung,
 // Strategien, Befehlen und „Schalten erlauben“; „Gerät hinzufügen“ in drei Schritten (auch zwei
-// Geräte an einer Verbindung); Einordnen einer Verbindung; Lesen ohne Anmeldung; mobil Karten je
+// vorgeschlagene Geräte an einer Verbindung); Einordnen einer Verbindung, auch einer unvollständig
+// eingeordneten; Lesen ohne Anmeldung; mobil Karten je
 // Raum mit Modus-Pille und die Schritte als Vollbild-Sheet
 import type { Page } from "@playwright/test";
 import type { ConsumerList } from "@voltgate/sdk/schema";
@@ -220,27 +221,34 @@ test("Gerät hinzufügen: Simulator-Steckdose in drei Schritten", async ({ page,
   expect(truhe).toMatchObject({ function: "consumer", room: "keller", switchable: true });
 });
 
-test("Gerät hinzufügen: PV-Anlage und Hausbatterie an einer Verbindung", async ({ page, core }) => {
+test("Gerät hinzufügen: Speichersystem schlägt Speicher und Erzeuger vor", async ({
+  page,
+  core,
+}) => {
   await login(page, core, "/devices/new");
   const api = voltgateApi(page, core.url);
   await pickMaker(page, "Simulator", "Simuliertes Speichersystem");
   await page.getByLabel("Name").fill("Wechselrichter");
   const form = await continueToPlace(page);
 
+  // Zwei Blöcke aus `assets` des Typs, kein Link mehr: keine Funktion ist frei
   const first = form.locator("[data-block='0']");
-  await first.getByLabel("Name").fill("PV-Anlage");
-  await first.getByRole("radio", { name: "Erzeuger" }).click();
-  await form.getByRole("button", { name: "Weiteres Gerät dieser Verbindung (Speicher)" }).click();
   const second = form.locator("[data-block='1']");
-  await expect(second.getByRole("radio", { name: "Speicher" })).toHaveAttribute(
-    "aria-checked",
-    "true",
+  const checked = (block: typeof first, name: string) =>
+    expect(block.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+  await checked(first, "Speicher");
+  await checked(second, "Erzeuger");
+  await expect(first.getByLabel("Name")).toHaveValue("Wechselrichter Speicher");
+  await expect(second.getByLabel("Name")).toHaveValue("Wechselrichter Erzeuger");
+  await expect(form.getByRole("button", { name: /Weiteres Gerät dieser Verbindung/ })).toHaveCount(
+    0,
   );
-  await second.getByLabel("Name").fill("Hausbatterie");
+  await first.getByLabel("Name").fill("Hausbatterie");
+  await second.getByLabel("Name").fill("PV-Anlage");
   await form.getByRole("button", { name: "2 Geräte anlegen" }).click();
 
-  await expect(page).toHaveURL(/#\/devices\/pv-anlage$/);
-  await expect(page.getByTestId("connection")).toContainText("Hausbatterie");
+  await expect(page).toHaveURL(/#\/devices\/hausbatterie$/);
+  await expect(page.getByTestId("connection")).toContainText("PV-Anlage");
   const assets = await assetsOf(api);
   const pv = assets.find((each) => each.id === "pv-anlage");
   const battery = assets.find((each) => each.id === "hausbatterie");
@@ -334,6 +342,8 @@ test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ pag
   await page.goto(`${core.url}/#/devices`);
   const connection = page.locator(`[data-device=${device}]`);
   await expect(connection).toContainText("Steckdose");
+  await expect(connection).toContainText("· Verbindung");
+  await expect(connection.getByRole("button", { name: "Entfernen" })).toBeVisible();
   await connection.getByRole("button", { name: "Einordnen" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Einordnen: Steckdose" });
@@ -355,6 +365,53 @@ test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ pag
     room: "keller",
     switchable: true,
   });
+});
+
+test("Unvollständig eingeordnet: Speichersystem nur mit Speicher", async ({ page, core }) => {
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  // Ohne Netz zeigt die Übersicht keine Kacheln
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  const battery = await api.createAsset({
+    ...{ device: sim("sim-ess", "Speichersystem"), function: "storage" },
+    ...{ name: "Hausbatterie", switchable: true },
+  });
+  const pv = page.locator("voltgate-kpi[data-kpi=pv]");
+  await page.goto(`${core.url}/#/overview`);
+  await expect(page.locator("voltgate-kpi[data-kpi=grid]")).toBeVisible();
+  await expect(pv).toHaveCount(0);
+
+  // Liste: „noch frei: Erzeuger“ unter „Nicht eingeordnet“, ohne „Entfernen“
+  await page.goto(`${core.url}/#/devices`);
+  const row = page.locator(`[data-device=${battery.device}]`);
+  await expect(row).toContainText("Speichersystem");
+  await expect(row).toContainText("noch frei: Erzeuger");
+  await expect(row.getByRole("button", { name: "Einordnen" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Entfernen" })).toHaveCount(0);
+
+  // Detail: Hinweis mit „Gerät anlegen“ öffnet das Formular mit dem Erzeuger
+  await page.goto(`${core.url}/#/devices/${battery.id}`);
+  const hint = page.getByTestId("connection").getByTestId("open-functions");
+  await expect(hint).toContainText("Diese Verbindung kann noch ein Gerät „Erzeuger“ tragen.");
+  await hint.getByRole("button", { name: "Gerät anlegen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Weiteres Gerät an Speichersystem" });
+  const block = dialog.locator("[data-block='0']");
+  await expect(block.getByRole("radio", { name: "Erzeuger" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(block.getByLabel("Name")).toHaveValue("Speichersystem Erzeuger");
+  await expect(dialog.locator("[data-block]")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Gerät anlegen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+
+  // Danach ist die Zeile weg und die Übersicht zeigt die PV
+  await page.goto(`${core.url}/#/devices`);
+  await expect(page.locator("[data-asset=speichersystem-erzeuger]")).toBeVisible();
+  await expect(page.locator(`[data-device=${battery.device}]`)).toHaveCount(0);
+  await page.goto(`${core.url}/#/overview`);
+  await expect(pv).toBeVisible();
 });
 
 test("ohne Anmeldung: Liste und Detail ohne Admin-Aktionen und ohne Modus-Schalter", async ({

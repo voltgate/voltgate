@@ -49,6 +49,7 @@
       "type": "sim-grid",
       "name": "simulator.type.sim-grid",
       "provides": ["meter.power@1"],
+      "assets": ["grid"],
       "pollInterval": 5,
       "config": {
         "fields": [
@@ -80,6 +81,7 @@
       "type": "sim-pv",
       "name": "simulator.type.sim-pv",
       "provides": ["meter.power@1"],
+      "assets": ["producer"],
       "pollInterval": 5,
       "config": {
         "fields": [
@@ -144,6 +146,7 @@
       "type": "sim-battery",
       "name": "simulator.type.sim-battery",
       "provides": ["battery@1", "battery.control@1"],
+      "assets": ["storage"],
       "pollInterval": 5,
       "config": {
         "fields": [
@@ -206,6 +209,7 @@
       "name": "simulator.type.sim-ess",
       "description": "simulator.typeHelp.sim-ess",
       "provides": ["meter.power@1", "battery@1", "battery.control@1"],
+      "assets": ["storage", "producer"],
       "pollInterval": 5,
       "config": {
         "fields": [

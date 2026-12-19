@@ -232,7 +232,9 @@
       "none": "No room",
       "unassigned": "Not set up",
       "services": "Services",
-      "connection": "Connection"
+      "connection": "Connection",
+      "missing": "still free: {fn}",
+      "unused": "not all readings used yet"
     },
     "fn": {
       "grid": "Grid connection",
@@ -354,7 +356,10 @@
       "removeIntro": "The device will be removed; series and sessions stay in the history.",
       "removeLast": "It is the last device of this connection, so the connection will be removed too.",
       "locked": "Control commands require “Allow switching”.",
-      "editTitle": "Edit connection"
+      "editTitle": "Edit connection",
+      "open": "This connection can carry another device: {fn}.",
+      "unused": "This connection provides readings no device uses yet.",
+      "addOpen": "Add device"
     },
     "form": {
       "verified": "Connection checked",

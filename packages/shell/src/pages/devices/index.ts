@@ -2,6 +2,7 @@
 // hinzufügen“ (Admin), Banner der Discovery (Admin), Filter nach Etage, Funktion und Suche, Gruppen
 // nach Raum (Tabelle bzw. Karten). `#/devices/new` öffnet darüber den Dialog „Gerät hinzufügen“.
 // Live über `site.live`, `consumers` und `datapoints`.
+import type { AssetFn } from "@voltgate/sdk/internal";
 import type {
   Asset,
   AssetList,
@@ -250,7 +251,9 @@ export class DevicesPage extends LitElement {
   private renderGroups() {
     const house = this.house;
     if (!house) return html`<p class="hint">${t("shell.loading")}</p>`;
-    const all = groupAssets(this.assets, house.rooms, house.floors, this.devices);
+    const all = groupAssets(this.assets, house.rooms, house.floors, this.devices, (device) =>
+      this.suggestedOf(device),
+    );
     if (all.length === 0) return html`<p class="hint">${t("shell.devices.filter.none")}</p>`;
     const groups = filterGroups(all, this.filter, (id) =>
       searchTextOf(this.deviceOf(id), this.types),
@@ -310,6 +313,7 @@ export class DevicesPage extends LitElement {
     >
       <voltgate-asset-form
         .device=${device}
+        .suggested=${this.suggestedOf(device)}
         .assets=${this.assets}
         .rooms=${this.house.rooms}
         .floors=${this.house.floors}
@@ -317,6 +321,14 @@ export class DevicesPage extends LitElement {
         @voltgate-assets-created=${this.assigned}
       ></voltgate-asset-form>
     </voltgate-dialog>`;
+  }
+
+  /** Vorgeschlagene Geräte des Gerätetyps einer Verbindung (`assets`), sonst keine */
+  private suggestedOf(device: DeviceInfo): AssetFn[] {
+    const type = this.types.find(
+      (each) => each.addon === device.addon && each.type === device.type,
+    );
+    return type?.assets ?? [];
   }
 
   private setFilter(patch: Partial<ListFilter>): void {

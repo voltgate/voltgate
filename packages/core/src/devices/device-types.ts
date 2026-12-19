@@ -24,6 +24,7 @@ export function listDeviceTypes(store: AddonStore): DeviceTypeInfo[] {
       ...(def.recommended ? { recommended: true } : {}),
       provides: def.provides,
       config: def.config ?? { fields: [] },
+      ...(def.assets ? { assets: def.assets } : {}),
       addonEnabled: addon.enabled,
     })),
   );

@@ -1,5 +1,16 @@
 # Releases
 
+## 0.10.2 (19.12.2026)
+
+- Beim Einordnen schlägt voltgate die Geräte vor, die zu einer Verbindung gehören, etwa beim LG ESS Speicher und Erzeuger (PV) zusammen. Netzzähler starten als Netzanschluss
+- Verbindungen, an denen noch ein Gerät fehlt, stehen unter Geräte › Nicht eingeordnet, z. B. „LG ESS · noch frei: Erzeuger“, und das Gerätedetail zeigt einen Hinweis. Ohne Erzeuger fehlt in der Übersicht die PV und der Verbrauch stimmt nicht. Mit „Einordnen“ legst du ihn an
+
+### Für Addon-Autoren
+
+- Manifest: `devices[].assets` nennt die Funktionen der Geräte, die an einer Verbindung des Typs entstehen, z. B. `["storage", "producer"]`. Das Formular „Einordnen“ schlägt sie in dieser Reihenfolge vor. `voltgate-addon validate` prüft, dass jede Funktion zu `provides` passt und keine Capability mit einer früheren teilt. Ein Addon mit `assets` braucht `engines.voltgate` `^1.0.0-beta.43`
+- API: `DeviceTypeInfo.assets` in `GET /api/v1/device-types`
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.43`
+
 ## 0.10.1 (18.12.2026)
 
 - Übersicht, Verlauf und die Strategien kommen nach einem Update jetzt in der Fassung der neuen Version. Bisher blieben sie auf dem Stand der ersten Installation, etwa die alte Übersicht ohne Kennzahlen und „Favoriten & Aktiv“. Deine Einstellungen der Strategien bleiben erhalten

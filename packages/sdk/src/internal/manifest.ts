@@ -12,6 +12,7 @@ import {
   type ViewDef,
 } from "../schema/manifest.js";
 import type { SettingsSchema, SettingValue, SettingValues } from "../schema/settings-schema.js";
+import { functionProblem, usedCapabilities, type AssetFn } from "./asset-capability.js";
 import { HttpError } from "./errors.js";
 import { isValidRange } from "./semver.js";
 import { fieldOf, valueError } from "./settings.js";
@@ -136,7 +137,27 @@ function deviceProblems(manifest: AddonManifest): SchemaIssue[] {
         problems.push(issue(`devices[${index}].provides[${at}]`, `unknown capability "${id}"`));
     });
   });
-  return [...problems, ...replacesProblems(devices)];
+  return [...problems, ...replacesProblems(devices), ...assetsProblems(devices)];
+}
+
+/** Vorgeschlagene Geräte: jede Funktion passt zu `provides` und belegt eigene Capabilities */
+function assetsProblems(devices: readonly DeviceTypeDef[]): SchemaIssue[] {
+  return devices.flatMap((device, index) => {
+    const earlier: { function: AssetFn }[] = [];
+    return (device.assets ?? []).flatMap((fn, at) => {
+      const problem = functionProblem(
+        fn,
+        device.provides,
+        usedCapabilities(earlier, device.provides),
+        false,
+      );
+      earlier.push({ function: fn });
+      const path = `devices[${index}].assets[${at}]`;
+      if (problem === "function-invalid")
+        return [issue(path, `does not fit provides of ${device.type}`)];
+      return problem ? [issue(path, "shares a capability with an earlier entry")] : [];
+    });
+  });
 }
 
 /** Ersetzte Typen: kein eigener Typ, nicht doppelt, `provides` ⊆ Typ, `config` mit Feldern des Typs */

@@ -69,6 +69,22 @@ export const MAX_DEVICE_PROVIDES = 20;
 /** Höchstzahl früherer Typen, die ein Gerätetyp ersetzt */
 export const MAX_DEVICE_REPLACES = 10;
 
+/** Höchstzahl vorgeschlagener Geräte eines Gerätetyps */
+export const MAX_DEVICE_ASSETS = 5;
+
+/** Funktion eines Geräts, das an einer Verbindung dieses Typs entsteht (ohne Dienst) */
+export const SuggestedAssetFunction = Type.Union(
+  [
+    Type.Literal("consumer"),
+    Type.Literal("measurement"),
+    Type.Literal("producer"),
+    Type.Literal("storage"),
+    Type.Literal("grid"),
+  ],
+  { description: "Function of a device created at a connection of this type" },
+);
+export type SuggestedAssetFunction = Static<typeof SuggestedAssetFunction>;
+
 /**
  * Früherer Gerätetyp desselben Addons, den dieser Typ ersetzt: Der Core schreibt Verbindungen des
  * alten Typs beim Installieren, Aktualisieren und Start um (`type` = dieser Typ, `provides` aus dem
@@ -103,6 +119,14 @@ export const DeviceTypeDef = Type.Object(
     pollInterval: Type.Optional(Type.Number({ minimum: 0.1, maximum: 86400 })),
     staleAfter: Type.Optional(Type.Number({ minimum: 30, maximum: 86400 })),
     replaces: Type.Optional(Type.Array(ReplacedDeviceType, { maxItems: MAX_DEVICE_REPLACES })),
+    /** Geräte, die das Formular „Einordnen“ für eine Verbindung dieses Typs vorschlägt, in dieser Reihenfolge */
+    assets: Type.Optional(
+      Type.Array(SuggestedAssetFunction, {
+        minItems: 1,
+        maxItems: MAX_DEVICE_ASSETS,
+        uniqueItems: true,
+      }),
+    ),
   },
   { additionalProperties: false },
 );

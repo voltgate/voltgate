@@ -7,6 +7,8 @@ import {
   storedSwitchable,
   controlOwner,
   functionProblem,
+  missingSuggested,
+  openFunctions,
   reservedCapabilities,
   usedCapabilities,
   type AssetFn,
@@ -106,6 +108,51 @@ describe("allowedFunctions und functionProblem", () => {
     const used = usedCapabilities([{ function: "service" }], TARIFF);
     expect(functionProblem("service", TARIFF, used, false)).toBe("capability-in-use");
     expect(functionProblem("service", SHELLY, new Set(), false)).toBe("function-invalid");
+  });
+});
+
+describe("openFunctions und missingSuggested", () => {
+  const ESS: AssetFn[] = ["storage", "producer"];
+  const own = (...fns: AssetFn[]) => fns.map((fn) => ({ function: fn }));
+
+  it("ESS nur mit Speicher: Erzeuger fehlt", () => {
+    expect(openFunctions(LG_ESS, own("storage"), true)).toContain("producer");
+    expect(missingSuggested(ESS, LG_ESS, own("storage"), true)).toEqual(["producer"]);
+  });
+
+  it("ESS mit Speicher und Erzeuger ist vollständig", () => {
+    expect(openFunctions(LG_ESS, own("storage", "producer"), false)).toEqual([]);
+    expect(missingSuggested(ESS, LG_ESS, own("storage", "producer"), false)).toEqual([]);
+  });
+
+  it("ESS ohne Batterie: nur der Erzeuger, danach nichts frei", () => {
+    const meter = ["meter.power@1"];
+    expect(missingSuggested(ESS, meter, [], true)).toEqual(["producer"]);
+    expect(openFunctions(meter, own("producer"), true)).toEqual([]);
+  });
+
+  it("go-e als Verbraucher und Shelly als Messpunkt sind vollständig", () => {
+    expect(openFunctions(GOE, own("consumer"), false)).toEqual([]);
+    expect(openFunctions(SHELLY, own("measurement"), false)).toEqual([]);
+    expect(openFunctions(SHELLY, own("consumer"), false)).toEqual([]);
+  });
+
+  it("Netz nur, solange es keines gibt", () => {
+    expect(missingSuggested(["grid"], ["meter.power@1"], [], true)).toEqual([]);
+    expect(missingSuggested(["grid"], ["meter.power@1"], [], false)).toEqual(["grid"]);
+  });
+
+  it("neue Verbindung eines ESS: Speicher und Erzeuger in dieser Reihenfolge", () => {
+    expect(missingSuggested(ESS, LG_ESS, [], false)).toEqual(["storage", "producer"]);
+  });
+
+  it("überspringt vergebene Funktionen und solche ohne freie Capability", () => {
+    expect(missingSuggested(["producer", "measurement"], LG_ESS, [], false)).toEqual(["producer"]);
+    expect(missingSuggested(ESS, LG_ESS, own("producer"), false)).toEqual(["storage"]);
+  });
+
+  it("nennt keine Dienste als offene Funktion", () => {
+    expect(openFunctions(TARIFF, [], false)).toEqual([]);
   });
 });
 

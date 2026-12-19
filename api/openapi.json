@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.42"
+    "version": "1.0.0-beta.43"
   },
   "components": {
     "securitySchemes": {
@@ -17012,6 +17012,44 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "assets": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "consumer"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "measurement"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "producer"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "storage"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "grid"
+                                  ]
+                                }
+                              ],
+                              "description": "Function of a device created at a connection of this type"
+                            }
                           },
                           "addonEnabled": {
                             "type": "boolean"

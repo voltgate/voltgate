@@ -1,7 +1,7 @@
 // REST-API /api/v1/devices, /api/v1/device-types und /api/v1/capabilities
 import Type, { type Static } from "typebox";
 import { CapabilityDef, CapabilityId, DatapointEntry } from "../capabilities.js";
-import { AddonId } from "../manifest.js";
+import { AddonId, SuggestedAssetFunction } from "../manifest.js";
 import { I18nKey, SettingsSchema, SettingValues } from "../settings-schema.js";
 import { MaskedSettingValue } from "./addons.js";
 
@@ -20,6 +20,8 @@ export const DeviceTypeInfo = Type.Object({
   recommended: Type.Optional(Type.Boolean()),
   provides: Type.Array(CapabilityId),
   config: SettingsSchema,
+  /** Geräte, die das Formular „Einordnen“ vorschlägt (`devices[].assets` des Manifests) */
+  assets: Type.Optional(Type.Array(SuggestedAssetFunction)),
   /** Das Addon wird beim Anlegen des ersten Geräts aktiviert */
   addonEnabled: Type.Boolean(),
 });

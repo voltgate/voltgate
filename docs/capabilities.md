@@ -188,7 +188,7 @@ Strategie-Ziele. Die Beispiele stammen aus den Addons
 | Erzeuger „PV“ | `lg-ess` (Home 8/10 und Home 15, Modell erkennt der Test) | `meter.power@1` | PV-Leistung |
 | Speicher | dieselbe Verbindung | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`) |
 
-`battery.control@1` gehört zum Speicher derselben Verbindung, wenn der Verbindungstest die Steuerung erkannt hat (ab Firmware-Build 7430).
+`battery.control@1` gehört zum Speicher derselben Verbindung, wenn der Verbindungstest die Steuerung erkannt hat (ab Firmware-Build 7430). Beim Einordnen schlägt das Formular für `lg-ess` Speicher und Erzeuger vor, für `lg-ess-grid` den Netzanschluss (`devices[].assets`).
 `lg-ess-grid` ist eine eigene Verbindung, weil der Erzeuger `meter.power@1` der ESS-Verbindung schon
 belegt; beide teilen sich im Addon Anmeldung und Abfrage. Misst ein anderer Zähler das Netz (z. B.
 Tibber Pulse), entfällt `lg-ess-grid`.

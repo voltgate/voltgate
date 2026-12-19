@@ -1,8 +1,9 @@
 // Karte „Verbindung“ im Gerätedetail: Addon, Typ, Host (Admin), Version, Zustand, Schalter „aktiv“
 // (Admin), aufklappbar „Datenpunkte und Befehle“ (Befehle ab `control`, steuernde nur mit Erlaubnis),
-// „Auch an dieser Verbindung“, Slot `device.detail`, „+ Weiteres Gerät dieser Verbindung“,
-// „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“.
-import { controlOwner } from "@voltgate/sdk/internal";
+// „Auch an dieser Verbindung“, bei einer unvollständig eingeordneten Verbindung der Hinweis „kann
+// noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot `device.detail`, „+ Weiteres Gerät dieser
+// Verbindung“, „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“.
+import { controlOwner, missingSuggested, openFunctions } from "@voltgate/sdk/internal";
 import type {
   AddonList,
   Asset,
@@ -70,6 +71,18 @@ export class ConnectionCard extends LitElement {
         gap: var(--voltgate-space-3);
         margin-top: var(--voltgate-space-3);
       }
+      .open {
+        margin-top: 10px;
+      }
+      .open voltgate-icon {
+        flex: none;
+      }
+      .open .text {
+        display: grid;
+        flex: 1;
+        gap: 8px;
+        justify-items: start;
+      }
       .actions {
         display: flex;
         flex-wrap: wrap;
@@ -111,7 +124,7 @@ export class ConnectionCard extends LitElement {
   override render() {
     return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="connection">
       ${this.admin() && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
-      ${this.renderState()} ${this.renderDatapoints()} ${this.renderSiblings()}
+      ${this.renderState()} ${this.renderDatapoints()} ${this.renderSiblings()} ${this.renderOpen()}
       <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
       ${this.admin() ? this.renderActions() : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -257,6 +270,38 @@ export class ConnectionCard extends LitElement {
     </p>`;
   }
 
+  /** Hinweis, wenn an der Verbindung noch ein Gerät Platz hat; für den Admin mit „Gerät anlegen“ */
+  private renderOpen() {
+    const text = this.openText();
+    if (text === null) return nothing;
+    return html`<div class="note open" data-testid="open-functions">
+      <voltgate-icon name="info" size="16"></voltgate-icon>
+      <div class="text">
+        <span>${text}</span>
+        ${
+          this.admin()
+            ? html`<voltgate-button
+                size="sm"
+                variant="primary"
+                @click=${() => (this.dialog = "asset")}
+                >${t(`${NS}.addOpen`)}</voltgate-button
+              >`
+            : nothing
+        }
+      </div>
+    </div>`;
+  }
+
+  /** Text des Hinweises: mit der nächsten fehlenden Funktion aus `assets`, ohne sie allgemein */
+  private openText(): string | null {
+    const own = this.assets.filter((each) => each.device === this.device.id);
+    const hasGrid = this.assets.some((each) => each.function === "grid");
+    if (openFunctions(this.device.provides, own, hasGrid).length === 0) return null;
+    const suggested = this.type()?.assets ?? [];
+    const [fn] = missingSuggested(suggested, this.device.provides, own, hasGrid);
+    return fn ? t(`${NS}.open`, { fn: t(`shell.devices.fn.${fn}`) }) : t(`${NS}.unused`);
+  }
+
   private renderActions() {
     return html`<div class="actions">
       <voltgate-button size="sm" icon="plus" @click=${() => (this.dialog = "asset")}
@@ -282,6 +327,7 @@ export class ConnectionCard extends LitElement {
   private renderAssetForm() {
     return html`<voltgate-asset-form
       .device=${this.device}
+      .suggested=${this.type()?.assets ?? []}
       .assets=${this.assets}
       .rooms=${this.house.rooms}
       .floors=${this.house.floors}

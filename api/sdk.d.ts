@@ -784,6 +784,8 @@ export declare const DeviceTypeInfo: Type.TObject<{
             type: Type.TLiteral<"nodeRef">;
         }>]>>;
     }>;
+    /** Geräte, die das Formular „Einordnen“ vorschlägt (`devices[].assets` des Manifests) */
+    assets: Type.TOptional<Type.TArray<Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"grid">]>>>;
     /** Das Addon wird beim Anlegen des ersten Geräts aktiviert */
     addonEnabled: Type.TBoolean;
 }>;
@@ -958,6 +960,8 @@ export declare const DeviceTypeList: Type.TObject<{
                 type: Type.TLiteral<"nodeRef">;
             }>]>>;
         }>;
+        /** Geräte, die das Formular „Einordnen“ vorschlägt (`devices[].assets` des Manifests) */
+        assets: Type.TOptional<Type.TArray<Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"grid">]>>>;
         /** Das Addon wird beim Anlegen des ersten Geräts aktiviert */
         addonEnabled: Type.TBoolean;
     }>>;
@@ -4604,6 +4608,11 @@ export declare const MAX_DEVICE_TYPES = 50;
 export declare const MAX_DEVICE_PROVIDES = 20;
 /** Höchstzahl früherer Typen, die ein Gerätetyp ersetzt */
 export declare const MAX_DEVICE_REPLACES = 10;
+/** Höchstzahl vorgeschlagener Geräte eines Gerätetyps */
+export declare const MAX_DEVICE_ASSETS = 5;
+/** Funktion eines Geräts, das an einer Verbindung dieses Typs entsteht (ohne Dienst) */
+export declare const SuggestedAssetFunction: Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"grid">]>;
+export type SuggestedAssetFunction = Static<typeof SuggestedAssetFunction>;
 /**
  * Früherer Gerätetyp desselben Addons, den dieser Typ ersetzt: Der Core schreibt Verbindungen des
  * alten Typs beim Installieren, Aktualisieren und Start um (`type` = dieser Typ, `provides` aus dem
@@ -4798,6 +4807,8 @@ export declare const DeviceTypeDef: Type.TObject<{
         provides: Type.TArray<Type.TString>;
         config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>>;
     }>>>;
+    /** Geräte, die das Formular „Einordnen“ für eine Verbindung dieses Typs vorschlägt, in dieser Reihenfolge */
+    assets: Type.TOptional<Type.TArray<Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"grid">]>>>;
 }>;
 export type DeviceTypeDef = Static<typeof DeviceTypeDef>;
 /** Zielknoten einer Strategie: Verbraucher bzw. Speicher */
@@ -5368,6 +5379,8 @@ export declare const AddonManifest: Type.TObject<{
             provides: Type.TArray<Type.TString>;
             config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>>;
         }>>>;
+        /** Geräte, die das Formular „Einordnen“ für eine Verbindung dieses Typs vorschlägt, in dieser Reihenfolge */
+        assets: Type.TOptional<Type.TArray<Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"grid">]>>>;
     }>>>;
     capabilities: Type.TOptional<Type.TArray<Type.TObject<{
         id: Type.TString;
@@ -8495,6 +8508,7 @@ export declare class FakeCore {
             type: string;
             provides: string[];
         }[] | undefined;
+        assets?: ("consumer" | "storage" | "producer" | "grid" | "measurement")[] | undefined;
         type: string;
         name: string;
         provides: string[];
