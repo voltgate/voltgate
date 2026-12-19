@@ -27,7 +27,17 @@
     "grid": "Grid",
     "consumption": "Consumption",
     "battery": "Battery",
-    "batterySoc": "Battery {soc} %"
+    "batterySoc": "Battery {soc} %",
+    "import": "Import",
+    "export": "Feed-in",
+    "charging": "charging",
+    "discharging": "discharging",
+    "rest": "Home",
+    "restNote": "without own meter",
+    "restOthers": "incl. {count} more",
+    "showDevices": "Show active devices",
+    "hideDevices": "Hide active devices",
+    "devices": "Active devices: {list}"
   },
   "status": {
     "active": "Control active",

@@ -27,7 +27,17 @@
     "grid": "Netz",
     "consumption": "Verbrauch",
     "battery": "Batterie",
-    "batterySoc": "Batterie {soc} %"
+    "batterySoc": "Batterie {soc} %",
+    "import": "Bezug",
+    "export": "Einspeisung",
+    "charging": "lädt",
+    "discharging": "entlädt",
+    "rest": "Haus",
+    "restNote": "ohne eigenen Zähler",
+    "restOthers": "inkl. {count} weiterer",
+    "showDevices": "Aktive Geräte einblenden",
+    "hideDevices": "Aktive Geräte ausblenden",
+    "devices": "Aktive Geräte: {list}"
   },
   "status": {
     "active": "Regelung aktiv",

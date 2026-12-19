@@ -1,4 +1,4 @@
-// Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten, Moduswechsel in „Favoriten &
+// Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten und Fokus auf „Verbrauch“, Moduswechsel in „Favoriten &
 // Aktiv“, mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen der Karten anderer Addons; Favoriten
 // mit dem Stern in Liste und Detail, anonym nur lesen, für User „Meine Geräte“ und „Andere Geräte“;
 // Wetter aus `sim-weather` in der Unterzeile
@@ -51,6 +51,19 @@ test("Kennzahlen und Energiefluss zeigen die Werte der Anlage", async ({ page, c
     await expect(page.locator(`g[data-node=${id}]`)).toBeVisible();
   }
   await expect(page.getByTestId("today")).toBeVisible();
+});
+
+test("Klick auf den Ring „Verbrauch“ zeigt die aktiven Geräte", async ({ page, core }) => {
+  test.skip(isMobile(), "auf dem Telefon ohne Fokus");
+  await login(page, core, "/login");
+  await plant(page, core);
+  const focus = page.getByTestId("flow-focus");
+  await expect(focus).toHaveAttribute("aria-expanded", "false");
+  await focus.click();
+  await expect(focus).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("g[data-device=rest]")).toBeVisible();
+  await focus.click();
+  await expect(focus).toHaveAttribute("aria-expanded", "false");
 });
 
 test("Wetter aus sim-weather steht in der Unterzeile", async ({ page, core }) => {

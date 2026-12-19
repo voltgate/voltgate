@@ -338,8 +338,10 @@ export class OverviewPage extends LitElement {
         hasGrid
           ? html`<view-overview-flow
               .live=${live}
+              .consumers=${this.consumers.value?.consumers ?? []}
               .t=${t}
               locale=${this.ctx.locale()}
+              ?interactive=${!this.narrow}
             ></view-overview-flow>`
           : this.renderEmpty()
       }

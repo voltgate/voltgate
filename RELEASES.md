@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Der Energiefluss zeigt die Richtung jetzt mit kleinen Pfeilspitzen auf den Linien zu PV, Batterie und Netz, dazu „Bezug“ oder „Einspeisung“ unter dem Netz und „lädt“ oder „entlädt“ an der Batterie. Die Sonne glüht, solange die PV erzeugt, und die Batterie zeigt ihren Ladestand in vier Segmenten, die sich beim Laden füllen und beim Entladen leeren. Mit der Einstellung „Bewegung reduzieren“ deines Geräts bleibt alles still
+- Am Ring „Verbrauch“ steht, wie viele Geräte gerade Strom ziehen. Ein Klick auf den Ring rückt das Diagramm zusammen und zeigt die drei größten mit Leistung und Modus, dazu den Rest als „Haus“; ein zweiter Klick schließt. Auf dem Telefon bleibt das Diagramm wie bisher
+
 ## 0.10.3 (19.12.2026)
 
 - Dienste wie PV-Prognose, Strompreis oder Wetter lassen sich wieder über „Gerät hinzufügen“ anlegen. Bisher brach Schritt 3 mit „Für diese Verbindung ist keine Funktion mehr frei“ ab. Jetzt fragt er nur nach dem Namen, und der Dienst steht in der Geräteliste unter „Dienste“
