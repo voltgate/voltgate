@@ -8,20 +8,47 @@ const VERSION_TAG = /^\d+\.\d+\.\d+$/;
 export const git = (exec, dir, args) => exec.capture("git", args, { cwd: dir });
 
 /**
- * Probleme eines Repos vor dem Release (leer = bereit): Branch `main`, sauberer Arbeitsbaum, gleicher
- * Stand wie `origin/main`. `allowAhead` (für `--continue`) erlaubt eigene, noch nicht gepushte Commits,
- * `allowDirty(path)` einzelne geänderte Dateien
+ * Probleme eines Repos vor dem Release (leer = bereit): Branch `main`, sauberer Arbeitsbaum, nicht
+ * hinter `origin/main` (auch nicht verzweigt). Eigene, noch nicht gepushte Commits sind erlaubt; sie
+ * gehen mit dem Push nach `j` mit (siehe `startState`). `allowDirty(path)` erlaubt einzelne geänderte
+ * Dateien
  */
-export function repoProblems(exec, dir, { allowAhead = false, allowDirty = () => false } = {}) {
+export function repoProblems(exec, dir, { allowDirty = () => false } = {}) {
   const branch = git(exec, dir, ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch !== BRANCH) return [`${dir}: Branch ${branch} statt ${BRANCH}`];
   const dirty = changedFiles(exec, dir).filter((file) => !allowDirty(file));
   const problems = dirty.length ? [`${dir}: nicht committet: ${dirty.join(", ")}`] : [];
   git(exec, dir, ["fetch", "--quiet", "origin", BRANCH]);
-  const { behind, ahead } = aheadBehind(exec, dir);
+  const { behind } = aheadBehind(exec, dir);
   if (behind > 0) problems.push(`${dir}: ${behind} Commit(s) hinter origin/${BRANCH}`);
-  if (ahead > 0 && !allowAhead) problems.push(`${dir}: ${ahead} Commit(s) vor origin/${BRANCH}`);
   return problems;
+}
+
+/**
+ * Ausgangs-Commit eines Repos vor `ship`: HEAD, bzw. der Commit davor, wenn HEAD schon ein Commit von
+ * `ship` ist (Betreff in `own`, etwa bei `--continue`)
+ */
+export function startCommit(exec, dir, own) {
+  const ref = own.includes(subject(exec, dir)) ? "HEAD~1" : "HEAD";
+  return git(exec, dir, ["rev-parse", ref]);
+}
+
+/** Noch nicht gepushte Commits bis `base` als „<kurz> <Betreff>“, älteste zuerst */
+export function earlierCommits(exec, dir, base) {
+  const out = git(exec, dir, ["log", "--reverse", "--format=%h %s", `origin/${BRANCH}..${base}`]);
+  return out ? out.split("\n") : [];
+}
+
+/**
+ * Ausgangslage je Repo (nach `repoProblems`, also nach dem `fetch`): Ausgangs-Commit `base` für die
+ * Hinweise zum Zurücksetzen und die früheren Commits `earlier`, die mit dem Push mitgehen
+ * @template {{dir: string, own: string[]}} R @param {R[]} repos
+ */
+export function startState(exec, repos) {
+  return repos.map((repo) => {
+    const base = startCommit(exec, repo.dir, repo.own);
+    return { ...repo, base, earlier: earlierCommits(exec, repo.dir, base) };
+  });
 }
 
 /**

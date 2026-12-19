@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { CATALOG_URL, releaseNotes } from "@voltgate/sdk/internal";
 import { afterEach, describe, expect, it } from "vitest";
 import { shipCore } from "../../lib/ship/core.mjs";
@@ -202,6 +202,68 @@ describe("shipCore", () => {
     expect(out).toContain(`git -C ${root} reset --hard origin/main`);
     expect(out).toContain(`git -C ${root} tag -d 0.10.3`);
     expect(out).toContain("npm run ship -- core --continue");
+  });
+
+  /** Je ein früherer, noch nicht gepushter Commit im Core- und im Addons-Repo */
+  function withEarlier(input = {}) {
+    const ctx = setup(input);
+    writeFiles(ctx.root, { "docs/a.md": "a\n" });
+    commitAll(ctx.root, "fix(shell): früher");
+    writeFiles(ctx.addonsDir, { "a.txt": "a\n" });
+    commitAll(ctx.addonsDir, "build: früher");
+    const short = (dir) => git(dir, "rev-parse", "--short", "HEAD");
+    return { ...ctx, bases: { root: short(ctx.root), addons: short(ctx.addonsDir) } };
+  }
+
+  it("nimmt frühere, noch nicht gepushte Commits mit und nennt sie vor der Rückfrage", async () => {
+    const { root, addonsDir, options, deps, bases } = withEarlier();
+    expect(await shipCore(options, deps)).toBe(0);
+    const out = deps.logs.join("\n");
+    expect(out).toContain(
+      [
+        "  dazu frühere, noch nicht gepushte Commits:",
+        `    ${basename(root)}`,
+        `      ${bases.root} fix(shell): früher`,
+        `    ${basename(addonsDir)}`,
+        `      ${bases.addons} build: früher`,
+      ].join("\n"),
+    );
+    expect(git(root, "log", "--format=%s", "origin/main", "-2")).toBe("0.10.3\nfix(shell): früher");
+    expect(git(addonsDir, "log", "--format=%s", "origin/main", "-2")).toBe(
+      "build: SDK, CLI und UI 0.10.3\nbuild: früher",
+    );
+  });
+
+  it("setzt nach „N“ auf den Ausgangs-Commit zurück, frühere Commits bleiben", async () => {
+    const { root, addonsDir, catalogDir, options, deps, bases } = withEarlier({
+      deps: { ask: async () => "n" },
+    });
+    expect(await shipCore(options, deps)).toBe(1);
+    const out = deps.logs.join("\n");
+    expect(out).toContain(`git -C ${root} reset --hard ${bases.root}`);
+    expect(out).toContain(`git -C ${addonsDir} reset --hard ${bases.addons}`);
+    expect(out).toContain(`git -C ${catalogDir} reset --hard origin/main`);
+    expect(out).not.toContain(`git -C ${root} reset --hard origin/main`);
+  });
+
+  it("--continue erkennt den Release-Commit und nennt den Commit davor als Ausgangs-Commit", async () => {
+    const { root, addonsDir, options, deps, bases } = withEarlier({ gh: { failCreate: true } });
+    await expect(shipCore(options, deps)).rejects.toThrow("GitHub-Release 0.10.3: ");
+    // Core ist gepusht, das Addons-Repo noch nicht: dort steht der Vendor-Commit über dem früheren
+    deps.logs.length = 0;
+    expect(await shipCore({ ...options, continue: true, dryRun: true }, deps)).toBe(0);
+    const out = deps.logs.join("\n");
+    expect(out).not.toContain("fix(shell): früher");
+    expect(out).toContain(`  ${basename(addonsDir)}\n    ${bases.addons} build: früher`);
+    expect(git(root, "rev-parse", "--short", "HEAD~1")).toBe(bases.root);
+  });
+
+  it("--dry-run nennt frühere, noch nicht gepushte Commits", async () => {
+    const { root, options, deps, bases } = withEarlier();
+    expect(await shipCore({ ...options, dryRun: true }, deps)).toBe(0);
+    expect(deps.logs[0]).toContain(
+      `dazu frühere, noch nicht gepushte Commits:\n  ${basename(root)}\n    ${bases.root} fix(shell): früher`,
+    );
   });
 
   it.each([

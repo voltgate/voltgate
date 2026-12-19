@@ -10,7 +10,7 @@ import { addonInfo, candidates, stamp } from "./notes.mjs";
 import { confirm } from "./prompt.mjs";
 import { commitMessage } from "./release-text.mjs";
 import { npmRuns, step } from "./step.mjs";
-import { formatDryRun, formatSummary, resetHints } from "./summary.mjs";
+import { formatDryRun, formatEarlier, formatSummary, resetHints } from "./summary.mjs";
 import { vendorProblems } from "./vendor.mjs";
 import { verifyZip } from "./verify.mjs";
 import { bump, parseAddonArgs, readVersion, setAddonVersion } from "./version.mjs";
@@ -60,11 +60,10 @@ const coreVersion = (root) => readVersion(join(root, "package.json"));
 /** Alle verletzten Vorbedingungen; leer = bereit */
 export function addonProblems(ctx, deps) {
   const { exec } = deps;
-  const allowAhead = ctx.continue;
   const allowDirty = (file) => ctx.continue && /^addons\/[^/]+\.yaml$/.test(file);
   const problems = [
-    ...g.repoProblems(exec, ctx.addonsDir, { allowAhead }),
-    ...g.repoProblems(exec, ctx.catalogDir, { allowAhead, allowDirty }),
+    ...g.repoProblems(exec, ctx.addonsDir),
+    ...g.repoProblems(exec, ctx.catalogDir, { allowDirty }),
     ...vendorProblems(ctx, coreVersion(ctx.root)),
   ];
   if (!ghReady(exec)) problems.push("gh ist nicht angemeldet (gh auth login)");
@@ -200,15 +199,20 @@ function summary(ctx) {
     `${basename(ctx.addonsDir)} main`,
     `${basename(ctx.catalogDir)} main (${catalogTitle(ctx.plan)})`,
   ];
-  return formatSummary({ releases, pushes });
+  return formatSummary({ releases, pushes, repos: ctx.repos });
+}
+
+/** Repos des Laufs mit den Betreffs der Commits, die `ship` dort anlegt */
+function addonRepos(ctx) {
+  const extra = [`rm -rf ${join(ctx.addonsDir, "dist/addons")}`];
+  return [
+    { dir: ctx.addonsDir, own: [releaseTitle(ctx.plan)], extra },
+    { dir: ctx.catalogDir, own: [catalogTitle(ctx.plan)] },
+  ];
 }
 
 function hints(ctx, deps) {
-  const repos = [
-    { dir: ctx.addonsDir, extra: [`rm -rf ${join(ctx.addonsDir, "dist/addons")}`] },
-    { dir: ctx.catalogDir },
-  ];
-  const reset = resetHints(deps.exec, repos);
+  const reset = resetHints(deps.exec, ctx.repos);
   const lines = [`Fortsetzen: npm run ship -- addons ${ctx.addons.join(" ")} --continue`];
   return reset.length ? [...lines, "Zurücksetzen:", ...reset.map((h) => `  ${h}`)] : lines;
 }
@@ -227,6 +231,7 @@ export async function shipAddons(options, deps) {
   if (options.addons.length === 0) return listCandidates(options, deps);
   const ctx = { ...options, plan: addonPlan(options) };
   const problems = addonProblems(ctx, deps);
+  ctx.repos = g.startState(deps.exec, addonRepos(ctx));
   const heading = `ship addons ${ctx.plan.map((a) => `${a.id} ${a.current} → ${a.version}`).join(", ")}`;
   if (ctx.dryRun) return dryRun(ctx, deps, heading, problems);
   deps.log(heading);
@@ -262,6 +267,7 @@ async function prepareAndPublish(ctx, deps) {
 
 function dryRun(ctx, deps, heading, problems) {
   const details = ctx.plan.flatMap((a) => [`Hinweise ${a.id}:`, a.notes || "(leer)"]);
+  details.push(...formatEarlier(ctx.repos));
   deps.log(formatDryRun(heading, problems, details));
   return problems.length ? 1 : 0;
 }

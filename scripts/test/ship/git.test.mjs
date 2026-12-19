@@ -6,11 +6,14 @@ import {
   changedFiles,
   changedSince,
   commit,
+  earlierCommits,
   latestVersionTag,
   localTag,
   push,
   remoteTag,
   repoProblems,
+  startCommit,
+  startState,
   tag,
 } from "../../lib/ship/git.mjs";
 import { cleanupRepos, commitAll, git, tempRepo, writeFiles } from "./helpers.mjs";
@@ -40,7 +43,7 @@ describe("repoProblems", () => {
     ]);
   });
 
-  it("meldet Commits hinter und vor origin; --continue erlaubt eigene Commits davor", () => {
+  it("meldet Commits hinter origin; eigene, noch nicht gepushte Commits sind erlaubt", () => {
     const { base, dir, origin } = tempRepo({ "a.txt": "a\n" });
     const other = join(base, "other");
     execFileSync("git", ["clone", "-q", origin, other]);
@@ -62,8 +65,58 @@ describe("repoProblems", () => {
     git(dir, "pull", "-q", "origin", "main");
     writeFiles(dir, { "c.txt": "c\n" });
     commitAll(dir, "lokal");
-    expect(repoProblems(exec, dir)).toEqual([`${dir}: 1 Commit(s) vor origin/main`]);
-    expect(repoProblems(exec, dir, { allowAhead: true })).toEqual([]);
+    expect(repoProblems(exec, dir)).toEqual([]);
+  });
+
+  it("meldet einen verzweigten main als „hinter origin“", () => {
+    const { base, dir, origin } = tempRepo({ "a.txt": "a\n" });
+    const other = join(base, "other");
+    execFileSync("git", ["clone", "-q", origin, other]);
+    for (const [key, value] of [
+      ["user.name", "T"],
+      ["user.email", "t@x.invalid"],
+    ])
+      git(other, "config", key, value);
+    writeFiles(other, { "b.txt": "b\n" });
+    commitAll(other, "fremd");
+    git(other, "push", "-q", "origin", "main");
+    writeFiles(dir, { "c.txt": "c\n" });
+    commitAll(dir, "lokal");
+    expect(repoProblems(exec, dir)).toEqual([`${dir}: 1 Commit(s) hinter origin/main`]);
+  });
+});
+
+describe("startState", () => {
+  it("Ausgangs-Commit ist HEAD, nach einem eigenen Commit von ship der davor", () => {
+    const { dir } = tempRepo({ "a.txt": "a\n" });
+    writeFiles(dir, { "b.txt": "b\n" });
+    commitAll(dir, "feat: früher");
+    const before = git(dir, "rev-parse", "HEAD");
+    expect(startCommit(exec, dir, ["0.10.3"])).toBe(before);
+    writeFiles(dir, { "c.txt": "c\n" });
+    commitAll(dir, "0.10.3");
+    expect(startCommit(exec, dir, ["0.10.3"])).toBe(before);
+    expect(startState(exec, [{ dir, own: ["0.10.3"] }])).toEqual([
+      {
+        dir,
+        own: ["0.10.3"],
+        base: before,
+        earlier: [`${git(dir, "rev-parse", "--short", before)} feat: früher`],
+      },
+    ]);
+  });
+
+  it("frühere Commits bis zum Ausgangs-Commit, älteste zuerst; leer, wenn alles gepusht ist", () => {
+    const { dir } = tempRepo({ "a.txt": "a\n" });
+    expect(earlierCommits(exec, dir, git(dir, "rev-parse", "HEAD"))).toEqual([]);
+    for (const name of ["eins", "zwei"]) {
+      writeFiles(dir, { [`${name}.txt`]: "x\n" });
+      commitAll(dir, name);
+    }
+    const subjects = earlierCommits(exec, dir, git(dir, "rev-parse", "HEAD")).map((c) =>
+      c.replace(/^\w+ /, ""),
+    );
+    expect(subjects).toEqual(["eins", "zwei"]);
   });
 });
 

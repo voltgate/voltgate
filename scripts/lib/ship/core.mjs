@@ -9,8 +9,8 @@ import { stamp, unreleased } from "./notes.mjs";
 import { confirm } from "./prompt.mjs";
 import { commitMessage, coreReleaseBody } from "./release-text.mjs";
 import { step, npmRuns } from "./step.mjs";
-import { formatDryRun, formatSummary, resetHints } from "./summary.mjs";
-import { updateVendor } from "./vendor.mjs";
+import { formatDryRun, formatEarlier, formatSummary, resetHints } from "./summary.mjs";
+import { updateVendor, vendorRepos } from "./vendor.mjs";
 import { releaseFiles, verifyLocalRelease, verifyPublishedRelease } from "./verify.mjs";
 import { bump, leftovers, readVersion, setCoreVersion } from "./version.mjs";
 
@@ -35,17 +35,14 @@ export function coreContext(options, deps) {
 /** Alle verletzten Vorbedingungen; leer = bereit */
 export function coreProblems(ctx, deps) {
   const { exec, env } = deps;
-  const allowAhead = ctx.continue;
-  const problems = g.repoProblems(exec, ctx.root, { allowAhead });
+  const problems = g.repoProblems(exec, ctx.root);
   problems.push(...(ctx.continue ? resumeProblems(ctx, deps) : freshProblems(ctx, deps)));
   if (!env.VOLTGATE_RELEASE_KEY)
     problems.push("VOLTGATE_RELEASE_KEY fehlt (Pfad zum Release-Schlüssel)");
   if (!exec.ok("docker", ["info"])) problems.push("Docker läuft nicht");
   if (!ghReady(exec)) problems.push("gh ist nicht angemeldet (gh auth login)");
   if (ctx.vendor) {
-    for (const dir of [ctx.addonsDir, ctx.catalogDir]) {
-      problems.push(...g.repoProblems(exec, dir, { allowAhead }));
-    }
+    for (const dir of [ctx.addonsDir, ctx.catalogDir]) problems.push(...g.repoProblems(exec, dir));
   }
   return problems;
 }
@@ -121,6 +118,17 @@ function packageTests(ctx, { exec, log }) {
 
 const vendorDirs = (ctx) => ({ addonsDir: ctx.addonsDir, catalogDir: ctx.catalogDir });
 
+/** Repos des Laufs mit den Betreffs der Commits, die `ship` dort anlegt */
+function coreRepos(ctx) {
+  const repos = [{ dir: ctx.root, own: [ctx.version], tag: ctx.version }];
+  if (!ctx.vendor) return repos;
+  const vendor = vendorRepos(vendorDirs(ctx), ctx.version).map(({ dir, title }) => ({
+    dir,
+    own: [title],
+  }));
+  return [...repos, ...vendor];
+}
+
 /** Alles bis zur Rückfrage; nichts davon verlässt den Rechner */
 async function prepare(ctx, deps) {
   if (!ctx.continue) await step("Prüfungen", () => runChecks(ctx, deps));
@@ -137,7 +145,8 @@ function summary(ctx) {
   if (ctx.vendor)
     pushes.push(`${basename(ctx.addonsDir)} main`, `${basename(ctx.catalogDir)} main`);
   const title = `${PACKAGE_NAME} ${ctx.version} (latest)`;
-  return formatSummary({ releases: [{ title, files, notes: ctx.notes }], pushes });
+  const releases = [{ title, files, notes: ctx.notes }];
+  return formatSummary({ releases, pushes, repos: ctx.repos });
 }
 
 /** GitHub-Release anlegen bzw. fehlende Dateien nachladen, dann Downloads vergleichen */
@@ -173,9 +182,7 @@ async function publish(ctx, deps) {
 
 /** Repos und Befehle für Zurücksetzen bzw. Fortsetzen */
 function hints(ctx, deps) {
-  const repos = [{ dir: ctx.root, tag: ctx.version }];
-  if (ctx.vendor) repos.push({ dir: ctx.addonsDir }, { dir: ctx.catalogDir });
-  const reset = resetHints(deps.exec, repos);
+  const reset = resetHints(deps.exec, ctx.repos);
   const lines = ["Fortsetzen: npm run ship -- core --continue"];
   return reset.length ? [...lines, "Zurücksetzen:", ...reset.map((h) => `  ${h}`)] : lines;
 }
@@ -184,6 +191,7 @@ function hints(ctx, deps) {
 export async function shipCore(options, deps) {
   const ctx = coreContext(options, deps);
   const problems = coreProblems(ctx, deps);
+  ctx.repos = g.startState(deps.exec, coreRepos(ctx));
   const heading = `ship core ${ctx.continue ? `${ctx.version} (--continue)` : `${ctx.current} → ${ctx.version}`}`;
   if (ctx.dryRun) return dryRun(ctx, deps, heading, problems);
   deps.log(heading);
@@ -211,6 +219,7 @@ async function prepareAndPublish(ctx, deps) {
 function dryRun(ctx, deps, heading, problems) {
   const tests = ctx.packageChanged ? "läuft" : `entfällt (unverändert seit ${ctx.previous})`;
   const details = ["Hinweise:", ctx.notes || "(leer)", `test:package: ${tests}`];
+  details.push(...formatEarlier(ctx.repos));
   deps.log(formatDryRun(heading, problems, details));
   return problems.length ? 1 : 0;
 }

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { CATALOG_URL } from "@voltgate/sdk/internal";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 import { shipAddons } from "../../lib/ship/addons.mjs";
 import {
   cleanupRepos,
+  commitAll,
   fail,
   fakeExec,
   fakeFetch,
@@ -247,5 +248,24 @@ describe("shipAddons", () => {
     expect(out).toContain(`git -C ${addonsDir} reset --hard origin/main`);
     expect(out).toContain(`rm -rf ${join(addonsDir, "dist/addons")}`);
     expect(out).toContain(`git -C ${catalogDir} reset --hard origin/main`);
+  });
+
+  it("nimmt einen früheren Katalog-Commit mit; nach „N“ bleibt er beim Zurücksetzen", async () => {
+    const run = setup({ deps: { ask: async () => "n" } });
+    writeFiles(run.catalogDir, { "notes.txt": "x\n" });
+    commitAll(run.catalogDir, "docs: früher");
+    const base = git(run.catalogDir, "rev-parse", "--short", "HEAD");
+    expect(await shipAddons(run.options, run.deps)).toBe(1);
+    const out = run.deps.logs.join("\n");
+    expect(out).toContain(`    ${basename(run.catalogDir)}\n      ${base} docs: früher`);
+    expect(out).toContain(`git -C ${run.catalogDir} reset --hard ${base}`);
+
+    const ok = setup();
+    writeFiles(ok.catalogDir, { "notes.txt": "x\n" });
+    commitAll(ok.catalogDir, "docs: früher");
+    expect(await shipAddons(ok.options, ok.deps)).toBe(0);
+    expect(git(ok.catalogDir, "log", "--format=%s", "origin/main", "-2")).toBe(
+      "feat: lg-ess 2.2.0, tibber 2.1.1\ndocs: früher",
+    );
   });
 });
