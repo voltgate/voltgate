@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Release in einem Befehl, für Core-Repo, ../voltgate-addons und ../voltgate-catalog (→ ADR-026):
+//   npm run ship -- core <patch|minor|major> [--continue] [--dry-run] [--yes] [--skip-e2e]
+//                         [--package-tests] [--no-vendor] [--no-wait]
+//   npm run ship -- addons <id>:<patch|minor|major> … [--continue] [--dry-run] [--yes] [--skip-e2e]
+//                         [--no-wait]
+// Gemeinsam: [--addons-dir ../voltgate-addons] [--catalog-dir ../voltgate-catalog]
+// Bereitet alles lokal vor, zeigt eine Zusammenfassung und fragt einmal, bevor etwas nach außen geht.
+// Braucht den Build von @voltgate/sdk (`npm run build`).
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { createExec } from "./lib/ship/exec.mjs";
+import { askTerminal } from "./lib/ship/prompt.mjs";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const USAGE = "npm run ship -- core <patch|minor|major> | addons <id>:<stufe> … [Optionen]";
+
+const OPTIONS = {
+  continue: { type: "boolean", default: false },
+  "dry-run": { type: "boolean", default: false },
+  yes: { type: "boolean", default: false },
+  "skip-e2e": { type: "boolean", default: false },
+  "package-tests": { type: "boolean", default: false },
+  vendor: { type: "boolean", default: true },
+  wait: { type: "boolean", default: true },
+  "addons-dir": { type: "string", default: resolve(ROOT, "../voltgate-addons") },
+  "catalog-dir": { type: "string", default: resolve(ROOT, "../voltgate-catalog") },
+};
+
+/** Befehl und Optionen aus der Kommandozeile */
+function parse(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: OPTIONS,
+    allowPositionals: true,
+    allowNegative: true,
+  });
+  const [command, ...rest] = positionals;
+  if (command !== "core" && command !== "addons") throw new Error(`Aufruf: ${USAGE}`);
+  return { command, rest, options: toOptions(values) };
+}
+
+function toOptions(values) {
+  return {
+    root: ROOT,
+    continue: values.continue,
+    dryRun: values["dry-run"],
+    yes: values.yes,
+    skipE2e: values["skip-e2e"],
+    packageTests: values["package-tests"],
+    vendor: values.vendor,
+    wait: values.wait,
+    addonsDir: resolve(values["addons-dir"]),
+    catalogDir: resolve(values["catalog-dir"]),
+  };
+}
+
+/** Echte Abhängigkeiten; Tests übergeben eigene */
+async function realDeps() {
+  const { OFFICIAL_CATALOG_KEY, OFFICIAL_RELEASE_KEY } = await import("@voltgate/sdk/internal");
+  return {
+    exec: createExec(),
+    fetch: globalThis.fetch,
+    ask: askTerminal,
+    isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    log: (line) => process.stdout.write(`${line}\n`),
+    env: process.env,
+    keys: { release: OFFICIAL_RELEASE_KEY, catalog: OFFICIAL_CATALOG_KEY },
+  };
+}
+
+/** Core-Ablauf bzw. Addon-Ablauf; Module erst hier laden, sie brauchen den Build von @voltgate/sdk */
+async function main(argv) {
+  const { command, rest, options } = parse(argv);
+  const deps = await realDeps();
+  if (command === "core") {
+    const { shipCore } = await import("./lib/ship/core.mjs");
+    if (!options.continue && rest.length !== 1) throw new Error(`Aufruf: ${USAGE}`);
+    return shipCore({ ...options, level: rest[0] }, deps);
+  }
+  const { shipAddons } = await import("./lib/ship/addons.mjs");
+  return shipAddons({ ...options, addons: rest }, deps);
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (err) {
+  const missingBuild = err?.code === "ERR_MODULE_NOT_FOUND" && /@voltgate\/sdk/.test(err.message);
+  const message = missingBuild ? "@voltgate/sdk ist nicht gebaut (npm run build)" : err.message;
+  process.stderr.write(`ship fehlgeschlagen: ${message}\n`);
+  process.exitCode = 1;
+}

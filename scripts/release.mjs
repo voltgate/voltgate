@@ -3,7 +3,9 @@
 //   dist/releases/<version>/{voltgate_<version>_<arch>.deb, release.json, release.json.minisig}
 // Signiert wird mit dem minisign-Schlüssel aus VOLTGATE_RELEASE_KEY (Pfad außerhalb des Repos); ohne
 // VOLTGATE_RELEASE_KEY mit dem Test-Schlüssel aus packaging/test/fixtures (nur für Tests und lokale Updates).
-// Aufruf: node scripts/release.mjs [--skip-build] [--arch arm64,amd64]
+// `--official` (für `npm run ship`) verlangt VOLTGATE_RELEASE_KEY und einen nicht leeren Abschnitt der Version
+// in RELEASES.md; beides wird vor dem Paketbau geprüft.
+// Aufruf: node scripts/release.mjs [--skip-build] [--official] [--arch arm64,amd64]
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -151,9 +153,32 @@ function hasMinisign() {
   }
 }
 
+/** Hinweise der Version aus RELEASES.md; ohne Datei oder Abschnitt leer */
+async function notesOf(version) {
+  const file = join(ROOT, "RELEASES.md");
+  if (!existsSync(file)) return "";
+  return (await sdk()).releaseNotes(readFileSync(file, "utf8"), version);
+}
+
+/** `--official`: nie mit dem Test-Schlüssel; geprüft vor dem Build */
+function assertReleaseKey() {
+  if (!process.env.VOLTGATE_RELEASE_KEY) {
+    throw new Error("--official braucht VOLTGATE_RELEASE_KEY (Pfad zum Release-Schlüssel)");
+  }
+}
+
+/** `--official`: nie ohne Release-Hinweise; geprüft nach dem Build (braucht @voltgate/sdk), vor dem Paket */
+async function assertNotes(version) {
+  if (!(await notesOf(version))) {
+    throw new Error(`--official: RELEASES.md hat keinen Abschnitt „## ${version}“ mit Hinweisen`);
+  }
+}
+
 async function release(options) {
   const version = packageVersion();
+  if (options.official) assertReleaseKey();
   if (!options["skip-build"]) build();
+  if (options.official) await assertNotes(version);
   const dir = join(ROOT, `dist/releases/${version}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -169,15 +194,12 @@ async function release(options) {
 }
 
 async function writeManifest(dir, version, assets) {
-  const { PLATFORM_API_VERSION, releaseNotes } = await sdk();
-  const notes = existsSync(join(ROOT, "RELEASES.md"))
-    ? releaseNotes(readFileSync(join(ROOT, "RELEASES.md"), "utf8"), version)
-    : "";
+  const { PLATFORM_API_VERSION } = await sdk();
   const manifest = {
     version,
     api: PLATFORM_API_VERSION,
     publishedAt: new Date().toISOString(),
-    notes,
+    notes: await notesOf(version),
     assets,
   };
   const file = join(dir, "release.json");
@@ -191,6 +213,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const { values } = parseArgs({
       options: {
         "skip-build": { type: "boolean" },
+        official: { type: "boolean" },
         arch: { type: "string", default: "arm64,amd64" },
       },
     });

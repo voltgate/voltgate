@@ -568,6 +568,12 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 
 - Veröffentlichen (Tag pushen, GitHub-Release, Katalog-Commit, Signieren mit echtem Schlüssel) geschieht nur auf ausdrücklichen Wunsch.
 
+**Ergänzung „Ablauf“ (Status: Akzeptiert, 2026-12-19):**
+
+- Release-Hinweise entstehen mit der Änderung unter `## Unveröffentlicht` oben in `RELEASES.md` (Core und je Addon); beim Release wird daraus `## X.Y.Z (Datum)` und darüber eine neue, leere `## Unveröffentlicht`.
+- Veröffentlicht wird über `npm run ship -- core <stufe>` bzw. `npm run ship -- addons <id>:<stufe> …` im Core-Repo: Vorbedingungen und Prüfungen, alles lokal vorbereitet (Commit, Tag, signiertes Paket, Vendor), dann eine Zusammenfassung und genau eine Rückfrage, bevor etwas nach außen geht. `--yes` überspringt sie nur auf ausdrücklichen Wunsch; das echte Signieren mit Passwort bleibt beim Menschen im Terminal.
+- Die Vendor-Tarballs in `voltgate-addons` und `voltgate-catalog` heißen fest `vendor/voltgate-{sdk,cli,ui}.tgz`; ein Vendor-Update ändert `package.json` nicht.
+
 ---
 
 ## ADR-027: Konventionen, die Werkzeuge erzwingen

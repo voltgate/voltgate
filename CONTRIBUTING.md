@@ -83,5 +83,6 @@ und MIT-0 ein.
    `npm run e2e`. API-Änderungen bestätigst du mit `npm run api:update`.
 4. Commit-Nachrichten nach Conventional Commits auf Deutsch, z. B.
    `feat(shell): Sitzungen als CSV exportieren`, jeweils mit `Signed-off-by`.
-5. Beschreibe für Nutzer sichtbare Änderungen im Pull Request; den Eintrag in
-   [RELEASES.md](RELEASES.md) schreiben die Maintainer beim Release.
+5. Für Nutzer sichtbare Änderungen beschreibst du unter `## Unveröffentlicht` oben in
+   [RELEASES.md](RELEASES.md) (für Nutzer, nicht für Entwickler; Änderungen der Addon-API unter
+   „Für Addon-Autoren“). Version und Datum setzen die Maintainer beim Release.

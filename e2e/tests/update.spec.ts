@@ -10,6 +10,12 @@ import { login } from "../helpers/session.js";
 import { startCore } from "../helpers/start-core.js";
 
 const FIXTURES = resolve(import.meta.dirname, "../../packaging/test/fixtures");
+/** Version dieses Builds; steht nur in package.json, damit ein Release keine Tests ändert */
+const VERSION = (
+  JSON.parse(readFileSync(resolve(import.meta.dirname, "../../package.json"), "utf8")) as {
+    version: string;
+  }
+).version;
 
 /** Ordner mit 9.9.0/release.json(.minisig), signiert mit dem Test-Schlüssel */
 function releaseDir(): string {
@@ -43,7 +49,7 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
   try {
     await login(page, core, "/settings");
     const section = page.getByTestId("system-update");
-    await expect(section.getByTestId("update-current")).toHaveText("0.10.2");
+    await expect(section.getByTestId("update-current")).toHaveText(VERSION);
     await expect(section.getByTestId("update-latest")).toHaveText("9.9.0");
     await section.getByRole("button", { name: "Release-Hinweise" }).click();
     const notes = page.getByRole("dialog", { name: "Release-Hinweise 9.9.0" });

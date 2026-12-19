@@ -1,5 +1,7 @@
 # Releases
 
+## Unveröffentlicht
+
 ## 0.10.2 (19.12.2026)
 
 - Beim Einordnen schlägt voltgate die Geräte vor, die zu einer Verbindung gehören, etwa beim LG ESS Speicher und Erzeuger (PV) zusammen. Netzzähler starten als Netzanschluss

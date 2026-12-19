@@ -25,6 +25,7 @@
     "package": "node scripts/release.mjs",
     "test:package": "vitest run -c vitest.package.config.ts",
     "serve-release": "node scripts/serve-release.mjs",
+    "ship": "node scripts/ship.mjs",
     "dev": "node scripts/dev-seed.mjs && node scripts/dev.mjs"
   },
   "devDependencies": {
