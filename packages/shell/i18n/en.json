@@ -369,6 +369,7 @@
       "noRoom": "no room",
       "fn": "Function",
       "fnHint": "Greyed out: this device cannot do it.",
+      "serviceHint": "Applies to the whole site and is listed under “Services” in the device list.",
       "circuit": "Circuit (optional)",
       "noCircuit": "none (directly at the grid)",
       "switchable": "Allow switching",

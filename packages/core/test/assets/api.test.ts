@@ -271,6 +271,18 @@ describe("Geräte-API (Assets)", () => {
     ]);
   });
 
+  it("„Gerät hinzufügen“ legt einen Dienst mit neuer Verbindung an, ohne zweites Dienst-Gerät", async () => {
+    const { api, core: c } = await adminCore();
+    const created = await createAssets(api, sim("sim-forecast", "Dachfläche"), [
+      { function: "service", name: "Dachfläche Haus" },
+    ]);
+    expect(created).toEqual([
+      expect.objectContaining({ function: "service", name: "Dachfläche Haus", room: null }),
+    ]);
+    c.ctx.assets.ensureServiceAssets();
+    expect((await api("GET", "/api/v1/assets")).json().assets).toHaveLength(1);
+  });
+
   it("eine Verbindung nur mit weather@1 bekommt ein Dienst-Gerät", async () => {
     const { api, core: c } = await adminCore();
     const weather = await api("POST", "/api/v1/devices", sim("sim-weather", "Wetter"));

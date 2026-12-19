@@ -369,6 +369,7 @@
       "noRoom": "ohne Raum",
       "fn": "Funktion",
       "fnHint": "Ausgegraut: kann dieses Gerät nicht.",
+      "serviceHint": "Gilt für die ganze Anlage und steht in der Geräteliste unter „Dienste“.",
       "circuit": "Stromkreis (optional)",
       "noCircuit": "keiner (direkt am Netz)",
       "switchable": "Schalten erlauben",

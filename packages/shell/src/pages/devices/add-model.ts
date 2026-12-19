@@ -1,7 +1,7 @@
 // Modell des Dialogs „Gerät hinzufügen“ ohne DOM: Schritte (Gerät → Verbindung → Einordnen),
 // Übernahme eines Fundes, Hersteller aus den installierten Gerätetypen, Startblöcke und Namen im
 // Formular „Einordnen“, Fehler je Block
-import { detectedWords, type AssetFn } from "@voltgate/sdk/internal";
+import { detectedWords, functionFits, type AssetFn } from "@voltgate/sdk/internal";
 import type {
   DeviceCreateBody,
   DeviceTestResult,
@@ -164,11 +164,24 @@ export function makerIcon(types: readonly DeviceTypeInfo[]): string {
 /** Höchstlänge eines Gerätenamens (wie `AssetBody.name`) */
 const MAX_NAME = 80;
 
-/** Funktionen der Startblöcke: fehlende Vorschläge, sonst die erste freie (oder keine) */
+/**
+ * Verbindung nur mit anlagenweiten Capabilities (Tarif, PV-Prognose, Wetter): Ihr einziges Gerät
+ * ist ein Dienst, ohne Kacheln „Funktion“ und ohne Raum
+ */
+export function isServiceConnection(provides: readonly string[]): boolean {
+  return provides.length > 0 && functionFits("service", provides);
+}
+
+/**
+ * Funktionen der Startblöcke: an einer neuen Dienst-Verbindung (`service`) ein Dienst, sonst die
+ * fehlenden Vorschläge oder die erste freie (oder keine)
+ */
 export function initialFunctions(
   missing: readonly AssetFn[],
   firstFree: AssetFn | undefined,
+  service = false,
 ): (AssetFn | "")[] {
+  if (service) return ["service"];
   return missing.length > 0 ? [...missing] : [firstFree ?? ""];
 }
 

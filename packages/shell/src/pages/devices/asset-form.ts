@@ -34,6 +34,7 @@ import {
   blockOfError,
   detectedLine,
   initialFunctions,
+  isServiceConnection,
   nextFunction,
   type Draft,
 } from "./add-model.js";
@@ -141,11 +142,12 @@ export class AssetForm extends LitElement {
     this.blocks = this.initialBlocks();
   }
 
-  /** Je fehlender Vorschlag ein Block, sonst einer mit der ersten freien Funktion */
+  /** Je fehlender Vorschlag ein Block, sonst einer mit der ersten freien Funktion; Dienste allein */
   private initialBlocks(): Block[] {
     const own = this.ownAssets();
     const missing = missingSuggested(this.suggested, this.provides(), own, this.hasGrid(own));
-    const fns = initialFunctions(missing, this.freeFunctions(-1)[0]);
+    const service = own.length === 0 && isServiceConnection(this.provides());
+    const fns = initialFunctions(missing, this.freeFunctions(-1)[0], service);
     const single = fns.length === 1 && own.length === 0;
     return fns.map((fn) => this.newBlock(fn, blockName(this.connectionName(), fn, single, t)));
   }
@@ -222,6 +224,7 @@ export class AssetForm extends LitElement {
   }
 
   private renderBlock(block: Block, index: number) {
+    if (block.fn === "service") return this.renderServiceBlock(block, index);
     return html`<div class="block" data-block=${index}>
       <div class="pair">${this.renderName(block, index)} ${this.renderRoom(block, index)}</div>
       ${this.renderFunction(block, index)}
@@ -232,6 +235,15 @@ export class AssetForm extends LitElement {
           : nothing
       }
       ${index > 0 ? this.renderRemove(index) : nothing}
+      ${this.errorBlock === index ? this.renderError() : nothing}
+    </div>`;
+  }
+
+  /** Dienst (Tarif, Prognose, Wetter): gilt für die ganze Anlage, nur der Name ist wählbar */
+  private renderServiceBlock(block: Block, index: number) {
+    return html`<div class="block" data-block=${index}>
+      ${this.renderName(block, index)}
+      <span class="hint" data-testid="service-hint">${t("shell.devices.form.serviceHint")}</span>
       ${this.errorBlock === index ? this.renderError() : nothing}
     </div>`;
   }

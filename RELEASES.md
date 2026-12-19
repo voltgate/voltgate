@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Dienste wie PV-Prognose, Strompreis oder Wetter lassen sich wieder über „Gerät hinzufügen“ anlegen. Bisher brach Schritt 3 mit „Für diese Verbindung ist keine Funktion mehr frei“ ab. Jetzt fragt er nur nach dem Namen, und der Dienst steht in der Geräteliste unter „Dienste“
+
 ## 0.10.2 (19.12.2026)
 
 - Beim Einordnen schlägt voltgate die Geräte vor, die zu einer Verbindung gehören, etwa beim LG ESS Speicher und Erzeuger (PV) zusammen. Netzzähler starten als Netzanschluss

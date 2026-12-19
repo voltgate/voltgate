@@ -11,6 +11,7 @@ import {
   detectedOf,
   draftOf,
   initialFunctions,
+  isServiceConnection,
   makerIcon,
   makersOf,
   nextAction,
@@ -196,6 +197,15 @@ describe("Startblöcke und Namen im Formular „Einordnen“", () => {
     expect(initialFunctions([], "consumer")).toEqual(["consumer"]);
     expect(initialFunctions([], undefined)).toEqual([""]);
     expect(start([], "consumer")).toEqual(["LG ESS"]);
+  });
+
+  it("Dienst-Verbindung (Prognose, Tarif, Wetter): ein Block „Dienst“ mit dem Verbindungsnamen", () => {
+    expect(isServiceConnection(["forecast.pv@1"])).toBe(true);
+    expect(isServiceConnection(["tariff.prices@1", "weather@1"])).toBe(true);
+    expect(isServiceConnection(["meter.power@1", "tariff.prices@1"])).toBe(false);
+    expect(isServiceConnection([])).toBe(false);
+    expect(initialFunctions([], undefined, true)).toEqual(["service"]);
+    expect(blockName("Dachfläche Haus", "service", true, words)).toBe("Dachfläche Haus");
   });
 
   it("Vorschlag „Netz“ mit einem Block: Verbindungsname", () => {

@@ -256,6 +256,28 @@ test("Gerät hinzufügen: Speichersystem schlägt Speicher und Erzeuger vor", as
   expect(battery).toMatchObject({ function: "storage", device: pv?.device });
 });
 
+test("Gerät hinzufügen: PV-Prognose wird ein Dienst ohne Funktion und Raum", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/devices/new");
+  const api = voltgateApi(page, core.url);
+  await pickMaker(page, "Simulator", "Simulierte PV-Prognose");
+  await page.getByLabel("Name").fill("Dachfläche Haus");
+  const form = await continueToPlace(page);
+
+  // Nur der Name; keine Kacheln „Funktion“, kein Raum, kein Fehler
+  await expect(form.getByLabel("Name")).toHaveValue("Dachfläche Haus");
+  await expect(form.getByTestId("service-hint")).toBeVisible();
+  await expect(form.getByRole("radio")).toHaveCount(0);
+  await expect(form.getByLabel("Raum")).toHaveCount(0);
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+
+  await expect(page).toHaveURL(/#\/devices\/dachfl[a-z]*-haus$/);
+  const assets = await assetsOf(api);
+  expect(assets).toEqual([expect.objectContaining({ function: "service", room: null })]);
+});
+
 test("Gerät hinzufügen: erkannte Fähigkeiten und Modell aus dem Verbindungstest", async ({
   page,
   core,
