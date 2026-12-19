@@ -83,15 +83,18 @@ describe("setAddonVersion", () => {
 });
 
 describe("leftovers", () => {
-  it("findet die alte Version außerhalb der Ausnahmen", () => {
+  it("findet die alte Version außerhalb der Ausnahmen, nicht in den Testdaten von ship", () => {
     const { dir } = tempRepo({
       "RELEASES.md": "## 0.10.2 (19.12.2026)\n",
       "package-lock.json": '{ "version": "0.10.2" }\n',
       "e2e/update.spec.ts": 'expect(x).toHaveText("0.10.2");\n',
       "api.ts": 'const API = "1.0.0-beta.43";\n',
+      "scripts/test/ship/core.test.mjs": 'const VERSION = "0.10.2";\n',
+      "scripts/test/other.test.mjs": 'const VERSION = "0.10.2";\n',
     });
     expect(leftovers(createExec(), dir, "0.10.2")).toEqual([
       'e2e/update.spec.ts:1:expect(x).toHaveText("0.10.2");',
+      'scripts/test/other.test.mjs:1:const VERSION = "0.10.2";',
     ]);
   });
 

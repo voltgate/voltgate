@@ -7,6 +7,11 @@ import { git } from "./git.mjs";
 export const LEVELS = ["patch", "minor", "major"];
 /** Dateien, in denen die alte Core-Version bleiben darf (Historie bzw. von npm erzeugt) */
 export const LEFTOVER_ALLOWED = ["RELEASES.md", "package-lock.json"];
+/**
+ * Ordner, in denen Versionen Testdaten sind (die Tests von `ship` selbst): Dort stehen feste Versionen
+ * wie `1.4.2` mit Absicht, sie hängen nicht an der Core-Version
+ */
+export const LEFTOVER_ALLOWED_DIRS = ["scripts/test/ship/"];
 
 /** `1.4.2` + `minor` → `1.5.0`; nur `X.Y.Z` ohne Vorabversion */
 export function bump(version, level) {
@@ -68,9 +73,13 @@ export function leftovers(exec, root, version) {
   const pattern = versionPattern(version);
   return grepLines(exec, root, version).filter((line) => {
     const [file, , ...text] = line.split(":");
-    const allowed = LEFTOVER_ALLOWED.some((name) => file === name || file.endsWith(`/${name}`));
-    return !allowed && pattern.test(text.join(":"));
+    return !leftoverAllowed(file) && pattern.test(text.join(":"));
   });
+}
+
+function leftoverAllowed(file) {
+  const named = LEFTOVER_ALLOWED.some((name) => file === name || file.endsWith(`/${name}`));
+  return named || LEFTOVER_ALLOWED_DIRS.some((dir) => file.startsWith(dir));
 }
 
 /** `git grep -nF`; Exit-Code 1 heißt „kein Treffer“ */
