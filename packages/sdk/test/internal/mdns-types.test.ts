@@ -7,7 +7,7 @@ describe("mDNS-Typen", () => {
     expect(normalizeMdnsType("_shelly._tcp")).toBe("_shelly._tcp");
   });
 
-  it("teilt nach dem Muster bis Core 0.10.4 auf", () => {
+  it("teilt nach dem alten Muster (Cores bis 0.10) auf", () => {
     const types = ["_shelly._tcp", "_go-e_go-eCharger._tcp", "_Hap._udp", "_hap._udp"];
     expect(splitMdnsTypes(types)).toEqual({
       mdns: ["_shelly._tcp", "_hap._udp"],

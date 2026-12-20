@@ -10,7 +10,7 @@
 - API: `GET /api/v1/discovery` und das WS-Thema `discovery` verlangen die Stufe `admin`. Ein Abo mit niedrigerer Stufe beantwortet der Core mit `error` und `code: "forbidden"`
 - Manifest: `discovery.mdns` erlaubt Typen mit Unterstrich und Großbuchstaben, z. B. `_go-e_go-eCharger._tcp`. Der Core vergleicht ohne Rücksicht auf Groß- und Kleinschreibung; `discover.identify` bekommt `service.type` kleingeschrieben. Im Katalog-Index stehen solche Typen unter `discovery.extraMdns`, damit ältere Cores den Index weiter lesen
 - `discover.scan` bekommt auch im Zeitraffer mindestens 10 s echte Zeit. Rechne eigene Wartezeiten mit `ctx.clock.timeScale` in echte Zeit um
-- `PLATFORM_API_VERSION` ist `1.0.0-beta.45`
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.46`
 
 ## 0.10.4 (19.12.2026)
 

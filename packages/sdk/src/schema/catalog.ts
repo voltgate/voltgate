@@ -68,7 +68,7 @@ export type CatalogDeviceType = Static<typeof CatalogDeviceType>;
 
 /**
  * Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon). `mdns` nur nach dem
- * Muster bis Core 0.10.4, damit ältere Cores den Index lesen; die übrigen Typen in `extraMdns`
+ * alten Muster (Cores bis 0.10), damit ältere Cores den Index lesen; die übrigen Typen in `extraMdns`
  */
 export const CatalogDiscovery = Type.Object({
   mdns: Type.Optional(

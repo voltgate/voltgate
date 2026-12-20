@@ -3133,7 +3133,7 @@ export declare const CatalogDeviceType: Type.TObject<{
 export type CatalogDeviceType = Static<typeof CatalogDeviceType>;
 /**
  * Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon). `mdns` nur nach dem
- * Muster bis Core 0.10.4, damit ältere Cores den Index lesen; die übrigen Typen in `extraMdns`
+ * alten Muster (Cores bis 0.10), damit ältere Cores den Index lesen; die übrigen Typen in `extraMdns`
  */
 export declare const CatalogDiscovery: Type.TObject<{
     mdns: Type.TOptional<Type.TArray<Type.TString>>;
@@ -5191,7 +5191,7 @@ export type ViewDef = Static<typeof ViewDef>;
  */
 export declare const MDNS_TYPE_PATTERN = "^_[A-Za-z0-9_-]{1,40}\\._(tcp|udp)$";
 /**
- * Muster bis Core 0.10.4. Gilt weiter für `discovery.mdns` im Katalog-Index, weil ältere Cores
+ * Muster der Cores bis 0.10. Gilt weiter für `discovery.mdns` im Katalog-Index, weil ältere Cores
  * sonst den ganzen Index verwerfen; andere Typen stehen dort unter `discovery.extraMdns` (→ ADR-011)
  */
 export declare const LEGACY_MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";

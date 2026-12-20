@@ -209,7 +209,7 @@ export type ViewDef = Static<typeof ViewDef>;
 export const MDNS_TYPE_PATTERN = "^_[A-Za-z0-9_-]{1,40}\\._(tcp|udp)$";
 
 /**
- * Muster bis Core 0.10.4. Gilt weiter für `discovery.mdns` im Katalog-Index, weil ältere Cores
+ * Muster der Cores bis 0.10. Gilt weiter für `discovery.mdns` im Katalog-Index, weil ältere Cores
  * sonst den ganzen Index verwerfen; andere Typen stehen dort unter `discovery.extraMdns` (→ ADR-011)
  */
 export const LEGACY_MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";

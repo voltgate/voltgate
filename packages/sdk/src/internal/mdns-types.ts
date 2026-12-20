@@ -1,5 +1,5 @@
 // mDNS-Service-Typen: Vergleich ohne Groß- und Kleinschreibung (DNS-Namen sind case-insensitive) und
-// Aufteilung für den Katalog-Index: `mdns` nach dem Muster bis Core 0.10.4, der Rest in `extraMdns`
+// Aufteilung für den Katalog-Index: `mdns` nach dem alten Muster (Cores bis 0.10), der Rest in `extraMdns`
 // (→ ADR-011)
 import { LEGACY_MDNS_TYPE_PATTERN } from "../schema/manifest.js";
 
