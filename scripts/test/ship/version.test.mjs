@@ -86,6 +86,7 @@ describe("leftovers", () => {
   it("findet die alte Version außerhalb der Ausnahmen, nicht in den Testdaten von ship", () => {
     const { dir } = tempRepo({
       "RELEASES.md": "## 0.10.2 (19.12.2026)\n",
+      "ADR.md": "Die Abweichungen von Stand 0.10.2 sind behoben.\n",
       "package-lock.json": '{ "version": "0.10.2" }\n',
       "e2e/update.spec.ts": 'expect(x).toHaveText("0.10.2");\n',
       "api.ts": 'const API = "1.0.0-beta.43";\n',

@@ -5,8 +5,11 @@ import { ExecError } from "./exec.mjs";
 import { git } from "./git.mjs";
 
 export const LEVELS = ["patch", "minor", "major"];
-/** Dateien, in denen die alte Core-Version bleiben darf (Historie bzw. von npm erzeugt) */
-export const LEFTOVER_ALLOWED = ["RELEASES.md", "package-lock.json"];
+/**
+ * Dateien, in denen die alte Core-Version bleiben darf: Historie (`RELEASES.md`, Notizen in den
+ * ADRs wie „Stand X.Y.Z“) bzw. von npm erzeugt
+ */
+export const LEFTOVER_ALLOWED = ["RELEASES.md", "ADR.md", "package-lock.json"];
 /**
  * Ordner, in denen Versionen Testdaten sind (die Tests von `ship` selbst): Dort stehen feste Versionen
  * wie `1.4.2` mit Absicht, sie hängen nicht an der Core-Version
