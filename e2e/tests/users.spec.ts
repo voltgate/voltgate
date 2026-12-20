@@ -92,13 +92,19 @@ test("Benutzer anlegen, erste Anmeldung mit Startpasswort, Rolle wechseln, Passw
   await expect(account.getByRole("heading", { name: "Jonas Keller" })).toBeVisible();
   await expect(account).toContainText("jonas");
 
-  // Rolle Admin: beim nächsten Routenwechsel erscheint „Verwaltung“; dann zurück zu User
+  // Rolle Admin: beim nächsten Routenwechsel erscheint „Verwaltung“. Zurück zu User beendet seine
+  // Sitzungen (offene Sockets 4401): die Shell zeigt „Nicht angemeldet“, nach dem Anmelden ohne
+  // „Verwaltung“
   await openUser(page, core, "jonas");
   await setRole(page, "Admin");
   await jonas.page.goto(`${core.url}/#/devices`);
   await expectAdminNav(jonas.page, true);
   await setRole(page, "User");
-  await jonas.page.goto(`${core.url}/#/history`);
+  await expect.poll(() => sessionUser(jonas.page, core)).toBeNull();
+  if (isMobile()) await navLink(jonas.page, "Mehr").click();
+  await expect(jonas.page.getByText("Nicht angemeldet").filter({ visible: true })).toBeVisible();
+  await expect(jonas.page.getByText("Verwaltung", { exact: true })).toHaveCount(0);
+  await loginAs(jonas.page, core, "jonas", JONAS_PASSWORD, "/login");
   await expectAdminNav(jonas.page, false);
 
   // Der eigene Admin lässt sich nicht löschen
