@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.13.0 (20.12.2026)
+
 - Geräte: Unter „Nicht eingeordnet“ siehst du jetzt aktive Addons, für die noch kein Gerät angelegt ist, z. B. „Wetter (Open-Meteo)“. „Gerät anlegen“ öffnet „Gerät hinzufügen“ gleich mit dem passenden Gerätetyp. Bisher blieb so ein Addon ohne Hinweis wirkungslos
 - Seitenleiste: Der Knopf zum Einklappen steht jetzt oben rechts neben „voltgate“. Eingeklappt klappst du die Leiste mit einem Klick auf das Logo wieder aus
 - Seitenleiste: Hell und Dunkel schaltest du unten neben deinem Namen mit einem Symbol um. Abmelden findest du unter „Mein Konto“. Ohne Anmeldung führt ein Klick auf „Nicht angemeldet“ zur Anmeldung
