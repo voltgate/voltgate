@@ -62,6 +62,14 @@ interface Row {
   settings: string;
 }
 
+/** Eintrag eines Addons, wie ihn das Backup braucht */
+export interface AddonEntry {
+  id: string;
+  version: string;
+  enabled: boolean;
+  settings: SettingValues;
+}
+
 export interface StoreOptions {
   dataDir: string;
   db: Database;
@@ -116,6 +124,22 @@ export class AddonStore {
     this.get(id);
     this.opts.db.prepare("UPDATE addons SET enabled = ? WHERE id = ?").run(enabled ? 1 : 0, id);
     return this.get(id);
+  }
+
+  /** Alle Addons mit Schalter und Settings, auch ohne lesbares Manifest, nach id (Backup) */
+  entries(): AddonEntry[] {
+    const rows = this.opts.db.prepare("SELECT * FROM addons ORDER BY id").all() as unknown as Row[];
+    return rows.map((row) => ({
+      ...{ id: row.id, version: row.version, enabled: row.enabled === 1 },
+      settings: parseSettings(row.settings),
+    }));
+  }
+
+  /** Schalter und Settings aus einem Backup; unbekannte Addons ändern nichts */
+  restoreEntry(id: string, enabled: boolean, settings: SettingValues): void {
+    this.opts.db
+      .prepare("UPDATE addons SET enabled = ?, settings = ? WHERE id = ?")
+      .run(enabled ? 1 : 0, JSON.stringify(settings), id);
   }
 
   /** Kanal für Updates aus den Katalogen (`stable`, `beta`) */

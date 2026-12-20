@@ -5,11 +5,9 @@ import type {
   ConsumerStatus,
   HistoryImport,
   HistoryImportResult,
-  ImportDay,
-  ImportQuarter,
   ImportSession,
 } from "@voltgate/sdk/schema";
-import { transaction, type Database } from "../db/database.js";
+import type { HistoryRepo, ImportRows } from "./history-repo.js";
 
 /** Stunden pro Viertelstunde: Mittelwert [W] = Energie [Wh] × 4 */
 const QUARTERS_PER_HOUR = 4;
@@ -18,21 +16,22 @@ type Consumers = ReadonlyMap<string, Pick<ConsumerStatus, "name" | "kind">>;
 
 /** Schreibt einen Block; Sitzungen nur für bekannte Verbraucher, ihre Id mit `<addon>:` davor */
 export function importHistory(
-  db: Database,
+  repo: Pick<HistoryRepo, "importRows">,
   addon: string,
   batch: HistoryImport,
   consumers: Consumers,
 ): HistoryImportResult {
   assertSessions(batch.sessions ?? [], consumers);
-  return transaction(db, () => {
-    const quarters = count(batch.quarters, quarterInserter(db));
-    const days = count(batch.days, dayInserter(db));
-    const sessions = count(batch.sessions, sessionInserter(db, addon, consumers));
-    return {
-      written: { quarters: quarters.written, days: days.written, sessions: sessions.written },
-      skipped: { quarters: quarters.skipped, days: days.skipped, sessions: sessions.skipped },
-    };
-  });
+  const rows = rowsOf(addon, batch, consumers);
+  const written = repo.importRows(rows);
+  return {
+    written,
+    skipped: {
+      quarters: rows.quarters.length - written.quarters,
+      days: rows.days.length - written.days,
+      sessions: rows.sessions.length - written.sessions,
+    },
+  };
 }
 
 function assertSessions(sessions: readonly ImportSession[], consumers: Consumers): void {
@@ -46,39 +45,27 @@ function assertSessions(sessions: readonly ImportSession[], consumers: Consumers
     throw new HttpError(422, "invalid-session", `Session ${reversed.id} ends before it starts`);
 }
 
-/** Zählt geschriebene und übersprungene Zeilen (`changes` 0 = schon vorhanden) */
-function count<T>(rows: readonly T[] = [], insert: (row: T) => boolean) {
-  const written = rows.filter((row) => insert(row)).length;
-  return { written, skipped: rows.length - written };
+/** Zeilen für history.db: Mittelwert aus der Energie, Sonnenanteil höchstens die Energie */
+function rowsOf(addon: string, batch: HistoryImport, consumers: Consumers): ImportRows {
+  return {
+    quarters: (batch.quarters ?? []).map((row) => ({
+      ...{ key: row.key, ts: row.ts, avg: row.energy * QUARTERS_PER_HOUR, energy: row.energy },
+    })),
+    days: (batch.days ?? []).map((row) => ({ ...row, cost: row.cost ?? null })),
+    sessions: (batch.sessions ?? []).map((row) => sessionOf(addon, row, consumers)),
+  };
 }
 
-function quarterInserter(db: Database) {
-  const statement = db.prepare(
-    "INSERT OR IGNORE INTO series_15m (key, ts, avg, energy_wh) VALUES (?, ?, ?, ?)",
-  );
-  return (row: ImportQuarter) =>
-    Number(statement.run(row.key, row.ts, row.energy * QUARTERS_PER_HOUR, row.energy).changes) > 0;
-}
-
-function dayInserter(db: Database) {
-  const statement = db.prepare(
-    "INSERT OR IGNORE INTO energy_day (key, day, import_wh, export_wh, cost) VALUES (?, ?, ?, ?, ?)",
-  );
-  return (row: ImportDay) =>
-    Number(statement.run(row.key, row.day, row.importWh, row.exportWh, row.cost ?? null).changes) >
-    0;
-}
-
-function sessionInserter(db: Database, addon: string, consumers: Consumers) {
-  const statement = db.prepare(
-    `INSERT OR IGNORE INTO consumer_sessions
-      (id, consumer, name, kind, start_ts, end_ts, energy_wh, solar_wh, cost, updated)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  return (row: ImportSession) => {
-    const { name, kind } = consumers.get(row.consumer) ?? { name: row.consumer, kind: "switch" };
-    const solar = Math.min(row.solar, row.energy);
-    const values = [`${addon}:${row.id}`, row.consumer, name, kind, row.start, row.end] as const;
-    return Number(statement.run(...values, row.energy, solar, row.cost, row.end).changes) > 0;
+function sessionOf(addon: string, row: ImportSession, consumers: Consumers) {
+  const { name, kind } = consumers.get(row.consumer) ?? { name: row.consumer, kind: "switch" };
+  return {
+    ...{ id: `${addon}:${row.id}`, consumer: row.consumer, name, kind },
+    ...{
+      start: row.start,
+      end: row.end,
+      energy: row.energy,
+      solar: Math.min(row.solar, row.energy),
+    },
+    ...{ cost: row.cost, updated: row.end },
   };
 }

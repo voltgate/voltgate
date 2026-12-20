@@ -47,6 +47,11 @@ export class StrategyRepo {
       .run(addon, strategy, node, enabled ? 1 : 0, JSON.stringify(config));
   }
 
+  /** Alle Ziele (Backup-Import) */
+  deleteAll(): void {
+    this.db.prepare("DELETE FROM strategy_targets").run();
+  }
+
   /** Ziele entfernter Knoten löschen */
   removeNodes(nodes: readonly string[]): void {
     const statement = this.db.prepare("DELETE FROM strategy_targets WHERE node = ?");

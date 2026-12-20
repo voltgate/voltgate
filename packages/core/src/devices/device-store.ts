@@ -91,6 +91,11 @@ export class DeviceStore {
     this.db.prepare("DELETE FROM devices WHERE id = ?").run(id);
   }
 
+  /** Alle Verbindungen (Backup-Import; ihre Geräte müssen vorher weg sein) */
+  deleteAll(): void {
+    this.db.prepare("DELETE FROM devices").run();
+  }
+
   /** Freie Kennung aus dem Namen: `Wallbox Garage` → `wallbox-garage`, sonst `-2`, `-3` … */
   uniqueId(name: string): string {
     return uniqueSlug(name, (id) => this.find(id) !== undefined, "device");

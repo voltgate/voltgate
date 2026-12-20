@@ -1,6 +1,6 @@
 // Zugriff auf history.db: Messreihen und Tagesenergie (Upsert), Sitzungen, Aufbewahrung
 import type { SessionQuery } from "@voltgate/sdk/schema";
-import type { Database } from "../db/database.js";
+import { transaction, type Database } from "../db/database.js";
 import type { AggregateRows, DayRow, MinuteRow, QuarterRow } from "./aggregate.js";
 import type { SessionRecord } from "./sessions.js";
 
@@ -9,6 +9,20 @@ type Row = Record<string, unknown>;
 const num = (value: unknown) => Number(value);
 const numOrNull = (value: unknown) =>
   value === null || value === undefined ? null : Number(value);
+
+/** Tabelle, Spalten und Platzhalter hinter `INSERT OR REPLACE|IGNORE INTO` */
+const QUARTER_INTO = "series_15m (key, ts, avg, energy_wh) VALUES (?, ?, ?, ?)";
+const DAY_INTO = "energy_day (key, day, import_wh, export_wh, cost) VALUES (?, ?, ?, ?, ?)";
+const SESSION_INTO = `consumer_sessions
+  (id, consumer, name, kind, start_ts, end_ts, energy_wh, solar_wh, cost, updated)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+/** Fremde Historie aus `history.import` */
+export interface ImportRows {
+  quarters: readonly QuarterRow[];
+  days: readonly DayRow[];
+  sessions: readonly SessionRecord[];
+}
 
 function placeholders(count: number): string {
   return Array.from({ length: count }, () => "?").join(", ");
@@ -23,16 +37,24 @@ export class HistoryRepo {
       "INSERT OR REPLACE INTO series_1m (key, ts, avg, min, max) VALUES (?, ?, ?, ?, ?)",
     );
     for (const r of rows.minutes) minute.run(r.key, r.ts, r.avg, r.min, r.max);
-    const quarter = this.db.prepare(
-      "INSERT OR REPLACE INTO series_15m (key, ts, avg, energy_wh) VALUES (?, ?, ?, ?)",
-    );
-    for (const r of rows.quarters) quarter.run(r.key, r.ts, r.avg, r.energy);
-    const day = this.db.prepare(
-      "INSERT OR REPLACE INTO energy_day (key, day, import_wh, export_wh, cost) VALUES (?, ?, ?, ?, ?)",
-    );
-    for (const r of rows.days) day.run(r.key, r.day, r.importWh, r.exportWh, r.cost);
+    const quarter = this.db.prepare(`INSERT OR REPLACE INTO ${QUARTER_INTO}`);
+    for (const r of rows.quarters) quarter.run(...quarterValues(r));
+    const day = this.db.prepare(`INSERT OR REPLACE INTO ${DAY_INTO}`);
+    for (const r of rows.days) day.run(...dayValues(r));
     this.writeSessions(sessions);
     return rows.minutes.length + rows.quarters.length + rows.days.length + sessions.length;
+  }
+
+  /**
+   * Fremde Historie in einer Transaktion; vorhandene Intervalle, Tage und Sitzungen bleiben
+   * (INSERT OR IGNORE). Liefert je Art die Zahl der neuen Zeilen.
+   */
+  importRows(rows: ImportRows): { quarters: number; days: number; sessions: number } {
+    return transaction(this.db, () => ({
+      quarters: this.insertNew(QUARTER_INTO, rows.quarters.map(quarterValues)),
+      days: this.insertNew(DAY_INTO, rows.days.map(dayValues)),
+      sessions: this.insertNew(SESSION_INTO, rows.sessions.map(sessionValues)),
+    }));
   }
 
   minutes(keys: readonly string[], from: number, to: number): MinuteRow[] {
@@ -95,13 +117,23 @@ export class HistoryRepo {
   }
 
   private writeSessions(sessions: readonly SessionRecord[]): void {
-    const statement = this.db.prepare(
-      `INSERT OR REPLACE INTO consumer_sessions
-        (id, consumer, name, kind, start_ts, end_ts, energy_wh, solar_wh, cost, updated)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
+    const statement = this.db.prepare(`INSERT OR REPLACE INTO ${SESSION_INTO}`);
     for (const s of sessions) statement.run(...sessionValues(s));
   }
+
+  /** Zählt die Zeilen, die neu sind (`changes` 0 = schon vorhanden) */
+  private insertNew(into: string, rows: readonly (string | number | null)[][]): number {
+    const statement = this.db.prepare(`INSERT OR IGNORE INTO ${into}`);
+    return rows.filter((values) => Number(statement.run(...values).changes) > 0).length;
+  }
+}
+
+function quarterValues(r: QuarterRow): (string | number)[] {
+  return [r.key, r.ts, r.avg, r.energy];
+}
+
+function dayValues(r: DayRow): (string | number | null)[] {
+  return [r.key, r.day, r.importWh, r.exportWh, r.cost];
 }
 
 function sessionValues(s: SessionRecord): (string | number | null)[] {

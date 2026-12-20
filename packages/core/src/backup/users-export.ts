@@ -4,68 +4,58 @@
 // Version 1 und 2 lassen Benutzer und Tokens unverändert und behalten Freigaben und Favoriten für
 // Geräte, die es nach dem Import noch gibt.
 import { HttpError } from "@voltgate/sdk/internal";
-import type {
-  BackupToken,
-  BackupUser,
-  BackupUserAsset,
-  ConfigBackup,
-  UserRole,
-} from "@voltgate/sdk/schema";
+import type { BackupToken, BackupUser, BackupUserAsset, ConfigBackup } from "@voltgate/sdk/schema";
+import type { FavoriteStore } from "../auth/favorites.js";
+import type { GrantStore, UserAsset } from "../auth/grants.js";
 import type { SessionStore } from "../auth/sessions.js";
-import type { Database } from "../db/database.js";
-
-type Row = Record<string, unknown>;
+import type { StoredToken, TokenStore } from "../auth/tokens.js";
+import { normalizeLogin, type UserRow, type UserStore } from "../auth/users.js";
 
 /** Erste Version mit Benutzern und Tokens */
 export const USERS_BACKUP_VERSION = 3;
 
 export type UsersBackup = Required<Pick<ConfigBackup, "users" | "grants" | "favorites" | "tokens">>;
 
-export function exportUsers(db: Database): UsersBackup {
-  const rows = db.prepare("SELECT * FROM users ORDER BY id").all() as Row[];
-  const logins = new Map(rows.map((row) => [Number(row.id), String(row.login)]));
+/** Benutzer, Tokens, Freigaben, Favoriten und Sitzungen in voltgate.db */
+export interface UserRepos {
+  users: UserStore;
+  tokens: TokenStore;
+  grants: GrantStore;
+  favorites: FavoriteStore;
+  sessions: SessionStore;
+}
+
+/** Freigaben und Favoriten (Favoriten in ihrer Reihenfolge) */
+export interface UserAssets {
+  grants: UserAsset[];
+  favorites: UserAsset[];
+}
+
+export function exportUsers(repos: UserRepos): UsersBackup {
+  const rows = repos.users.list();
+  const logins = new Map(rows.map((user) => [user.id, user.login]));
+  const named = (list: UserAsset[]): BackupUserAsset[] =>
+    list.flatMap(({ user, asset }) => {
+      const login = logins.get(user);
+      return login ? [{ user: login, asset }] : [];
+    });
   return {
     users: rows.map(userOf),
-    grants: userAssetsOf(
-      db,
-      "SELECT user_id, asset_id FROM user_grants ORDER BY user_id, asset_id",
-      logins,
-    ),
-    favorites: userAssetsOf(
-      db,
-      "SELECT user_id, asset_id FROM user_favorites ORDER BY user_id, sort",
-      logins,
-    ),
-    tokens: (db.prepare("SELECT * FROM api_tokens ORDER BY id").all() as Row[]).map((row) =>
-      tokenOf(row, logins),
-    ),
+    grants: named(repos.grants.all()),
+    favorites: named(repos.favorites.all()),
+    tokens: repos.tokens.stored().map((token) => tokenOf(token, logins)),
   };
 }
 
-function userOf(row: Row): BackupUser {
-  return {
-    ...{ login: String(row.login), name: String(row.name), role: row.role as UserRole },
-    ...{
-      passwordHash: String(row.password_hash),
-      passwordChange: Number(row.password_change) === 1,
-    },
-    created: Number(row.created),
-  };
+function userOf(user: UserRow): BackupUser {
+  const { login, name, role, passwordHash, passwordChange, created } = user;
+  return { login, name, role, passwordHash, passwordChange, created };
 }
 
-function userAssetsOf(db: Database, sql: string, logins: Map<number, string>): BackupUserAsset[] {
-  return (db.prepare(sql).all() as Row[]).flatMap((row) => {
-    const user = logins.get(Number(row.user_id));
-    return user ? [{ user, asset: String(row.asset_id) }] : [];
-  });
-}
-
-function tokenOf(row: Row, logins: Map<number, string>): BackupToken {
-  const createdBy = row.user_id === null ? null : (logins.get(Number(row.user_id)) ?? null);
-  return {
-    ...{ name: String(row.name), scope: row.scope as BackupToken["scope"], hash: String(row.hash) },
-    ...{ createdBy, created: Number(row.created) },
-  };
+function tokenOf(token: StoredToken, logins: Map<number, string>): BackupToken {
+  const createdBy = token.userId === null ? null : (logins.get(token.userId) ?? null);
+  const { name, scope, hash, created } = token;
+  return { name, scope, hash, createdBy, created };
 }
 
 /** Anzahl für Vorschau und Ergebnis; prüft Version 3 (Admin, eindeutige Namen und Hashes) */
@@ -102,84 +92,44 @@ function firstDuplicate(values: string[]): string | null {
 }
 
 /** Version 3: ersetzt Benutzer und Tokens, beendet alle Sitzungen; nach dem Haus aufrufen */
-export function importUsers(db: Database, backup: ConfigBackup, sessions: SessionStore): void {
-  // Über den Store, damit offene WebSockets der beendeten Sitzungen schließen
-  sessions.deleteAll();
-  for (const table of ["user_favorites", "user_grants", "api_tokens", "users"])
-    db.prepare(`DELETE FROM ${table}`).run();
-  const ids = insertUsers(db, backup.users ?? []);
-  insertTokens(db, backup.tokens ?? [], ids);
+export function importUsers(repos: UserRepos, backup: ConfigBackup): void {
+  clearUsers(repos);
+  const ids = new Map(
+    (backup.users ?? []).map((user) => [normalizeLogin(user.login), repos.users.restore(user)]),
+  );
+  const idOf = (login: string) => ids.get(normalizeLogin(login));
+  for (const token of backup.tokens ?? []) {
+    const userId = token.createdBy === null ? null : (idOf(token.createdBy) ?? null);
+    repos.tokens.restore({ ...token, userId });
+  }
   const assetsOf = (list: BackupUserAsset[] | undefined) =>
     (list ?? []).flatMap(({ user, asset }) => {
-      const id = ids.get(user.toLowerCase());
+      const id = idOf(user);
       return id === undefined ? [] : [{ user: id, asset }];
     });
-  restoreUserAssets(db, { grants: assetsOf(backup.grants), favorites: assetsOf(backup.favorites) });
+  restoreUserAssets(repos, {
+    grants: assetsOf(backup.grants),
+    favorites: assetsOf(backup.favorites),
+  });
 }
 
-/** Liefert Anmeldename (klein) → neue ID */
-function insertUsers(db: Database, users: readonly BackupUser[]): Map<string, number> {
-  const statement = db.prepare(
-    "INSERT INTO users (login, name, role, password_hash, password_change, created) " +
-      "VALUES (?, ?, ?, ?, ?, ?)",
-  );
-  const ids = new Map<string, number>();
-  for (const user of users) {
-    const login = user.login.toLowerCase();
-    const values = [user.name, user.role, user.passwordHash, user.passwordChange ? 1 : 0];
-    const result = statement.run(login, ...values, user.created);
-    ids.set(login, Number(result.lastInsertRowid));
-  }
-  return ids;
-}
-
-function insertTokens(db: Database, tokens: readonly BackupToken[], ids: Map<string, number>) {
-  const statement = db.prepare(
-    "INSERT INTO api_tokens (user_id, hash, scope, name, created) VALUES (?, ?, ?, ?, ?)",
-  );
-  for (const token of tokens) {
-    const createdBy =
-      token.createdBy === null ? null : (ids.get(token.createdBy.toLowerCase()) ?? null);
-    statement.run(createdBy, token.hash, token.scope, token.name, token.created);
-  }
-}
-
-interface UserAsset {
-  user: number;
-  asset: string;
-}
-
-/** Freigaben und Favoriten (Favoriten in ihrer Reihenfolge) */
-export interface UserAssets {
-  grants: UserAsset[];
-  favorites: UserAsset[];
+/** Sitzungen, Favoriten, Freigaben, Tokens und Benutzer löschen */
+function clearUsers(repos: UserRepos): void {
+  // Über den Store, damit offene WebSockets der beendeten Sitzungen schließen
+  repos.sessions.deleteAll();
+  repos.favorites.deleteAll();
+  repos.grants.deleteAll();
+  repos.tokens.deleteAll();
+  repos.users.deleteAll();
 }
 
 /** Version 1 und 2: vor dem Löschen der Geräte lesen (das CASCADE löscht sie sonst) */
-export function keepUserAssets(db: Database): UserAssets {
-  const read = (sql: string) =>
-    (db.prepare(sql).all() as Row[]).map((row) => ({
-      user: Number(row.user_id),
-      asset: String(row.asset_id),
-    }));
-  return {
-    grants: read("SELECT user_id, asset_id FROM user_grants ORDER BY user_id, asset_id"),
-    favorites: read("SELECT user_id, asset_id FROM user_favorites ORDER BY user_id, sort"),
-  };
+export function keepUserAssets(repos: UserRepos): UserAssets {
+  return { grants: repos.grants.all(), favorites: repos.favorites.all() };
 }
 
 /** Schreibt Freigaben und Favoriten für Geräte, die es gibt; die übrigen entfallen */
-export function restoreUserAssets(db: Database, kept: UserAssets): void {
-  const exists =
-    "EXISTS (SELECT 1 FROM assets WHERE id = ?) AND EXISTS (SELECT 1 FROM users WHERE id = ?)";
-  const grant = db.prepare(
-    `INSERT OR IGNORE INTO user_grants (user_id, asset_id) SELECT ?, ? WHERE ${exists}`,
-  );
-  for (const { user, asset } of kept.grants) grant.run(user, asset, asset, user);
-  const favorite = db.prepare(
-    "INSERT OR IGNORE INTO user_favorites (user_id, asset_id, sort) SELECT ?, ?, ? WHERE " + exists,
-  );
-  kept.favorites.forEach(({ user, asset }, index) =>
-    favorite.run(user, asset, index + 1, asset, user),
-  );
+export function restoreUserAssets(repos: UserRepos, kept: UserAssets): void {
+  repos.grants.restore(kept.grants);
+  repos.favorites.restore(kept.favorites);
 }

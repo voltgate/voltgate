@@ -81,7 +81,7 @@ export class HistoryService {
   /** RPC `history.import` eines Addons (die Berechtigung prüft `core-methods.ts`) */
   import(addon: string, batch: HistoryImport): HistoryImportResult {
     const consumers = new Map(this.opts.control.consumers().consumers.map((c) => [c.id, c]));
-    const result = importHistory(this.opts.db, addon, batch, consumers);
+    const result = importHistory(this.repo, addon, batch, consumers);
     this.opts.logger.debug("history imported", { addon, ...result.written });
     return result;
   }

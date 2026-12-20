@@ -772,7 +772,7 @@ Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und di
 
 - Fachregeln lassen sich als Unit-Test des Dienstes mit einem Repository auf einer Test-Datenbank prüfen; Routen-Tests über `startTestCore` + `inject` prüfen nur noch Schema, Stufe und Statuscodes (→ ADR-028).
 - Secrets bleiben im Core; Views bekommen Settings ohne Secrets (→ ADR-020).
-- Eine neue Abweichung von der Schichtentrennung ist ein Fehler. Bestehende Abweichungen (Stand 0.11.0) werden schrittweise behoben: SQL außerhalb eines Repositorys in `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts`. Die Fachlogik der Routen `favorites.ts`, `devices.ts`, `sessions.ts`, `auth.ts` (Token widerrufen), `backup.ts` und `views.ts` liegt seit dem 2026-12-20 in Diensten (`FavoriteService`, `AssetService.updateDevice`, `AuthService`, `BackupService`, `ViewService`).
+- Jede Abweichung von der Schichtentrennung ist ein Fehler. Die Abweichungen von Stand 0.11.0 sind seit dem 2026-12-20 behoben: Die Fachlogik der Routen `favorites.ts`, `devices.ts`, `sessions.ts`, `auth.ts` (Token widerrufen), `backup.ts` und `views.ts` liegt in Diensten (`FavoriteService`, `AssetService.updateDevice`, `AuthService`, `BackupService`, `ViewService`); das SQL von `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts` liegt in den Repositories der jeweiligen Tabellen.
 
 ---
 

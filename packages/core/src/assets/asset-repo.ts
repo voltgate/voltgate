@@ -60,6 +60,11 @@ export class AssetRepo {
   delete(id: string): void {
     this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
   }
+
+  /** Alle Geräte (Backup-Import; vorher `HouseRepo.clearMeters`) */
+  deleteAll(): void {
+    this.db.prepare("DELETE FROM assets").run();
+  }
 }
 
 function editable(

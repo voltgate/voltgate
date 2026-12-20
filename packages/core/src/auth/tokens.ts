@@ -9,6 +9,15 @@ export const TOKEN_PREFIX = "voltgate_";
 /** `last_used` wird höchstens einmal pro Minute geschrieben */
 const LAST_USED_RESOLUTION_MS = 60_000;
 
+/** Token wie gespeichert (Backup): Urheber, sha256, Scope, Name, Anlagedatum */
+export interface StoredToken {
+  userId: number | null;
+  hash: string;
+  scope: Scope;
+  name: string;
+  created: number;
+}
+
 export class TokenStore {
   constructor(
     private readonly db: Database,
@@ -18,12 +27,9 @@ export class TokenStore {
   /** `createdBy` = ID des anlegenden Benutzers (null bei einem Admin-Token ohne Sitzung) */
   create(createdBy: number | null, name: string, scope: Scope): { token: string; info: TokenInfo } {
     const token = randomToken(TOKEN_PREFIX);
-    const result = this.db
-      .prepare(
-        "INSERT INTO api_tokens (user_id, hash, scope, name, created) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(createdBy, sha256(token), scope, name, this.clock.now());
-    const info = this.list().find((entry) => entry.id === Number(result.lastInsertRowid));
+    const stored = { userId: createdBy, hash: sha256(token), scope, name };
+    const id = this.insert({ ...stored, created: this.clock.now() });
+    const info = this.list().find((entry) => entry.id === id);
     if (!info) throw new Error("Token wurde nicht gespeichert");
     return { token, info };
   }
@@ -49,9 +55,39 @@ export class TokenStore {
     return rows.map(toTokenInfo);
   }
 
+  /** Alle Tokens mit Hash, nach ID (Backup) */
+  stored(): StoredToken[] {
+    const rows = this.db
+      .prepare("SELECT user_id, hash, scope, name, created FROM api_tokens ORDER BY id")
+      .all();
+    return rows.map((row) => ({
+      ...{ userId: row.user_id === null ? null : Number(row.user_id), hash: String(row.hash) },
+      ...{ scope: row.scope as Scope, name: String(row.name), created: Number(row.created) },
+    }));
+  }
+
+  /** Token aus einem Backup */
+  restore(token: StoredToken): void {
+    this.insert(token);
+  }
+
+  deleteAll(): void {
+    this.db.prepare("DELETE FROM api_tokens").run();
+  }
+
   /** `false`, wenn es das Token nicht gibt */
   revoke(id: number): boolean {
     return Number(this.db.prepare("DELETE FROM api_tokens WHERE id = ?").run(id).changes) > 0;
+  }
+
+  private insert(token: StoredToken): number {
+    const { userId, hash, scope, name, created } = token;
+    const result = this.db
+      .prepare(
+        "INSERT INTO api_tokens (user_id, hash, scope, name, created) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(userId, hash, scope, name, created);
+    return Number(result.lastInsertRowid);
   }
 
   private touch(id: number, lastUsed: number | null): void {

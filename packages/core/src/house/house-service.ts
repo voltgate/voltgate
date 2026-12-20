@@ -116,8 +116,8 @@ export class HouseService {
 
   createCircuit(body: CircuitBody): Circuit {
     this.assertCircuit(body, null);
-    const { db } = this.opts;
-    const circuit = { ...body, id: uniqueNodeId(db, body.name), sort: nextNodeSort(db) };
+    const nodes = { assets: this.opts.assets, house: this.repo };
+    const circuit = { ...body, id: uniqueNodeId(nodes, body.name), sort: nextNodeSort(nodes) };
     this.repo.insertCircuit(circuit);
     this.changed("circuit created", { circuit: circuit.id });
     return circuit;

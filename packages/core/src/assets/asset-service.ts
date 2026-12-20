@@ -267,11 +267,11 @@ export class AssetService {
   }
 
   private insert(device: string, body: AssetBody, provides: readonly string[]): string {
-    const { db, clock } = this.opts;
-    const id = uniqueNodeId(db, body.name);
+    const nodes = { assets: this.repo, house: this.opts.house };
+    const id = uniqueNodeId(nodes, body.name);
     const switchable = storedSwitchable(body.function, body.switchable === true, provides);
-    const record = { ...normalized(body), id, device, switchable, sort: nextNodeSort(db) };
-    this.repo.insert({ ...record, created: clock.now() });
+    const record = { ...normalized(body), id, device, switchable, sort: nextNodeSort(nodes) };
+    this.repo.insert({ ...record, created: this.opts.clock.now() });
     return id;
   }
 

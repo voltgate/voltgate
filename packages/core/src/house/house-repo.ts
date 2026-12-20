@@ -89,6 +89,18 @@ export class HouseRepo {
     this.db.prepare("DELETE FROM circuits WHERE id = ?").run(id);
   }
 
+  /** Alle Zähler-Verweise lösen (vor dem Entfernen aller Geräte) */
+  clearMeters(): void {
+    this.db.prepare("UPDATE circuits SET meter = NULL").run();
+  }
+
+  /** Kreise, Räume, Etagen und Netzgrenzen löschen (Backup-Import; Geräte vorher) */
+  deleteAll(): void {
+    for (const table of ["circuits", "rooms", "floors"])
+      this.db.prepare(`DELETE FROM ${table}`).run();
+    this.setGrid({});
+  }
+
   /** Zähler-Verweise auf ein Gerät lösen (vor dem Entfernen des Geräts) */
   clearMeter(asset: string): void {
     this.db.prepare("UPDATE circuits SET meter = NULL WHERE meter = ?").run(asset);

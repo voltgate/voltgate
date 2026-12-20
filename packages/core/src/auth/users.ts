@@ -73,13 +73,20 @@ export class UserStore {
   /** Legt einen Benutzer an; `onlyIfEmpty` nur, solange es keinen gibt (Setup) */
   create(user: NewUser, onlyIfEmpty = false): UserRow | undefined {
     const guard = onlyIfEmpty ? "WHERE NOT EXISTS (SELECT 1 FROM users)" : "";
-    const result = this.db
-      .prepare(
-        "INSERT INTO users (name, login, role, password_hash, password_change, created) " +
-          `SELECT ?, ?, ?, ?, ?, ? ${guard}`,
-      )
-      .run(...values(user), this.clock.now());
-    return Number(result.changes) === 0 ? undefined : this.get(Number(result.lastInsertRowid));
+    const id = this.insert(user, this.clock.now(), guard);
+    return id === null ? undefined : this.get(id);
+  }
+
+  /** Benutzer aus einem Backup (mit Hash und Anlagedatum); liefert die neue ID */
+  restore(user: NewUser & { created: number }): number {
+    const id = this.insert(user, user.created, "");
+    if (id === null) throw new Error(`User ${user.login} not restored`);
+    return id;
+  }
+
+  /** Alle Benutzer; Freigaben und Favoriten folgen per CASCADE */
+  deleteAll(): void {
+    this.db.prepare("DELETE FROM users").run();
   }
 
   update(id: number, changes: UserChanges): void {
@@ -103,6 +110,17 @@ export class UserStore {
 
   touchLogin(id: number): void {
     this.db.prepare("UPDATE users SET last_login = ? WHERE id = ?").run(this.clock.now(), id);
+  }
+
+  /** Neue ID oder `null`, wenn `guard` das Anlegen verhindert hat */
+  private insert(user: NewUser, created: number, guard: string): number | null {
+    const result = this.db
+      .prepare(
+        "INSERT INTO users (name, login, role, password_hash, password_change, created) " +
+          `SELECT ?, ?, ?, ?, ?, ? ${guard}`,
+      )
+      .run(...values(user), created);
+    return Number(result.changes) === 0 ? null : Number(result.lastInsertRowid);
   }
 }
 

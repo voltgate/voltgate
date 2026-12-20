@@ -242,11 +242,11 @@ function createFrontServices(
 
 function createBackup(
   base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger">,
-  deps: Pick<CoreContext, "auth" | "history">,
+  deps: Pick<CoreContext, "auth" | "history" | "addons">,
 ): BackupService {
   const { db, historyDb, clock, logger } = base;
   return new BackupService({
-    ...{ db, historyDb, dataDir: base.config.dataDir, sessions: deps.auth.sessions },
+    ...{ db, historyDb, dataDir: base.config.dataDir, addons: deps.addons.store, auth: deps.auth },
     ...{ history: deps.history, clock, logger },
   });
 }

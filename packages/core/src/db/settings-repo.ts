@@ -18,6 +18,12 @@ export class SettingsRepo {
       .run(key, JSON.stringify(value));
   }
 
+  /** Alle Schlüssel mit ihren Werten, nach Schlüssel */
+  entries(): [string, unknown][] {
+    const rows = this.db.prepare("SELECT key, value FROM settings ORDER BY key").all();
+    return rows.map((row) => [String(row.key), JSON.parse(String(row.value)) as unknown]);
+  }
+
   delete(key: string): void {
     this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
   }
