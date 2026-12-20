@@ -749,6 +749,31 @@ Haus › Standort soll eine Adresse suchen, den Standort auf einer Karte zeigen 
 
 ---
 
+## ADR-035: API-First und Schichten im Core
+
+**Status:** Akzeptiert (2026-12-20)
+**Datum:** 2026-12-20
+
+**Kontext:**
+Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und dieselben Regeln durchlaufen. Liegt eine Fachregel in einer Route oder eine Abfrage neben der Fachlogik, prüft sie nur einer der Wege, und Tests müssen den ganzen Server starten, um sie zu erreichen.
+
+**Entscheidung:**
+
+- **API-First:** Fachliche Daten und Aktionen gibt es nur über die versionierte API (REST `/api/v1` und WebSocket, → ADR-005). Shell, Views und Dritte nutzen dieselbe API; die Shell hat keinen eigenen Weg in den Core. Ausnahmen sind statische Dateien (Shell mit Import Map, `/vendor`, Addon-Dateien) und Downloads (CSV, Backup, Snapshot der Historie).
+- **Drei Schichten im Core** (`packages/core`):
+  - **Routen** (`server/routes/`, ebenso Handler des WebSockets und des Addon-RPC in `core-methods.ts`): nur HTTP bzw. Protokoll, also Schema, `config.scope` bzw. `config.grant`, Parameter lesen, einen Dienst aufrufen, Status und Header setzen. Kein SQL, keine Fachregeln, kein Ablauf über mehrere Dienste.
+  - **Dienste:** die gesamte Fachlogik, auch Abläufe über mehrere Repositories und das Senden von Ereignissen. Rückgabe als Rohwert, Fehler als `HttpError` (→ ADR-021). Die Stufe der Anfrage prüft das Auth-Plugin vor der Route (→ ADR-020); Dienste prüfen fachliche Zugehörigkeit (z. B. eigene Favoriten, eigene Sitzungen) anhand des übergebenen Benutzers.
+  - **Repositories** (`*-repo.ts`, auch die bestehenden `*Store`-Klassen über SQLite): ausschließlich SQL über `node:sqlite` und die Umwandlung zwischen Zeile und Objekt, ohne Fachlogik (→ ADR-019).
+- Ausnahme: Migrationen mit `up(db)` dürfen SQL und Umwandlung in einer Datei mischen (→ ADR-019).
+
+**Konsequenzen:**
+
+- Fachregeln lassen sich als Unit-Test des Dienstes mit einem Repository auf einer Test-Datenbank prüfen; Routen-Tests über `startTestCore` + `inject` prüfen nur noch Schema, Stufe und Statuscodes (→ ADR-028).
+- Secrets bleiben im Core; Views bekommen Settings ohne Secrets (→ ADR-020).
+- Eine neue Abweichung von der Schichtentrennung ist ein Fehler. Bestehende Abweichungen (Stand 0.11.0) werden schrittweise behoben: Fachlogik in den Routen `favorites.ts`, `devices.ts` (Ablauf beim Ändern einer Verbindung), `sessions.ts` und `backup.ts` (Datenbank direkt an `exportConfig`); SQL außerhalb eines Repositorys in `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts`.
+
+---
+
 ## Template für neue ADRs
 
 ```markdown
