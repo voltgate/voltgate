@@ -2078,7 +2078,7 @@ export declare const WsConsumersEvent: Type.TObject<{
         }>>;
     }>;
 }>;
-/** Inbox der Discovery nach jeder Suche und nach „Ignorieren“ */
+/** Inbox der Discovery nach jeder Suche und nach „Ignorieren“; nur für Admins */
 export declare const WsDiscoveryEvent: Type.TObject<{
     type: Type.TLiteral<"event">;
     topic: Type.TLiteral<"discovery">;
@@ -3131,9 +3131,13 @@ export declare const CatalogDeviceType: Type.TObject<{
     provides: Type.TArray<Type.TString>;
 }>;
 export type CatalogDeviceType = Static<typeof CatalogDeviceType>;
-/** Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon) */
+/**
+ * Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon). `mdns` nur nach dem
+ * Muster bis Core 0.10.4, damit ältere Cores den Index lesen; die übrigen Typen in `extraMdns`
+ */
 export declare const CatalogDiscovery: Type.TObject<{
     mdns: Type.TOptional<Type.TArray<Type.TString>>;
+    extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
 }>;
 export type CatalogDiscovery = Static<typeof CatalogDiscovery>;
 /**
@@ -3193,6 +3197,7 @@ export declare const CatalogManifest: Type.TObject<{
     }>>>;
     discovery: Type.TOptional<Type.TObject<{
         mdns: Type.TOptional<Type.TArray<Type.TString>>;
+        extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
     }>>;
 }>;
 export type CatalogManifest = Static<typeof CatalogManifest>;
@@ -3242,6 +3247,7 @@ export declare const CatalogRelease: Type.TObject<{
         }>>>;
         discovery: Type.TOptional<Type.TObject<{
             mdns: Type.TOptional<Type.TArray<Type.TString>>;
+            extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
         }>>;
     }>;
     /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
@@ -3300,6 +3306,7 @@ export declare const CatalogIndexEntry: Type.TObject<{
                 }>>>;
                 discovery: Type.TOptional<Type.TObject<{
                     mdns: Type.TOptional<Type.TArray<Type.TString>>;
+                    extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
                 }>>;
             }>;
             /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
@@ -3349,6 +3356,7 @@ export declare const CatalogIndexEntry: Type.TObject<{
                 }>>>;
                 discovery: Type.TOptional<Type.TObject<{
                     mdns: Type.TOptional<Type.TArray<Type.TString>>;
+                    extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
                 }>>;
             }>;
             /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
@@ -3411,6 +3419,7 @@ export declare const CatalogIndex: Type.TObject<{
                     }>>>;
                     discovery: Type.TOptional<Type.TObject<{
                         mdns: Type.TOptional<Type.TArray<Type.TString>>;
+                        extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
                     }>>;
                 }>;
                 /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
@@ -3460,6 +3469,7 @@ export declare const CatalogIndex: Type.TObject<{
                     }>>>;
                     discovery: Type.TOptional<Type.TObject<{
                         mdns: Type.TOptional<Type.TArray<Type.TString>>;
+                        extraMdns: Type.TOptional<Type.TArray<Type.TString>>;
                     }>>;
                 }>;
                 /** Tag der Veröffentlichung (Datum der Überschrift in RELEASES.md) */
@@ -5174,8 +5184,17 @@ export declare const ViewDef: Type.TObject<{
     order: Type.TOptional<Type.TInteger>;
 }>;
 export type ViewDef = Static<typeof ViewDef>;
-/** mDNS-Service-Typ, z. B. `_shelly._tcp` */
-export declare const MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
+/**
+ * mDNS-Service-Typ im Manifest, z. B. `_shelly._tcp` oder `_go-e_go-eCharger._tcp` (Unterstrich und
+ * Großbuchstaben, nicht nach RFC 6763, aber im Feld üblich). Der Core vergleicht ohne Rücksicht auf
+ * Groß- und Kleinschreibung. Obermenge von `LEGACY_MDNS_TYPE_PATTERN`.
+ */
+export declare const MDNS_TYPE_PATTERN = "^_[A-Za-z0-9_-]{1,40}\\._(tcp|udp)$";
+/**
+ * Muster bis Core 0.10.4. Gilt weiter für `discovery.mdns` im Katalog-Index, weil ältere Cores
+ * sonst den ganzen Index verwerfen; andere Typen stehen dort unter `discovery.extraMdns` (→ ADR-011)
+ */
+export declare const LEGACY_MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
 /** Höchstzahl an mDNS-Service-Typen eines Addons */
 export declare const MAX_MDNS_TYPES = 20;
 export declare const AddonManifest: Type.TObject<{
@@ -6270,7 +6289,7 @@ export declare const RPC_METHODS: {
                     details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber]>>>;
                 }>, Type.TNull]>;
             }>;
-            readonly description: "Identify an mDNS service of a type from discovery.mdns (null: not a device)";
+            readonly description: "Identify an mDNS service of a type from discovery.mdns (null: not a device); type arrives in lower case";
         };
         readonly "discover.scan": {
             readonly params: Type.TObject<{}>;

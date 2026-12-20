@@ -227,7 +227,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-011: Gerätetypen im Katalog-Index, Index vorwärtskompatibel
 
-**Status:** Akzeptiert (Plan E22–E24, ergänzt am 2026-12-18)
+**Status:** Akzeptiert (Plan E22–E24, ergänzt am 2026-12-18, 2026-12-19)
 **Datum:** 2026-12-16
 
 **Entscheidung:**
@@ -239,6 +239,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Neue Berechtigungen (ergänzt am 2026-12-18): `manifest.permissions` im Auszug ist geschlossen und enthält nur die Felder von Core 0.8.0 (`network`, `history`, `upload`), weil ältere Cores sonst den ganzen Katalog als `catalog-invalid` abweisen. Jede neuere Berechtigung, ab `location`, steht unter `manifest.extraPermissions` (offenes Objekt). `catalogExcerpt` teilt auf, `permissionsOf` (`@voltgate/sdk/internal`) führt für Dialog, Plan und Bestätigung zusammen.
 - Angaben zum Release (ergänzt am 2026-12-18): Der Eintrag bekommt optional `added` (Tag der Aufnahme), jedes Release optional `published` (Tag) und `notes` (Klartext, höchstens 4000 Zeichen). `voltgate-addon pack` und `release` lesen beide aus dem Abschnitt der Version in `RELEASES.md` (`releaseNotes`/`releaseDate` in `@voltgate/sdk/internal`); `added` schreibt nur `release` beim ersten Eintrag, ein vorhandenes bleibt. Der Core zeigt ein Addon als „neu“, solange `added` höchstens 30 Tage vor dem früheren von `generated` und der aktuellen Zeit liegt, und gibt `notes` als `AddonInfo.updateNotes` zum Update weiter. „Neu im Katalog“ bleibt so getrennt von „neue Version“.
 - Erkennung und Zusammenlegen (ergänzt am 2026-12-18, Plan T5): `devices[].provides` im Auszug bedeutet „kann höchstens“, wie im Manifest (→ ADR-009); der Marketplace zeigt es so. `devices[].replaces` steht nicht im Auszug, weil nur der Core beim Installieren damit arbeitet; das Index-Schema bleibt unverändert.
+- mDNS-Typen (ergänzt am 2026-12-19): Das Manifest erlaubt Typen mit Unterstrich und Großbuchstaben (z. B. `_go-e_go-eCharger._tcp`). Im Auszug behält `discovery.mdns` das Muster bis Core 0.10.4 (`^_[a-z0-9-]{1,40}\._(tcp|udp)$`), weil ältere Cores sonst den ganzen Index abweisen; alle übrigen Typen stehen unter `discovery.extraMdns` (optional). `catalogExcerpt` teilt über `splitMdnsTypes` auf, die Discovery führt beide Listen zusammen. Typen werden ohne Groß- und Kleinschreibung verglichen; `discover.identify` bekommt den kleingeschriebenen Typ.
 
 **Konsequenzen:**
 
@@ -407,7 +408,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-020: Anmeldung, Tokens und Secrets
 
-**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16 und 2026-12-18)
+**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18 und 2026-12-19)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -416,6 +417,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 - Eine Admin-Sitzung hat die Stufe `admin`, eine User-Sitzung die Stufe `read`. Die Rolle wird je Anfrage gelesen; ein Wechsel wirkt sofort. Der letzte Admin lässt sich weder löschen noch herabstufen, niemand löscht sich selbst (2026-12-18).
 - Freigaben: Ein Admin gibt Usern einzelne Geräte zum Schalten frei, in der UI auch je ganzem Raum. Freigebbar sind Speicher und Verbraucher mit Schalter bzw. Wallbox. Geschaltet wird nur, was „Schalten erlauben“ hat; die Erlaubnis geht der Freigabe vor. Eine User-Sitzung kommt an Core-Routen mit höherer Stufe nur durch, wenn die Route ihre Geräte nennt (`config.grant`) und eines davon freigegeben ist: Modus eines Verbrauchers, steuernde Befehle einer Verbindung (Geräte nach `controlOwner`) und Strategie-Ziele eines Knotens. Sonst 403 `not-granted`. Addon-Routen ab `control` bleiben für User gesperrt. Dieselbe Regel (`canSwitch`, `canSetTarget`) gilt in Core, Shell und Views. Tokens `control` schalten wie bisher alles, setzen aber keine Strategie-Ziele (2026-12-18).
 - Falscher Anmeldename und falsches Passwort ergeben dieselbe Antwort, auch in der Laufzeit. Sperre nach Fehlversuchen je Client und je Anmeldename (mit höherer Schwelle, auch für unbekannte Namen) (2026-12-18).
+- WS-Themen können eine eigene Stufe verlangen; der Core prüft sie beim Abonnieren (403 `forbidden` als `error`-Nachricht). Die Stufe eines Sockets gilt ab dem Verbindungsaufbau; damit ein offener Socket keine Admin-Themen behält, beendet das Herabstufen von `admin` zu `user` die Sitzungen des Benutzers, auch die eigene. Die Discovery (REST und WS-Thema) ist nur für Admins, weil Funde Vorbelegungen der Verbindung enthalten können (2026-12-19).
 - Neue Benutzer und `voltgate reset-password [anmeldename]` bekommen ein Startpasswort, das der Core erzeugt und genau einmal anzeigt. Bis zum eigenen Passwort ist die Sitzung nur lesend; schreibend geht nur der Passwortwechsel. Zurücksetzen, Löschen und Passwortwechsel beenden die Sitzungen des Benutzers, auch offene WebSockets (2026-12-18).
 - Session-Cookie `HttpOnly`, `SameSite=Strict`; Origin-Prüfung bei schreibenden Anfragen statt CSRF-Token.
 - Sitzungen speichern nur den sha256 des Cookies, dazu Gerät und Browser (aus dem User-Agent beim Login, nicht der rohe User-Agent) und die letzte Aktivität auf 5 min genau. Jeder Benutzer sieht nur seine eigenen Sitzungen, nach außen mit einer Kurzkennung aus dem sha256, und meldet einzelne oder alle anderen ab (2026-12-18).

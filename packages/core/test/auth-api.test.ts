@@ -432,6 +432,22 @@ describe("WebSocket beendeter Sitzungen", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(adminSocket.code).toBeUndefined();
   });
+
+  it("schließt die Sockets eines herabgestuften Admins mit 4401", async () => {
+    core = await startTestCore();
+    address = undefined;
+    const admin = await setupAdmin(core);
+    const mara = userSession(core, { role: "admin", login: "mara" });
+    const maraSocket = await connect(mara.cookie);
+    const adminSocket = await connect(admin);
+    core.ctx.auth.accounts.update(mara.id, { name: "Mara" }, { userId: 1, by: "admin" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(maraSocket.code).toBeUndefined();
+    core.ctx.auth.accounts.update(mara.id, { role: "user" }, { userId: 1, by: "admin" });
+    await waitFor(() => maraSocket.code !== undefined);
+    expect(maraSocket.code).toBe(4401);
+    expect(adminSocket.code).toBeUndefined();
+  });
 });
 
 describe("publicRead und reset-password", () => {

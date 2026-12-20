@@ -3,7 +3,7 @@
 // für die übrigen Treffer entstehen Vorschläge („Addon installieren“ bzw. „Addon aktivieren“).
 // Die Inbox blendet bekannte und ignorierte Geräte aus.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
-import { errorMessage, HttpError } from "@voltgate/sdk/internal";
+import { errorMessage, HttpError, realFloor } from "@voltgate/sdk/internal";
 import type {
   DiscoveredDevice,
   DiscoveryEntry,
@@ -21,6 +21,8 @@ import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";
 import {
   inactiveSources,
+  matchesType,
+  normalizedTypes,
   offerSignature,
   offerSources,
   searchTypes,
@@ -37,6 +39,8 @@ const IGNORED_KEY = "discovery.ignored";
 const SCAN_INTERVAL_MS = 10 * 60_000;
 const MDNS_WINDOW_MS = 3_000;
 const SCAN_TIMEOUT_MS = 30_000;
+/** Echte Zeit, die `discover.scan` im Zeitraffer mindestens bekommt (UDP-Probe plus Reverse-DNS) */
+const MIN_REAL_SCAN_MS = 10_000;
 
 export interface DiscoveryOptions {
   addons: Pick<AddonManager, "store" | "host">;
@@ -80,7 +84,8 @@ export class DiscoveryService {
   private searchedOffers = "";
 
   constructor(private readonly opts: DiscoveryOptions) {
-    opts.events.register(DISCOVERY_TOPIC, () => this.list());
+    // Nur Admins: Funde können persönliche Vorbelegungen enthalten (z. B. die E-Mail eines Kontos)
+    opts.events.register(DISCOVERY_TOPIC, { snapshot: () => this.list(), scope: "admin" });
   }
 
   /** Sucht sofort und danach alle 10 min */
@@ -250,7 +255,7 @@ export class DiscoveryService {
   private async mdnsDevices(sources: RunningSource[], services: MdnsService[]): Promise<Found[]> {
     const found: Found[] = [];
     for (const service of services) {
-      for (const source of sources.filter((each) => each.mdns.includes(service.type))) {
+      for (const source of sources.filter((each) => matchesType(each.mdns, service.type))) {
         const device = await this.identify(source.id, service);
         const ref = { type: service.type, name: service.name };
         if (device) found.push({ addon: source.id, device, service: ref });
@@ -277,7 +282,8 @@ export class DiscoveryService {
     for (const source of sources.filter((each) => each.scan)) {
       try {
         const host = this.opts.addons.host;
-        const result = await host.call<ScanResult>(source.id, "discover.scan", {}, SCAN_TIMEOUT_MS);
+        const timeout = realFloor(this.opts.clock, SCAN_TIMEOUT_MS, MIN_REAL_SCAN_MS);
+        const result = await host.call<ScanResult>(source.id, "discover.scan", {}, timeout);
         found.push(...result.devices.map((device) => ({ addon: source.id, device })));
       } catch (err) {
         const fields = { addon: source.id, error: errorMessage(err) };
@@ -292,8 +298,9 @@ export class DiscoveryService {
   }
 }
 
+/** Typen kleingeschrieben: Treffer und Manifeste werden ohne Groß- und Kleinschreibung verglichen */
 function sourceOf(id: string, discovery: { mdns?: string[]; scan?: boolean }): RunningSource {
-  return { id, mdns: discovery.mdns ?? [], scan: discovery.scan ?? false };
+  return { id, mdns: normalizedTypes(discovery.mdns ?? []), scan: discovery.scan ?? false };
 }
 
 /** Gleich für dasselbe Gerät: Addon, Typ und MAC (sonst Host) */

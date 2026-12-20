@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+- Die Liste der im Netzwerk gefundenen Geräte sehen nur noch Admins. Verliert ein Admin seine Rolle, wird er abgemeldet
+- Geräte, die sich mit ungewöhnlichen Netzwerknamen melden (z. B. go-e-Wallboxen), können jetzt unter „Gefunden im Netzwerk“ erscheinen, auch mit dem Vorschlag, das passende Addon zu installieren
+
+### Für Addon-Autoren
+
+- API: `GET /api/v1/discovery` und das WS-Thema `discovery` verlangen die Stufe `admin`. Ein Abo mit niedrigerer Stufe beantwortet der Core mit `error` und `code: "forbidden"`
+- Manifest: `discovery.mdns` erlaubt Typen mit Unterstrich und Großbuchstaben, z. B. `_go-e_go-eCharger._tcp`. Der Core vergleicht ohne Rücksicht auf Groß- und Kleinschreibung; `discover.identify` bekommt `service.type` kleingeschrieben. Im Katalog-Index stehen solche Typen unter `discovery.extraMdns`, damit ältere Cores den Index weiter lesen
+- `discover.scan` bekommt auch im Zeitraffer mindestens 10 s echte Zeit. Rechne eigene Wartezeiten mit `ctx.clock.timeScale` in echte Zeit um
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.45`
+
 ## 0.10.4 (19.12.2026)
 
 - Der Energiefluss zeigt die Richtung jetzt mit kleinen Pfeilspitzen auf den Linien zu PV, Batterie und Netz, dazu „Bezug“ oder „Einspeisung“ unter dem Netz und „lädt“ oder „entlädt“ an der Batterie. Die Sonne glüht, solange die PV erzeugt, und die Batterie zeigt ihren Ladestand in vier Segmenten, die sich beim Laden füllen und beim Entladen leeren. Mit der Einstellung „Bewegung reduzieren“ deines Geräts bleibt alles still

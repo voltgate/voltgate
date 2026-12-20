@@ -201,8 +201,18 @@ export const ViewDef = Type.Object(
 );
 export type ViewDef = Static<typeof ViewDef>;
 
-/** mDNS-Service-Typ, z. B. `_shelly._tcp` */
-export const MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
+/**
+ * mDNS-Service-Typ im Manifest, z. B. `_shelly._tcp` oder `_go-e_go-eCharger._tcp` (Unterstrich und
+ * Großbuchstaben, nicht nach RFC 6763, aber im Feld üblich). Der Core vergleicht ohne Rücksicht auf
+ * Groß- und Kleinschreibung. Obermenge von `LEGACY_MDNS_TYPE_PATTERN`.
+ */
+export const MDNS_TYPE_PATTERN = "^_[A-Za-z0-9_-]{1,40}\\._(tcp|udp)$";
+
+/**
+ * Muster bis Core 0.10.4. Gilt weiter für `discovery.mdns` im Katalog-Index, weil ältere Cores
+ * sonst den ganzen Index verwerfen; andere Typen stehen dort unter `discovery.extraMdns` (→ ADR-011)
+ */
+export const LEGACY_MDNS_TYPE_PATTERN = "^_[a-z0-9-]{1,40}\\._(tcp|udp)$";
 
 /** Höchstzahl an mDNS-Service-Typen eines Addons */
 export const MAX_MDNS_TYPES = 20;

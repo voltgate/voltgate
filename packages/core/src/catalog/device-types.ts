@@ -1,10 +1,12 @@
 // Angebote aus den Katalogen für nicht installierte Addons: je Id der Eintrag des offiziellen
 // Katalogs zuerst, im Kanal `stable`, nur kompatible Releases. Daraus die Gerätetypen für den
 // Dialog „Gerät hinzufügen“ und die mDNS-Typen für Vorschläge der Inbox.
+import { normalizeMdnsType } from "@voltgate/sdk/internal";
 import type {
   AddonTier,
   CatalogChannel,
   CatalogDeviceType,
+  CatalogDiscovery,
   CatalogRelease,
   CatalogTexts,
   MarketplaceDeviceType,
@@ -69,13 +71,21 @@ export interface DiscoveryOffer {
   mdns: string[];
 }
 
-/** Angebote mit `discovery.mdns`; ein alter Index ohne das Feld liefert keine */
+/**
+ * Angebote mit `discovery.mdns` bzw. `extraMdns` (zusammengeführt, kleingeschrieben); ein alter
+ * Index ohne das Feld liefert keine
+ */
 export function discoveryOffers(offers: CatalogOffer[]): DiscoveryOffer[] {
   return offers.flatMap(({ addon, catalog, tier, release }) => {
     const { name, texts, discovery } = release.manifest;
-    const mdns = discovery?.mdns ?? [];
+    const mdns = mdnsTypesOf(discovery);
     return mdns.length > 0 ? [{ addon, catalog, tier, name, texts: addonTexts(texts), mdns }] : [];
   });
+}
+
+function mdnsTypesOf(discovery: CatalogDiscovery | undefined): string[] {
+  const all = [...(discovery?.mdns ?? []), ...(discovery?.extraMdns ?? [])];
+  return [...new Set(all.map(normalizeMdnsType))];
 }
 
 /** Nur Name und Beschreibung des Addons (ohne die Texte der Gerätetypen) */

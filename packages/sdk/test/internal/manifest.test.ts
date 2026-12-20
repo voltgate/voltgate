@@ -36,6 +36,18 @@ describe("parseManifest", () => {
     expect(parseManifest(manifest()).id).toBe("hello");
   });
 
+  it("erlaubt mDNS-Typen mit Unterstrich und Großbuchstaben", () => {
+    for (const type of ["_go-e_go-eCharger._tcp", "_-x._tcp", "_shelly._tcp", "_hap._udp"]) {
+      expect(parseManifest(manifest({ discovery: { mdns: [type] } })).discovery?.mdns).toEqual([
+        type,
+      ]);
+    }
+    const tooLong = `_${"a".repeat(41)}._tcp`;
+    for (const type of ["_._tcp", "go-e._tcp", "_a.b._tcp", "_x._sctp", tooLong]) {
+      expect(errorOf(manifest({ discovery: { mdns: [type] } })).code).toBe("manifest-invalid");
+    }
+  });
+
   it("kennt permissions.location nur als read", () => {
     const ok = parseManifest(manifest({ permissions: { location: "read" } }));
     expect(ok.permissions).toEqual({ location: "read" });

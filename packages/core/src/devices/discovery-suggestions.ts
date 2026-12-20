@@ -7,6 +7,7 @@ import type {
   DiscoverySuggestion,
   MdnsService,
 } from "@voltgate/sdk/schema";
+import { normalizeMdnsType } from "@voltgate/sdk/internal";
 import { createHash } from "node:crypto";
 import type { InstalledAddon } from "../addons/store.js";
 import type { DiscoveryOffer } from "../catalog/device-types.js";
@@ -41,7 +42,7 @@ export function suggestionId(addon: string, type: string, name: string): string 
 /** Installierte, inaktive Addons mit mDNS-Typen */
 export function inactiveSources(installed: InstalledAddon[]): SuggestionSource[] {
   return installed.flatMap((addon) => {
-    const mdns = addon.manifest.discovery?.mdns ?? [];
+    const mdns = normalizedTypes(addon.manifest.discovery?.mdns ?? []);
     if (addon.enabled || mdns.length === 0) return [];
     const { id, name } = addon.manifest;
     return [
@@ -78,14 +79,25 @@ export function suggestionsFor(
   candidates: SuggestionSource[],
   firstSeen: (id: string) => number,
 ): DiscoverySuggestion[] {
-  const served = new Set(running.flatMap((source) => source.mdns));
+  const served = new Set(running.flatMap((source) => source.mdns.map(normalizeMdnsType)));
   return services
-    .filter((service) => !served.has(service.type))
+    .filter((service) => !served.has(normalizeMdnsType(service.type)))
     .flatMap((service) =>
       candidates
-        .filter((source) => source.mdns.includes(service.type))
+        .filter((source) => matchesType(source.mdns, service.type))
         .map((source) => toSuggestion(source, service, firstSeen)),
     );
+}
+
+/** Typen kleingeschrieben und ohne Doppelte (→ `normalizeMdnsType`) */
+export function normalizedTypes(types: readonly string[]): string[] {
+  return [...new Set(types.map(normalizeMdnsType))];
+}
+
+/** Gehört der Typ eines Treffers zu den Typen einer Quelle (ohne Groß- und Kleinschreibung)? */
+export function matchesType(types: readonly string[], type: string): boolean {
+  const wanted = normalizeMdnsType(type);
+  return types.some((each) => normalizeMdnsType(each) === wanted);
 }
 
 function toSuggestion(

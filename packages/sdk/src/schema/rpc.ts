@@ -220,7 +220,8 @@ export const RPC_METHODS = {
     "discover.identify": {
       params: MdnsService,
       result: IdentifyResult,
-      description: "Identify an mDNS service of a type from discovery.mdns (null: not a device)",
+      description:
+        "Identify an mDNS service of a type from discovery.mdns (null: not a device); type arrives in lower case",
     },
     "discover.scan": {
       params: Empty,

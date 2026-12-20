@@ -237,7 +237,7 @@ Verwende nie `Date.now()` oder globale Timer, sondern `ctx.clock.now()`, `ctx.cl
 | `views[].requires`                     | Liste (≤ 10) von Capability-ID                                                                       |         | Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet                                                                                                          |
 | `views[].order`                        | Ganzzahl (0–1000)                                                                                    |         | Reihenfolge von Seiten und Karten                                                                                                                                           |
 | `discovery`                            | Objekt                                                                                               |         | Geräte finden für „Gefunden im Netzwerk“                                                                                                                                    |
-| `discovery.mdns`                       | Liste (≤ 20) von Text, Muster `^_[a-z0-9-]{1,40}\._(tcp\|udp)$`                                      |         | mDNS-Service-Typen; Treffer gehen an `discover.identify`                                                                                                                    |
+| `discovery.mdns`                       | Liste (≤ 20) von Text, Muster `^_[A-Za-z0-9_-]{1,40}\._(tcp\|udp)$`                                  |         | mDNS-Service-Typen wie `_shelly._tcp`; Unterstrich erlaubt, Groß- und Kleinschreibung egal. Treffer gehen an `discover.identify`                                            |
 | `discovery.scan`                       | ja/nein                                                                                              |         | Das Addon sucht selbst (`discover.scan`)                                                                                                                                    |
 | `settings`                             | [Settings-Schema](#referenz-settings-schema)                                                         |         | Formular für die Settings des Addons                                                                                                                                        |
 | `locales`                              | Liste (≤ 50) von Text, Muster `^[a-z]{2,3}(-[A-Z]{2})?$`                                             |         | Sprachen, die ein Sprachpaket (`locale`) unter `i18n/<lang>/` liefert                                                                                                       |
@@ -365,7 +365,7 @@ Anfragen des Core an das Addon (von `defineAddon` beantwortet):
 | `device.remove`     | `id`                                                  | –                                                  | Gerät stoppen und vergessen (gelöscht oder deaktiviert)                                                                                  |
 | `device.command`    | `id`, `capability`, `name`, `args`                    | –                                                  | Befehl ausführen; der Core wartet auf den gemeldeten Zustand                                                                             |
 | `device.test`       | `type`, `config`, `provides`                          | `ok`, `message`, `details?`, `provides?`, `model?` | Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann |
-| `discover.identify` | `name`, `type`, `host`, `addresses`, `port`, `txt`    | `device`                                           | mDNS-Treffer prüfen (`null`: kein passendes Gerät)                                                                                       |
+| `discover.identify` | `name`, `type`, `host`, `addresses`, `port`, `txt`    | `device`                                           | mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben                                                        |
 | `discover.scan`     | –                                                     | `devices`                                          | Selbst im Netz suchen                                                                                                                    |
 | `strategy.evaluate` | `strategy`, `image`, `targets`, `now`                 | `directives`                                       | Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s                                                                           |
 
@@ -476,7 +476,21 @@ Ziel: Eine Steckdose mit HTTP-API meldet ihren Zustand und ihre Leistung und lä
 5. `test/fake-device.ts` ist ein HTTP-Fake des Geräts. `test/device.test.ts` startet das Addon im Worker-Harness gegen den Fake: Werte, Befehl, Ausfall und Verbindungstest.
 6. `npm run fake` startet den Fake unter `127.0.0.1:8099`, `npm run dev` den Core. Öffne Geräte → „Gerät hinzufügen“, wähle unter „Hersteller“ dein Addon, trage diese Adresse ein und gehe mit „Weiter“ (Verbindungstest) zu „Einordnen“: als Verbraucher mit „Schalten erlauben“. Im Gerätedetail schaltest du es über den Modus oder unter „Datenpunkte und Befehle“.
 
-Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es unter „Gefunden im Netzwerk“ (Banner über der Geräteliste und Schritt 1 von „Gerät hinzufügen“). Lege das Gerät mit der IP aus `service.addresses[0]` als `config.host` an (nicht mit dem mDNS-Hostnamen): Daran erkennt voltgate angelegte Geräte und blendet sie aus.
+Hat dein Gerät mDNS, trage den Service-Typ unter `discovery.mdns` ein und erkenne es in `discover.identify`; dann erscheint es unter „Gefunden im Netzwerk“ (Banner über der Geräteliste und Schritt 1 von „Gerät hinzufügen“). Der Core vergleicht Typen ohne Rücksicht auf Groß- und Kleinschreibung, `service.type` kommt kleingeschrieben an (aus `_go-e_go-eCharger._tcp` wird `_go-e_go-echarger._tcp`); verlass dich in `identify` nicht auf die Schreibweise. Lege das Gerät mit der IP aus `service.addresses[0]` als `config.host` an (nicht mit dem mDNS-Hostnamen): Daran erkennt voltgate angelegte Geräte und blendet sie aus.
+
+Kündigt dein Gerät kein mDNS an, such selbst: `"discovery": { "scan": true }` im Manifest und `discover.scan` im Worker. Der Core ruft es bei jeder Suche (beim Start, alle 10 min und bei „Suchen“) und wartet höchstens 30 s Uhr-Zeit, im Zeitraffer mindestens 10 s echte Zeit. Rechne eigene Wartezeiten deshalb in echte Zeit um, sonst endet dein Scan im Zeitraffer zu früh oder zu spät. Fange Fehler selbst ab und liefere dann eine leere Liste. Ein vollständiges Beispiel mit UDP-Broadcast ist das Tapo-Addon (`addons/tapo/src/discover.ts` in `voltgate-addons`).
+
+```ts
+discover: {
+  async scan(ctx) {
+    // 4 s echte Zeit: im Zeitraffer (timeScale 60) sind das 240 s Uhr-Zeit
+    const wait = (realMs: number) =>
+      new Promise((resolve) => ctx.clock.setTimeout(resolve, realMs * ctx.clock.timeScale));
+    const answers = await probeMyDevices(wait); // eigene Suche, z. B. per UDP
+    return answers.map((a) => ({ type: "my-plug-switch", name: a.model, host: a.ip, config: { host: a.ip } }));
+  },
+},
+```
 
 ## Tutorial: Strategie (`strategy`)
 
@@ -577,7 +591,7 @@ Die Ausgabe nennt je neuem Paket den Befehl zum Hochladen, z. B. `gh release cre
 Neben der Suche im Marketplace finden Nutzer ein Geräte-Addon dort, wo sie ein Gerät anlegen. Dafür übernimmt der Katalog beim Bauen des Index einen Auszug aus deinem Paket:
 
 - Die Gerätetypen (`devices`: `type`, `name`, `description`, `recommended`, `provides`) erscheinen in Schritt 1 von „Gerät hinzufügen“ unter „Im Marketplace“, solange dein Addon nicht installiert ist. Wählt der Nutzer einen davon, installiert voltgate dein Addon nach dem Plan und geht mit dem Formular des Typs zu Schritt 2.
-- Die mDNS-Typen (`discovery.mdns`) stehen ebenfalls im Index. Findet voltgate unter „Gefunden im Netzwerk“ einen Dienst dieses Typs und bedient ihn kein laufendes Addon, schlägt sie dein Addon vor: „Addon installieren“ (aus dem Katalog) bzw. „Addon aktivieren“ (installiert, inaktiv). Dein `discover.identify` läuft erst danach; erkennt es das Gerät, geht es mit vorbelegtem Schritt 2 weiter. `discovery.scan` braucht das laufende Addon und gehört nicht in den Index.
+- Die mDNS-Typen (`discovery.mdns`) stehen ebenfalls im Index. Findet voltgate unter „Gefunden im Netzwerk“ einen Dienst dieses Typs und bedient ihn kein laufendes Addon, schlägt sie dein Addon vor: „Addon installieren“ (aus dem Katalog) bzw. „Addon aktivieren“ (installiert, inaktiv). Dein `discover.identify` läuft erst danach; erkennt es das Gerät, geht es mit vorbelegtem Schritt 2 weiter. `discovery.scan` braucht das laufende Addon und gehört nicht in den Index. Typen außerhalb des alten Musters (Unterstrich oder Großbuchstaben im Namen, z. B. `_go-e_go-eCharger._tcp`) stehen im Index unter `discovery.extraMdns` und erzeugen Vorschläge erst ab Core 0.11; das Addon selbst braucht dafür `engines.voltgate` ab `1.0.0-beta.45`.
 - Vor der Installation hat voltgate deine Texte nicht. Name und Beschreibung jedes Gerätetyps kommen deshalb aus `i18n/de.json` und `i18n/en.json` in den Index (gekürzt auf 200 bzw. 2000 Zeichen). Beide Sprachen sind Pflicht: Fehlt der Name eines Gerätetyps in einer davon, meldet der Katalog-Check `W102`, und der Dialog zeigt nur den Schlüssel.
 
 Maßgeblich ist `devices` im Manifest, nicht die Kategorie `device`. Auch Addons wie Benachrichtigungskanäle erscheinen so im Dialog.

@@ -1,6 +1,12 @@
 // mDNS-Quellen der Discovery: `bonjour-service` im Betrieb, eine JSON-Datei in E2E-Tests
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage, realFloor, schemaIssues, formatIssues } from "@voltgate/sdk/internal";
+import {
+  errorMessage,
+  formatIssues,
+  normalizeMdnsType,
+  realFloor,
+  schemaIssues,
+} from "@voltgate/sdk/internal";
 import { MdnsService } from "@voltgate/sdk/schema";
 import Bonjour from "bonjour-service";
 import { readFile } from "node:fs/promises";
@@ -100,8 +106,20 @@ export class FileMdnsBrowser implements MdnsBrowser {
     const parsed: unknown = JSON.parse(await readFile(this.path, "utf8"));
     const issues = schemaIssues(MdnsFile, parsed);
     if (issues.length > 0) throw new Error(`${this.path}: ${formatIssues(issues)}`);
-    return (parsed as { services: MdnsService[] }).services.filter((s) => types.includes(s.type));
+    return matchingServices((parsed as { services: MdnsService[] }).services, types);
   }
 
   close(): void {}
+}
+
+/**
+ * Treffer zu den gesuchten Typen, ohne Groß- und Kleinschreibung; `type` des Treffers ist der
+ * gesuchte Typ (wie bei `BonjourBrowser`)
+ */
+export function matchingServices(services: MdnsService[], types: string[]): MdnsService[] {
+  const wanted = new Map(types.map((type) => [normalizeMdnsType(type), type]));
+  return services.flatMap((service) => {
+    const type = wanted.get(normalizeMdnsType(service.type));
+    return type === undefined ? [] : [{ ...service, type }];
+  });
 }

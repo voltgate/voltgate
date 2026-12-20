@@ -1,12 +1,13 @@
 // WebSocket /api/v1/ws: `hello`, `subscribe`/`unsubscribe` und `event`; Auth wie bei REST. Die
 // Anmeldung wird nur beim Upgrade geprüft: Sockets beendeter Sitzungen schließen mit 4401
 import { HttpError, errorMessage } from "@voltgate/sdk/internal";
-import { WsClientMessage, type WsServerMessage } from "@voltgate/sdk/schema";
+import { type Scope, WsClientMessage, type WsServerMessage } from "@voltgate/sdk/schema";
 import type { FastifyRequest } from "fastify";
 import { Value } from "typebox/value";
 import type { WebSocket } from "ws";
 import type { CoreContext } from "../context.js";
 import { API_VERSION, VERSION } from "../version.js";
+import type { TopicAccess } from "./events.js";
 import { originMatches } from "./plugins/origin.js";
 import type { App } from "./types.js";
 
@@ -31,7 +32,7 @@ export function wsRoutes(app: App, ctx: CoreContext): void {
     },
     (socket, request) => {
       track(bySession, socket, request.auth.sessionId);
-      handleConnection(ctx, socket);
+      handleConnection(ctx, socket, request.auth.scope);
     },
   );
 }
@@ -61,15 +62,17 @@ function checkWsOrigin(request: FastifyRequest): void {
   }
 }
 
-function handleConnection(ctx: CoreContext, socket: WebSocket): void {
+/** `scope` gilt ab dem Upgrade; Themen mit eigener Stufe prüfen sie beim Abonnieren */
+function handleConnection(ctx: CoreContext, socket: WebSocket, scope: Scope | null): void {
   const subscriptions = new Map<string, () => void>();
+  const access: TopicAccess = { scope };
   const send = (message: WsServerMessage) => {
     if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
   };
   send({ type: "hello", api: API_VERSION, version: VERSION });
   socket.on("message", (data, isBinary) => {
     try {
-      handleMessage(ctx, subscriptions, send, parseMessage(data, isBinary));
+      handleMessage({ ctx, subscriptions, send, access }, parseMessage(data, isBinary));
     } catch (err) {
       send({ type: "error", code: errorCode(err), message: errorMessage(err) });
     }
@@ -89,12 +92,15 @@ function parseMessage(data: unknown, isBinary: boolean): WsClientMessage {
   return message;
 }
 
-function handleMessage(
-  ctx: CoreContext,
-  subscriptions: Map<string, () => void>,
-  send: (message: WsServerMessage) => void,
-  message: WsClientMessage,
-): void {
+interface Connection {
+  ctx: CoreContext;
+  subscriptions: Map<string, () => void>;
+  send: (message: WsServerMessage) => void;
+  access: TopicAccess;
+}
+
+function handleMessage(connection: Connection, message: WsClientMessage): void {
+  const { ctx, subscriptions, send, access } = connection;
   subscriptions.get(message.topic)?.();
   subscriptions.delete(message.topic);
   if (message.type === "unsubscribe") return;
@@ -102,6 +108,7 @@ function handleMessage(
     message.topic,
     (payload) => send({ type: "event", topic: message.topic, payload } as WsServerMessage),
     message.filter,
+    access,
   );
   subscriptions.set(message.topic, unsubscribe);
 }

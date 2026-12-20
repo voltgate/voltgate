@@ -11,6 +11,7 @@ import {
   DEVICE_TYPE_PATTERN,
   MAX_DEVICE_PROVIDES,
   MAX_DEVICE_TYPES,
+  LEGACY_MDNS_TYPE_PATTERN,
   MAX_MDNS_TYPES,
   MDNS_TYPE_PATTERN,
 } from "./manifest.js";
@@ -65,9 +66,15 @@ export const CatalogDeviceType = Type.Object({
 });
 export type CatalogDeviceType = Static<typeof CatalogDeviceType>;
 
-/** Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon) */
+/**
+ * Discovery im Auszug: nur mDNS (eine eigene Suche braucht das laufende Addon). `mdns` nur nach dem
+ * Muster bis Core 0.10.4, damit ältere Cores den Index lesen; die übrigen Typen in `extraMdns`
+ */
 export const CatalogDiscovery = Type.Object({
   mdns: Type.Optional(
+    Type.Array(Type.String({ pattern: LEGACY_MDNS_TYPE_PATTERN }), { maxItems: MAX_MDNS_TYPES }),
+  ),
+  extraMdns: Type.Optional(
     Type.Array(Type.String({ pattern: MDNS_TYPE_PATTERN }), { maxItems: MAX_MDNS_TYPES }),
   ),
 });

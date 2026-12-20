@@ -89,7 +89,8 @@ export const DESCRIPTIONS = {
     "views[].requires": "Ohne diese Capabilities in der Anlage bleibt die View ausgeblendet",
     "views[].order": "Reihenfolge von Seiten und Karten",
     discovery: "Geräte finden für „Gefunden im Netzwerk“",
-    "discovery.mdns": "mDNS-Service-Typen; Treffer gehen an `discover.identify`",
+    "discovery.mdns":
+      "mDNS-Service-Typen wie `_shelly._tcp`; Unterstrich erlaubt, Groß- und Kleinschreibung egal. Treffer gehen an `discover.identify`",
     "discovery.scan": "Das Addon sucht selbst (`discover.scan`)",
     settings: "Formular für die Settings des Addons",
     locales: "Sprachen, die ein Sprachpaket (`locale`) unter `i18n/<lang>/` liefert",
@@ -138,7 +139,8 @@ export const DESCRIPTIONS = {
     "addon.device.command": "Befehl ausführen; der Core wartet auf den gemeldeten Zustand",
     "addon.device.test":
       "Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann",
-    "addon.discover.identify": "mDNS-Treffer prüfen (`null`: kein passendes Gerät)",
+    "addon.discover.identify":
+      "mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben",
     "addon.discover.scan": "Selbst im Netz suchen",
     "addon.strategy.evaluate": "Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s",
     "coreEvents.ready": "Addon gestartet, Routen gemeldet",

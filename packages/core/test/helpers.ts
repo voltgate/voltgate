@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { withDefaults, type ConfigFile } from "../src/config.js";
 import { type Core, type CoreOverrides, createCore } from "../src/core.js";
 import type { AppOptions } from "../src/server/app.js";
-import type { MdnsBrowser } from "../src/devices/mdns.js";
+import { matchingServices, type MdnsBrowser } from "../src/devices/mdns.js";
 import type { AssetFn } from "@voltgate/sdk/internal";
 import type { CircuitSettings, MdnsService } from "@voltgate/sdk/schema";
 import { CATALOG_PUB, FakeCatalog } from "./catalog/fixture.js";
@@ -35,7 +35,7 @@ export class FakeMdnsBrowser implements MdnsBrowser {
   services: MdnsService[] = [];
 
   async search(types: string[]): Promise<MdnsService[]> {
-    return this.services.filter((service) => types.includes(service.type));
+    return matchingServices(this.services, types);
   }
 
   close(): void {}

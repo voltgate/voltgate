@@ -53,6 +53,20 @@ describe("catalogExcerpt", () => {
     expect(schemaIssues(CatalogManifest, manifest)).toEqual([]);
   });
 
+  it("legt mDNS-Typen außerhalb des alten Musters unter extraMdns ab", () => {
+    const discovery = { mdns: ["_shelly._tcp", "_go-e_go-eCharger._tcp"] };
+    const { manifest } = catalogExcerpt({ ...MANIFEST, discovery }, FILES);
+    expect(manifest.discovery).toEqual({
+      mdns: ["_shelly._tcp"],
+      extraMdns: ["_go-e_go-eCharger._tcp"],
+    });
+    expect(schemaIssues(CatalogManifest, manifest)).toEqual([]);
+    const onlyNew = { mdns: ["_go-e_go-eCharger._tcp"] };
+    const extra = catalogExcerpt({ ...MANIFEST, discovery: onlyNew }, FILES).manifest;
+    expect(extra.discovery).toEqual({ extraMdns: ["_go-e_go-eCharger._tcp"] });
+    expect(catalogExcerpt(MANIFEST, FILES).manifest.discovery).not.toHaveProperty("extraMdns");
+  });
+
   it("legt neue Berechtigungen unter extraPermissions ab", () => {
     const permissions = { network: ["api.test"], location: "read" as const };
     const { manifest } = catalogExcerpt({ ...MANIFEST, permissions }, FILES);

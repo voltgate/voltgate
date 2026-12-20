@@ -88,6 +88,27 @@ describe("/api/v1/users", () => {
     expect(core.logs.join("\n")).toContain('msg="user changed" user=jonas role=admin by=admin');
   });
 
+  it("Herabstufen beendet die Sitzungen, ein neuer Name nicht", async () => {
+    const admin = await adminCore();
+    const mara = userSession(core, { role: "admin", login: "mara" });
+    const renamed = await as(admin, "PUT", `/api/v1/users/${mara.id}`, { name: "Mara K." });
+    expect(renamed.statusCode).toBe(200);
+    expect((await as(mara.cookie, "GET", "/api/v1/users")).statusCode).toBe(200);
+    const demoted = await as(admin, "PUT", `/api/v1/users/${mara.id}`, { role: "user" });
+    expect(demoted.json()).toMatchObject({ role: "user" });
+    expect((await as(mara.cookie, "GET", "/api/v1/users")).statusCode).toBe(401);
+    expect((await as(admin, "GET", "/api/v1/users")).statusCode).toBe(200);
+  });
+
+  it("wer sich selbst herabstuft, wird abgemeldet", async () => {
+    await adminCore();
+    const mara = userSession(core, { role: "admin", login: "mara" });
+    const demoted = await as(mara.cookie, "PUT", `/api/v1/users/${mara.id}`, { role: "user" });
+    expect(demoted.statusCode).toBe(200);
+    const info = await as(mara.cookie, "GET", "/api/v1/system/info");
+    expect(info.json().session.authenticated).toBe(false);
+  });
+
   it("der letzte Admin bleibt Admin; niemand löscht sich selbst", async () => {
     const admin = await adminCore();
     const demote = await as(admin, "PUT", "/api/v1/users/1", { role: "user" });

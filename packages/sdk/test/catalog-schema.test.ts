@@ -12,6 +12,11 @@ const CatalogIndex080 = JSON.parse(
   readFileSync(new URL("fixtures/catalog-index-0.8.0.schema.json", import.meta.url), "utf8"),
 ) as TSchema;
 
+/** JSON-Schema von `CatalogIndex` aus Core 0.10.4 (eingefroren, → ADR-011) */
+const CatalogIndex0104 = JSON.parse(
+  readFileSync(new URL("fixtures/catalog-index-0.10.4.schema.json", import.meta.url), "utf8"),
+) as TSchema;
+
 const BASE_MANIFEST = {
   ...{ name: "goe.name", description: "goe.description", categories: ["device"] },
   ...{ dependencies: {}, permissions: {}, engines: { voltgate: "^1.0.0-beta" }, locales: [] },
@@ -87,6 +92,23 @@ describe("Katalog-Index", () => {
     const index = indexWith({ ...NEW_MANIFEST, extraPermissions: { location: "read", x: {} } });
     expect(schemaIssues(CatalogIndex080, index)).toEqual([]);
     expect(schemaIssues(CatalogIndex, index)).toEqual([]);
+  });
+
+  it("mDNS-Typen unter extraMdns lesen auch ältere Cores (bis 0.10.4)", () => {
+    const discovery = { mdns: ["_go-e._tcp"], extraMdns: ["_go-e_go-eCharger._tcp"] };
+    const index = indexWith({ ...NEW_MANIFEST, discovery });
+    expect(schemaIssues(CatalogIndex0104, index)).toEqual([]);
+    expect(schemaIssues(CatalogIndex080, index)).toEqual([]);
+    expect(schemaIssues(CatalogIndex, index)).toEqual([]);
+  });
+
+  it("_go-e_go-eCharger._tcp unter mdns wäre für ältere Cores ungültig (deshalb extraMdns)", () => {
+    const index = indexWith({ ...NEW_MANIFEST, discovery: { mdns: ["_go-e_go-eCharger._tcp"] } });
+    expect(schemaIssues(CatalogIndex0104, index).length).toBeGreaterThan(0);
+    expect(schemaIssues(CatalogIndex080, index).length).toBeGreaterThan(0);
+    expect(schemaIssues(CatalogIndex, index).length).toBeGreaterThan(0);
+    const badExtra = indexWith({ ...NEW_MANIFEST, discovery: { extraMdns: ["go-e"] } });
+    expect(schemaIssues(CatalogIndex, badExtra).length).toBeGreaterThan(0);
   });
 
   it("permissions.location wäre für Cores 0.8.0 ungültig (deshalb extraPermissions)", () => {

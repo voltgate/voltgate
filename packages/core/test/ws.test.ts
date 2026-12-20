@@ -1,17 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PLATFORM_API_VERSION } from "@voltgate/sdk/internal";
-import { setupAdmin, startTestCore, type TestCore } from "./helpers.js";
+import { setupAdmin, startTestCore, userSession, type TestCore } from "./helpers.js";
 
 let core: TestCore;
+let address: string | undefined;
 const sockets: WebSocket[] = [];
 afterEach(async () => {
   sockets.forEach((s) => s.terminate());
   await core?.stop();
+  address = undefined;
 });
 
 async function connect(headers: Record<string, string> = {}) {
-  const address = await core.app.listen({ host: "127.0.0.1", port: 0 });
+  address ??= await core.app.listen({ host: "127.0.0.1", port: 0 });
   const socket = new WebSocket(`${address.replace("http", "ws")}/api/v1/ws`, { headers });
   sockets.push(socket);
   const messages: unknown[] = [];
@@ -67,5 +69,53 @@ describe("/api/v1/ws", () => {
       origin: "http://evil.example",
     });
     expect(status).toBe(403);
+  });
+
+  describe("Themen mit eigener Stufe (discovery nur für Admins)", () => {
+    async function connectAs(cookie: string | null) {
+      address ??= await core.app.listen({ host: "127.0.0.1", port: 0 });
+      const headers: Record<string, string> = cookie
+        ? { cookie: `voltgate_session=${cookie}`, origin: address }
+        : {};
+      const connection = await connect(headers);
+      expect(connection.status).toBe(101);
+      await until(() => connection.messages.length >= 1);
+      return connection;
+    }
+
+    function subscribe(socket: WebSocket, topic: string) {
+      socket.send(JSON.stringify({ type: "subscribe", topic }));
+    }
+
+    it("lehnt das Abo eines Users und ohne Anmeldung mit forbidden ab", async () => {
+      core = await startTestCore();
+      await setupAdmin(core);
+      const jonas = userSession(core);
+      for (const cookie of [jonas.cookie, null]) {
+        const { socket, messages } = await connectAs(cookie);
+        subscribe(socket, "discovery");
+        await until(() => messages.length >= 2);
+        expect(messages[1]).toMatchObject({ type: "error", code: "forbidden" });
+        core.ctx.discovery.publish();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(messages).toHaveLength(2);
+        // Übrige Themen bleiben abonnierbar
+        subscribe(socket, "system");
+        await until(() => messages.length >= 3);
+        expect(messages[2]).toMatchObject({ type: "event", topic: "system" });
+      }
+    });
+
+    it("liefert Admins Snapshot und Ereignisse", async () => {
+      core = await startTestCore();
+      const admin = await setupAdmin(core);
+      const { socket, messages } = await connectAs(admin);
+      subscribe(socket, "discovery");
+      await until(() => messages.length >= 2);
+      expect(messages[1]).toMatchObject({ type: "event", topic: "discovery" });
+      core.ctx.discovery.publish();
+      await until(() => messages.length >= 3);
+      expect(messages[2]).toMatchObject({ type: "event", topic: "discovery" });
+    });
   });
 });

@@ -97,12 +97,18 @@ export const WsConsumersEvent = Type.Object({
   payload: ConsumerList,
 });
 
-/** Inbox der Discovery nach jeder Suche und nach „Ignorieren“ */
-export const WsDiscoveryEvent = Type.Object({
-  type: Type.Literal("event"),
-  topic: Type.Literal("discovery"),
-  payload: DiscoveryList,
-});
+/** Inbox der Discovery nach jeder Suche und nach „Ignorieren“; nur für Admins */
+export const WsDiscoveryEvent = Type.Object(
+  {
+    type: Type.Literal("event"),
+    topic: Type.Literal("discovery"),
+    payload: DiscoveryList,
+  },
+  {
+    description:
+      "Nur für Admins: ein Abo mit niedrigerer Stufe beantwortet der Core mit `error` und `code: \"forbidden\"`",
+  },
+);
 
 /** Favoriten eines Benutzers haben sich geändert (ohne Inhalt; die Liste liefert `GET /api/v1/favorites`) */
 export const WsFavoritesEvent = Type.Object({

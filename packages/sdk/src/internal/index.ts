@@ -7,6 +7,7 @@ export * from "./i18n.js";
 export * from "./initials.js";
 export * from "./logfmt.js";
 export * from "./manifest.js";
+export * from "./mdns-types.js";
 export * from "./package-files.js";
 export * from "./permissions.js";
 export * from "./project.js";

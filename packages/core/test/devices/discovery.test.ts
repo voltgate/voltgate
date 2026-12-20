@@ -10,6 +10,7 @@ import {
   HELLO_DIST,
   setupAdmin,
   startTestCore,
+  userSession,
   waitFor,
   type TestCore,
 } from "../helpers.js";
@@ -148,9 +149,29 @@ describe("Discovery", () => {
     const browser = new FileMdnsBrowser(path);
     expect(await browser.search(["_hello._tcp"])).toHaveLength(1);
     expect(await browser.search(["_shelly._tcp"])).toEqual([]);
+    // Ohne Groß- und Kleinschreibung; der Treffer trägt den gesuchten Typ
+    const upper = service("b", "10.0.0.2", "switch", "_go-e_go-eCharger._tcp");
+    writeFileSync(path, JSON.stringify({ services: [upper] }));
+    const [hit] = await browser.search(["_go-e_go-echarger._tcp"]);
+    expect(hit).toMatchObject({ name: "b", type: "_go-e_go-echarger._tcp" });
     writeFileSync(path, JSON.stringify({ services: [{ name: "kaputt" }] }));
     await expect(browser.search(["_hello._tcp"])).rejects.toThrow(/mdns\.json/);
   });
+
+  it("liefert die Liste nur Admins: User 403, ohne Anmeldung 401", async () => {
+    const api = await start(new FakeMdnsBrowser(), mkdtempSync(join(tmpdir(), "voltgate-d-")));
+    expect((await api("GET", "/api/v1/discovery")).statusCode).toBe(200);
+    const jonas = userSession(core!);
+    const asUser = await core!.app.inject({
+      url: "/api/v1/discovery",
+      cookies: { voltgate_session: jonas.cookie },
+    });
+    expect(asUser.statusCode).toBe(403);
+    expect(asUser.json().code).toBe("forbidden");
+    const anonymous = await core!.app.inject({ url: "/api/v1/discovery" });
+    expect(anonymous.statusCode).toBe(401);
+    expect(anonymous.json().code).toBe("unauthorized");
+  }, 20_000);
 
   it("zerlegt Service-Typen für bonjour-service", () => {
     expect(splitType("_shelly._tcp")).toEqual({ type: "shelly", protocol: "tcp" });
@@ -220,6 +241,27 @@ describe("Discovery: Vorschläge", () => {
       }),
     ]);
     expect(list.suggestions[0].texts.de?.name).toBe("Steckdose");
+  }, 20_000);
+
+  it("schlägt ein Addon mit Typ unter extraMdns vor, ohne Groß- und Kleinschreibung", async () => {
+    const browser = new GatedMdnsBrowser();
+    browser.release();
+    browser.services = [service("wallbox", "10.0.0.30", "switch", "_hello_extra._tcp")];
+    const extra = { ...PLUG, id: "extra", discovery: { mdns: ["_Hello_Extra._tcp"] } };
+    const catalog = catalogWith([extra, PLUG]);
+    const api = await start(browser, tmp(), { catalog });
+    await core!.ctx.marketplace.refresh();
+    const offer = core!.ctx.marketplace.discoveryOffers().find((o) => o.addon === "extra");
+    expect(offer?.mdns).toEqual(["_hello_extra._tcp"]);
+    const list = await scan(api);
+    expect(browser.searches.at(-1)).toContain("_hello_extra._tcp");
+    expect(browser.searches.at(-1)).toContain("_plug._tcp");
+    expect(list.suggestions).toEqual([
+      expect.objectContaining({
+        ...{ addon: "extra", action: "install" },
+        service: expect.objectContaining({ type: "_hello_extra._tcp", name: "wallbox" }),
+      }),
+    ]);
   }, 20_000);
 
   it("schlägt ein installiertes, inaktives Addon zum Aktivieren vor und sucht danach selbst", async () => {

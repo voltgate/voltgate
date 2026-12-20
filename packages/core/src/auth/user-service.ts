@@ -50,11 +50,14 @@ export class UserService {
     return { user: this.info(user), password };
   }
 
+  /** Ändert den Benutzer; verliert er die Rolle Admin, enden seine Sitzungen (auch offene Sockets) */
   update(id: number, body: UserUpdateBody, actor: Actor): UserInfo {
     const current = this.require(id);
     if (body.login !== undefined) this.assertLoginFree(body.login, id);
-    if (body.role === "user" && current.role === "admin") this.assertNotLastAdmin();
+    const demoted = body.role === "user" && current.role === "admin";
+    if (demoted) this.assertNotLastAdmin();
     this.deps.users.update(id, body);
+    if (demoted) this.deps.sessions.deleteForUser(id);
     const user = this.require(id);
     this.deps.logger.info("user changed", { user: user.login, role: user.role, by: actor.by });
     return this.info(user);

@@ -3,7 +3,11 @@ import type { CatalogIndex } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import type { InstalledAddon } from "../../src/addons/store.js";
 import type { CatalogRecord } from "../../src/catalog/catalogs-repo.js";
-import { catalogOffers, marketplaceDeviceTypes } from "../../src/catalog/device-types.js";
+import {
+  catalogOffers,
+  discoveryOffers,
+  marketplaceDeviceTypes,
+} from "../../src/catalog/device-types.js";
 import type { LoadedCatalog } from "../../src/catalog/view.js";
 import { CATALOG_PUB, FakeCatalog, OTHER_PUB, manifestOf, type FixtureRelease } from "./fixture.js";
 
@@ -101,5 +105,26 @@ describe("Gerätetypen aus dem Katalog", () => {
     }
     expect(types([{ catalog: OFFICIAL, index: old }])).toEqual([]);
     expect(catalogOffers([{ catalog: OFFICIAL, index: old }], [], API)).toHaveLength(1);
+  });
+});
+
+describe("Angebote für die Discovery", () => {
+  it("führt mdns und extraMdns zusammen, kleingeschrieben", () => {
+    const discovery = { mdns: ["_go-e._tcp", "_go-e_go-eCharger._tcp"] };
+    const offers = catalogOffers([loaded([{ ...GOE, discovery }, SHELLY])], [], API);
+    expect(offers[0]?.release.manifest.discovery).toEqual({
+      mdns: ["_go-e._tcp"],
+      extraMdns: ["_go-e_go-eCharger._tcp"],
+    });
+    expect(discoveryOffers(offers)).toEqual([
+      expect.objectContaining({ addon: "goe", mdns: ["_go-e._tcp", "_go-e_go-echarger._tcp"] }),
+    ]);
+  });
+
+  it("liest einen Index mit nur extraMdns", () => {
+    const offers = catalogOffers([loaded([GOE])], [], API);
+    const release = offers[0].release;
+    release.manifest.discovery = { extraMdns: ["_Go-E_X._tcp"] };
+    expect(discoveryOffers(offers).map((offer) => offer.mdns)).toEqual([["_go-e_x._tcp"]]);
   });
 });

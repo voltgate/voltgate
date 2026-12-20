@@ -11,6 +11,7 @@ import {
 } from "../schema/catalog.js";
 import type { AddonManifest, DeviceTypeDef } from "../schema/manifest.js";
 import { flattenMessages, type Messages } from "./i18n.js";
+import { splitMdnsTypes } from "./mdns-types.js";
 import { REQUIRED_LOCALES } from "./package-files.js";
 import { splitPermissions } from "./permissions.js";
 
@@ -57,13 +58,23 @@ function manifestFields(manifest: AddonManifest): CatalogBase {
   };
 }
 
-/** `devices` und `discovery.mdns`, jeweils nur, wenn vorhanden */
+/** `devices` und `discovery.mdns`/`extraMdns`, jeweils nur, wenn vorhanden */
 function deviceFields(manifest: AddonManifest): Pick<CatalogManifest, "devices" | "discovery"> {
   const devices = (manifest.devices ?? []).map(deviceExcerpt);
-  const mdns = manifest.discovery?.mdns ?? [];
+  const discovery = discoveryExcerpt(manifest.discovery?.mdns ?? []);
   return {
     ...(devices.length > 0 ? { devices } : {}),
-    ...(mdns.length > 0 ? { discovery: { mdns } } : {}),
+    ...(discovery ? { discovery } : {}),
+  };
+}
+
+/** Typen der alten Form unter `mdns`, die übrigen unter `extraMdns`; leere Listen fallen weg */
+function discoveryExcerpt(types: string[]): CatalogManifest["discovery"] {
+  const { mdns, extraMdns } = splitMdnsTypes(types);
+  if (mdns.length === 0 && extraMdns.length === 0) return undefined;
+  return {
+    ...(mdns.length > 0 ? { mdns } : {}),
+    ...(extraMdns.length > 0 ? { extraMdns } : {}),
   };
 }
 
