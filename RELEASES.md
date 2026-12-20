@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Die Übersicht zeigt Karten von Addons wie PV-Prognose oder Strompreis jetzt sofort. Bisher erschienen sie manchmal erst nach einigen Sekunden, weil der Browser jede Live-Verbindung einzeln aufbaute
+
 ## 0.12.0 (20.12.2026)
 
 - Verlauf: Rechts neben dem Datum schaltest du zwischen „Haus“ und „Geräte“ um. „Haus“ zeigt im Diagramm PV, Verbrauch und Batterie % und darunter den Verbrauch nach Raum, „Geräte“ zeigt eine Linie je Gerät und den Verbrauch nach Gerät
