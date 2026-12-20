@@ -1,4 +1,4 @@
-# Lint, Tests und E2E bei Push und Pull Request (aktiv, sobald das Repo auf GitHub liegt: Plan 3)
+# Lint, Tests und E2E bei Push und Pull Request
 name: ci
 
 on:

@@ -16,7 +16,7 @@ ADRs werden nur nach Rückfrage geändert oder ergänzt. Umsetzungsnotizen (nur 
 
 ## ADR-001: Rolle und Scope
 
-**Status:** Akzeptiert (Plan E1, E2, ergänzt am 2026-12-18)
+**Status:** Akzeptiert (Plan E1, E2, ergänzt am 2026-12-18 und 2026-12-20)
 **Datum:** 2026-12-13
 
 **Kontext:**
@@ -28,7 +28,7 @@ voltgate steuert auf einem Raspberry Pi 5 in einem Haushalt PV-Anlage, Hausbatte
 - Ein Haushalt, mehrere Benutzer mit den Rollen Admin und User; Anonym = Lesen ohne Anmeldung (→ ADR-020). Keine Mandanten, kein Cloud-Dienst des Projekts (2026-12-18).
 - `CLAUDE.md`, ADRs und Doku stehen für sich: Sie verweisen nur auf Dateien in den drei Repos und setzen kein Wissen über andere Projekte voraus.
 
-Nicht im Scope dieses Plans: Theming-Editor, weitere Views, Docker-Image und der öffentliche Start (GitHub, CI, npm) – das folgt in Plan 3.
+Die drei Repos, ihre CI und die Releases liegen öffentlich auf GitHub (`github.com/voltgate`). Noch nicht umgesetzt sind Theming-Editor, weitere Views, Docker-Image, die Pakete auf npm und die Plattform-API `1.0.0` – das folgt in Plan 3.
 
 **Konsequenzen:**
 
@@ -179,7 +179,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 **Konsequenzen:**
 
 - Die Public Keys stehen an einer Stelle im Core (`OFFICIAL_CATALOG_KEY`, `OFFICIAL_RELEASE_KEY` in `project.ts`).
-- Signiert wird in der Katalog-CI über eine GitHub-Environment mit manueller Freigabe (aktiv ab Plan 3). Der private Schlüssel liegt nie in einem Repo; committet sind nur Test-Schlüssel unter `*/fixtures/`.
+- Signiert wird in der Katalog-CI über die GitHub-Environment `signing` mit manueller Freigabe. Der private Schlüssel liegt nie in einem Repo; committet sind nur Test-Schlüssel unter `*/fixtures/`.
 
 ---
 

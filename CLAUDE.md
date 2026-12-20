@@ -83,7 +83,7 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 
 ## Sicherheitsprüfung
 
-Nötig bei Änderungen an Auth, Scopes, Origin-Prüfung, Uploads und ZIPs, Signaturen, Marketplace-Installation, Updater, `packaging/` oder Secrets. Immer gegen den **Working Tree**, nicht per `/security-review` (das Repo hat kein Remote; der Skill sieht uncommittete und neue Dateien nicht).
+Nötig bei Änderungen an Auth, Scopes, Origin-Prüfung, Uploads und ZIPs, Signaturen, Marketplace-Installation, Updater, `packaging/` oder Secrets. Immer gegen den **Working Tree**, nicht per `/security-review` (der Skill prüft nur Commits gegen den Remote-Branch und sieht uncommittete und neue Dateien nicht).
 
 1. **Umfang:** `git diff`, `git diff --cached` und `git ls-files --others --exclude-standard`; jede geänderte und neue Datei vollständig lesen, dazu den nötigen Kontext (Plugins `auth`/`origin`, aufgerufene Dienste).
 2. **Prüfpunkte:** Scope jeder neuen Route und Addon-Route; Origin-Prüfung bei schreibenden Anfragen; Pfade aus Anfragen, Manifesten und ZIPs (Zip-Slip, Symlinks, Größen- und Dateigrenzen); Signatur und sha256 von Katalog und Release nie umgehen oder abschwächen (→ ADR-008, ADR-025); der Updater läuft als root und folgt keinem Pfad in Verzeichnissen des Dienst-Users; Berechtigungen der Addons (`permissions.history`, `permissions.upload`) mit Bestätigung; Secrets und Tokens in Log, Fehlern, Export, Backup und Antworten an Views (→ ADR-022); XSS in Views (kein `unsafeHTML` mit Fremdinhalt, auch nicht mit Texten aus Katalogen); Sicherheitsverhalten der Regelung (→ ADR-015).
