@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.12.1 (20.12.2026)
+
 - Die Übersicht zeigt Karten von Addons wie PV-Prognose oder Strompreis jetzt sofort. Bisher erschienen sie manchmal erst nach einigen Sekunden, weil der Browser jede Live-Verbindung einzeln aufbaute
 
 ## 0.12.0 (20.12.2026)
