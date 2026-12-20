@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { createAddons } from "./addons/create.js";
 import { installBundled } from "./addons/bundled.js";
 import { AuthService } from "./auth/service.js";
+import { FavoriteService } from "./auth/favorite-service.js";
+import { BackupService } from "./backup/service.js";
+import { ViewService } from "./addons/views.js";
 import { createClock, effectiveStartTime, effectiveTimeScale } from "./clock.js";
 import { appDir, type CoreConfig } from "./config.js";
 import type { CoreContext } from "./context.js";
@@ -79,14 +82,9 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const platform = createPlatform(config, overrides, clock, logger);
   const { services, marketplace } = createServicesAndMarketplace(base, mdns, overrides.fetch);
   const geocode = createGeocode(config, clock, logger, overrides.fetch);
-  return {
-    ...base,
-    platform,
-    marketplace,
-    geocode,
-    ...services,
-    eventSources: createEvents({ ...base, ...services, platform, marketplace, geocode }),
-  };
+  const front = createFrontServices(base, services);
+  const all = { ...base, ...services, ...front, platform, marketplace, geocode };
+  return { ...all, eventSources: createEvents(all) };
 }
 
 /** Dienste und Marketplace; die Discovery entsteht vorher und liest die Angebote erst beim Aufruf */
@@ -221,6 +219,36 @@ function createServices(base: ServiceBase) {
   const discovery = createDiscovery({ ...base, addons, devices, events });
   const services = { auth, events, i18n, addons, devices, site, control, strategies, system };
   return { ...services, house, assets, history, discovery, bus };
+}
+
+/** Dienste, die nur Routen nutzen: Favoriten, Backup, Views */
+function createFrontServices(
+  base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger">,
+  deps: Pick<CoreContext, "auth" | "events" | "assets" | "history" | "addons" | "site" | "devices">,
+) {
+  const { auth, events, assets, addons, site, devices } = deps;
+  const favorites = new FavoriteService({
+    ...{ favorites: auth.favorites, users: auth.users },
+    assets: assets.repo,
+    events,
+  });
+  const views = new ViewService({
+    addons: () => addons.store.list(),
+    siteNodes: () => site.get().nodes,
+    devices: () => devices.list(),
+  });
+  return { favorites, backup: createBackup(base, deps), views };
+}
+
+function createBackup(
+  base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger">,
+  deps: Pick<CoreContext, "auth" | "history">,
+): BackupService {
+  const { db, historyDb, clock, logger } = base;
+  return new BackupService({
+    ...{ db, historyDb, dataDir: base.config.dataDir, sessions: deps.auth.sessions },
+    ...{ history: deps.history, clock, logger },
+  });
 }
 
 /** Haus, Geräte und der daraus abgeleitete Baum; jede Änderung leitet ihn neu ab */

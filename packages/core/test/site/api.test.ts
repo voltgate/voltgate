@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { importMap, injectImportMap } from "../../src/addons/import-map.js";
-import { siteCapabilities } from "../../src/server/routes/views.js";
+import { siteCapabilities } from "../../src/addons/views.js";
 import { VERSION } from "../../src/version.js";
 import {
   BUNDLED_DIR,

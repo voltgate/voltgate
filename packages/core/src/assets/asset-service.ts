@@ -12,7 +12,14 @@ import {
   storedSwitchable,
   type AssetFn,
 } from "@voltgate/sdk/internal";
-import type { Asset, AssetBody, AssetsCreateBody, AssetUpdateBody } from "@voltgate/sdk/schema";
+import type {
+  Asset,
+  AssetBody,
+  AssetsCreateBody,
+  AssetUpdateBody,
+  DeviceInfo,
+  DeviceUpdateBody,
+} from "@voltgate/sdk/schema";
 import { transaction, type Database } from "../db/database.js";
 import type { DeviceManager, PreparedDevice } from "../devices/device-registry.js";
 import { DeviceError } from "../devices/errors.js";
@@ -127,6 +134,17 @@ export class AssetService {
       this.opts.logger.warn("switching revoked", { asset: id, reason: "capability-lost" });
     }
     return loss.revoke;
+  }
+
+  /**
+   * Ändert eine Verbindung: erst alles prüfen (422), dann die Funktionen der Geräte (409), dann bei
+   * verlorenem Schalten die Erlaubnis entziehen, zuletzt speichern; scheitert das Speichern, bleibt
+   * der sichere Zustand
+   */
+  async updateDevice(device: string, body: DeviceUpdateBody): Promise<DeviceInfo> {
+    const prepared = this.opts.devices.prepareUpdate(device, body);
+    if (body.provides) this.applyProvides(device, prepared.before, prepared.after);
+    return this.opts.devices.commitUpdate(prepared);
   }
 
   /** Entfernt das Gerät; mit dem letzten Gerät auch die Verbindung */

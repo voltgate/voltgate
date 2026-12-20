@@ -261,12 +261,18 @@ describe("API-Tokens", () => {
       createdBy: { id: 1, name: "Admin" },
     });
     expect(JSON.stringify(list.json())).not.toContain(token);
-    const del = await core.app.inject({
-      method: "DELETE",
-      url: `/api/v1/auth/tokens/${entry.id}`,
-      headers: { authorization: `Bearer ${await createToken(cookie, "admin")}` },
-    });
-    expect(del.statusCode).toBe(200);
+    const adminBearer = { authorization: `Bearer ${await createToken(cookie, "admin")}` };
+    const revoke = () =>
+      core!.app.inject({
+        method: "DELETE",
+        url: `/api/v1/auth/tokens/${entry.id}`,
+        headers: adminBearer,
+      });
+    expect((await revoke()).statusCode).toBe(200);
+    expect(core.logs.join("\n")).toMatch(/api token revoked.*id=1 by=token:2/);
+    const again = await revoke();
+    expect(again.statusCode).toBe(404);
+    expect(again.json().code).toBe("not-found");
     expect(
       (await core.app.inject({ url: "/api/v1/system/info", headers: bearer })).json().session
         .authenticated,

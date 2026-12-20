@@ -81,10 +81,7 @@ function writeRoutes(app: App, ctx: CoreContext): void {
   deleteRoute(app, ctx);
 }
 
-/**
- * Erst alles prüfen (422), dann die Funktionen der Geräte (409), dann bei verlorenem Schalten die
- * Erlaubnis entziehen, zuletzt speichern; scheitert das Speichern, bleibt der sichere Zustand
- */
+/** Ablauf und Prüfungen in `AssetService.updateDevice` (Geräte verlieren ggf. die Erlaubnis) */
 function updateRoute(app: App, ctx: CoreContext): void {
   const updateSchema = {
     ...params,
@@ -92,12 +89,9 @@ function updateRoute(app: App, ctx: CoreContext): void {
     body: DeviceUpdateBody,
     response: { 200: DeviceInfo, ...errors },
   };
-  app.put("/api/v1/devices/:id", { config: ADMIN, schema: updateSchema }, async (request) => {
-    const prepared = ctx.devices.prepareUpdate(request.params.id, request.body);
-    if (request.body.provides)
-      ctx.assets.applyProvides(request.params.id, prepared.before, prepared.after);
-    return ctx.devices.commitUpdate(prepared);
-  });
+  app.put("/api/v1/devices/:id", { config: ADMIN, schema: updateSchema }, async (request) =>
+    ctx.assets.updateDevice(request.params.id, request.body),
+  );
 }
 
 function deleteRoute(app: App, ctx: CoreContext): void {

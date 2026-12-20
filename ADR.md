@@ -766,11 +766,13 @@ Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und di
   - **Repositories** (`*-repo.ts`, auch die bestehenden `*Store`-Klassen über SQLite): ausschließlich SQL über `node:sqlite` und die Umwandlung zwischen Zeile und Objekt, ohne Fachlogik (→ ADR-019).
 - Ausnahme: Migrationen mit `up(db)` dürfen SQL und Umwandlung in einer Datei mischen (→ ADR-019).
 
+**Umsetzungsnotiz (2026-12-20):** Eine Route darf ein Repository direkt aufrufen, wenn sie nur liest oder ohne Regel speichert (z. B. `ctx.auth.sessions.list`, `ctx.auth.tokens.list`/`create`, `ctx.settings` für die Reihenfolge des Dashboards); ein Dienst, der nur durchreicht, entfällt. Ebenso darf eine Route Änderungen mit dem Urheber aus der Anfrage loggen (`by`, → ADR-020, ADR-022). Sobald eine Regel dazukommt, gehört der Aufruf in einen Dienst.
+
 **Konsequenzen:**
 
 - Fachregeln lassen sich als Unit-Test des Dienstes mit einem Repository auf einer Test-Datenbank prüfen; Routen-Tests über `startTestCore` + `inject` prüfen nur noch Schema, Stufe und Statuscodes (→ ADR-028).
 - Secrets bleiben im Core; Views bekommen Settings ohne Secrets (→ ADR-020).
-- Eine neue Abweichung von der Schichtentrennung ist ein Fehler. Bestehende Abweichungen (Stand 0.11.0) werden schrittweise behoben: Fachlogik in den Routen `favorites.ts`, `devices.ts` (Ablauf beim Ändern einer Verbindung), `sessions.ts` und `backup.ts` (Datenbank direkt an `exportConfig`); SQL außerhalb eines Repositorys in `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts`.
+- Eine neue Abweichung von der Schichtentrennung ist ein Fehler. Bestehende Abweichungen (Stand 0.11.0) werden schrittweise behoben: SQL außerhalb eines Repositorys in `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts`. Die Fachlogik der Routen `favorites.ts`, `devices.ts`, `sessions.ts`, `auth.ts` (Token widerrufen), `backup.ts` und `views.ts` liegt seit dem 2026-12-20 in Diensten (`FavoriteService`, `AssetService.updateDevice`, `AuthService`, `BackupService`, `ViewService`).
 
 ---
 

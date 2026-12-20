@@ -229,11 +229,10 @@ export class DeviceManager {
     for (const listener of this.createdListeners) listener(prepared.record.id);
   }
 
-  async update(id: string, body: DeviceUpdateBody): Promise<DeviceInfo> {
-    return this.commitUpdate(this.prepareUpdate(id, body));
-  }
-
-  /** Config, erkannte Capabilities und Modell prüfen; speichert nichts */
+  /**
+   * Config, erkannte Capabilities und Modell prüfen; speichert nichts. Geändert wird über
+   * `AssetService.updateDevice`, das dazwischen die Geräte der Verbindung anpasst.
+   */
   prepareUpdate(id: string, body: DeviceUpdateBody): PreparedUpdate {
     const previous = this.opts.store.get(id);
     const { schema, def } = this.resolve(previous);

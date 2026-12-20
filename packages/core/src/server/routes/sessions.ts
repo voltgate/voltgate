@@ -36,11 +36,9 @@ function deleteOneRoute(app: App, ctx: CoreContext): void {
   };
   app.delete("/api/v1/auth/sessions/:id", { config: READ, schema }, async (request, reply) => {
     const { user, hash } = sessionOf(request);
-    const ended = ctx.auth.sessions.deleteById(user.id, request.params.id);
-    if (!ended) throw new HttpError(404, "session-not-found", "Session not found");
+    const own = ctx.auth.endSession(user, hash, request.params.id);
     // Die eigene Sitzung abmelden heißt abmelden: Cookie löschen
-    if (ended === hash) reply.clearCookie(SESSION_COOKIE, { path: "/" });
-    ctx.logger.info("sessions ended", { user: user.login, count: 1, own: ended === hash });
+    if (own) reply.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true as const };
   });
 }
@@ -52,8 +50,7 @@ function deleteOthersRoute(app: App, ctx: CoreContext): void {
   };
   app.delete("/api/v1/auth/sessions", { config: READ, schema }, async (request) => {
     const { user, hash } = sessionOf(request);
-    const count = ctx.auth.sessions.deleteForUser(user.id, hash);
-    ctx.logger.info("sessions ended", { user: user.login, count, own: false });
+    ctx.auth.endOtherSessions(user, hash);
     return { ok: true as const };
   });
 }

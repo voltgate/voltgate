@@ -1,5 +1,4 @@
 // /api/v1/auth: Setup, Login, Logout, Passwort, API-Tokens und eigene Sitzungen
-import { HttpError } from "@voltgate/sdk/internal";
 import {
   ErrorResponse,
   LoginBody,
@@ -116,10 +115,7 @@ function createTokenRoute(app: App, ctx: CoreContext): void {
 function revokeTokenRoute(app: App, ctx: CoreContext): void {
   const schema = { tags: TAGS, params: TokenParams, response: { 200: OkResponse, ...errors } };
   app.delete("/api/v1/auth/tokens/:id", { config: ADMIN, schema }, async (request) => {
-    if (!ctx.auth.tokens.revoke(request.params.id)) {
-      throw new HttpError(404, "not-found", "Token not found");
-    }
-    ctx.logger.info("api token revoked", { id: request.params.id, by: request.auth.actor?.by });
+    ctx.auth.revokeToken(request.params.id, request.auth.actor?.by);
     return { ok: true as const };
   });
 }

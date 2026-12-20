@@ -1,9 +1,54 @@
-// Views der aktiven Addons für die Shell: Modul-URL, Reihenfolge, Settings ohne Secrets
+// Views der aktiven Addons für die Shell: Modul-URL, Reihenfolge, Settings ohne Secrets und die
+// Capabilities der Anlage (für `requires`)
 import { resolveSettings } from "@voltgate/sdk/internal";
-import type { SettingValue, ViewInfo } from "@voltgate/sdk/schema";
+import {
+  SITE_WIDE_CAPABILITIES,
+  type DeviceInfo,
+  type SettingValue,
+  type SiteNode,
+  type ViewInfo,
+  type ViewList,
+} from "@voltgate/sdk/schema";
 import { addonBase } from "./import-map.js";
 import { schemaOf } from "./settings.js";
 import type { InstalledAddon } from "./store.js";
+
+export interface ViewServiceDeps {
+  addons: () => readonly InstalledAddon[];
+  siteNodes: () => readonly Pick<SiteNode, "device">[];
+  devices: () => readonly Pick<DeviceInfo, "id" | "enabled" | "provides">[];
+}
+
+export class ViewService {
+  constructor(private readonly deps: ViewServiceDeps) {}
+
+  /** Aktive Views, ihre Settings je Addon und die Capabilities der Anlage */
+  list(): ViewList {
+    const addons = this.deps.addons();
+    const views = activeViews(addons);
+    const withViews = new Set(views.map((view) => view.addon));
+    const settings = Object.fromEntries(
+      addons
+        .filter((a) => withViews.has(a.manifest.id))
+        .map((a) => [a.manifest.id, viewSettings(a)]),
+    );
+    const capabilities = siteCapabilities(this.deps.siteNodes(), this.deps.devices());
+    return { views, settings, capabilities };
+  }
+}
+
+/** Capabilities aller Geräte, die ein Knoten der Anlage bedient, dazu anlagenweite aktiver Geräte */
+export function siteCapabilities(
+  nodes: readonly Pick<SiteNode, "device">[],
+  devices: readonly Pick<DeviceInfo, "id" | "enabled" | "provides">[],
+): string[] {
+  const used = new Set(nodes.flatMap((node) => (node.device ? [node.device] : [])));
+  const provides = devices.filter((device) => used.has(device.id)).flatMap((d) => d.provides);
+  const siteWide = devices
+    .filter((device) => device.enabled)
+    .flatMap((d) => d.provides.filter((id) => SITE_WIDE_CAPABILITIES.includes(id)));
+  return [...new Set([...provides, ...siteWide])].sort();
+}
 
 /** Ohne `order` stehen Views hinten */
 const DEFAULT_ORDER = 500;

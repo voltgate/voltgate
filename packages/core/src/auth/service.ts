@@ -137,6 +137,28 @@ export class AuthService {
     return this.sessions.create(user.id, meta);
   }
 
+  /** Beendet eine eigene Sitzung über ihre Kurzkennung; `true`, wenn es die laufende war */
+  endSession(user: Pick<SessionUser, "id" | "login">, current: string, shortId: string): boolean {
+    const ended = this.sessions.deleteById(user.id, shortId);
+    if (!ended) throw new HttpError(404, "session-not-found", "Session not found");
+    const own = ended === current;
+    this.logger.info("sessions ended", { user: user.login, count: 1, own });
+    return own;
+  }
+
+  /** Beendet alle eigenen Sitzungen außer der laufenden; liefert ihre Zahl */
+  endOtherSessions(user: Pick<SessionUser, "id" | "login">, current: string): number {
+    const count = this.sessions.deleteForUser(user.id, current);
+    this.logger.info("sessions ended", { user: user.login, count, own: false });
+    return count;
+  }
+
+  /** Widerruft ein API-Token; `by` ist der Urheber fürs Log */
+  revokeToken(id: number, by: string | undefined): void {
+    if (!this.tokens.revoke(id)) throw new HttpError(404, "not-found", "Token not found");
+    this.logger.info("api token revoked", { id, by });
+  }
+
   /** Stufe, Benutzer und Freigaben einer Anfrage; die Rolle wird je Anfrage gelesen */
   resolve(credentials: Credentials): RequestAuth {
     if (credentials.bearer !== undefined) return this.resolveToken(credentials.bearer);
