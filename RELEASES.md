@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.11.0 (20.12.2026)
+
 - Die Liste der im Netzwerk gefundenen Geräte sehen nur noch Admins. Verliert ein Admin seine Rolle, wird er abgemeldet
 - Geräte, die sich mit ungewöhnlichen Netzwerknamen melden (z. B. go-e-Wallboxen), können jetzt unter „Gefunden im Netzwerk“ erscheinen, auch mit dem Vorschlag, das passende Addon zu installieren
 
