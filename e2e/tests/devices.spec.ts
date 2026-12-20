@@ -389,6 +389,33 @@ test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ pag
   });
 });
 
+test("Nicht eingeordnet: aktives Addon ohne Gerät führt zu „Gerät hinzufügen“", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  await api.put("/api/v1/addons/simulator/enabled", { enabled: true });
+  await page.goto(`${core.url}/#/devices`);
+  const idle = page.locator("[data-addon=simulator]");
+  await expect(idle).toContainText("Simulator");
+  await expect(idle.getByTestId("idle-addon")).toHaveText("Addon aktiv, noch kein Gerät angelegt");
+  await idle.getByRole("link", { name: "Gerät anlegen" }).click();
+
+  // Mehrere Gerätetypen: der Dialog öffnet mit aufgeklapptem Hersteller
+  await expect(page).toHaveURL(/#\/devices\/new\/simulator$/);
+  const dialog = addDialog(page);
+  await expect(dialog.locator("[data-maker=simulator]")).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.locator("[data-type=sim-switch]")).toBeVisible();
+
+  // Mit der ersten Verbindung verschwindet der Hinweis (angelegt über die API, daher neu laden)
+  await createDevice(page, core, "sim-switch", "Steckdose");
+  await page.goto(`${core.url}/#/devices`);
+  await page.reload();
+  await expect(page.locator("[data-device]").first()).toBeVisible();
+  await expect(page.locator("[data-addon=simulator]")).toHaveCount(0);
+});
+
 test("Unvollständig eingeordnet: Speichersystem nur mit Speicher", async ({ page, core }) => {
   await login(page, core, "/login");
   const api = voltgateApi(page, core.url);

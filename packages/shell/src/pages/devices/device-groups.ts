@@ -3,7 +3,8 @@
 // Eine Zeile öffnet das Gerät; der Modus-Schalter setzt den Modus, ohne die Zeile zu öffnen.
 // „Nicht eingeordnet“ zeigt Verbindungen ohne Gerät („· Verbindung“) und unvollständig eingeordnete
 // („· noch frei: <Funktion>“ bzw. „· noch nicht alle Messwerte genutzt“) und meldet `voltgate-assign`
-// bzw. (nur ohne Gerät) `voltgate-remove-connection` mit `{device}`.
+// bzw. (nur ohne Gerät) `voltgate-remove-connection` mit `{device}`; dazu aktive Addons ohne Gerät
+// mit „Gerät anlegen“ (`#/devices/new/<addon>`).
 import { assetIcon } from "@voltgate/sdk/internal";
 import type { SwitchSession } from "@voltgate/sdk/view";
 import type {
@@ -22,10 +23,11 @@ import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
 import { navigate } from "../../router.js";
-import { devicePath } from "../../routes.js";
+import { devicePath, newDevicePath } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel } from "../house/house-model.js";
+import type { Maker } from "./add-model.js";
 import { modeOptions } from "./consumer-model.js";
 import { FavoritesController } from "./favorites.js";
 import {
@@ -190,7 +192,8 @@ export class DeviceGroups extends LitElement {
         <td colspan=${this.columns}>${groupTitle(group)}</td>
       </tr>
       ${group.assets.map((asset) => this.renderRow(asset))}
-      ${group.devices.map((pending) => this.renderConnectionRow(pending))}`;
+      ${group.devices.map((pending) => this.renderConnectionRow(pending))}
+      ${group.addons.map((maker) => this.renderIdleRow(maker))}`;
   }
 
   private renderRow(asset: Asset) {
@@ -309,6 +312,23 @@ export class DeviceGroups extends LitElement {
       }`;
   }
 
+  private renderIdleRow(maker: Maker) {
+    return html`<tr data-addon=${maker.addon}>
+      <td colspan=${this.columns}>${this.renderIdle(maker)}</td>
+    </tr>`;
+  }
+
+  /** Aktives Addon ohne Gerät: Name, Hinweis und „Gerät anlegen“ (nur der Admin sieht die Zeile) */
+  private renderIdle(maker: Maker) {
+    return html`<div class="conn" data-addon=${this.wide ? nothing : maker.addon}>
+      <b>${maker.name}</b>
+      <span class="muted grow" data-testid="idle-addon">${t("shell.devices.group.idleAddon")}</span>
+      <voltgate-button size="sm" variant="primary" href="#${newDevicePath(maker.addon)}"
+        >${t("shell.devices.createDevice")}</voltgate-button
+      >
+    </div>`;
+  }
+
   /** Telefon: je Gruppe eine Karte mit Gerätezeilen */
   private renderCard(group: DeviceGroup) {
     return html`<voltgate-card heading=${groupName(group)} data-group=${group.key}>
@@ -320,6 +340,7 @@ export class DeviceGroups extends LitElement {
       <div class="rows">
         ${group.assets.map((asset) => this.renderDeviceRow(asset))}
         ${group.devices.map((pending) => this.renderConnection(pending))}
+        ${group.addons.map((maker) => this.renderIdle(maker))}
       </div>
     </voltgate-card>`;
   }

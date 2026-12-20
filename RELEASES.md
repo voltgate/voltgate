@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- Geräte: Unter „Nicht eingeordnet“ siehst du jetzt aktive Addons, für die noch kein Gerät angelegt ist, z. B. „Wetter (Open-Meteo)“. „Gerät anlegen“ öffnet „Gerät hinzufügen“ gleich mit dem passenden Gerätetyp. Bisher blieb so ein Addon ohne Hinweis wirkungslos
+- Seitenleiste: Der Knopf zum Einklappen steht jetzt oben rechts neben „voltgate“. Eingeklappt klappst du die Leiste mit einem Klick auf das Logo wieder aus
+- Seitenleiste: Hell und Dunkel schaltest du unten neben deinem Namen mit einem Symbol um. Abmelden findest du unter „Mein Konto“. Ohne Anmeldung führt ein Klick auf „Nicht angemeldet“ zur Anmeldung
+- Seitenleiste: Statt der Uhrzeit zeigt der Hausname ein Auge, solange der Schattenbetrieb läuft. voltgate entscheidet dann nur und schaltet nichts
+- Aus „Probelauf“ wird überall „Schattenbetrieb“: Unter Einstellungen → Regelung heißt der Schalter „Schattenbetrieb (nur lesend)“, und die Übersicht zeigt im Energiefluss die Pille „Schattenbetrieb“
+- Die Unterzeile der Übersicht zeigt im Schattenbetrieb nur noch „Schattenbetrieb seit N Tagen“. Die Checkliste für den Umstieg von evcc findest du jetzt im Addon „evcc-Import“
+
 ## 0.12.2 (20.12.2026)
 
 - Eingaben in Dialogen wie „Regelung bearbeiten“ bleiben jetzt erhalten, während Live-Werte eintreffen. Seit 0.12.1 konnten sie beim nächsten Regelzyklus verloren gehen, sodass etwa eine neu eingetragene Nennleistung nicht gespeichert wurde

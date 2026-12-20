@@ -151,7 +151,7 @@ describe("Backup der Konfiguration", () => {
       model: "Simulator",
     });
     expect(backup.devices.find((device) => device.id === "pv")).not.toHaveProperty("provides");
-    // Ende des Probelaufs liegt über das Präfix `control.` im Export
+    // Ende des Schattenbetriebs liegt über das Präfix `control.` im Export
     expect(backup.settings["control.shadowEnded"]).toEqual(expect.any(Number));
 
     // Leere Datenbank, gleicher secret.key

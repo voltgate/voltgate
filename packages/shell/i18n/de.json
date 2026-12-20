@@ -234,7 +234,8 @@
       "services": "Dienste",
       "connection": "Verbindung",
       "missing": "noch frei: {fn}",
-      "unused": "noch nicht alle Messwerte genutzt"
+      "unused": "noch nicht alle Messwerte genutzt",
+      "idleAddon": "Addon aktiv, noch kein Gerät angelegt"
     },
     "fn": {
       "grid": "Netzanschluss",
@@ -250,6 +251,7 @@
     "normal": "Normal",
     "assign": "Einordnen",
     "removeConnection": "Entfernen",
+    "createDevice": "Gerät anlegen",
     "removeConnectionTitle": "Verbindung {name} entfernen?",
     "removeConnectionIntro": "Die Verbindung und ihre Konfiguration werden entfernt.",
     "status": {
@@ -469,9 +471,9 @@
     "showAll": "Alle anzeigen",
     "shadowSince": "Schattenbetrieb seit {date}.",
     "shadowEnded": "Schattenbetrieb beendet am {date}.",
-    "endDryRunTitle": "Probelauf beenden?",
+    "endDryRunTitle": "Schattenbetrieb beenden?",
     "endDryRunBody": "Ab jetzt schaltet voltgate deine Geräte nach Regelung und Strategien.",
-    "endDryRun": "Probelauf beenden",
+    "endDryRun": "Schattenbetrieb beenden",
     "facts": {
       "cycle": "Zyklus",
       "cycleValue": "{seconds} s",
@@ -592,6 +594,7 @@
   },
   "house": {
     "chip": "Haus",
+    "shadow": "Schattenbetrieb: voltgate entscheidet nur und schaltet nichts",
     "title": "Haus",
     "subtitle": "Standort, Etagen, Räume und Elektrik an einer Stelle",
     "tabs": {

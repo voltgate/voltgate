@@ -1,4 +1,4 @@
-// Stile der Seitenleiste nach Entwurf A („.a-side“, „.a-nav“, „.a-theme“, „.a-tip“); Abstände der Shell über Tokens
+// Stile der Seitenleiste nach Entwurf A („.a-side“, „.a-nav“, „.a-tip“); Abstände der Shell über Tokens
 import { css } from "lit";
 
 export const sidebarStyles = css`
@@ -33,13 +33,23 @@ export const sidebarStyles = css`
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 4px 8px 14px;
+    /* rechts ohne Abstand: Einklappen schließt bündig mit der Haus-Box ab */
+    padding: 4px 0 14px 8px;
     font-size: var(--voltgate-font-size-logo);
     font-weight: var(--voltgate-font-weight-heavy);
     letter-spacing: -0.3px;
   }
+  .app-name {
+    flex: 1;
+    min-width: 0;
+  }
   :host([collapsed]) .logo {
     padding: 4px 0 16px;
+  }
+  .logo-button {
+    border: none;
+    background: none;
+    color: inherit;
   }
   .mark {
     display: inline-flex;
@@ -55,8 +65,10 @@ export const sidebarStyles = css`
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 40px;
+    box-sizing: border-box;
     margin-bottom: 14px;
-    padding: 7px 10px;
+    padding: 9px 10px;
     border: 1px solid var(--voltgate-color-border);
     border-radius: var(--voltgate-radius-control);
     font-size: var(--voltgate-font-size-meta);
@@ -66,9 +78,15 @@ export const sidebarStyles = css`
     flex: 1;
     color: var(--voltgate-color-text);
   }
-  .house .time {
-    font-size: var(--voltgate-font-size-hint);
-    font-variant-numeric: tabular-nums;
+  .shadow-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--voltgate-radius-full);
+    background: var(--voltgate-color-warning-subtle);
+    color: var(--voltgate-color-warning);
   }
   .group {
     padding: 12px 10px 6px;
@@ -155,22 +173,9 @@ export const sidebarStyles = css`
   .item:focus-visible .tip {
     display: block;
   }
-  .foot {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  voltgate-user-block {
     margin-top: auto;
-    padding: 10px 2px;
-  }
-  :host([collapsed]) .foot {
-    flex-direction: column;
-    padding: 10px 0;
-  }
-  .collapse {
-    margin-left: auto;
-  }
-  :host([collapsed]) .collapse {
-    margin-left: 0;
+    padding-top: 10px;
   }
   button {
     font: inherit;
@@ -187,30 +192,6 @@ export const sidebarStyles = css`
     border-radius: var(--voltgate-radius-control);
     background: var(--voltgate-color-surface);
     color: var(--voltgate-color-muted);
-  }
-  .theme {
-    display: inline-flex;
-    border: 1px solid var(--voltgate-color-border);
-    border-radius: var(--voltgate-radius-control);
-    overflow: hidden;
-  }
-  .theme button {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 9px;
-    border: none;
-    background: none;
-    color: var(--voltgate-color-muted);
-    font-size: var(--voltgate-font-size-hint);
-  }
-  .theme button + button {
-    border-left: 1px solid var(--voltgate-color-border);
-  }
-  .theme button[aria-pressed="true"] {
-    background: var(--voltgate-color-tint-primary);
-    color: var(--voltgate-color-primary);
-    font-weight: var(--voltgate-font-weight-bold);
   }
   a:focus-visible,
   button:focus-visible {

@@ -1,4 +1,4 @@
-// Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit, Wetter und Probelauf, Pause-Banner,
+// Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit, Wetter und Schattenbetrieb, Pause-Banner,
 // Kennzahlen, Energiefluss neben „Favoriten & Aktiv“ (User: „Meine Geräte“ und „Andere Geräte“), darunter
 // „Heute“ und die Karten des Slots `dashboard.card`. Mobil: Kennzahlen-Leiste, Geräte kompakt, Karten der
 // Addons, Energiefluss, „Heute“; für User der Titel „Hallo <Vorname>“. Ohne Anmeldung die Pille „Nur lesen“.
@@ -153,7 +153,7 @@ export class OverviewPage extends LitElement {
     this.stopTopics = [];
   }
 
-  /** Schattenbetrieb neu laden, wenn der Probelauf ein- oder ausgeschaltet wurde */
+  /** Schattenbetrieb neu laden, wenn er ein- oder ausgeschaltet wurde (`dryRun`) */
   protected override willUpdate(): void {
     const dryRun = this.control.value?.dryRun;
     if (dryRun === undefined || dryRun === this.shadow?.dryRun || this.loadingShadow) return;
@@ -180,7 +180,7 @@ export class OverviewPage extends LitElement {
 
   /**
    * Titel (mobil für User „Hallo <Vorname>“), darunter Hausname, Datum und Uhrzeit der Anlage, im
-   * Probelauf mit Schattenbetrieb und Checkliste; ohne Anmeldung die Pille „Nur lesen“
+   * Schattenbetrieb mit der Zahl der Tage; ohne Anmeldung die Pille „Nur lesen“
    */
   private renderHeader() {
     const { t } = this.ctx;
@@ -259,15 +259,13 @@ export class OverviewPage extends LitElement {
     return house ? `${house} · ${text}` : text;
   }
 
-  /** „· Probelauf · Schattenbetrieb seit N Tagen · Checkliste für den Umstieg“ */
+  /** „· Schattenbetrieb seit N Tagen“ (die Checkliste für den Umstieg verlinkt das Addon „evcc-Import“) */
   private renderShadow() {
     if (!this.control.value?.dryRun || !this.shadow?.dryRun) return nothing;
-    const { t } = this.ctx;
-    const { days, guide } = this.shadow;
+    const { days } = this.shadow;
     return html`<span data-testid="shadow">
-      · ${t("view-overview.dryRun")} · ${t("view-overview.shadow", { days })} ·
-      <a href=${guide} target="_blank" rel="noopener noreferrer">${t("view-overview.guide")}</a>
-    </span>`;
+      · ${this.ctx.t("view-overview.shadow", { days })}</span
+    >`;
   }
 
   /** Banner „Regelung pausiert: <Gerät> seit <Alter> ohne Daten“ (fehlender Netzwert) */
@@ -327,7 +325,7 @@ export class OverviewPage extends LitElement {
     return kpi.unit === "%" ? percentText(kpi.value, locale) : powerText(kpi.value, locale);
   }
 
-  /** Energiefluss mit Pille „Regelung aktiv“ bzw. „Probelauf“; ohne Netzanschluss der Hinweis */
+  /** Energiefluss mit Pille „Regelung aktiv“ bzw. „Schattenbetrieb“; ohne Netzanschluss der Hinweis */
   private renderFlow() {
     const { t } = this.ctx;
     const live = this.live.value;

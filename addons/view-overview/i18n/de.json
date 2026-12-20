@@ -41,13 +41,11 @@
   },
   "status": {
     "active": "Regelung aktiv",
-    "dryRun": "Probelauf"
+    "dryRun": "Schattenbetrieb"
   },
   "noSite": "Noch kein Netzanschluss eingerichtet. Ohne Gerät mit der Funktion „Netzanschluss“ gibt es keinen Energiefluss.",
   "addDevice": "Gerät hinzufügen",
-  "dryRun": "Probelauf",
   "shadow": "Schattenbetrieb seit {days} Tagen",
-  "guide": "Checkliste für den Umstieg",
   "active": {
     "all": "Alle Geräte",
     "empty": "Noch keine geregelten Verbraucher.",

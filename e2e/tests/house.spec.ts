@@ -220,7 +220,7 @@ test.describe("Elektrik", () => {
   const START = new Date(2026, 5, 21, 11, 0).toISOString();
   test.use({ coreArgs: ["--time-scale", "60", "--start-time", START] });
 
-  /** Netz, PV und eine Wallbox im Modus „An“; Regelung ohne Probelauf */
+  /** Netz, PV und eine Wallbox im Modus „An“; Regelung ohne Schattenbetrieb */
   async function plant(page: Page, core: StartedCore) {
     const sim = (type: string, name: string, config = {}) => ({ type, name, config });
     await createAsset(page, core, sim("sim-grid", "Netzzähler"), { function: "grid" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveRoute } from "../src/routes.js";
+import { newDevicePath, resolveRoute } from "../src/routes.js";
 
 describe("resolveRoute", () => {
   it.each([
@@ -38,6 +38,17 @@ describe("resolveRoute", () => {
     expect(resolveRoute("/devices/heizstab")).toEqual({ kind: "device", id: "heizstab" });
     expect(resolveRoute("/devices/3em-1")).toEqual({ kind: "device", id: "3em-1" });
     expect(resolveRoute("/devices/new")).toEqual({ kind: "device-new" });
+  });
+
+  it("öffnet „Gerät hinzufügen“ für ein Addon unter /devices/new/<addon>", () => {
+    expect(resolveRoute("/devices/new/open-meteo")).toEqual({
+      kind: "device-new",
+      addon: "open-meteo",
+    });
+    expect(newDevicePath("open-meteo")).toBe("/devices/new/open-meteo");
+    expect(newDevicePath()).toBe("/devices/new");
+    // ungültige Addon-ID: kein Gerät und kein Dialog
+    expect(resolveRoute("/devices/new/Open_Meteo").kind).toBe("redirect");
   });
 
   it("öffnet Seiten anderer Addons unter /a/<addon>/<pfad>", () => {

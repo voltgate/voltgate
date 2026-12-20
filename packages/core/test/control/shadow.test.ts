@@ -40,7 +40,7 @@ function entry(ts: number, on: boolean) {
 }
 
 describe("Schattenbetrieb", () => {
-  it("merkt den Beginn des Probelaufs, zählt Tage und vergisst ihn ohne Probelauf", () => {
+  it("merkt den Beginn des Schattenbetriebs, zählt Tage und vergisst ihn ohne Schattenbetrieb", () => {
     const s = store();
     trackShadow(s, NOW - 3 * DAY - 1000);
     trackShadow(s, NOW - DAY);
@@ -58,14 +58,14 @@ describe("Schattenbetrieb", () => {
     expect(shadowStatus(s, log, NOW + DAY / 2)).toMatchObject({ since: NOW, days: 0 });
   });
 
-  it("merkt das Ende beim Ausschalten und vergisst es beim neuen Probelauf", () => {
+  it("merkt das Ende beim Ausschalten und vergisst es beim neuen Schattenbetrieb", () => {
     const s = store();
     const log = new DecisionLog();
     trackShadow(s, NOW - DAY);
     expect(shadowStatus(s, log, NOW).endedAt).toBeNull();
     s.saveSettings({ dryRun: false });
     trackShadow(s, NOW);
-    // weitere Aufrufe ohne Probelauf ändern das Ende nicht
+    // weitere Aufrufe ohne Schattenbetrieb ändern das Ende nicht
     trackShadow(s, NOW + DAY);
     expect(shadowStatus(s, log, NOW + DAY)).toMatchObject({ since: null, endedAt: NOW });
     s.saveSettings({ dryRun: true });
@@ -95,7 +95,7 @@ describe("GET /api/v1/control/shadow", () => {
     core = undefined;
   });
 
-  it("liefert den Probelauf seit dem Start mit Link zur Checkliste", async () => {
+  it("liefert den Schattenbetrieb seit dem Start mit Link zur Checkliste", async () => {
     core = await startTestCore();
     const cookie = await setupAdmin(core);
     const response = await core.app.inject({
@@ -109,7 +109,7 @@ describe("GET /api/v1/control/shadow", () => {
     expect(shadow.guide).toMatch(/docs\/migration-from-evcc\.md$/);
   });
 
-  it("liefert endedAt, nachdem der Probelauf über die Route ausgeschaltet wurde", async () => {
+  it("liefert endedAt, nachdem der Schattenbetrieb über die Route ausgeschaltet wurde", async () => {
     core = await startTestCore();
     const cookie = await setupAdmin(core);
     const headers = {

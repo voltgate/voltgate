@@ -1,9 +1,12 @@
 // Geräte (`#/devices`, ab Stufe `read`): Seitenkopf mit Kopfzahlen, „Reihenfolge“ und „Gerät
 // hinzufügen“ (Admin), Banner der Discovery (Admin), Filter nach Etage, Funktion und Suche, Gruppen
-// nach Raum (Tabelle bzw. Karten). `#/devices/new` öffnet darüber den Dialog „Gerät hinzufügen“.
+// nach Raum (Tabelle bzw. Karten); für den Admin unter „Nicht eingeordnet“ auch aktive Addons ohne
+// Gerät. `#/devices/new` (bzw. `#/devices/new/<addon>`) öffnet darüber den Dialog „Gerät hinzufügen“.
 // Live über `site.live`, `consumers` und `datapoints`.
 import type { AssetFn } from "@voltgate/sdk/internal";
 import type {
+  AddonInfo,
+  AddonList,
   Asset,
   AssetList,
   CapabilityDef,
@@ -28,7 +31,7 @@ import type { ConfirmDialog } from "../../confirm-dialog.js";
 import { guarded } from "../../errors.js";
 import { WideController } from "../../media.js";
 import { RouteController } from "../../router.js";
-import { NEW_DEVICE_PATH } from "../../routes.js";
+import { NEW_DEVICE_PATH, resolveRoute } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { currentTheme, EnvController } from "../../view-context.js";
@@ -46,6 +49,7 @@ import {
   groupAssets,
   headline,
   headlineText,
+  idleAddons,
   NO_FILTER,
   type ListFilter,
 } from "./list-model.js";
@@ -79,6 +83,7 @@ export class DevicesPage extends LitElement {
     house: { state: true },
     devices: { state: true },
     types: { state: true },
+    addons: { state: true },
     capabilities: { state: true },
     strategies: { state: true },
     consumers: { state: true },
@@ -93,6 +98,8 @@ export class DevicesPage extends LitElement {
   declare house: HouseInfo | undefined;
   declare devices: DeviceInfo[];
   declare types: DeviceTypeInfo[];
+  /** Nur für den Admin geladen (Namen der Addons ohne Gerät) */
+  declare addons: AddonInfo[];
   declare capabilities: CapabilityDef[];
   declare strategies: StrategyInfo[];
   declare consumers: ConsumerStatus[];
@@ -112,6 +119,7 @@ export class DevicesPage extends LitElement {
     new StoreController(this);
     new EnvController(this);
     Object.assign(this, { assets: [], house: undefined, devices: [], types: [], capabilities: [] });
+    this.addons = [];
     Object.assign(this, { strategies: [], consumers: [], live: [], filter: NO_FILTER });
     Object.assign(this, { ordering: false, assigning: null, error: "" });
     this.addEventListener("voltgate-devices-changed", () => void this.load());
@@ -150,16 +158,20 @@ export class DevicesPage extends LitElement {
   }
 
   override render() {
-    const adding = this.admin() && this.route.path === NEW_DEVICE_PATH;
+    const route = resolveRoute(this.route.path);
+    const adding = this.admin() && route.kind === "device-new";
     return html`${this.renderHeader()}
       <div class="stack">
         ${this.admin() ? html`<voltgate-discovery-banner></voltgate-discovery-banner>` : nothing}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         <voltgate-card>${this.renderFilters()} ${this.renderGroups()}</voltgate-card>
       </div>
-      ${adding ? html`<voltgate-add-dialog></voltgate-add-dialog>` : nothing} ${this.renderOrder()}
-      ${this.renderAssign()}
+      ${adding ? this.renderAdd(route.addon) : nothing} ${this.renderOrder()} ${this.renderAssign()}
       <voltgate-confirm-dialog></voltgate-confirm-dialog>`;
+  }
+
+  private renderAdd(addon: string | undefined) {
+    return html`<voltgate-add-dialog addon=${addon ?? ""}></voltgate-add-dialog>`;
   }
 
   private renderHeader() {
@@ -251,9 +263,9 @@ export class DevicesPage extends LitElement {
   private renderGroups() {
     const house = this.house;
     if (!house) return html`<p class="hint">${t("shell.loading")}</p>`;
-    const all = groupAssets(this.assets, house.rooms, house.floors, this.devices, (device) =>
-      this.suggestedOf(device),
-    );
+    const suggested = (device: DeviceInfo) => this.suggestedOf(device);
+    const { rooms, floors } = house;
+    const all = groupAssets(this.assets, rooms, floors, this.devices, suggested, this.idle());
     if (all.length === 0) return html`<p class="hint">${t("shell.devices.filter.none")}</p>`;
     const groups = filterGroups(all, this.filter, (id) =>
       searchTextOf(this.deviceOf(id), this.types),
@@ -264,6 +276,16 @@ export class DevicesPage extends LitElement {
       .lookups=${this.lookups()}
       .wide=${this.media.wide}
     ></voltgate-device-groups>`;
+  }
+
+  /** Für den Admin: aktive Addons mit Gerätetypen, aber ohne Verbindung */
+  private idle() {
+    if (!this.admin()) return [];
+    const name = (id: string) => {
+      const addon = this.addons.find((each) => each.id === id);
+      return addon ? t(addon.name) : id;
+    };
+    return idleAddons(this.types, this.devices, name, (key) => t(key));
   }
 
   private lookups(): DeviceLookups {
@@ -373,18 +395,25 @@ export class DevicesPage extends LitElement {
 
   private load(): Promise<void> {
     return guarded(this, async () => {
-      const [assets, house, devices, types, capabilities, strategies] = await Promise.all([
+      const [assets, house, devices, types, capabilities, strategies, addons] = await Promise.all([
         api<AssetList>("/api/v1/assets"),
         api<HouseInfo>("/api/v1/house"),
         api<DeviceList>("/api/v1/devices"),
         api<DeviceTypeList>("/api/v1/device-types"),
         api<CapabilityList>("/api/v1/capabilities"),
         api<StrategyList>("/api/v1/strategies"),
+        this.loadAddons(),
       ]);
       Object.assign(this, { assets: assets.assets, house, devices: devices.devices });
       Object.assign(this, { types: types.types, capabilities: capabilities.capabilities });
-      this.strategies = strategies.strategies;
+      Object.assign(this, { strategies: strategies.strategies, addons });
     });
+  }
+
+  /** Addons nur für den Admin (Namen unter „Nicht eingeordnet“) */
+  private async loadAddons(): Promise<AddonInfo[]> {
+    if (!this.admin()) return [];
+    return (await api<AddonList>("/api/v1/addons")).addons;
   }
 }
 

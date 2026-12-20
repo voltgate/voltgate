@@ -245,7 +245,7 @@
     "modeOn": "Mode “On”",
     "modeOff": "Mode “Off”",
     "batteryPriority": "Battery has priority up to {limit} % (now {soc} %)",
-    "dryRun": "Dry run: no command sent",
+    "dryRun": "Shadow mode: no command sent",
     "noPower": "Rated power unknown – please enter it",
     "noVehicle": "No vehicle connected",
     "complete": "Charging complete",
@@ -261,7 +261,7 @@
     "manualKeep": "Switched manually, kept until the next change",
     "manualEnded": "Manual switching ended",
     "manualIgnored": "Manual switching is reverted",
-    "manualDryRun": "Switched manually (dry run: logged only)",
+    "manualDryRun": "Switched manually (shadow mode: logged only)",
     "batteryNormal": "No directive: storage in normal mode"
   },
   "control": {
@@ -281,7 +281,7 @@
       "maxPower": "Maximum power",
       "maxPowerHelp": "Charger: limits the charging current",
       "cycleInterval": "Control interval",
-      "dryRun": "Dry run",
+      "dryRun": "Shadow mode (read-only)",
       "dryRunHelp": "Control decides and logs, but sends no commands to devices",
       "reserve": "Reserve",
       "reserveHelp": "Margin to grid import that is not distributed",

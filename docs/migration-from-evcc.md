@@ -2,13 +2,13 @@
 
 Diese Anleitung beschreibt den Wechsel von evcc (und evcc-addons) zu voltgate auf demselben
 Raspberry Pi. Beide laufen zuerst nebeneinander: evcc regelt weiter, voltgate entscheidet nur und
-protokolliert (Probelauf, `dryRun`). Erst wenn die Entscheidungen von voltgate passen, übernimmt voltgate
+protokolliert (Schattenbetrieb, `dryRun`). Erst wenn die Entscheidungen von voltgate passen, übernimmt voltgate
 die Regelung. Ein Rückweg zu evcc ist bis zum Schluss möglich.
 
 ## Checkliste
 
 1. **voltgate installieren und einrichten.** Ist Port 80 belegt (evcc-addons), läuft voltgate automatisch
-   auf Port 8080. Haus und Geräte einrichten, der Probelauf (`dryRun=true`) ist Standard.
+   auf Port 8080. Haus und Geräte einrichten, der Schattenbetrieb (`dryRun=true`) ist Standard.
 2. **Zähler für den Schattenbetrieb:** Tibber Pulse (`tibber-pulse`) über die Bridge statt über die Cloud verwenden.
 3. **Mindestens 7 Tage beobachten** und das Entscheidungs-Log von voltgate mit evcc vergleichen.
    Abweichungen begründen oder beheben.
@@ -16,9 +16,9 @@ die Regelung. Ein Rückweg zu evcc ist bis zum Schluss möglich.
 5. **evcc und evcc-addons stoppen.** Vorher die evcc-Konfiguration (YAML) und die `evcc.db`
    sichern.
 6. **voltgate auf Port 80 umstellen** und neu starten.
-7. **Probelauf beenden** (`dryRun=false`).
+7. **Schattenbetrieb beenden** (`dryRun=false`).
 8. **Die ersten 24 Stunden aktiv beobachten**, mit eingeschalteten Benachrichtigungen.
-9. **Rückweg bei Problemen:** voltgate in den Probelauf, Port 8080, evcc wieder starten.
+9. **Rückweg bei Problemen:** voltgate in den Schattenbetrieb, Port 8080, evcc wieder starten.
 10. **evcc-Pakete erst nach 4 Wochen deinstallieren.**
 
 Die Schritte im Einzelnen:
@@ -56,10 +56,10 @@ Danach in voltgate:
 - Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery`,
   `strategy-plan`; mitgeliefert, unter **Verwaltung → Addons → Strategien** aktivieren) und `notify` für
   Benachrichtigungen (Marketplace).
-- Unter **Einstellungen → Regelung** bleibt „Probelauf (dry-run)“ eingeschaltet. voltgate liest dann
+- Unter **Einstellungen → Regelung** bleibt „Schattenbetrieb (nur lesend)“ eingeschaltet. voltgate liest dann
   alle Werte, entscheidet und protokolliert, sendet aber keine Befehle. Die Übersicht zeigt
-  solange die Pille „Probelauf“ und in der Unterzeile „Schattenbetrieb seit N Tagen“ mit einem Link
-  auf diese Checkliste.
+  solange die Pille „Schattenbetrieb“ und in der Unterzeile „Schattenbetrieb seit N Tagen“, die Seitenleiste
+  ein Auge neben dem Hausnamen. Diese Checkliste verlinkt die Seite des Addons „evcc-Import“.
 
 ## 2. Zähler für den Schattenbetrieb
 
@@ -161,10 +161,10 @@ sudo systemctl restart voltgate
 voltgate ist danach unter `http://<pi>` erreichbar. Lesezeichen und Apps, die auf evcc-addons
 zeigten, auf die neue Adresse umstellen.
 
-## 7. Probelauf beenden
+## 7. Schattenbetrieb beenden
 
-Unter **Einstellungen → Regelung** den Schalter „Probelauf (dry-run)“ ausschalten und bestätigen. voltgate sendet ab dem nächsten
-Regelzyklus Befehle an die Geräte. In der Übersicht steht dann „Regelung aktiv“, der Hinweis auf den Schattenbetrieb verschwindet.
+Unter **Einstellungen → Regelung** den Schalter „Schattenbetrieb (nur lesend)“ ausschalten und bestätigen. voltgate sendet ab dem nächsten
+Regelzyklus Befehle an die Geräte. In der Übersicht steht dann „Regelung aktiv“, der Hinweis auf den Schattenbetrieb und das Auge in der Seitenleiste verschwinden.
 
 ## 8. Die ersten 24 Stunden beobachten
 
@@ -183,7 +183,7 @@ prüfen:
 
 Passt etwas nicht, zurück zu evcc:
 
-1. In voltgate unter **Einstellungen → Regelung** den Probelauf einschalten (`dryRun=true`).
+1. In voltgate unter **Einstellungen → Regelung** den Schattenbetrieb einschalten (`dryRun=true`).
 2. In `/etc/voltgate/config.json` wieder `"port": 8080` setzen und `sudo systemctl restart voltgate`.
 3. evcc und evcc-addons starten:
 

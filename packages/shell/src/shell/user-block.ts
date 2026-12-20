@@ -1,11 +1,11 @@
 // Benutzerblock unten in der Seitenleiste und unter „Mehr“ („.a-me“): angemeldet Initialen, Name und
-// Rolle mit Abmelden, Avatar und Name führen zu „Mein Konto“; sonst „Nicht angemeldet · Nur lesen“ mit
-// „Anmelden“ (auch mit API-Token, das keinem Benutzer gehört). Eingeklappt nur der Avatar.
+// Rolle, Avatar und Name führen zu „Mein Konto“ (dort steht „Abmelden“); sonst „Nicht angemeldet · Nur
+// lesen“, das zur Anmeldung führt (auch mit API-Token, das keinem Benutzer gehört). Rechts der Slot
+// `action` (Seitenleiste: Hell/Dunkel). Eingeklappt der Slot über dem Avatar.
 import { avatarTone, initialsOf } from "@voltgate/sdk/internal";
 import type { SessionUser } from "@voltgate/sdk/schema";
-import { css, html, LitElement, nothing } from "lit";
+import { css, html, LitElement } from "lit";
 import { api } from "../api.js";
-import { errorText } from "../errors.js";
 import { store, StoreController, t } from "../store.js";
 
 /** Avatar eines Benutzers: Initialen aus dem Namen, Farbe aus der ID */
@@ -27,11 +27,9 @@ export class VoltgateUserBlock extends LitElement {
   static override properties = {
     authenticated: { type: Boolean },
     collapsed: { type: Boolean, reflect: true },
-    error: { state: true },
   };
   declare authenticated: boolean;
   declare collapsed: boolean;
-  declare error: string;
 
   static override styles = css`
     :host {
@@ -46,7 +44,8 @@ export class VoltgateUserBlock extends LitElement {
       border-top: 1px solid var(--voltgate-color-border);
     }
     :host([collapsed]) .me {
-      justify-content: center;
+      flex-direction: column-reverse;
+      gap: 12px;
       padding: 12px 0 0;
     }
     .who {
@@ -57,6 +56,12 @@ export class VoltgateUserBlock extends LitElement {
       font-size: var(--voltgate-font-size-meta);
       line-height: 1.3;
     }
+    .who b,
+    .who small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .who b {
       font-weight: var(--voltgate-font-weight-bold);
     }
@@ -64,44 +69,21 @@ export class VoltgateUserBlock extends LitElement {
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-badge);
     }
-    .logout {
-      display: inline-flex;
-      padding: 4px;
-      border: none;
-      border-radius: var(--voltgate-radius-control);
-      background: none;
-      color: var(--voltgate-color-muted);
-      cursor: pointer;
-    }
     a,
     a:visited {
       display: inline-flex;
       color: inherit;
     }
-    a.account {
+    a.target {
       align-items: center;
       gap: 10px;
       flex: 1;
       min-width: 0;
       text-decoration: none;
     }
-    .logout:focus-visible,
     a:focus-visible {
       outline: 3px solid var(--voltgate-color-focus-ring);
       outline-offset: 1px;
-    }
-    .error {
-      margin: var(--voltgate-space-1) 0 0;
-      color: var(--voltgate-color-danger);
-      font-size: var(--voltgate-font-size-hint);
-    }
-    @media (pointer: coarse) {
-      .logout {
-        min-width: var(--voltgate-layout-touch);
-        min-height: var(--voltgate-layout-touch);
-        justify-content: center;
-        align-items: center;
-      }
     }
   `;
 
@@ -110,22 +92,21 @@ export class VoltgateUserBlock extends LitElement {
     new StoreController(this);
     this.authenticated = false;
     this.collapsed = false;
-    this.error = "";
   }
 
   override render() {
     const user = store.info?.session.user ?? null;
     const avatar = this.renderAvatar(user);
-    if (this.collapsed) return html`<div class="me">${avatar}</div>`;
+    const action = html`<slot name="action"></slot>`;
+    if (this.collapsed) return html`<div class="me">${avatar}${action}</div>`;
     const who = html`<div class="who">
       <b>${user ? user.name : t("shell.user.anonymous")}</b>
       <small>${t(user ? `shell.user.role.${user.role}` : "shell.user.readOnly")}</small>
     </div>`;
+    // Angemeldet zu „Mein Konto“, sonst zur Anmeldung
     return html`<div class="me">
-        ${user ? html`<a class="account" href="#/account">${avatar}${who}</a>` : html`${avatar}${who}`}
-        ${user ? this.renderLogout() : this.renderLogin()}
-      </div>
-      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}`;
+      <a class="target" href=${user ? "#/account" : "#/login"}>${avatar}${who}</a>${action}
+    </div>`;
   }
 
   private renderAvatar(user: SessionUser | null) {
@@ -141,33 +122,6 @@ export class VoltgateUserBlock extends LitElement {
     return this.collapsed
       ? html`<a href="#/login" aria-label=${t("shell.login.title")}>${avatar}</a>`
       : avatar;
-  }
-
-  private renderLogout() {
-    return html`<button
-      class="logout"
-      type="button"
-      aria-label=${t("shell.login.logout")}
-      @click=${this.onLogout}
-    >
-      <voltgate-icon name="logout" size="17"></voltgate-icon>
-    </button>`;
-  }
-
-  private renderLogin() {
-    return html`<voltgate-button variant="primary" size="sm" href="#/login"
-      >${t("shell.login.title")}</voltgate-button
-    >`;
-  }
-
-  /** Fehlergrenze: Meldung unter dem Block */
-  private async onLogout(): Promise<void> {
-    try {
-      this.error = "";
-      await logout();
-    } catch (err) {
-      this.error = errorText(err);
-    }
   }
 }
 

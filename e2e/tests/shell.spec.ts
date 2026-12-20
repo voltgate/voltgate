@@ -25,19 +25,39 @@ test("Seitenleiste einklappen und ausklappen; der Zustand bleibt nach dem Neulad
 test("Hell/Dunkel in der Seitenleiste bleibt nach dem Neuladen", async ({ page, core }) => {
   test.skip(isMobile(), "Seitenleiste nur auf dem Desktop");
   await login(page, core, "/login");
-  await page.getByRole("button", { name: "Dunkel" }).click();
+  const toggle = page.getByRole("navigation").getByRole("button", { name: "Hell oder dunkel" });
+  await toggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByRole("button", { name: "Dunkel" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Hell" }).click();
+  await toggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  // Abmelden gibt es nur noch unter „Mein Konto“
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Abmelden" })).toHaveCount(
+    0,
+  );
 });
 
-test("ohne Anmeldung: nur „Betrieb“, Benutzerblock mit „Anmelden“", async ({ page, core }) => {
+test("Haus-Box: Symbol nur im Schattenbetrieb", async ({ page, core }) => {
+  test.skip(isMobile(), "Seitenleiste nur auf dem Desktop");
+  await login(page, core, "/settings");
+  const mark = page.getByRole("img", { name: /^Schattenbetrieb/ });
+  // Das Thema „control“ liefert den Stand ab dem ersten Zyklus (Takt 10 s)
+  await expect(mark).toBeVisible({ timeout: 15_000 });
+  const card = page.getByTestId("control");
+  await card.getByRole("switch", { name: "Schattenbetrieb (nur lesend)" }).click();
+  await page
+    .getByRole("dialog", { name: "Schattenbetrieb beenden?" })
+    .getByRole("button", { name: "Schattenbetrieb beenden" })
+    .click();
+  // ... und folgt dem Schalter mit dem nächsten Zyklus
+  await expect(mark).toHaveCount(0, { timeout: 15_000 });
+});
+
+test("ohne Anmeldung: nur „Betrieb“, „Nicht angemeldet“ führt zur Anmeldung", async ({
+  page,
+  core,
+}) => {
   await setupAdmin(core);
   await page.goto(`${core.url}/#/overview`);
   await expect(navLink(page, "Übersicht")).toBeVisible();
@@ -47,9 +67,7 @@ test("ohne Anmeldung: nur „Betrieb“, Benutzerblock mit „Anmelden“", asyn
   // „Geräte“ gehört zu „Betrieb“ und ist auch ohne Anmeldung da
   await expect(navLink(page, "Geräte")).toBeVisible();
   await expect(page.getByRole("link", { name: "Haus", exact: true })).toHaveCount(0);
-  const signIn = page
-    .getByRole("link", { name: "Anmelden", exact: true })
-    .filter({ visible: true });
+  const signIn = page.getByRole("link", { name: /^Nicht angemeldet/ }).filter({ visible: true });
   await signIn.click();
   await expect(page).toHaveURL(/#\/login$/);
   await expect(page.getByLabel("Anmeldename")).toBeVisible();

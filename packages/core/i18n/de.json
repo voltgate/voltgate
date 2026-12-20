@@ -245,7 +245,7 @@
     "modeOn": "Modus „An“",
     "modeOff": "Modus „Aus“",
     "batteryPriority": "Batterie hat Vorrang bis {limit} % (jetzt {soc} %)",
-    "dryRun": "Probelauf: kein Befehl gesendet",
+    "dryRun": "Schattenbetrieb: kein Befehl gesendet",
     "noPower": "Nennleistung unbekannt – bitte eintragen",
     "noVehicle": "Kein Fahrzeug angesteckt",
     "complete": "Ladung abgeschlossen",
@@ -261,7 +261,7 @@
     "manualKeep": "Handschaltung, bleibt bis zur nächsten Änderung",
     "manualEnded": "Handschaltung beendet",
     "manualIgnored": "Handschaltung wird zurückgeschaltet",
-    "manualDryRun": "Handschaltung (Probelauf: nur protokolliert)",
+    "manualDryRun": "Handschaltung (Schattenbetrieb: nur protokolliert)",
     "batteryNormal": "Keine Vorgabe: Speicher im Normalbetrieb"
   },
   "control": {
@@ -281,7 +281,7 @@
       "maxPower": "Höchstleistung",
       "maxPowerHelp": "Wallbox: begrenzt den Ladestrom",
       "cycleInterval": "Takt der Regelung",
-      "dryRun": "Probelauf (dry-run)",
+      "dryRun": "Schattenbetrieb (nur lesend)",
       "dryRunHelp": "Die Regelung entscheidet und protokolliert, sendet aber keine Befehle an die Geräte",
       "reserve": "Reserve",
       "reserveHelp": "Abstand zum Netzbezug, der nicht verteilt wird",

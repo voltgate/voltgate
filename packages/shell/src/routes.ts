@@ -17,7 +17,7 @@ export type Route =
   | { kind: "history" }
   | { kind: "devices" }
   | { kind: "device"; id: string }
-  | { kind: "device-new" }
+  | { kind: "device-new"; addon?: string }
   | { kind: "more" }
   | { kind: "settings"; decisions: boolean }
   | { kind: "users" }
@@ -33,7 +33,10 @@ export const START_PATH = "/overview";
 export const SETTINGS_PATH = "/settings";
 /** Seite „Haus“; ohne Reiter geht es zum Standort */
 export const HOUSE_PATH = "/house";
-/** Geräteliste; `/devices/<id>` ist ein Gerät, `/devices/new` der Dialog „Gerät hinzufügen“ */
+/**
+ * Geräteliste; `/devices/<id>` ist ein Gerät, `/devices/new` der Dialog „Gerät hinzufügen“ und
+ * `/devices/new/<addon>` derselbe Dialog mit den Gerätetypen eines Addons
+ */
 export const DEVICES_PATH = "/devices";
 export const NEW_DEVICE_PATH = "/devices/new";
 /** Seite „Benutzer“; `/users/<id>` ist ein Benutzer */
@@ -70,6 +73,17 @@ function houseRoute(path: string): Route | undefined {
 /** Seite eines Geräts */
 export function devicePath(id: string): string {
   return `${DEVICES_PATH}/${id}`;
+}
+
+/** „Gerät hinzufügen“, mit `addon` gleich für die Gerätetypen dieses Addons */
+export function newDevicePath(addon?: string): string {
+  return addon ? `${NEW_DEVICE_PATH}/${addon}` : NEW_DEVICE_PATH;
+}
+
+/** `/devices/new/<addon>` mit gültiger Addon-ID, sonst `undefined` */
+function newDeviceRoute(path: string): Route | undefined {
+  const match = /^\/devices\/new\/([a-z][a-z0-9-]*)$/.exec(path);
+  return match?.[1] ? { kind: "device-new", addon: match[1] } : undefined;
 }
 
 const DEVICE_ID = new RegExp(NODE_ID_PATTERN);
@@ -119,7 +133,12 @@ function addonsRoute(path: string): Route | undefined {
 export function resolveRoute(path: string, requiredAddons = REQUIRED_ADDONS): Route {
   const fixed = FIXED[path];
   if (fixed) return fixed;
-  const section = addonsRoute(path) ?? houseRoute(path) ?? deviceRoute(path) ?? userRoute(path);
+  const section =
+    addonsRoute(path) ??
+    houseRoute(path) ??
+    newDeviceRoute(path) ??
+    deviceRoute(path) ??
+    userRoute(path);
   if (section) return section;
   const page = parsePagePath(path);
   if (page && !requiredAddons.includes(page.addon)) return { kind: "addon-page", ...page };

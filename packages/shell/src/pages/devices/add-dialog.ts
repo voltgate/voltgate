@@ -1,7 +1,9 @@
 // Dialog „Gerät hinzufügen“ (`#/devices/new`, nur Admin) in drei Schritten: Gerät wählen (Fund,
 // Hersteller, Marketplace), Verbindung einrichten und testen, Einordnen. Erst „Gerät anlegen“ legt
 // Verbindung und Geräte an, danach geht es zum ersten Gerät. Auf dem Telefon ein Vollbild-Sheet mit
-// „‹ Zurück“ und „Schritt n von 3“ statt der Schrittanzeige. Schließen → `#/devices`.
+// „‹ Zurück“ und „Schritt n von 3“ statt der Schrittanzeige. Schließen → `#/devices`. Mit `addon`
+// (`#/devices/new/<addon>`) geht es bei einem einzigen Gerätetyp gleich zur Verbindung, sonst ist der
+// Hersteller in Schritt 1 aufgeklappt.
 import type {
   AddonInfo,
   AddonList,
@@ -42,6 +44,7 @@ const STEPS = ["pick", "connect", "place"] as const;
 
 export class AddDialog extends LitElement {
   static override properties = {
+    addon: { type: String },
     state: { state: true },
     types: { state: true },
     addons: { state: true },
@@ -68,6 +71,8 @@ export class AddDialog extends LitElement {
       }
     `,
   ];
+  /** Addon aus `#/devices/new/<addon>`, sonst leer */
+  declare addon: string;
   declare state: AddState;
   declare types: DeviceTypeInfo[];
   declare addons: AddonInfo[];
@@ -79,10 +84,12 @@ export class AddDialog extends LitElement {
   declare offersError: string;
   declare error: string;
   private readonly media = new WideController(this);
+  private preselected = false;
 
   constructor() {
     super();
     new StoreController(this);
+    this.addon = "";
     Object.assign(this, { state: { step: 0 }, types: [], addons: [], devices: [], assets: [] });
     Object.assign(this, { house: undefined, offers: [], offerErrors: [] });
     Object.assign(this, { offersError: "", error: "" });
@@ -143,6 +150,7 @@ export class AddDialog extends LitElement {
       .offers=${this.offers}
       .offerErrors=${this.offerErrors}
       .offersError=${this.offersError}
+      .open=${this.addon}
       @voltgate-pick=${(event: CustomEvent<PickDetail>) => void this.pick(event.detail)}
     ></voltgate-add-pick>`;
   }
@@ -218,7 +226,17 @@ export class AddDialog extends LitElement {
       ]);
       Object.assign(this, { types: types.types, addons: addons.addons, devices: devices.devices });
       Object.assign(this, { assets: assets.assets, house });
+      this.preselect();
     });
+  }
+
+  /** Einmal nach dem ersten Laden: ein einziger Typ des Addons → gleich Schritt 2 */
+  private preselect(): void {
+    if (this.preselected || !this.addon) return;
+    this.preselected = true;
+    const types = this.types.filter((type) => type.addon === this.addon);
+    const [only] = types;
+    if (types.length === 1 && only) this.state = pick(choiceOf(only, (key) => t(key)));
   }
 
   /** Fehlergrenze der Marketplace-Typen */

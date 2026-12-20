@@ -51,7 +51,7 @@ export class ControlStore {
     return this.settings();
   }
 
-  /** Beginn des laufenden Probelaufs [ms] */
+  /** Beginn des laufenden Schattenbetriebs [ms] */
   shadowSince(): number | null {
     return this.repo.get<number | null>(SHADOW_KEY, null);
   }
@@ -61,7 +61,7 @@ export class ControlStore {
     else this.repo.set(SHADOW_KEY, ts);
   }
 
-  /** Ende des letzten Probelaufs [ms], solange keiner läuft */
+  /** Ende des letzten Schattenbetriebs [ms], solange keiner läuft */
   shadowEnded(): number | null {
     return this.repo.get<number | null>(SHADOW_ENDED_KEY, null);
   }

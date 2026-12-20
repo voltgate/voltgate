@@ -183,15 +183,13 @@ describe("Übersicht: Wetter in der Unterzeile", () => {
 });
 
 describe("Übersicht", () => {
-  it("Probelauf: Pille und Unterzeile mit Schattenbetrieb und Link zur Checkliste", async () => {
+  it("Schattenbetrieb: Pille und Unterzeile mit den Tagen, ohne Link zur Checkliste", async () => {
     const view = await render();
     const shadow = await view.waitFor(() => view.query('[data-testid="shadow"]'));
-    expect(text(shadow)).toBe(
-      "· Probelauf · Schattenbetrieb seit 9 Tagen · Checkliste für den Umstieg",
-    );
-    expect(shadow.querySelector("a")?.getAttribute("href")).toBe(GUIDE);
+    expect(text(shadow)).toBe("· Schattenbetrieb seit 9 Tagen");
+    expect(shadow.querySelector("a")).toBeNull();
     expect(text(view.query('[slot="subtitle"]'))).toMatch(/^Sa\., 18\. April · 12:40/);
-    expect(text(view.query('[data-testid="control-status"]'))).toBe("Probelauf");
+    expect(text(view.query('[data-testid="control-status"]'))).toBe("Schattenbetrieb");
   });
 
   it("Unterzeile beginnt mit dem Hausnamen, falls gesetzt", async () => {
@@ -206,7 +204,7 @@ describe("Übersicht", () => {
     expect(text(without.query('[slot="subtitle"]'))).toMatch(/^Sa\., 18\. April · 12:40$/);
   });
 
-  it("ohne Probelauf: Pille „Regelung aktiv“, kein Hinweis", async () => {
+  it("ohne Schattenbetrieb: Pille „Regelung aktiv“, kein Hinweis", async () => {
     const view = await render({
       dryRun: false,
       api: { "/api/v1/control/shadow": { dryRun: false } },

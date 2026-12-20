@@ -1,13 +1,14 @@
 // Reine Hilfen der Geräteliste: Gruppen nach Raum (Etagen von unten nach oben, dann Außen), „Ohne
 // Raum“, „Nicht eingeordnet“ (Verbindungen ohne Gerät oder mit noch freier Funktion, d. h.
-// unvollständig eingeordnet) und „Dienste“; Filter, Kopfzahlen, Status und was die Spalte
-// „Steuerung“ zeigt.
+// unvollständig eingeordnet, und aktive Addons mit Gerätetypen, aber ohne Verbindung) und „Dienste“;
+// Filter, Kopfzahlen, Status und was die Spalte „Steuerung“ zeigt.
 import { missingSuggested, openFunctions, type AssetFn } from "@voltgate/sdk/internal";
 import type {
   Asset,
   ConsumerMode,
   ConsumerStatus,
   DeviceInfo,
+  DeviceTypeInfo,
   Floor,
   Room,
   StrategyInfo,
@@ -16,6 +17,7 @@ import { canSwitch, type SwitchSession } from "@voltgate/sdk/view";
 import type { BadgeVariant } from "@voltgate/ui";
 import type { Translate } from "../../i18n.js";
 import { floorLabel } from "../house/house-model.js";
+import { makersOf, type Maker } from "./add-model.js";
 import { STATE_VARIANT } from "./device-view.js";
 
 export type GroupKind = "room" | "none" | "unassigned" | "services";
@@ -30,6 +32,8 @@ export interface DeviceGroup {
   assets: Asset[];
   /** Nur „Nicht eingeordnet“: Verbindungen ohne Gerät oder mit noch freier Funktion */
   devices: PendingConnection[];
+  /** Nur „Nicht eingeordnet“: aktive Addons mit Gerätetypen, aber ohne Verbindung */
+  addons: Maker[];
 }
 
 /** Verbindung unter „Nicht eingeordnet“: ohne Gerät oder mit noch freier Funktion */
@@ -54,8 +58,14 @@ function orderedRooms(rooms: readonly Room[], floors: readonly Floor[]): Room[] 
   return [...rooms].sort((a, b) => rank(a) - rank(b) || a.sort - b.sort);
 }
 
-function group(kind: GroupKind, key: string, assets: Asset[], devices: PendingConnection[] = []) {
-  return { kind, key, assets: [...assets].sort(bySort), devices };
+function group(
+  kind: GroupKind,
+  key: string,
+  assets: Asset[],
+  devices: PendingConnection[] = [],
+  addons: Maker[] = [],
+) {
+  return { kind, key, assets: [...assets].sort(bySort), devices, addons };
 }
 
 /** Gruppen je Raum in der Reihenfolge von `orderedRooms` */
@@ -75,7 +85,23 @@ function roomGroups(
   }));
 }
 
-const nonEmpty = (each: DeviceGroup) => each.assets.length > 0 || each.devices.length > 0;
+const nonEmpty = (each: DeviceGroup) =>
+  each.assets.length > 0 || each.devices.length > 0 || each.addons.length > 0;
+
+/**
+ * Aktive Addons, die Gerätetypen anbieten, aber noch keine Verbindung haben (z. B. „Wetter
+ * (Open-Meteo)“ installiert, Gerät nie angelegt), als Hersteller nach Name
+ */
+export function idleAddons(
+  types: readonly DeviceTypeInfo[],
+  devices: readonly DeviceInfo[],
+  addonName: (addon: string) => string,
+  translate: Translate,
+): Maker[] {
+  const used = new Set(devices.map((device) => device.addon));
+  const idle = types.filter((type) => type.addonEnabled && !used.has(type.addon));
+  return makersOf(idle, addonName, translate);
+}
 
 /**
  * Verbindungen ohne Gerät und unvollständig eingeordnete: mit Gerät und noch einer freien Funktion
@@ -103,6 +129,7 @@ export function groupAssets(
   floors: readonly Floor[],
   devices: readonly DeviceInfo[],
   suggestedOf: SuggestedOf = () => [],
+  idle: Maker[] = [],
 ): DeviceGroup[] {
   const placed = assets.filter((asset) => asset.function !== "service");
   const services = assets.filter((asset) => asset.function === "service");
@@ -111,7 +138,7 @@ export function groupAssets(
   const groups: DeviceGroup[] = [
     ...roomGroups(placed, rooms, floors),
     group("none", "none", withoutRoom),
-    group("unassigned", "unassigned", [], unassigned),
+    group("unassigned", "unassigned", [], unassigned, idle),
     group("services", "services", services),
   ];
   return groups.filter(nonEmpty);
@@ -141,9 +168,23 @@ function searchHit(query: string): (...texts: string[]) => boolean {
     needle === "" || texts.some((text) => text.toLocaleLowerCase().includes(needle));
 }
 
+/** Was „Nicht eingeordnet“ zeigt, nur ohne Funktionsfilter: Verbindungen bzw. Addons ohne Gerät */
+function filterPending(
+  group: DeviceGroup,
+  filter: ListFilter,
+  hit: (...texts: string[]) => boolean,
+  searchText: (device: string) => string,
+): Pick<DeviceGroup, "devices" | "addons"> {
+  if (filter.fn !== "all") return { devices: [], addons: [] };
+  return {
+    devices: group.devices.filter((each) => hit(each.device.name, searchText(each.device.id))),
+    addons: group.addons.filter((maker) => hit(maker.name, maker.summary)),
+  };
+}
+
 /**
  * Filtert die Gruppen; die Suche trifft Name, Modell und Typ der Verbindung (über `searchText`) und
- * Raum, ohne Groß- und Kleinschreibung
+ * Raum, ohne Groß- und Kleinschreibung; Addons ohne Gerät über Name und Gerätetypen
  */
 export function filterGroups(
   groups: readonly DeviceGroup[],
@@ -154,14 +195,12 @@ export function filterGroups(
   const fits = (asset: Asset, room: string) =>
     (filter.fn === "all" || asset.function === filter.fn) &&
     hit(asset.name, searchText(asset.device), room);
-  const pending = (each: PendingConnection) =>
-    filter.fn === "all" && hit(each.device.name, searchText(each.device.id));
   return groups
     .filter((each) => floorMatches(each, filter.floor))
     .map((each) => ({
       ...each,
       assets: each.assets.filter((asset) => fits(asset, each.room?.name ?? "")),
-      devices: each.devices.filter(pending),
+      ...filterPending(each, filter, hit, searchText),
     }))
     .filter(nonEmpty);
 }

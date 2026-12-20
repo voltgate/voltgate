@@ -1,5 +1,5 @@
 // Dialog „Regelung bearbeiten“: Formular aus `CONTROL_FORM_SCHEMA`, Speichern über
-// `PUT /api/v1/control/settings` (nur die Felder des Formulars; der Probelauf bleibt, wie er ist)
+// `PUT /api/v1/control/settings` (nur die Felder des Formulars; der Schattenbetrieb bleibt, wie er ist)
 import {
   CONTROL_SETTINGS_SCHEMA,
   type ControlSettings,
@@ -12,7 +12,7 @@ import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
-/** Alles außer dem Probelauf; der hat auf der Karte den Schalter mit Bestätigung */
+/** Alles außer dem Schattenbetrieb; der hat auf der Karte den Schalter mit Bestätigung */
 const CONTROL_FORM_SCHEMA: SettingsSchema = {
   fields: CONTROL_SETTINGS_SCHEMA.fields.filter((field) => field.key !== "dryRun"),
 };

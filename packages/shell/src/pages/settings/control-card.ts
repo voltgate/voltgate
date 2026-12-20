@@ -1,5 +1,5 @@
-// Karte „Regelung“: Probelauf als Schalter (Ausschalten mit Bestätigung, Schattenbetrieb seit/beendet),
-// Kennzahlen als Liste und „Bearbeiten“ im Dialog mit dem Formular der Regelung (ohne Probelauf)
+// Karte „Regelung“: Schattenbetrieb (`dryRun`) als Schalter (Ausschalten mit Bestätigung, seit/beendet),
+// Kennzahlen als Liste und „Bearbeiten“ im Dialog mit dem Formular der Regelung (ohne Schattenbetrieb)
 import type { ControlSettings, ShadowStatus, SystemHealth } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";

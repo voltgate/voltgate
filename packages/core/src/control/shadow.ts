@@ -1,5 +1,5 @@
-// Schattenbetrieb: Beginn des Probelaufs merken (beim Einschalten bzw. beim ersten Start im
-// Probelauf), sein Ende beim Ausschalten, und für Übersicht und Einstellungen zusammenfassen
+// Schattenbetrieb: Beginn des Schattenbetriebs merken (beim Einschalten bzw. beim ersten Start im
+// Schattenbetrieb), sein Ende beim Ausschalten, und für Übersicht und Einstellungen zusammenfassen
 import { MIGRATION_GUIDE_URL } from "@voltgate/sdk/internal";
 import type { ShadowStatus } from "@voltgate/sdk/schema";
 import type { ControlStore } from "./control-store.js";
@@ -7,7 +7,7 @@ import { LOG_RETENTION_MS, type DecisionLog } from "./decision-log.js";
 
 const DAY_MS = 86_400_000;
 
-/** Probelauf ohne Beginn → jetzt, Ende vergessen; ohne Probelauf → Beginn vergessen, Ende merken */
+/** Schattenbetrieb ohne Beginn → jetzt, Ende vergessen; ohne Schattenbetrieb → Beginn vergessen, Ende merken */
 export function trackShadow(store: ControlStore, now: number): void {
   const { dryRun } = store.settings();
   const since = store.shadowSince();

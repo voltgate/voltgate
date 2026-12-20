@@ -12,19 +12,15 @@ import {
 
 const CREDENTIALS_WRONG = "Anmeldename oder Passwort ist falsch.";
 
-/** Abmelden: auf dem Desktop im Benutzerblock, auf dem Telefon über „Mehr“ → „Mein Konto“ */
+/** Abmelden nur unter „Mein Konto“: auf dem Desktop über den Benutzerblock, auf dem Telefon über „Mehr“ */
 async function logout(page: Page) {
-  if (isMobile()) {
-    await navLink(page, "Mehr").click();
-    await page.locator('a[href="#/account"]').filter({ visible: true }).click();
-    await expect(page.getByRole("heading", { name: "Mein Konto" })).toBeVisible();
-    await page.getByRole("main").getByRole("button", { name: "Abmelden" }).click();
-    // Danach die Übersicht; „Anmelden“ steht unter „Mehr“
-    await expect(page).toHaveURL(/#\/overview$/);
-    await navLink(page, "Mehr").click();
-    return;
-  }
-  await page.getByRole("button", { name: "Abmelden" }).click();
+  if (isMobile()) await navLink(page, "Mehr").click();
+  await page.locator('a[href="#/account"]').filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Mein Konto" })).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "Abmelden" }).click();
+  // Danach die Übersicht; „Nicht angemeldet“ führt in der Seitenleiste bzw. unter „Mehr“ zur Anmeldung
+  await expect(page).toHaveURL(/#\/overview$/);
+  if (isMobile()) await navLink(page, "Mehr").click();
 }
 
 test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelden", async ({
@@ -46,7 +42,10 @@ test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelde
   await expect(await menuLink(page, "Haus")).toBeVisible();
 
   await logout(page);
-  await page.getByRole("link", { name: "Anmelden", exact: true }).click();
+  await page
+    .getByRole("link", { name: /^Nicht angemeldet/ })
+    .filter({ visible: true })
+    .click();
   await page.getByLabel("Anmeldename").fill("Mara");
   await page.getByLabel("Passwort").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Anmelden" }).click();

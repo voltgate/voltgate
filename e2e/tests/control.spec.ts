@@ -119,17 +119,14 @@ test("Regelung: Modus-Umschalter im Gerätedetail und Entscheidungs-Log", async 
   await expect(log.locator("li[data-consumer=pumpe]").first()).toContainText("Modus „Aus“");
 });
 
-test("Regelung: im dry-run schaltet der Simulator nicht", async ({ page, core }) => {
+test("Regelung: im Schattenbetrieb schaltet der Simulator nicht", async ({ page, core }) => {
   await login(page, core, "/login");
   const { api, ids } = await plant(page, core);
-  await expect(page.getByTestId("control-status")).toHaveText("Probelauf");
-  // Unterzeile mit dem Schattenbetrieb und Link zur Checkliste für den Umstieg von evcc
+  await expect(page.getByTestId("control-status")).toHaveText("Schattenbetrieb");
+  // Unterzeile mit dem Schattenbetrieb; die Checkliste für den Umstieg verlinkt nur „evcc-Import“
   const shadow = page.getByTestId("shadow");
-  await expect(shadow).toContainText("Schattenbetrieb seit 0 Tagen");
-  await expect(shadow.getByRole("link", { name: "Checkliste für den Umstieg" })).toHaveAttribute(
-    "href",
-    /docs\/migration-from-evcc\.md$/,
-  );
+  await expect(shadow).toHaveText("· Schattenbetrieb seit 0 Tagen");
+  await expect(page.getByText("Probelauf")).toHaveCount(0);
 
   // Die Regelung entscheidet „an“, sendet aber nichts
   await expect
@@ -191,34 +188,34 @@ test("Regelung: Handschaltung am Gerät mit Ablauf und „Jetzt Smart“", async
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 15_000 }).toBe(false);
 });
 
-test("Einstellungen: Probelauf mit Bestätigung beenden und wieder starten, Regelung bearbeiten", async ({
+test("Einstellungen: Schattenbetrieb mit Bestätigung beenden und wieder starten, Regelung bearbeiten", async ({
   page,
   core,
 }) => {
   await login(page, core, "/settings");
   const card = page.getByTestId("control");
-  const dryRun = card.getByRole("switch", { name: "Probelauf (dry-run)" });
+  const dryRun = card.getByRole("switch", { name: "Schattenbetrieb (nur lesend)" });
   await expect(dryRun).toBeChecked();
   await expect(card.getByTestId("shadow")).toContainText("Schattenbetrieb seit");
 
-  // Abbrechen lässt den Probelauf an
+  // Abbrechen lässt den Schattenbetrieb an
   await dryRun.click();
-  const confirm = page.getByRole("dialog", { name: "Probelauf beenden?" });
+  const confirm = page.getByRole("dialog", { name: "Schattenbetrieb beenden?" });
   await confirm.getByRole("button", { name: "Abbrechen" }).click();
   await expect(dryRun).toBeChecked();
 
   await dryRun.click();
-  await confirm.getByRole("button", { name: "Probelauf beenden" }).click();
+  await confirm.getByRole("button", { name: "Schattenbetrieb beenden" }).click();
   await expect(dryRun).not.toBeChecked();
   await expect(card.getByTestId("shadow")).toContainText("Schattenbetrieb beendet am");
   await dryRun.click();
   await expect(dryRun).toBeChecked();
   await expect(card.getByTestId("shadow")).toContainText("Schattenbetrieb seit");
 
-  // Bearbeiten im Dialog; der Probelauf steht dort nicht
+  // Bearbeiten im Dialog; der Schattenbetrieb steht dort nicht
   await card.getByRole("button", { name: "Bearbeiten" }).click();
   const dialog = page.getByRole("dialog", { name: "Regelung bearbeiten" });
-  await expect(dialog.getByLabel("Probelauf (dry-run)")).toHaveCount(0);
+  await expect(dialog.getByLabel("Schattenbetrieb (nur lesend)")).toHaveCount(0);
   await dialog.getByLabel("Takt der Regelung").fill("5");
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toHaveCount(0);

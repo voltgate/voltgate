@@ -41,13 +41,11 @@
   },
   "status": {
     "active": "Control active",
-    "dryRun": "Dry run"
+    "dryRun": "Shadow mode"
   },
   "noSite": "No grid connection set up yet. Without a device with the function “Grid connection” there is no energy flow.",
   "addDevice": "Add device",
-  "dryRun": "Dry run",
-  "shadow": "Shadow operation for {days} days",
-  "guide": "Migration checklist",
+  "shadow": "Shadow mode for {days} days",
   "active": {
     "all": "All devices",
     "empty": "No controlled consumers yet.",

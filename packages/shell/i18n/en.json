@@ -234,7 +234,8 @@
       "services": "Services",
       "connection": "Connection",
       "missing": "still free: {fn}",
-      "unused": "not all readings used yet"
+      "unused": "not all readings used yet",
+      "idleAddon": "Add-on active, no device yet"
     },
     "fn": {
       "grid": "Grid connection",
@@ -250,6 +251,7 @@
     "normal": "Normal",
     "assign": "Set up",
     "removeConnection": "Remove",
+    "createDevice": "Add device",
     "removeConnectionTitle": "Remove connection {name}?",
     "removeConnectionIntro": "The connection and its configuration will be removed.",
     "status": {
@@ -469,9 +471,9 @@
     "showAll": "Show all",
     "shadowSince": "Shadow mode since {date}.",
     "shadowEnded": "Shadow mode ended on {date}.",
-    "endDryRunTitle": "End the dry run?",
+    "endDryRunTitle": "End shadow mode?",
     "endDryRunBody": "From now on voltgate switches your devices according to control and strategies.",
-    "endDryRun": "End dry run",
+    "endDryRun": "End shadow mode",
     "facts": {
       "cycle": "Cycle",
       "cycleValue": "{seconds} s",
@@ -592,6 +594,7 @@
   },
   "house": {
     "chip": "House",
+    "shadow": "Shadow mode: voltgate only decides and switches nothing",
     "title": "House",
     "subtitle": "Location, floors, rooms and wiring in one place",
     "tabs": {

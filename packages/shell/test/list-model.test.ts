@@ -15,6 +15,7 @@ import {
   groupAssets,
   headline,
   headlineText,
+  idleAddons,
   NO_FILTER,
   statusOf,
 } from "../src/pages/devices/list-model.js";
@@ -225,6 +226,53 @@ describe("filterGroups", () => {
     expect(search("pro 1pm")).toEqual(["herd"]);
     expect(search("garage")).toEqual(["wallbox"]);
     expect(search("plug s")).toEqual(["neu"]);
+  });
+});
+
+describe("idleAddons: aktive Addons ohne Gerät", () => {
+  const type = (addon: string, id: string, addonEnabled = true): DeviceTypeInfo => ({
+    ...PLUG_TYPE,
+    ...{ addon, type: id, name: `${addon}.type.${id}`, addonEnabled },
+  });
+  const TYPES = [
+    PLUG_TYPE,
+    type("open-meteo", "weather"),
+    type("notify", "ntfy"),
+    type("notify", "telegram"),
+    type("tapo", "plug", false),
+  ];
+  const names: Record<string, string> = { "open-meteo": "Wetter", notify: "Benachrichtigungen" };
+  const idle = () =>
+    idleAddons(
+      TYPES,
+      DEVICES,
+      (id) => names[id] ?? id,
+      (key) => key.split(".").pop() ?? key,
+    );
+
+  it("nur aktive Addons mit Gerätetypen und ohne Verbindung, nach Name", () => {
+    // shelly hat Verbindungen, tapo ist nicht aktiv
+    expect(idle().map((maker) => [maker.addon, maker.name, maker.summary])).toEqual([
+      ["notify", "Benachrichtigungen", "ntfy, telegram"],
+      ["open-meteo", "Wetter", "weather"],
+    ]);
+  });
+
+  it("stehen unter „Nicht eingeordnet“, auch ohne offene Verbindung", () => {
+    const groups = groupAssets([], ROOMS, floors, [], () => [], idle());
+    expect(groups.map((g) => [g.key, g.addons.map((m) => m.addon)])).toEqual([
+      ["unassigned", ["notify", "open-meteo"]],
+    ]);
+  });
+
+  it("Suche über Name und Gerätetypen; ein Funktionsfilter blendet sie aus", () => {
+    const groups = groupAssets([], ROOMS, floors, [], () => [], idle());
+    const addons = (filter: typeof NO_FILTER) =>
+      filterGroups(groups, filter, () => "").flatMap((g) => g.addons.map((m) => m.addon));
+    expect(addons({ ...NO_FILTER, query: "wetter" })).toEqual(["open-meteo"]);
+    expect(addons({ ...NO_FILTER, query: "telegram" })).toEqual(["notify"]);
+    expect(addons({ ...NO_FILTER, fn: "service" })).toEqual([]);
+    expect(addons({ ...NO_FILTER, floor: "kg" })).toEqual([]);
   });
 });
 

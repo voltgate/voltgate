@@ -1,18 +1,18 @@
-// Seitenleiste ab 900 px nach Entwurf A („.a-side“): Logo, Haus-Chip mit Uhrzeit, Gruppen „Betrieb“ und
-// „Verwaltung“, unten Hell|Dunkel, Einklappen und der Benutzerblock. Eingeklappt (64 px) nur Symbole mit Tooltip.
+// Seitenleiste ab 900 px nach Entwurf A („.a-side“): Logo mit Einklappen rechts daneben, Haus-Chip mit
+// Symbol für den Schattenbetrieb, Gruppen „Betrieb“ und „Verwaltung“, unten der Benutzerblock mit Hell/Dunkel.
+// Eingeklappt (64 px) nur Symbole mit Tooltip; ein Klick auf das Logo klappt die Leiste wieder aus.
+import type { ControlSummary } from "@voltgate/sdk/schema";
 import type { Theme } from "@voltgate/sdk/view";
 import { html, LitElement, nothing } from "lit";
 import { isActive, type NavItem, type NavModel } from "../nav.js";
 import { store, StoreController, t } from "../store.js";
-import { timezone } from "../view-context.js";
+import { subscribe } from "../ws.js";
 import { sidebarStyles } from "./sidebar-styles.js";
 import "./user-block.js";
 
-/** Uhrzeit HH:MM in der Zeitzone der Anlage */
-export function clockText(now: Date, locale: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone }).format(
-    now,
-  );
+/** Schattenbetrieb läuft, solange die Regelung nur entscheidet und nicht schaltet (`dryRun`) */
+export function isShadowMode(summary: unknown): boolean {
+  return (summary as ControlSummary | null)?.dryRun === true;
 }
 
 export class VoltgateSidebar extends LitElement {
@@ -22,6 +22,7 @@ export class VoltgateSidebar extends LitElement {
     collapsed: { type: Boolean, reflect: true },
     theme: { type: String },
     authenticated: { type: Boolean },
+    shadowMode: { state: true },
   };
   static override styles = sidebarStyles;
   declare model: NavModel;
@@ -29,7 +30,8 @@ export class VoltgateSidebar extends LitElement {
   declare collapsed: boolean;
   declare theme: Theme;
   declare authenticated: boolean;
-  private timer: ReturnType<typeof setInterval> | undefined;
+  declare shadowMode: boolean;
+  private stopControl: (() => void) | undefined;
 
   constructor() {
     super();
@@ -39,17 +41,21 @@ export class VoltgateSidebar extends LitElement {
     this.collapsed = false;
     this.theme = "light";
     this.authenticated = false;
+    this.shadowMode = false;
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // Die Shell zeigt die Uhrzeit selbst (die Uhr-Regel des Cores gilt hier nicht)
-    this.timer = setInterval(() => this.requestUpdate(), 10_000);
+    // Gleicher Socket wie die übrigen Themen der Shell
+    this.stopControl = subscribe("control", (summary) => {
+      this.shadowMode = isShadowMode(summary);
+    });
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    clearInterval(this.timer);
+    this.stopControl?.();
+    this.stopControl = undefined;
   }
 
   override render() {
@@ -61,30 +67,61 @@ export class VoltgateSidebar extends LitElement {
           ? this.renderGroup("shell.nav.admin", this.model.admin)
           : nothing
       }
-      <div class="foot">${this.renderThemeSwitch()} ${this.renderCollapse()}</div>
-      <voltgate-user-block
-        ?authenticated=${this.authenticated}
-        ?collapsed=${this.collapsed}
-      ></voltgate-user-block>
+      <voltgate-user-block ?authenticated=${this.authenticated} ?collapsed=${this.collapsed}
+        >${this.renderThemeToggle()}</voltgate-user-block
+      >
     </nav>`;
   }
 
+  /** Ausgeklappt: Logo, Name und Einklappen ganz rechts; eingeklappt ist das Logo der Knopf zum Ausklappen */
   private renderLogo() {
+    const mark = html`<span class="mark"
+      ><voltgate-icon name="bolt" size="18"></voltgate-icon
+    ></span>`;
+    if (this.collapsed) return this.collapseButton("logo logo-button", mark);
     return html`<div class="logo">
-      <span class="mark"><voltgate-icon name="bolt" size="18"></voltgate-icon></span>
-      ${this.collapsed ? nothing : html`<span>${t("shell.appName")}</span>`}
+      ${mark}<span class="app-name">${t("shell.appName")}</span>
+      ${this.collapseButton(
+        "icon-button",
+        html`<voltgate-icon name="panel-l" size="17"></voltgate-icon>`,
+      )}
     </div>`;
   }
 
+  /** Ein Knopf für beide Richtungen: Beschriftung und `aria-expanded` folgen dem Zustand */
+  private collapseButton(className: string, content: unknown) {
+    return html`<button
+      class=${className}
+      aria-label=${t(this.collapsed ? "shell.nav.expand" : "shell.nav.collapse")}
+      aria-expanded=${!this.collapsed}
+      @click=${this.toggleCollapsed}
+    >
+      ${content}
+    </button>`;
+  }
+
   private renderHouse() {
-    const time = clockText(new Date(), store.i18n.locale, timezone());
     return html`<div class="house">
       <voltgate-icon name="home" size="16"></voltgate-icon>
       <span class="name" data-testid="house-name"
         >${store.info?.houseName ?? t("shell.house.chip")}</span
       >
-      <span class="time" data-testid="clock">${time}</span>
+      ${this.shadowMode ? this.renderShadowMark() : nothing}
     </div>`;
+  }
+
+  /** Symbol statt Text: voltgate beobachtet nur und schaltet nicht */
+  private renderShadowMark() {
+    const label = t("shell.house.shadow");
+    return html`<span
+      class="shadow-mark"
+      role="img"
+      aria-label=${label}
+      title=${label}
+      data-testid="shadow-mode"
+    >
+      <voltgate-icon name="eye" size="14"></voltgate-icon>
+    </span>`;
   }
 
   private renderGroup(label: string, items: NavItem[]) {
@@ -119,37 +156,16 @@ export class VoltgateSidebar extends LitElement {
     return html`${dot}<span class="tip" aria-hidden="true">${label}</span>`;
   }
 
-  private renderThemeSwitch() {
-    if (this.collapsed) {
-      const next: Theme = this.theme === "dark" ? "light" : "dark";
-      return html`<button
-        class="icon-button"
-        aria-label=${t("shell.theme.toggle")}
-        @click=${() => this.setTheme(next)}
-      >
-        <voltgate-icon name=${this.theme === "dark" ? "sun" : "moon"} size="16"></voltgate-icon>
-      </button>`;
-    }
-    return html`<span class="theme" role="group" aria-label=${t("shell.theme.label")}>
-      ${this.themeButton("light", "sun")}${this.themeButton("dark", "moon")}
-    </span>`;
-  }
-
-  private themeButton(theme: Theme, icon: string) {
-    return html`<button aria-pressed=${this.theme === theme} @click=${() => this.setTheme(theme)}>
-      <voltgate-icon name=${icon} size="14"></voltgate-icon>${t(`shell.theme.${theme}`)}
-    </button>`;
-  }
-
-  private renderCollapse() {
-    const label = t(this.collapsed ? "shell.nav.expand" : "shell.nav.collapse");
+  /** Nur das Symbol: Mond im hellen, Sonne im dunklen Design (wie im Seitenkopf mobil) */
+  private renderThemeToggle() {
+    const next: Theme = this.theme === "dark" ? "light" : "dark";
     return html`<button
-      class="icon-button collapse"
-      aria-label=${label}
-      aria-expanded=${!this.collapsed}
-      @click=${this.toggleCollapsed}
+      slot="action"
+      class="icon-button"
+      aria-label=${t("shell.theme.toggle")}
+      @click=${() => this.setTheme(next)}
     >
-      <voltgate-icon name=${this.collapsed ? "panel-r" : "panel-l"} size="17"></voltgate-icon>
+      <voltgate-icon name=${this.theme === "dark" ? "sun" : "moon"} size="16"></voltgate-icon>
     </button>`;
   }
 
