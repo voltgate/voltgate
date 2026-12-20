@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Verlauf: Rechts neben dem Datum schaltest du zwischen „Haus“ und „Geräte“ um. „Haus“ zeigt im Diagramm PV, Verbrauch und Batterie % und darunter den Verbrauch nach Raum, „Geräte“ zeigt eine Linie je Gerät und den Verbrauch nach Gerät
+- Verlauf: Das Datum steht jetzt mittig, und „Weiter“ endet beim heutigen Tag bzw. beim laufenden Zeitraum. „Verbrauch nach Raum“ und „Sitzungen“ stehen nebeneinander
+
 ## 0.11.0 (20.12.2026)
 
 - Die Liste der im Netzwerk gefundenen Geräte sehen nur noch Admins. Verliert ein Admin seine Rolle, wird er abgemeldet

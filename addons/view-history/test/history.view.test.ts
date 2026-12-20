@@ -17,8 +17,8 @@ const totals = {
 /** Geräte und Räume: Wallbox in der Garage, Truhe im Keller */
 const HOUSE = {
   assets: [
-    { id: "wallbox", room: "garage" },
-    { id: "truhe", room: "keller" },
+    { id: "wallbox", name: "Wallbox", room: "garage" },
+    { id: "truhe", name: "Truhe", room: "keller" },
   ],
   rooms: [
     { id: "keller", name: "Keller" },
@@ -161,7 +161,7 @@ describe("Seite Historie", () => {
     expect(dayCsv?.getAttribute("slot")).toBe("actions");
     expect(dayCsv?.getAttribute("href")).toContain("/api/v1/history/series.csv?");
     expect(dayCsv?.getAttribute("href")).toContain(encodeURIComponent("consumer:wallbox.power"));
-    inner(el, "voltgate-mode-switch")?.dispatchEvent(
+    inner(el, "voltgate-mode-switch.periods")?.dispatchEvent(
       new CustomEvent("voltgate-change", { detail: { value: "week" } }),
     );
     await settle(el);
@@ -196,7 +196,7 @@ describe("Seite Historie", () => {
     const { el, api } = await mount();
     expect(api).toHaveBeenCalledWith("/api/v1/assets");
     expect(api).toHaveBeenCalledWith("/api/v1/house");
-    const rooms = inner(el, "view-history-rooms")?.shadowRoot;
+    const rooms = inner(el, "view-history-breakdown")?.shadowRoot;
     expect(rooms?.querySelector("voltgate-card")?.getAttribute("heading")).toBe(
       "view-history.rooms.title",
     );
@@ -209,11 +209,98 @@ describe("Seite Historie", () => {
     ]);
     el.remove();
 
+    // Neben den Sitzungen in einer Zeile
+    expect(inner(el, ".pair > view-history-breakdown + view-history-sessions")).toBeTruthy();
+    expect(inner(el, "view-history-breakdown")?.hasAttribute("hidden")).toBe(false);
+    el.remove();
+
+    // Ohne Räume verborgen, damit die Sitzungen die ganze Breite bekommen
     const empty = await mount(fakeApi({ assets: [], rooms: [] }));
-    expect(
-      inner(empty.el, "view-history-rooms")?.shadowRoot?.querySelector("voltgate-card"),
-    ).toBeNull();
+    const breakdown = inner(empty.el, "view-history-breakdown");
+    expect(breakdown?.shadowRoot?.querySelector("voltgate-card")).toBeNull();
+    expect(breakdown?.hasAttribute("hidden")).toBe(true);
     empty.el.remove();
+  });
+
+  it("Ansicht Geräte: Reihen je Verbraucher und Verbrauch nach Gerät", async () => {
+    const { el, api } = await mount();
+    const scope = inner(el, '[data-testid="scope"]') as HTMLElement & { value: string };
+    expect(scope.value).toBe("house");
+    scope.dispatchEvent(new CustomEvent("voltgate-change", { detail: { value: "devices" } }));
+    await settle(el);
+    const day = inner(el, "view-history-day")?.shadowRoot;
+    const chips = [...(day?.querySelectorAll("voltgate-chip") ?? [])];
+    expect(chips.map((c) => c.getAttribute("data-series"))).toEqual([
+      "consumer:wallbox",
+      "consumer:meter",
+    ]);
+    expect(chips.every((c) => c.hasAttribute("selected"))).toBe(true);
+    expect(chips.map((c) => c.getAttribute("color"))).toEqual(["consumer", "home"]);
+    expect(api).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        `key=${encodeURIComponent("consumer:wallbox.power,consumer:meter.power")}&`,
+      ),
+    );
+    const devices = inner(el, "view-history-breakdown")?.shadowRoot;
+    const card = devices?.querySelector("voltgate-card");
+    expect(card?.getAttribute("heading")).toBe("view-history.devices.title");
+    expect(card?.getAttribute("data-testid")).toBe("devices");
+    const list = devices?.querySelector("voltgate-bar-list") as
+      (HTMLElement & { items: { label: string; value: number }[] }) | null;
+    expect(list?.items).toEqual([
+      { label: "Wallbox", value: 3, unit: "kWh" },
+      { label: "Truhe", value: 0.5, unit: "kWh" },
+      { label: "view-history.devices.rest", value: 1.5, unit: "kWh" },
+    ]);
+
+    // Zurück zum Haus: wieder PV, Verbrauch und Batterie %
+    scope.dispatchEvent(new CustomEvent("voltgate-change", { detail: { value: "house" } }));
+    await settle(el);
+    const selected = [...(day?.querySelectorAll("voltgate-chip[selected]") ?? [])];
+    expect(selected.map((c) => c.getAttribute("data-series"))).toEqual([
+      "pv",
+      "consumption",
+      "soc",
+    ]);
+    el.remove();
+  });
+
+  it("lädt die Reihen nicht bei jedem Live-Wert neu", async () => {
+    const { el, api } = await mount();
+    const calls = api.mock.calls.filter(([path]) => String(path).includes("/history/series"));
+    el.requestUpdate();
+    await settle(el);
+    expect(
+      api.mock.calls.filter(([path]) => String(path).includes("/history/series")),
+    ).toHaveLength(calls.length);
+    el.remove();
+  });
+
+  it("blättert nicht in die Zukunft", async () => {
+    const { el, api } = await mount();
+    const next = () => inner(el, '[data-testid="next"]') as HTMLButtonElement;
+    // Heute (laut Core 2026-06-02): kein Weiter
+    expect(next().disabled).toBe(true);
+    next().click();
+    await settle(el);
+    expect(api).not.toHaveBeenCalledWith(expect.stringContaining("date=2026-06-03"));
+    (inner(el, '[data-testid="previous"]') as HTMLElement).click();
+    await settle(el);
+    expect(next().disabled).toBe(false);
+    next().click();
+    await settle(el);
+    expect(api).toHaveBeenCalledWith("/api/v1/history/energy?period=day&date=2026-06-02");
+    expect(next().disabled).toBe(true);
+    // Vormonat: weiter bis zum laufenden Monat, nicht darüber hinaus
+    const modes = inner(el, "voltgate-mode-switch.periods");
+    modes?.dispatchEvent(new CustomEvent("voltgate-change", { detail: { value: "month" } }));
+    await settle(el);
+    expect(next().disabled).toBe(true);
+    (inner(el, '[data-testid="previous"]') as HTMLElement).click();
+    await settle(el);
+    expect(api).toHaveBeenCalledWith("/api/v1/history/energy?period=month&date=2026-05-01");
+    expect(next().disabled).toBe(false);
+    el.remove();
   });
 
   it("blättert zum Vortag und wechselt auf den Monat", async () => {
@@ -221,7 +308,7 @@ describe("Seite Historie", () => {
     (inner(el, '[data-testid="previous"]') as HTMLElement).click();
     await settle(el);
     expect(api).toHaveBeenCalledWith("/api/v1/history/energy?period=day&date=2026-06-01");
-    const modes = inner(el, "voltgate-mode-switch");
+    const modes = inner(el, "voltgate-mode-switch.periods");
     modes?.dispatchEvent(new CustomEvent("voltgate-change", { detail: { value: "month" } }));
     await settle(el);
     expect(api).toHaveBeenCalledWith("/api/v1/history/energy?period=month&date=2026-06-01");

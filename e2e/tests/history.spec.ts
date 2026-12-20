@@ -152,6 +152,25 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
   expect(lines[0]).toMatch(/^time,pv\.power,grid\.power,battery\.power,battery\.soc,home\.power,/);
   expect(lines.length).toBeGreaterThan(10);
 
+  // Heute ist der letzte Tag: kein Weiter, nach Zurück wieder möglich
+  await expect(page.getByTestId("next")).toBeDisabled();
+  await page.getByTestId("previous").click();
+  await expect(page.getByTestId("next")).toBeEnabled();
+  await page.getByTestId("next").click();
+  await expect(page.getByTestId("next")).toBeDisabled();
+
+  // Ansicht Geräte: eine Reihe je Verbraucher, Verbrauch nach Gerät statt nach Raum
+  await page.getByRole("radio", { name: "Geräte" }).click();
+  await expect(chip("Wallbox")).toHaveAttribute("aria-pressed", "true");
+  await expect(chip("Trockner")).toHaveAttribute("aria-pressed", "true");
+  await expect(chip("PV")).toHaveCount(0);
+  const devices = page.getByTestId("devices").locator("li");
+  await expect(devices.filter({ hasText: "Wallbox" })).toContainText("kWh");
+  await expect(devices.filter({ hasText: "Trockner" })).toContainText("kWh");
+  await expect(page.getByTestId("rooms")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Haus" }).click();
+  await expect(chip("PV")).toHaveAttribute("aria-pressed", "true");
+
   // Woche: Balken statt Diagramm, kein CSV des Tages
   await page.getByRole("radio", { name: "Woche" }).click();
   await expect(page.getByTestId("energy-bars")).toBeVisible();

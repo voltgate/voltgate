@@ -12,6 +12,11 @@
     "month": "Month",
     "year": "Year"
   },
+  "scope": {
+    "label": "View",
+    "house": "House",
+    "devices": "Devices"
+  },
   "previous": "Previous",
   "next": "Next",
   "hour": "{hour}",
@@ -43,6 +48,10 @@
   },
   "rooms": {
     "title": "Consumption by room",
+    "rest": "Other"
+  },
+  "devices": {
+    "title": "Consumption by device",
     "rest": "Other"
   },
   "sessions": {

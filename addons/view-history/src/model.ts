@@ -31,7 +31,11 @@ const PV = "pv.power";
 const BATTERY = "battery.power";
 const SOC = "battery.soc";
 
-/** Standardmäßig sichtbar: PV, Verbrauch und Ladestand */
+/** Ansicht der Seite: das Haus als Ganzes oder seine Geräte einzeln */
+export type Scope = "house" | "devices";
+export const SCOPES: readonly Scope[] = ["house", "devices"];
+
+/** Beim Haus standardmäßig sichtbar: PV, Verbrauch und Ladestand */
 export const DEFAULT_VISIBLE = ["pv", "consumption", "soc"];
 
 /** Reihen der Anlage ohne Namen; Verbrauch = Netz + PV + Batterie wie in der Energie-Rechnung */
@@ -43,19 +47,31 @@ const SITE_SERIES: Omit<SeriesDef, "label">[] = [
   { id: "battery", color: "battery", keys: [BATTERY] },
 ];
 
-/** Reihen nach dem Entwurf: PV, Verbrauch, Batterie %, dann Netz, Batterie kW und je Verbraucher */
+/** Farb-Tokens der Geräte-Reihen, der Reihe nach; danach wieder von vorn */
+export const DEVICE_COLORS = ["consumer", "home", "battery", "pv", "danger", "grid"] as const;
+
+/**
+ * Reihen der Ansicht: beim Haus PV, Verbrauch, Batterie %, Netz und Batterie kW; bei den Geräten
+ * eine Reihe je Verbraucher
+ */
 export function seriesDefs(
   t: Translate,
   consumers: readonly { id: string; name: string }[],
+  scope: Scope = "house",
 ): SeriesDef[] {
-  const site = SITE_SERIES.map((def) => ({ ...def, label: t(`view-history.series.${def.id}`) }));
-  const own = consumers.map((c) => ({
+  if (scope === "house")
+    return SITE_SERIES.map((def) => ({ ...def, label: t(`view-history.series.${def.id}`) }));
+  return consumers.map((c, index) => ({
     id: `consumer:${c.id}`,
     label: c.name,
-    color: "consumer",
+    color: DEVICE_COLORS[index % DEVICE_COLORS.length] ?? "consumer",
     keys: [`consumer:${c.id}.power`],
   }));
-  return [...site, ...own];
+}
+
+/** Standardmäßig sichtbar: beim Haus PV, Verbrauch und Ladestand, bei den Geräten alle */
+export function defaultVisible(scope: Scope, defs: readonly SeriesDef[]): string[] {
+  return scope === "house" ? [...DEFAULT_VISIBLE] : defs.map((def) => def.id);
 }
 
 /** Reihe ein- bzw. ausblenden */
@@ -175,6 +191,23 @@ export function shiftDate(date: string, period: Period, n: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
+/** Erster Tag des Zeitraums, in dem `date` liegt (Woche ab Montag) */
+export function periodStart(date: string, period: Period): string {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  if (period === "year") return `${year}-01-01`;
+  if (period === "month") return `${date.slice(0, 7)}-01`;
+  if (period === "day") return date;
+  const value = new Date(Date.UTC(year, month - 1, day));
+  const monday = (value.getUTCDay() + 6) % 7;
+  return shiftDate(date, "day", -monday);
+}
+
+/** Weiterblättern nur, solange der nächste Zeitraum nicht nach `today` beginnt */
+export function canGoForward(date: string, period: Period, today: string | null): boolean {
+  if (today === null) return false;
+  return periodStart(shiftDate(date, period, 1), period) <= today;
+}
+
 /** Überschrift des Zeitraums, z. B. „Mo., 1. Juni 2026“ oder „Juni 2026“ */
 export function periodTitle(date: string, period: Period, locale: string): string {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
@@ -247,14 +280,31 @@ export function sessionQuery(consumer: string, from: number | null, to: number |
   return query ? `?${query}` : "";
 }
 
-/** Höchstens so viele Räume, der Rest geht in „Übrige“ */
-export const MAX_ROOMS = 6;
+/** Höchstens so viele Räume bzw. Geräte, der Rest geht in „Übrige“ */
+export const MAX_ENTRIES = 6;
 
-export interface RoomEnergy {
-  /** Räume mit Verbrauchern, absteigend nach Energie [Wh] */
-  rooms: { id: string; name: string; wh: number }[];
-  /** Verbrauch minus Summe der gezeigten Räume [Wh], mindestens 0 */
+export interface EnergyEntry {
+  id: string;
+  name: string;
+  /** Energie [Wh] */
+  wh: number;
+}
+
+export interface EnergyShare {
+  /** Räume bzw. Geräte, absteigend nach Energie */
+  entries: EnergyEntry[];
+  /** Verbrauch minus Summe der gezeigten Einträge [Wh], mindestens 0 */
   rest: number;
+}
+
+/** Die größten Einträge und der Rest des Verbrauchs; `null` ohne Einträge */
+function shareOf(entries: EnergyEntry[], consumption: number): EnergyShare | null {
+  const listed = entries
+    .sort((a, b) => b.wh - a.wh || a.name.localeCompare(b.name))
+    .slice(0, MAX_ENTRIES);
+  if (listed.length === 0) return null;
+  const shown = listed.reduce((sum, entry) => sum + entry.wh, 0);
+  return { entries: listed, rest: Math.max(0, consumption - shown) };
 }
 
 /**
@@ -265,18 +315,30 @@ export function roomEnergy(
   totals: EnergyTotals,
   assets: readonly Pick<Asset, "id" | "room">[],
   rooms: readonly Pick<Room, "id" | "name">[],
-): RoomEnergy | null {
+): EnergyShare | null {
   const byRoom = new Map<string, number>();
   for (const [id, wh] of Object.entries(totals.consumers)) {
     const room = assets.find((asset) => asset.id === id)?.room;
     if (room) byRoom.set(room, (byRoom.get(room) ?? 0) + wh);
   }
-  const listed = rooms
+  const entries = rooms
     .filter((room) => byRoom.has(room.id))
-    .map((room) => ({ id: room.id, name: room.name, wh: byRoom.get(room.id) ?? 0 }))
-    .sort((a, b) => b.wh - a.wh || a.name.localeCompare(b.name))
-    .slice(0, MAX_ROOMS);
-  if (listed.length === 0) return null;
-  const shown = listed.reduce((sum, room) => sum + room.wh, 0);
-  return { rooms: listed, rest: Math.max(0, totals.consumption - shown) };
+    .map((room) => ({ id: room.id, name: room.name, wh: byRoom.get(room.id) ?? 0 }));
+  return shareOf(entries, totals.consumption);
+}
+
+/**
+ * Verbrauch nach Gerät aus der Energie je Verbraucher und den Namen der Geräte (ohne bekanntes
+ * Gerät die ID); `null`, solange kein Verbraucher Energie gemeldet hat
+ */
+export function deviceEnergy(
+  totals: EnergyTotals,
+  assets: readonly Pick<Asset, "id" | "name">[],
+): EnergyShare | null {
+  const entries = Object.entries(totals.consumers).map(([id, wh]) => ({
+    id,
+    name: assets.find((asset) => asset.id === id)?.name ?? id,
+    wh,
+  }));
+  return shareOf(entries, totals.consumption);
 }

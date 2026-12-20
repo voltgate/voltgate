@@ -1,15 +1,17 @@
-// Tagesdiagramm „Leistung“: Minutenwerte, Reihen über Chips ein- und ausschalten; PV als Fläche,
-// Ladestand gestrichelt auf der Prozent-Achse rechts
+// Tagesdiagramm „Leistung“: Minutenwerte, Reihen über Chips ein- und ausschalten. Beim Haus PV als
+// Fläche und Ladestand gestrichelt auf der Prozent-Achse rechts, bei den Geräten eine Reihe je
+// Verbraucher. Geladen wird nur, wenn sich Zeitraum oder Schlüssel ändern (nicht bei jedem Live-Wert).
 import type { ConsumerStatus, EnergyReport, HistorySeries } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import {
   chartData,
-  DEFAULT_VISIBLE,
+  defaultVisible,
   keysOf,
   seriesDefs,
   toggleSeries,
   type ChartData,
+  type Scope,
   type SeriesDef,
 } from "./model.js";
 import { historyStyles } from "./styles.js";
@@ -19,6 +21,7 @@ export class HistoryDay extends LitElement {
     ctx: { attribute: false },
     report: { attribute: false },
     consumers: { attribute: false },
+    scope: { attribute: false },
     visible: { state: true },
     data: { state: true },
     error: { state: true },
@@ -27,21 +30,31 @@ export class HistoryDay extends LitElement {
   declare ctx: ViewContext;
   declare report: EnergyReport;
   declare consumers: ConsumerStatus[];
-  /** Ids der sichtbaren Reihen */
-  declare visible: string[];
+  declare scope: Scope;
+  /** Ids der sichtbaren Reihen; `null` = Standard der Ansicht */
+  declare visible: string[] | null;
   declare data: ChartData | null;
   declare error: string;
+  /** Abfrage und Reihen (Id und Name) der zuletzt geladenen Werte */
+  private loaded = "";
 
   constructor() {
     super();
     this.consumers = [];
-    this.visible = [...DEFAULT_VISIBLE];
+    this.scope = "house";
+    this.visible = null;
     this.data = null;
     this.error = "";
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("report") || changed.has("visible")) void this.load();
+    if (changed.has("scope") && changed.get("scope") !== undefined) this.visible = null;
+    const shown = this.shown();
+    const query = this.query(shown);
+    const key = `${query}#${shown.map((def) => `${def.id}=${def.label}`).join(",")}`;
+    if (key === this.loaded) return;
+    this.loaded = key;
+    void this.load(shown, query, key);
   }
 
   override render() {
@@ -53,7 +66,25 @@ export class HistoryDay extends LitElement {
   }
 
   private defs(): SeriesDef[] {
-    return seriesDefs(this.ctx.t, this.consumers);
+    return seriesDefs(this.ctx.t, this.consumers, this.scope);
+  }
+
+  private visibleIds(): string[] {
+    return this.visible ?? defaultVisible(this.scope, this.defs());
+  }
+
+  /** Sichtbare Reihen */
+  private shown(): SeriesDef[] {
+    const visible = this.visibleIds();
+    return this.defs().filter((def) => visible.includes(def.id));
+  }
+
+  /** Abfrage der Minutenwerte; leer, wenn keine Reihe sichtbar ist */
+  private query(shown: readonly SeriesDef[]): string {
+    if (shown.length === 0) return "";
+    const { from, to } = this.report;
+    const keys = encodeURIComponent(keysOf(shown, this.visibleIds()).join(","));
+    return `/api/v1/history/series?key=${keys}&from=${from}&to=${to}&resolution=1m`;
   }
 
   private renderChips() {
@@ -68,8 +99,8 @@ export class HistoryDay extends LitElement {
           html`<voltgate-chip
             data-series=${def.id}
             color=${def.color}
-            ?selected=${this.visible.includes(def.id)}
-            @click=${() => (this.visible = toggleSeries(this.visible, def.id))}
+            ?selected=${this.visibleIds().includes(def.id)}
+            @click=${() => (this.visible = toggleSeries(this.visibleIds(), def.id))}
             >${def.label}</voltgate-chip
           >`,
       )}
@@ -89,22 +120,17 @@ export class HistoryDay extends LitElement {
     ></voltgate-chart>`;
   }
 
-  /** Fehlergrenze: Minutenwerte der sichtbaren Reihen laden */
-  private async load(): Promise<void> {
-    const defs = this.defs().filter((def) => this.visible.includes(def.id));
-    if (defs.length === 0) {
-      this.data = null;
+  /** Fehlergrenze: Minutenwerte der sichtbaren Reihen laden; eine überholte Antwort verfällt */
+  private async load(shown: readonly SeriesDef[], query: string, key: string): Promise<void> {
+    if (!query) {
+      Object.assign(this, { data: null, error: "" });
       return;
     }
     try {
-      this.error = "";
-      const { from, to } = this.report;
-      const keys = encodeURIComponent(keysOf(defs, this.visible).join(","));
-      const url = `/api/v1/history/series?key=${keys}&from=${from}&to=${to}&resolution=1m`;
-      const result = await this.ctx.api<HistorySeries>(url);
-      this.data = chartData(result, defs);
+      const result = await this.ctx.api<HistorySeries>(query);
+      if (key === this.loaded) Object.assign(this, { data: chartData(result, shown), error: "" });
     } catch (err) {
-      this.error = apiErrorText(this.ctx.t, err);
+      if (key === this.loaded) this.error = apiErrorText(this.ctx.t, err);
     }
   }
 }

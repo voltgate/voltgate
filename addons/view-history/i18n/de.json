@@ -12,6 +12,11 @@
     "month": "Monat",
     "year": "Jahr"
   },
+  "scope": {
+    "label": "Ansicht",
+    "house": "Haus",
+    "devices": "Geräte"
+  },
   "previous": "Zurück",
   "next": "Weiter",
   "hour": "{hour}",
@@ -43,6 +48,10 @@
   },
   "rooms": {
     "title": "Verbrauch nach Raum",
+    "rest": "Übrige"
+  },
+  "devices": {
+    "title": "Verbrauch nach Gerät",
     "rest": "Übrige"
   },
   "sessions": {

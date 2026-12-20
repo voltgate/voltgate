@@ -10,16 +10,57 @@ export const historyStyles = css`
     display: grid;
     gap: var(--voltgate-space-3);
   }
+  :host([hidden]) {
+    display: none;
+  }
+  /* Zeitraum links, Blättern mittig, Haus / Geräte rechts; schmal: Blättern in eigener Zeile */
   .toolbar {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-areas: "periods pager scope";
     align-items: center;
     gap: var(--voltgate-space-2) var(--voltgate-space-3);
   }
+  .periods {
+    grid-area: periods;
+    justify-self: start;
+  }
+  .scope {
+    grid-area: scope;
+    justify-self: end;
+  }
   .pager {
+    grid-area: pager;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
+  }
+  @media (max-width: 759px) {
+    .toolbar {
+      grid-template-columns: auto auto;
+      grid-template-areas:
+        "periods scope"
+        "pager pager";
+    }
+    .pager {
+      justify-content: space-between;
+    }
+  }
+  /* Verbrauch nach Raum bzw. Gerät neben den Sitzungen (2 : 3), schmal untereinander */
+  .pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--voltgate-space-3);
+  }
+  .pair > view-history-breakdown {
+    flex: 2 1 280px;
+    min-width: 0;
+  }
+  .pair > view-history-sessions {
+    flex: 3 1 420px;
+    min-width: 0;
   }
   .title {
     margin: 0;
@@ -41,6 +82,11 @@ export const historyStyles = css`
   }
   .page:hover {
     background: var(--voltgate-color-neutral-subtle);
+  }
+  .page:disabled {
+    background: none;
+    color: var(--voltgate-color-disabled-text);
+    cursor: default;
   }
   .page:focus-visible {
     outline: 3px solid var(--voltgate-color-focus-ring);

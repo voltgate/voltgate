@@ -2,15 +2,20 @@ import type { EnergyReport, HistorySeries } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import {
   barsOf,
+  canGoForward,
   chartData,
   csvKeys,
   dayCsvUrl,
   DEFAULT_VISIBLE,
+  defaultVisible,
+  DEVICE_COLORS,
+  deviceEnergy,
   duration,
   keysOf,
   money,
-  MAX_ROOMS,
+  MAX_ENTRIES,
   percent,
+  periodStart,
   roomEnergy,
   seriesDefs,
   sessionFilters,
@@ -29,16 +34,10 @@ const totals = {
 };
 
 describe("Modell der Historie", () => {
-  it("Reihen der Anlage und der Verbraucher, PV, Verbrauch und Ladestand sichtbar", () => {
-    const defs = seriesDefs(t, [{ id: "wallbox", name: "Wallbox" }]);
-    expect(defs.map((d) => d.id)).toEqual([
-      "pv",
-      "consumption",
-      "soc",
-      "grid",
-      "battery",
-      "consumer:wallbox",
-    ]);
+  it("Haus: Reihen der Anlage, PV, Verbrauch und Ladestand sichtbar", () => {
+    const defs = seriesDefs(t, [{ id: "wallbox", name: "Wallbox" }], "house");
+    expect(defs.map((d) => d.id)).toEqual(["pv", "consumption", "soc", "grid", "battery"]);
+    expect(defaultVisible("house", defs)).toEqual(DEFAULT_VISIBLE);
     expect(defs[0]).toMatchObject({ color: "pv", fill: true });
     expect(defs[2]).toMatchObject({ axis: "percent", dash: [5, 4], keys: ["battery.soc"] });
     expect(DEFAULT_VISIBLE).toEqual(["pv", "consumption", "soc"]);
@@ -48,6 +47,26 @@ describe("Modell der Historie", () => {
       "battery.power",
       "battery.soc",
     ]);
+  });
+
+  it("Geräte: eine Reihe je Verbraucher mit eigener Farbe, alle sichtbar", () => {
+    const consumers = Array.from({ length: DEVICE_COLORS.length + 1 }, (_, i) => ({
+      id: `d${i}`,
+      name: `Gerät ${i}`,
+    }));
+    const defs = seriesDefs(t, consumers, "devices");
+    expect(defs[0]).toEqual({
+      id: "consumer:d0",
+      label: "Gerät 0",
+      color: DEVICE_COLORS[0],
+      keys: ["consumer:d0.power"],
+    });
+    expect(new Set(defs.slice(0, DEVICE_COLORS.length).map((d) => d.color)).size).toBe(
+      DEVICE_COLORS.length,
+    );
+    expect(defs.at(-1)?.color).toBe(DEVICE_COLORS[0]);
+    expect(defaultVisible("devices", defs)).toEqual(defs.map((d) => d.id));
+    expect(seriesDefs(t, [], "devices")).toEqual([]);
   });
 
   it("blendet Reihen ein und aus", () => {
@@ -113,6 +132,30 @@ describe("Modell der Historie", () => {
     expect(bars[1]).toMatchObject({ self: 0, grid: 2000 });
   });
 
+  it("Beginn des Zeitraums: Tag, Woche ab Montag, Monat, Jahr", () => {
+    // 2026-06-04 ist ein Donnerstag
+    expect(periodStart("2026-06-04", "day")).toBe("2026-06-04");
+    expect(periodStart("2026-06-04", "week")).toBe("2026-06-01");
+    expect(periodStart("2026-06-07", "week")).toBe("2026-06-01");
+    expect(periodStart("2026-06-01", "week")).toBe("2026-06-01");
+    expect(periodStart("2026-06-04", "month")).toBe("2026-06-01");
+    expect(periodStart("2026-06-04", "year")).toBe("2026-01-01");
+  });
+
+  it("weiterblättern nur bis zum laufenden Zeitraum", () => {
+    const today = "2026-06-04";
+    expect(canGoForward("2026-06-03", "day", today)).toBe(true);
+    expect(canGoForward(today, "day", today)).toBe(false);
+    expect(canGoForward("2026-05-28", "week", today)).toBe(true);
+    expect(canGoForward("2026-06-01", "week", today)).toBe(false);
+    expect(canGoForward("2026-05-01", "month", today)).toBe(true);
+    expect(canGoForward("2026-06-01", "month", today)).toBe(false);
+    expect(canGoForward("2025-01-01", "year", today)).toBe(true);
+    expect(canGoForward("2026-01-01", "year", today)).toBe(false);
+    // Ohne bekanntes Heute nie
+    expect(canGoForward("2020-01-01", "day", null)).toBe(false);
+  });
+
   it("blättert über Tage, Wochen, Monate und Jahre", () => {
     expect(shiftDate("2026-03-31", "day", 1)).toBe("2026-04-01");
     expect(shiftDate("2026-06-03", "week", -1)).toBe("2026-05-27");
@@ -157,7 +200,7 @@ describe("Verbrauch nach Raum", () => {
     ];
     const energy = withEnergy({ wallbox: 3000, werkbank: 500, truhe: 4000, fernseher: 700 });
     expect(roomEnergy(energy, assets, rooms)).toEqual({
-      rooms: [
+      entries: [
         { id: "keller", name: "Keller", wh: 4000 },
         { id: "garage", name: "Garage", wh: 3500 },
       ],
@@ -170,9 +213,9 @@ describe("Verbrauch nach Raum", () => {
     const assets = rooms.map((room) => ({ id: `d-${room.id}`, room: room.id }));
     const consumers = Object.fromEntries(rooms.map((room, i) => [`d-${room.id}`, (i + 1) * 100]));
     const result = roomEnergy(withEnergy(consumers, 2800), assets, rooms);
-    expect(result?.rooms).toHaveLength(MAX_ROOMS);
-    expect(result?.rooms[0]).toMatchObject({ id: "dach", wh: 700 });
-    expect(result?.rooms.map((room) => room.id)).not.toContain("bad");
+    expect(result?.entries).toHaveLength(MAX_ENTRIES);
+    expect(result?.entries[0]).toMatchObject({ id: "dach", wh: 700 });
+    expect(result?.entries.map((room) => room.id)).not.toContain("bad");
     expect(result?.rest).toBe(100);
   });
 
@@ -189,5 +232,40 @@ describe("Verbrauch nach Raum", () => {
     const energy = withEnergy({ truhe: 900 });
     expect(roomEnergy(energy, [{ id: "truhe", room: "keller" }], [])).toBeNull();
     expect(roomEnergy(energy, [{ id: "truhe", room: null }], rooms)).toBeNull();
+  });
+});
+
+describe("Verbrauch nach Gerät", () => {
+  const withEnergy = (consumers: Record<string, number>, consumption = 10_000) => ({
+    ...totals,
+    consumption,
+    consumers,
+  });
+
+  it("Geräte absteigend mit Namen, unbekannte mit ID, Rest als „Übrige“", () => {
+    const assets = [
+      { id: "wallbox", name: "Wallbox" },
+      { id: "truhe", name: "Truhe" },
+    ];
+    const energy = withEnergy({ truhe: 500, wallbox: 3000, alt: 200 });
+    expect(deviceEnergy(energy, assets)).toEqual({
+      entries: [
+        { id: "wallbox", name: "Wallbox", wh: 3000 },
+        { id: "truhe", name: "Truhe", wh: 500 },
+        { id: "alt", name: "alt", wh: 200 },
+      ],
+      rest: 6300,
+    });
+  });
+
+  it("höchstens sechs Geräte; ohne Verbraucher `null`", () => {
+    const consumers = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`d${i}`, (i + 1) * 100]),
+    );
+    const result = deviceEnergy(withEnergy(consumers, 3600), []);
+    expect(result?.entries).toHaveLength(MAX_ENTRIES);
+    expect(result?.entries[0]).toMatchObject({ id: "d7", wh: 800 });
+    expect(result?.rest).toBe(300);
+    expect(deviceEnergy(withEnergy({}), [])).toBeNull();
   });
 });
