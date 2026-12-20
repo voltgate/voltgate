@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Eingaben in Dialogen wie „Regelung bearbeiten“ bleiben jetzt erhalten, während Live-Werte eintreffen. Seit 0.12.1 konnten sie beim nächsten Regelzyklus verloren gehen, sodass etwa eine neu eingetragene Nennleistung nicht gespeichert wurde
+
 ## 0.12.1 (20.12.2026)
 
 - Die Übersicht zeigt Karten von Addons wie PV-Prognose oder Strompreis jetzt sofort. Bisher erschienen sie manchmal erst nach einigen Sekunden, weil der Browser jede Live-Verbindung einzeln aufbaute

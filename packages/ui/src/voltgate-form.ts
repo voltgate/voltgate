@@ -66,8 +66,19 @@ export class VoltgateForm extends LitElement {
     return Object.keys(this.errors).length === 0;
   }
 
+  /** Inhalt von Schema und Werten, aus dem `current` zuletzt übernommen wurde */
+  private applied = "";
+
+  /**
+   * Eingaben nur zurücksetzen, wenn sich Schema oder Werte inhaltlich ändern: Nutzer übergeben oft bei
+   * jedem Rendern neue Objekte, z. B. nach einem Live-Ereignis, und das löschte sonst Eingaben
+   */
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("values") || changed.has("schema")) this.current = { ...this.values };
+    if (!changed.has("values") && !changed.has("schema")) return;
+    const applied = JSON.stringify([this.schema, this.values]);
+    if (applied === this.applied) return;
+    this.applied = applied;
+    this.current = { ...this.values };
   }
 
   override render() {

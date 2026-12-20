@@ -110,6 +110,21 @@ describe("voltgate-form", () => {
     expect(form.value).not.toHaveProperty("token");
   });
 
+  it("behält Eingaben bei neuen Objekten mit gleichem Inhalt, übernimmt geänderte Werte", async () => {
+    const form = await mount({ power: 20 });
+    await type(form, "power", "40");
+    // Neu gerendert, z. B. nach einem Live-Ereignis: gleiche Werte, neue Objekte
+    form.schema = structuredClone(SCHEMA);
+    form.values = { mode: "a", cloud: false, token: { set: false }, power: 20 };
+    await form.updateComplete;
+    expect(form.value.power).toBe(40);
+    expect(control<HTMLInputElement>(form, "power").value).toBe("40");
+    // Werte haben sich wirklich geändert (z. B. gespeichert): sie gelten
+    form.values = { ...form.values, power: 60 };
+    await form.updateComplete;
+    expect(form.value.power).toBe(60);
+  });
+
   it("macht aus einer eingefügten URL im Host-Feld den Host", async () => {
     const form = await mount({ host: "192.168.178.103" });
     for (const url of ["http://192.168.178.103/", " HTTPS://tibber-bridge/data.json?x=1"]) {
