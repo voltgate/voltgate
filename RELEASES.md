@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.12.2 (20.12.2026)
+
 - Eingaben in Dialogen wie „Regelung bearbeiten“ bleiben jetzt erhalten, während Live-Werte eintreffen. Seit 0.12.1 konnten sie beim nächsten Regelzyklus verloren gehen, sodass etwa eine neu eingetragene Nennleistung nicht gespeichert wurde
 
 ## 0.12.1 (20.12.2026)
