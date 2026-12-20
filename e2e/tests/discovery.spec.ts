@@ -117,10 +117,11 @@ test("Vorschlag: Addon aus dem Marketplace installieren, dann das Gerät anlegen
   });
   try {
     await login(page, core, "/devices/new");
-    // Ohne „Suchen“: nach dem Laden des Katalogs sucht der Core selbst neu
+    // Ohne „Suchen“: nach dem Laden des Katalogs sucht der Core selbst neu. Die erste Suche beim
+    // Start (ohne Katalog) und die folgende dauern je 3 s mDNS-Fenster; unter Last mehr als 5 s
     const found = addDialog(page).getByTestId("found");
     const suggestion = found.locator("[data-suggestion]");
-    await expect(suggestion).toHaveCount(1);
+    await expect(suggestion).toHaveCount(1, { timeout: 20_000 });
     await expect(suggestion).toContainText("hallo-flur");
     await expect(suggestion).toContainText("127.0.0.1");
     await expect(suggestion).toContainText(
