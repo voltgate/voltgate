@@ -68,7 +68,8 @@ export class HistoryService {
     this.repo = new HistoryRepo(opts.db);
     this.sessions = new SessionTracker(() => randomUUID(), opts.onSession);
     const timezone = () => opts.system.timezone();
-    this.aggregator = new Aggregator(timezone);
+    // Nach einem Neustart zählen Tag, Viertelstunde und Minute mit den gespeicherten Werten weiter
+    this.aggregator = new Aggregator(timezone, this.repo);
     this.source = new PendingSource(this.repo, this.aggregator);
     this.writer = new HistoryWriter({
       ...{ db: opts.db, repo: this.repo, aggregator: this.aggregator, sessions: this.sessions },

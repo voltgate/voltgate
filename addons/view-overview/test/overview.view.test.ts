@@ -312,6 +312,20 @@ describe("Übersicht", () => {
     expect(text(deep(view.root, '[data-testid="today-gridExport"]'))).toBe("5,2 kWh");
   });
 
+  it("Heute: „bis“ nennt den Stand des Berichts, neu geladen nach fünf Minuten", async () => {
+    const view = await render();
+    const card = () => deep(view.root, '[data-testid="today"]');
+    await view.waitFor(() => text(card())?.includes("bis 12:40"));
+    const reports = () => view.ctx.calls.filter((c) => c.path.startsWith("/api/v1/history/energy"));
+    view.ctx.publish("site.live", { ...LIVE, ts: NOW + 4 * 60_000 });
+    await view.update();
+    expect(text(card())).toContain("bis 12:40");
+    expect(reports()).toHaveLength(1);
+    view.ctx.publish("site.live", { ...LIVE, ts: NOW + 5 * 60_000 });
+    await view.waitFor(() => text(card())?.includes("bis 12:45"));
+    expect(reports()).toHaveLength(2);
+  });
+
   it("meldet einen Fehler beim Laden des Schattenbetriebs", async () => {
     const view = await renderView(
       "view-overview-page",

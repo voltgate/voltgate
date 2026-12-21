@@ -1,6 +1,7 @@
 // Karte „Heute“ der Übersicht: Autarkie groß in der Farbe der Batterie, daneben PV-Erzeugung,
 // Verbrauch, Netzbezug und Einspeisung des Tages aus `GET /api/v1/history/energy?period=day`.
-// Neu geladen, sobald die Zeit der Anlage (`now` aus `site.live`) fünf Minuten weiter ist.
+// Neu geladen, sobald die Zeit der Anlage (`now` aus `site.live`) fünf Minuten weiter ist; „bis“
+// nennt die Anlagenzeit des Ladens, nicht die aktuelle.
 import type { EnergyReport } from "@voltgate/sdk/schema";
 import { apiErrorText, timeOfDay, type ViewContext } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
@@ -82,7 +83,7 @@ export class TodayCard extends LitElement {
 
   override render() {
     const { t } = this.ctx;
-    const until = this.now > 0 ? t("view-overview.today.until", { time: this.until() }) : "";
+    const until = this.loadedAt > 0 ? t("view-overview.today.until", { time: this.until() }) : "";
     return html`<voltgate-card heading=${t("view-overview.today.title")} data-testid="today">
       ${until ? html`<span slot="actions">${until}</span>` : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -90,8 +91,9 @@ export class TodayCard extends LitElement {
     </voltgate-card>`;
   }
 
+  /** Stand des Berichts: Anlagenzeit beim Laden (beim ersten Laden die erste bekannte) */
   private until(): string {
-    return timeOfDay(this.now, this.ctx.timezone());
+    return timeOfDay(this.loadedAt, this.ctx.timezone());
   }
 
   private renderReport(report: EnergyReport) {

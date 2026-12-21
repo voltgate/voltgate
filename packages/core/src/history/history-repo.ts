@@ -1,7 +1,7 @@
 // Zugriff auf history.db: Messreihen und Tagesenergie (Upsert), Sitzungen, Aufbewahrung
 import type { SessionQuery } from "@voltgate/sdk/schema";
 import { transaction, type Database } from "../db/database.js";
-import type { AggregateRows, DayRow, MinuteRow, QuarterRow } from "./aggregate.js";
+import type { AggregateRows, DayRow, MinuteRow, QuarterRow, StoredRows } from "./aggregate.js";
 import type { SessionRecord } from "./sessions.js";
 
 type Row = Record<string, unknown>;
@@ -28,7 +28,7 @@ function placeholders(count: number): string {
   return Array.from({ length: count }, () => "?").join(", ");
 }
 
-export class HistoryRepo {
+export class HistoryRepo implements StoredRows {
   constructor(private readonly db: Database) {}
 
   /** Zeilen schreiben; vorhandene Intervalle werden ersetzt (offene Intervalle wachsen) */
@@ -81,6 +81,19 @@ export class HistoryRepo {
       ...{ key: String(row.key), day: String(row.day) },
       ...{ importWh: num(row.import_wh), exportWh: num(row.export_wh), cost: numOrNull(row.cost) },
     }));
+  }
+
+  /** Gespeicherte Zeilen eines Schlüssels für das Weiterzählen nach einem Neustart (`StoredRows`) */
+  minuteAt(key: string, ts: number): MinuteRow | undefined {
+    return this.minutes([key], ts, ts + 1)[0];
+  }
+
+  quarterAt(key: string, ts: number): QuarterRow | undefined {
+    return this.quarters(ts, ts + 1, [key])[0];
+  }
+
+  dayAt(key: string, day: string): DayRow | undefined {
+    return this.days(day, day, [key])[0];
   }
 
   sessions(query: SessionQuery): SessionRecord[] {

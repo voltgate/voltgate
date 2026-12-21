@@ -29,7 +29,7 @@ import { GeocodeService } from "./house/geocode.js";
 import { ControlService } from "./control/service.js";
 import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
-import { HISTORY_MIGRATIONS } from "./db/migrations/history/index.js";
+import { historyMigrations } from "./db/migrations/history/index.js";
 import { HistoryService } from "./history/service.js";
 import { SystemSettingsService } from "./settings/system-settings.js";
 import { DiscoveryService } from "./devices/discovery.js";
@@ -185,9 +185,11 @@ function createMarketplace(
 function openDatabases(config: CoreConfig, overrides: CoreOverrides, logger: CoreLogger) {
   const db = openDb(config, overrides, "voltgate.db");
   const { notes } = migrate(db, VOLTGATE_MIGRATIONS);
-  for (const note of notes) logger[note.level](note.msg, note.fields);
   const historyDb = openDb(config, overrides, "history.db");
-  migrate(historyDb, HISTORY_MIGRATIONS);
+  // Die Zeitzone aus voltgate.db bestimmt die Tagesgrenzen der Migrationen von history.db
+  const timezone = new SystemSettingsService(new SettingsRepo(db)).timezone();
+  const history = migrate(historyDb, historyMigrations(timezone));
+  for (const note of [...notes, ...history.notes]) logger[note.level](note.msg, note.fields);
   return { db, historyDb };
 }
 

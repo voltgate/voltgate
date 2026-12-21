@@ -1,6 +1,8 @@
 // Rohwerte → 1-Minuten-Werte (avg, min, max) → 15-Minuten-Werte (avg, Energie per Trapezregel) →
 // Tagesenergie (Bezug, Abgabe, Kosten). Segmente zwischen zwei Werten werden an den Grenzen der
-// Intervalle und am Nulldurchgang geteilt; Lücken über `MAX_GAP_MS` zählen nicht.
+// Intervalle und am Nulldurchgang geteilt; Lücken über `MAX_GAP_MS` zählen nicht. Nach einem
+// Neustart zählen die ersten Intervalle eines Schlüssels mit den gespeicherten Zeilen weiter
+// (`StoredRows`), sonst ersetzte der Writer Tag, Viertelstunde und Minute durch den Rest.
 import { dayOf, endOfDay } from "./time.js";
 
 export const MINUTE_MS = 60_000;
@@ -39,6 +41,13 @@ export interface AggregateRows {
   minutes: MinuteRow[];
   quarters: QuarterRow[];
   days: DayRow[];
+}
+
+/** Gespeicherte Zeilen eines Schlüssels (history.db), um nach einem Neustart weiterzuzählen */
+export interface StoredRows {
+  minuteAt(key: string, ts: number): MinuteRow | undefined;
+  quarterAt(key: string, ts: number): QuarterRow | undefined;
+  dayAt(key: string, day: string): DayRow | undefined;
 }
 
 interface Bucket {
@@ -92,6 +101,7 @@ class KeyAggregator {
   constructor(
     private readonly key: string,
     private readonly done: AggregateRows,
+    private readonly stored: StoredRows | undefined,
   ) {}
 
   add(point: Point, timezone: string): void {
@@ -141,15 +151,38 @@ class KeyAggregator {
     const minuteStart = ts - (ts % MINUTE_MS);
     if (this.minute?.start !== minuteStart) {
       if (this.minute) this.done.minutes.push(this.minuteRow(this.minute));
-      this.minute = newBucket(minuteStart, value);
+      const first = !this.minute;
+      this.minute = first ? this.resumeMinute(minuteStart, value) : newBucket(minuteStart, value);
     }
     const quarterStart = ts - (ts % QUARTER_MS);
     if (this.quarter?.start !== quarterStart) {
       if (this.quarter) this.done.quarters.push(this.quarterRow(this.quarter));
-      this.quarter = newBucket(quarterStart, value);
+      const first = !this.quarter;
+      this.quarter = first
+        ? this.resumeQuarter(quarterStart, value)
+        : newBucket(quarterStart, value);
     }
     if (!this.day || ts >= this.day.end) this.openDay(ts, timezone);
     this.extend(value);
+  }
+
+  /** Erste Minute nach dem Start: Minimum und Maximum der gespeicherten Zeile übernehmen */
+  private resumeMinute(start: number, value: number): Bucket {
+    const bucket = newBucket(start, value);
+    const row = this.stored?.minuteAt(this.key, start);
+    if (!row) return bucket;
+    // Die abgedeckte Zeit ist nicht gespeichert: der Mittelwert gilt ab hier für den Rest
+    return { ...bucket, min: Math.min(row.min, value), max: Math.max(row.max, value) };
+  }
+
+  /** Erste Viertelstunde nach dem Start: Energie und (aus dem Mittelwert) abgedeckte Zeit */
+  private resumeQuarter(start: number, value: number): Bucket {
+    const bucket = newBucket(start, value);
+    const row = this.stored?.quarterAt(this.key, start);
+    if (!row) return bucket;
+    const integral = row.energy * WH;
+    const covered = row.avg === 0 ? 0 : Math.min(QUARTER_MS, Math.max(0, integral / row.avg));
+    return { ...bucket, integral, covered };
   }
 
   private extend(value: number): void {
@@ -158,11 +191,15 @@ class KeyAggregator {
     this.minute.max = Math.max(this.minute.max, value);
   }
 
+  /** Neuer Tag; der erste nach dem Start zählt mit Bezug, Abgabe und Kosten des gespeicherten weiter */
   private openDay(ts: number, timezone: string): void {
-    if (this.day) this.done.days.push(dayRow(this.day));
+    const previous = this.day;
+    if (previous) this.done.days.push(dayRow(previous));
     const end = endOfDay(ts, timezone);
     const day = dayOf(ts, timezone);
-    this.day = { day, key: this.key, importWh: 0, exportWh: 0, cost: null, end };
+    const stored = previous ? undefined : this.stored?.dayAt(this.key, day);
+    const { importWh = 0, exportWh = 0, cost = null } = stored ?? {};
+    this.day = { day, key: this.key, importWh, exportWh, cost, end };
   }
 
   private minuteRow(bucket: Bucket): MinuteRow {
@@ -207,13 +244,17 @@ export class Aggregator {
   private readonly keys = new Map<string, KeyAggregator>();
   private readonly done = emptyRows();
 
-  constructor(private readonly timezone: () => string) {}
+  /** `stored`: gespeicherte Zeilen, an die die ersten Intervalle jedes Schlüssels anschließen */
+  constructor(
+    private readonly timezone: () => string,
+    private readonly stored?: StoredRows,
+  ) {}
 
   /** Neuer Rohwert; `price` (ct/kWh) nur für den Netzbezug */
   add(key: string, ts: number, value: number, price: number | null = null): void {
     let aggregator = this.keys.get(key);
     if (!aggregator) {
-      aggregator = new KeyAggregator(key, this.done);
+      aggregator = new KeyAggregator(key, this.done, this.stored);
       this.keys.set(key, aggregator);
     }
     aggregator.add({ ts, value, price }, this.timezone());

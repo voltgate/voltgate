@@ -68,6 +68,37 @@ describe("Aggregation", () => {
     expect(day?.cost).toBeCloseTo(0.6, 6);
   });
 
+  it("ohne gespeicherte Zeilen beginnen die ersten Intervalle bei null", () => {
+    const stored = {
+      minuteAt: () => undefined,
+      quarterAt: () => undefined,
+      dayAt: () => undefined,
+    };
+    const agg = new Aggregator(() => BERLIN, stored);
+    feed(agg, "grid.power", T0, T0 + QUARTER_MS, () => 1000);
+    expect(all(agg).days[0]?.importWh).toBeCloseTo(250, 6);
+  });
+
+  it("schließt nach einem Neustart nur die ersten Intervalle an gespeicherte Zeilen an", () => {
+    const stored = {
+      minuteAt: () => ({ key: "grid.power", ts: T0, avg: 0, min: -50, max: 50 }),
+      quarterAt: () => ({ key: "grid.power", ts: T0, avg: 2000, energy: 100 }),
+      dayAt: () => ({ day: "2026-06-01", key: "grid.power", importWh: 5000, exportWh: 7, cost: 2 }),
+    };
+    const agg = new Aggregator(() => BERLIN, stored);
+    feed(agg, "grid.power", T0 + 3 * MINUTE_MS, T0 + QUARTER_MS + MINUTE_MS, () => 1000);
+    const rows = all(agg);
+    // 100 Wh in 3 min gespeichert, dazu 12 min mit 1000 W
+    expect(rows.quarters[0]?.ts).toBe(T0);
+    expect(rows.quarters[0]?.energy).toBeCloseTo(300, 6);
+    expect(rows.quarters[0]?.avg).toBeCloseTo(1200, 6);
+    expect(rows.quarters[1]?.energy).toBeCloseTo(1000 / 60, 6);
+    expect(rows.days[0]).toMatchObject({ exportWh: 7, cost: 2 });
+    expect(rows.days[0]?.importWh).toBeCloseTo(5000 + 200 + 1000 / 60, 6);
+    expect(rows.minutes.find((m) => m.ts === T0 + 3 * MINUTE_MS)).toMatchObject({ min: -50 });
+    expect(rows.minutes.find((m) => m.ts === T0 + 4 * MINUTE_MS)).toMatchObject({ min: 1000 });
+  });
+
   it("drain liefert abgeschlossene Zeilen nur einmal", () => {
     const agg = new Aggregator(() => BERLIN);
     feed(agg, "grid.power", T0, T0 + 3 * MINUTE_MS, () => 500);
