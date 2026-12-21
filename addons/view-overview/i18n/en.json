@@ -66,9 +66,6 @@
     "hint": "Star a device to keep it up here.",
     "all": "All favorites"
   },
-  "others": {
-    "readOnly": "read only"
-  },
   "hello": "Hello {name}",
   "role": {
     "user": "User"

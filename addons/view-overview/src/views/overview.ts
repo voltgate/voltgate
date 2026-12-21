@@ -55,7 +55,7 @@ export class OverviewPage extends LitElement {
   declare assets: Asset[];
   /** Favoriten der Sitzung bzw. ohne Anmeldung die des ältesten Admins */
   declare favorites: string[];
-  /** Räume (nur für User: „Meine Geräte“ mit Raum) */
+  /** Räume für die Statuszeile in „Favoriten & Aktiv“ */
   declare rooms: HouseInfo["rooms"];
   /** Telefon: Kennzahlen-Leiste, „Aktiv“ kompakt, andere Reihenfolge */
   declare narrow: boolean;
@@ -99,7 +99,8 @@ export class OverviewPage extends LitElement {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
       gap: var(--voltgate-layout-gap);
-      align-items: start;
+      /* Gleiche Höhe: Energiefluss gibt sie vor, „Favoriten & Aktiv“ passt sich an */
+      align-items: stretch;
     }
     p {
       margin: 0 0 var(--voltgate-space-3);
@@ -490,16 +491,15 @@ export class OverviewPage extends LitElement {
     ></view-overview-today>`;
   }
 
-  /** Geräte (und für User die Räume); Fehler erscheinen über der Seite */
+  /** Geräte und Räume; Fehler erscheinen über der Seite */
   private async loadDevices(): Promise<void> {
     await this.guard(async () => {
-      const user = this.ctx.session().user?.role === "user";
       const [assets, house] = await Promise.all([
         this.ctx.api<AssetList>("/api/v1/assets"),
-        user ? this.ctx.api<HouseInfo>("/api/v1/house") : Promise.resolve(undefined),
+        this.ctx.api<HouseInfo>("/api/v1/house"),
       ]);
       this.assets = assets.assets;
-      this.rooms = house?.rooms ?? [];
+      this.rooms = house.rooms ?? [];
     });
   }
 

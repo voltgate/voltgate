@@ -1,6 +1,6 @@
 // Zeile eines Geräts oder Verbrauchers („.a-li“): Icon in der Farbe der Funktion, Name, Status,
-// Leistung rechts (tabellarisch) und die Steuerung im Slot `control`. Zeilen untereinander trennt
-// eine Linie in `divider`.
+// die Steuerung im Slot `control` und ganz rechts die Leistung (tabellarisch). Zeilen untereinander
+// trennt eine Linie in `divider`.
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
 import { toneColor } from "./tone.js";
@@ -102,8 +102,8 @@ export class VoltgateDeviceRow extends LitElement {
         <span class="name">${this.name}</span>
         ${this.status ? html`<span class="status">${this.status}</span>` : nothing}
       </span>
-      ${this.power ? html`<span class="power">${this.power}</span>` : nothing}
-      <slot name="control"></slot>`;
+      <slot name="control"></slot>
+      ${this.power ? html`<span class="power">${this.power}</span>` : nothing}`;
   }
 }
 

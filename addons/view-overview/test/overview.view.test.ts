@@ -11,7 +11,6 @@ import type {
 import { loadViewMessages, renderView, viewApiError } from "@voltgate/sdk/testing";
 import "@voltgate/ui";
 import { afterEach, describe, expect, it } from "vitest";
-import { othersOn } from "../src/favorites-model.js";
 import "../src/views/overview.js";
 
 const ADDON = process.cwd().endsWith("addons") ? "view-overview" : "addons/view-overview";
@@ -242,7 +241,7 @@ describe("Übersicht", () => {
     expect(view.query('[data-testid="pause-banner"]')).not.toBeNull();
   });
 
-  it("Aktiv: Moduswechsel ruft die API, „Außerdem an“ nennt den Zähler", async () => {
+  it("Aktiv: Moduswechsel ruft die API; passt alles, steht der Zähler als Zeile", async () => {
     const view = await render();
     const modeSwitch = await view.waitFor(() =>
       deep<HTMLElement>(view.root, "voltgate-mode-switch"),
@@ -254,7 +253,8 @@ describe("Übersicht", () => {
       path: "/api/v1/consumers/wb/mode",
       init: { method: "PUT", body: { mode: "on" } },
     });
-    expect(text(deep(view.root, '[data-testid="others"]'))).toBe("Außerdem an: Haus 900 W");
+    expect(rowsOf(deep(view.root, '[data-testid="active"]'))).toEqual(["wb", "haus"]);
+    expect(deep(view.root, '[data-testid="others"]')).toBeNull();
   });
 
   it("„Alle Geräte“ führt zur Geräteliste", async () => {
@@ -277,22 +277,18 @@ describe("Übersicht", () => {
     expect(view.ctx.navigated).toEqual(["/devices/new"]);
   });
 
-  it("„Außerdem an“: Kreise mit Zähler wie Messpunkte, Kreise ohne Zähler nicht", () => {
-    const node = (id: string, type: "circuit" | "consumer", power: number | null) => ({
-      ...{ id, type, name: id, parent: "grid", power },
-      quality: power === null ? null : ("good" as const),
+  it("passt nicht alles hinein, stehen die übrigen laufenden Verbraucher in „Außerdem an“", async () => {
+    const view = await renderMany({ favorites: ["pv", "wb"] });
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 4 ? found : null;
     });
-    const live: SiteLive = {
-      ts: NOW,
-      home: null,
-      nodes: [
-        node("uv", "circuit", 2500),
-        node("garage", "circuit", null),
-        node("wb", "consumer", 3700),
-        node("plug", "consumer", 400),
-      ],
-    };
-    expect(othersOn(live, ["wb"], 3).map((n) => n.id)).toEqual(["uv", "plug"]);
+    // Fünf Plätze: zwei Favoriten, die zwei größten laufenden, ein Platz für „Außerdem an“
+    expect(rowsOf(card)).toEqual(["pv", "wb", "haus", "trockner"]);
+    expect(text(card?.querySelector('[data-testid="others"]') ?? null)).toBe(
+      "Außerdem an: Spüler 400 W · Pumpe 300 W · Lampe 200 W",
+    );
+    expect(card?.querySelector('[data-testid="all-favorites"]')).toBeNull();
   });
 
   it("Aktiv ohne Anmeldung: Modus als Text mit Schloss", async () => {
@@ -352,6 +348,33 @@ describe("Übersicht", () => {
 const ANON: SessionInfo = { authenticated: false, scope: "read", user: null, switchable: [] };
 const JONAS: SessionInfo = { authenticated: true, scope: "read", user: USER, switchable: ["wb"] };
 
+/** Vier weitere laufende Verbraucher, damit nicht alles in die Karte passt */
+const MORE = [
+  ["trockner", "Trockner", 500],
+  ["spueler", "Spüler", 400],
+  ["pumpe", "Pumpe", 300],
+  ["lampe", "Lampe", 200],
+] as const;
+const MANY_LIVE: SiteLive = {
+  ...LIVE,
+  nodes: [
+    ...LIVE.nodes,
+    ...MORE.map(([id, name, power]) => ({
+      ...{ id, type: "consumer" as const, name, parent: "netz", power },
+      quality: "good" as const,
+    })),
+  ],
+};
+const MANY_ASSETS = [...ASSETS, ...MORE.map(([id, name]) => asset(id, name, "consumer"))];
+
+function renderMany(options: { favorites: string[] }) {
+  return render({
+    ...options,
+    live: MANY_LIVE,
+    api: { "/api/v1/assets": { assets: MANY_ASSETS } },
+  });
+}
+
 /** Zeilen einer Karte als `data-asset` */
 function rowsOf(card: Element | null): string[] {
   const rows = [...(card?.querySelectorAll<HTMLElement>("voltgate-device-row") ?? [])];
@@ -359,34 +382,54 @@ function rowsOf(card: Element | null): string[] {
 }
 
 describe("Übersicht je Rolle", () => {
-  it("Admin: Favoriten in ihrer Reihenfolge, „Außerdem an“ ohne sie, kein Hinweis", async () => {
+  it("Admin: Favoriten in ihrer Reihenfolge, unter der Linie die laufenden, kein Hinweis", async () => {
     const view = await render({ favorites: ["pv", "wb"] });
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 3 ? found : null;
+    });
+    expect(card?.getAttribute("heading")).toBe("Favoriten & Aktiv");
+    expect(rowsOf(card)).toEqual(["pv", "wb", "haus"]);
+    const divider = card?.querySelector('[data-testid="active-divider"]');
+    expect(divider?.previousElementSibling?.getAttribute("data-asset")).toBe("wb");
+    expect(divider?.nextElementSibling?.getAttribute("data-asset")).toBe("haus");
+    expect(deep(view.root, "voltgate-mode-switch")).not.toBeNull();
+    expect(deep(view.root, '[data-testid="others"]')).toBeNull();
+    expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
+  });
+
+  it("Zeile: Begründung und Raum im Status, Steuerung vor der Leistung, ohne Modus leer", async () => {
+    const view = await render({ favorites: ["wb"] });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
       return rowsOf(found).length === 2 ? found : null;
     });
-    expect(card?.getAttribute("heading")).toBe("Favoriten & Aktiv");
-    expect(rowsOf(card)).toEqual(["pv", "wb"]);
-    expect(deep(view.root, "voltgate-mode-switch")).not.toBeNull();
-    expect(text(deep(view.root, '[data-testid="others"]'))).toBe("Außerdem an: Haus 900 W");
-    expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
+    const [wallbox, house] = [...(card?.querySelectorAll("voltgate-device-row") ?? [])];
+    expect(wallbox?.getAttribute("status")).toBe("core.reason.surplus · Garage");
+    expect(wallbox?.getAttribute("power")).toBe("3,7 kW");
+    expect(wallbox?.querySelector(".control voltgate-mode-switch")).not.toBeNull();
+    // Hauslast misst nur: Platz der Steuerung bleibt leer, kein Schloss
+    expect(house?.querySelector(".control")?.children).toHaveLength(0);
   });
 
-  it("Admin ohne Favoriten: geregelte Verbraucher und der Hinweis auf den Stern", async () => {
+  it("ohne Favoriten: geregelte Verbraucher, darunter die laufenden und der Hinweis auf den Stern", async () => {
     const view = await render();
     const hint = await view.waitFor(() => deep(view.root, '[data-testid="favorites-hint"]'));
     expect(text(hint)).toBe("Mit dem Stern bei einem Gerät legst du es hier oben ab.");
-    expect(rowsOf(deep(view.root, '[data-testid="active"]'))).toEqual(["wb"]);
+    expect(rowsOf(deep(view.root, '[data-testid="active"]'))).toEqual(["wb", "haus"]);
   });
 
-  it("mobil höchstens drei Favoriten und „Alle Favoriten“ zur Geräteliste", async () => {
-    const view = await render({ favorites: ["netz", "pv", "wb", "haus"] });
+  it("mobil vier Plätze; Favoriten ohne Platz über „Alle Favoriten“ zur Geräteliste", async () => {
+    const view = await renderMany({ favorites: ["netz", "pv", "wb", "haus"] });
     (view.el as HTMLElement & { narrow: boolean }).narrow = true;
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
       return rowsOf(found).length === 3 ? found : null;
     });
     expect(rowsOf(card)).toEqual(["netz", "pv", "wb"]);
+    expect(text(card?.querySelector('[data-testid="others"]') ?? null)).toBe(
+      "Außerdem an: Trockner 500 W · Spüler 400 W · Pumpe 300 W · Lampe 200 W",
+    );
     const all = card?.querySelector<HTMLElement>('[data-testid="all-favorites"]');
     expect(text(all ?? null)).toBe("Alle Favoriten");
     all?.click();
@@ -412,7 +455,7 @@ describe("Übersicht je Rolle", () => {
     expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
   });
 
-  it("User: oben nur eigene Favoriten, unter einer Linie die laufenden Verbraucher", async () => {
+  it("User: dieselbe Karte, oben eigene Favoriten, unter der Linie die laufenden Verbraucher", async () => {
     const view = await render({ session: JONAS, favorites: ["pv"] });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
@@ -428,14 +471,16 @@ describe("Übersicht je Rolle", () => {
     expect(rows[0]?.getAttribute("data-sort-group")).toBe("devices");
     expect(rows[1]?.getAttribute("data-sort-group")).toBeNull();
     expect(rows[1]?.querySelector("voltgate-mode-switch")).not.toBeNull();
-    expect(rows[2]?.querySelector('[data-testid="locked"]')).not.toBeNull();
+    // Hauslast hat keinen Modus: weder Schalter noch Schloss
+    expect(rows[2]?.querySelector('[data-testid="locked"]')).toBeNull();
+    expect(rows[2]?.querySelector("voltgate-mode-switch")).toBeNull();
     expect(card?.querySelector('[data-testid="favorites-hint"]')).toBeNull();
     expect(deep(view.root, '[data-testid="others"]')).toBeNull();
     expect(view.query("voltgate-page-header")?.getAttribute("heading")).toBe("Übersicht");
     expect(view.query('[data-testid="read-only"]')).toBeNull();
   });
 
-  it("User ohne Favoriten: Hinweis auf den Stern, freigegebene Geräte nur, wenn sie laufen", async () => {
+  it("User ohne Favoriten: wie der Admin geregelte Verbraucher, Hinweis auf den Stern", async () => {
     const view = await render({ session: JONAS });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
@@ -445,13 +490,15 @@ describe("Übersicht je Rolle", () => {
       "Mit dem Stern bei einem Gerät legst du es hier oben ab.",
     );
     expect(rowsOf(card)).toEqual(["wb", "haus"]);
-    expect(card?.querySelector('[data-testid="active-divider"]')).toBeNull();
+    expect(card?.querySelector("voltgate-mode-switch")).not.toBeNull();
+    expect(card?.querySelector('[data-testid="active-divider"]')).not.toBeNull();
     document.body.replaceChildren();
     const quiet: SiteLive = { ...LIVE, nodes: LIVE.nodes.map((node) => ({ ...node, power: 0 })) };
     const idle = await render({ session: JONAS, live: quiet });
     const empty = await idle.waitFor(() => deep(idle.root, '[data-testid="favorites-hint"]'));
     expect(empty).not.toBeNull();
-    expect(rowsOf(deep(idle.root, '[data-testid="active"]'))).toEqual([]);
+    // Die Wallbox steht als geregelter Verbraucher auch still oben
+    expect(rowsOf(deep(idle.root, '[data-testid="active"]'))).toEqual(["wb"]);
   });
 
   it("User mobil: „Hallo Jonas“ und „Haus · Uhrzeit · User“", async () => {
@@ -500,9 +547,9 @@ describe("Übersicht anordnen", () => {
     expect(slot?.order).toEqual(["x/x-card", "lead"]);
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
-      return rowsOf(found).length === 2 ? found : null;
+      return rowsOf(found).length === 3 ? found : null;
     });
-    expect(rowsOf(card)).toEqual(["wb", "pv"]);
+    expect(rowsOf(card)).toEqual(["wb", "pv", "haus"]);
     expect(view.ctx.calls.some((call) => call.path === "/api/v1/dashboard")).toBe(true);
   });
 

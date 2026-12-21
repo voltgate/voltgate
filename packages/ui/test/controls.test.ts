@@ -169,7 +169,7 @@ describe("voltgate-kpi", () => {
 });
 
 describe("voltgate-device-row", () => {
-  it("zeigt Name, Status, Leistung, Farbe der Funktion und den Slot control", async () => {
+  it("zeigt Name, Status, Farbe der Funktion, den Slot control und rechts davon die Leistung", async () => {
     const el = await mount<VoltgateDeviceRow>("voltgate-device-row", (e) => {
       Object.assign(e, { fn: "storage", icon: "battery", name: "Speicher", status: "lädt" });
       e.power = "1,2 kW";
@@ -184,6 +184,7 @@ describe("voltgate-device-row", () => {
     );
     const slot = root.querySelector<HTMLSlotElement>("slot[name=control]")!;
     expect(slot.assignedElements()).toHaveLength(1);
+    expect(slot.nextElementSibling?.className).toBe("power");
   });
 });
 

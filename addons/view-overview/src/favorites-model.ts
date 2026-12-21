@@ -1,7 +1,8 @@
-// Zeilen der Übersicht ohne DOM: „Favoriten & Aktiv“ (für User unter den Favoriten die übrigen
-// laufenden Verbraucher), dazu „Außerdem an“ und der Vorname für „Hallo …“
+// Zeilen der Übersicht ohne DOM: „Favoriten & Aktiv“ (oben Favoriten bzw. geregelte Verbraucher,
+// darunter die übrigen laufenden Verbraucher), das Einpassen in die Höhe der Karte samt „Außerdem an“
+// und der Vorname für „Hallo …“
 import type { Asset, ConsumerStatus, LiveNode, SiteLive } from "@voltgate/sdk/schema";
-import { IDLE_POWER, isMetered } from "./kpis.js";
+import { IDLE_POWER } from "./kpis.js";
 
 /** Was eine Zeile vom Gerät braucht (auch aus einem Verbraucher, solange die Geräte laden) */
 export type RowAsset = Pick<Asset, "id" | "name" | "function" | "icon" | "room">;
@@ -52,7 +53,7 @@ export function controlledRows(assets: readonly Asset[], sources: RowSources): D
   });
 }
 
-/** User, unter der Linie: laufende Verbraucher (ab 1 W), die oben nicht stehen, absteigend nach Leistung */
+/** Unter der Linie: laufende Verbraucher (ab 1 W), die oben nicht stehen, absteigend nach Leistung */
 export function runningDevices(
   assets: readonly Asset[],
   pinned: readonly string[],
@@ -65,13 +66,32 @@ export function runningDevices(
     .sort((a, b) => power(b.id) - power(a.id));
 }
 
-/** Die größten Messpunkte (auch Kreise mit Zähler) und übrigen Verbraucher, absteigend */
-export function othersOn(live: SiteLive | undefined, shown: readonly string[], limit: number) {
-  return (live?.nodes ?? [])
-    .filter((node) => isMetered(node) || node.type === "consumer")
-    .filter((node) => !shown.includes(node.id) && (node.power ?? 0) >= IDLE_POWER)
-    .sort((a, b) => (b.power ?? 0) - (a.power ?? 0))
-    .slice(0, limit);
+/** Eingepasste Zeilen: oben, darunter aktiv, der Rest der aktiven für „Außerdem an“ */
+export interface FittedRows<T> {
+  top: T[];
+  active: T[];
+  others: T[];
+  /** Zeilen oben ohne Platz (für „Alle Favoriten“) */
+  hiddenTop: number;
+}
+
+/**
+ * Passt die Zeilen in `capacity` Plätze: Passt alles, stehen alle als Zeile. Sonst belegt „Außerdem
+ * an“ einen Platz; die übrigen gehen zuerst an die Zeilen oben, dann an die aktiven
+ */
+export function fitRows<T>(
+  top: readonly T[],
+  active: readonly T[],
+  capacity: number,
+): FittedRows<T> {
+  if (top.length + active.length <= capacity) {
+    return { top: [...top], active: [...active], others: [], hiddenTop: 0 };
+  }
+  const slots = Math.max(capacity - 1, 0);
+  const shownTop = top.slice(0, slots);
+  const shownActive = active.slice(0, slots - shownTop.length);
+  const others = active.slice(shownActive.length);
+  return { top: shownTop, active: shownActive, others, hiddenTop: top.length - shownTop.length };
 }
 
 /** Erstes Wort des Namens („Jonas Keller“ → „Jonas“) */

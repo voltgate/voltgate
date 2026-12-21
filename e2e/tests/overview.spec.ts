@@ -1,7 +1,8 @@
 // Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten und Fokus auf „Verbrauch“, Moduswechsel in „Favoriten &
 // Aktiv“, mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen per Drag-and-Drop je Benutzer;
-// Favoriten mit dem Stern in Liste und Detail, anonym nur lesen, für User eigene Geräte oben und
-// laufende unter der Linie; Wetter aus `sim-weather` in der Unterzeile
+// Favoriten mit dem Stern in Liste und Detail, anonym nur lesen, für Admin und User dieselbe Karte:
+// Favoriten bzw. geregelte Verbraucher oben, laufende unter der Linie, am Desktop so hoch wie der
+// Energiefluss; Wetter aus `sim-weather` in der Unterzeile
 import type { Page } from "@playwright/test";
 import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addonZip } from "../helpers/addon-zip.js";
@@ -91,6 +92,18 @@ test("Moduswechsel in „Favoriten & Aktiv“ ändert den Verbraucher", async ({
     await row.getByRole("radio", { name: "An" }).click();
   }
   await expect.poll(() => mode(page, core)).toBe("on");
+});
+
+test("„Favoriten & Aktiv“ ist am Desktop so hoch wie der Energiefluss", async ({ page, core }) => {
+  test.skip(isMobile(), "mobil untereinander");
+  await login(page, core, "/login");
+  await plant(page, core);
+  await expect(page.locator("voltgate-device-row[data-asset=trockner]")).toBeVisible();
+  const height = (selector: string) =>
+    page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  const flow = await height('[data-sort-key="flow"]');
+  expect(flow).toBeGreaterThan(200);
+  expect(await height('[data-testid="active"]')).toBe(flow);
 });
 
 test("„Alle Geräte“ in „Favoriten & Aktiv“ führt zur Geräteliste", async ({ page, core }) => {
@@ -183,7 +196,7 @@ test("Anordnen: Kennzahlen, Karten und Favoriten per Drag-and-Drop, je Benutzer 
       y: 12,
     },
   );
-  await expect.poll(() => rowsOf(page, "active")).toEqual(["trockner", "dach"]);
+  await expect.poll(() => rowsOf(page, "active")).toEqual(["trockner", "dach", "hauslast"]);
   await page.getByTestId("arrange").click();
   await expect(page.locator('[draggable="true"]')).toHaveCount(0);
 
@@ -194,7 +207,7 @@ test("Anordnen: Kennzahlen, Karten und Favoriten per Drag-and-Drop, je Benutzer 
   await expect
     .poll(() => sortKeys(page, "cards"))
     .toEqual(["hello-worker/hello-worker-card", "lead"]);
-  await expect.poll(() => rowsOf(page, "active")).toEqual(["trockner", "dach"]);
+  await expect.poll(() => rowsOf(page, "active")).toEqual(["trockner", "dach", "hauslast"]);
 
   // Ohne Anmeldung die Standard-Anordnung und kein „Anordnen“
   const anon = await browser.newContext();
@@ -243,21 +256,25 @@ test("Favoriten: Stern in Liste und Detail, anonym nur lesen, Jonas mit eigenen 
   await star(page, core, "dach", !isMobile());
   await star(page, core, "trockner", false);
   await page.goto(`${core.url}/#/overview`);
-  await expect.poll(() => rowsOf(page, "active")).toEqual(["dach", "trockner"]);
+  // Unter den Favoriten die laufende Hauslast; sie misst nur und hat weder Schalter noch Schloss
+  await expect.poll(() => rowsOf(page, "active")).toEqual(["dach", "trockner", "hauslast"]);
   await expect(page.getByTestId("active").getByTestId("favorites-hint")).toHaveCount(0);
+  const house = page.locator("voltgate-device-row[data-asset=hauslast]");
+  await expect(house.getByTestId("locked")).toHaveCount(0);
+  await expect(house.getByRole("radio")).toHaveCount(0);
 
   // Ohne Anmeldung: Favoriten des Admins, Modus mit Schloss, Pille „Nur lesen“
   const anon = await browser.newContext();
   const reader = await anon.newPage();
   await reader.goto(`${core.url}/#/overview`);
   await expect(reader.getByTestId("read-only")).toHaveText("Nur lesen");
-  await expect.poll(() => rowsOf(reader, "active")).toEqual(["dach", "trockner"]);
+  await expect.poll(() => rowsOf(reader, "active")).toEqual(["dach", "trockner", "hauslast"]);
   const dryer = reader.locator("voltgate-device-row[data-asset=trockner]");
   await expect(dryer.getByTestId("locked")).toBeVisible();
   await expect(dryer.getByRole("radio")).toHaveCount(0);
   await anon.close();
 
-  // Jonas darf den Trockner schalten; ohne Favoriten steht er nicht oben, nur der Hinweis und was läuft
+  // Jonas darf den Trockner schalten; ohne Favoriten oben wie beim Admin die geregelten Verbraucher
   const admin = voltgateApi(page, core.url);
   const jonas = await admin.createUser({ name: "Jonas Keller", login: "jonas" });
   await admin.setGrants(jonas.id, ["trockner"]);
@@ -265,17 +282,18 @@ test("Favoriten: Stern in Liste und Detail, anonym nur lesen, Jonas mit eigenen 
   await user.page.goto(`${core.url}/#/overview`);
   const card = user.page.getByTestId("active");
   await expect(card.getByTestId("favorites-hint")).toBeVisible();
-  await expect.poll(() => rowsOf(user.page, "active")).toEqual(["hauslast"]);
-  // Mit dem Stern steht der Trockner oben, die laufende Hauslast unter der Linie
+  await expect.poll(() => rowsOf(user.page, "active")).toEqual(["trockner", "hauslast"]);
+  // Mit dem Stern steht der Trockner als Favorit oben, der Hinweis entfällt
   const starred = await user.page.request.put(
     `${core.url}/api/v1/favorites/trockner`,
     sameOrigin(core, {}),
   );
   expect(starred.status(), await starred.text()).toBe(200);
+  await expect(card.getByTestId("favorites-hint")).toHaveCount(0);
   await expect.poll(() => rowsOf(user.page, "active")).toEqual(["trockner", "hauslast"]);
   await expect(card.getByTestId("active-divider")).toBeVisible();
-  const house = user.page.locator("voltgate-device-row[data-asset=hauslast]");
-  await expect(house.getByTestId("locked")).toBeVisible();
+  const granted = user.page.locator("voltgate-device-row[data-asset=trockner]");
+  await expect(granted.getByTestId("locked")).toHaveCount(0);
   const heading = isMobile() ? "Hallo Jonas" : "Übersicht";
   await expect(user.page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
   await user.context.close();

@@ -1,6 +1,13 @@
 import type { Asset, ConsumerStatus, SiteLive } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import { controlledRows, favoriteRows, firstName, runningDevices } from "../src/favorites-model.js";
+import {
+  controlledRows,
+  favoriteRows,
+  firstName,
+  fitRows,
+  runningDevices,
+} from "../src/favorites-model.js";
+import { rowCapacity } from "../src/fit.js";
 
 const asset = (id: string, fn: Asset["function"] = "consumer") =>
   ({
@@ -61,6 +68,47 @@ describe("runningDevices", () => {
       live({ spueler: 520, trockner: 0.5, heizstab: 2000, wallbox: 3700, speicher: 900 }),
     );
     expect(running.map((each) => each.id)).toEqual(["heizstab", "spueler"]);
+  });
+});
+
+describe("fitRows", () => {
+  const top = ["wallbox", "heizstab"];
+  const active = ["trockner", "spueler", "pumpe", "lampe"];
+
+  it("passt alles, stehen alle als Zeile und „Außerdem an“ bleibt leer", () => {
+    expect(fitRows(top, active, 6)).toEqual({ top, active, others: [], hiddenTop: 0 });
+  });
+
+  it("sonst belegt „Außerdem an“ einen Platz: Rest der aktiven, die Zeilen oben gehen vor", () => {
+    expect(fitRows(top, active, 5)).toEqual({
+      ...{ top, active: ["trockner", "spueler"] },
+      ...{ others: ["pumpe", "lampe"], hiddenTop: 0 },
+    });
+    expect(fitRows(top, active, 3)).toEqual({
+      ...{ top, active: [] },
+      ...{ others: active, hiddenTop: 0 },
+    });
+  });
+
+  it("zu viele Favoriten: die übrigen fehlen und zählen als `hiddenTop`", () => {
+    const many = ["a", "b", "c", "d", "e"];
+    expect(fitRows(many, ["x"], 4)).toEqual({
+      ...{ top: ["a", "b", "c"], active: [] },
+      ...{ others: ["x"], hiddenTop: 2 },
+    });
+    expect(fitRows(many, [], 4).hiddenTop).toBe(2);
+  });
+});
+
+describe("rowCapacity", () => {
+  it("ohne Messung fünf Zeilen, sonst was nach Linie und Hinweis passt, mindestens drei", () => {
+    expect(rowCapacity(undefined, false)).toBe(5);
+    // 17 px Linie, je Zeile 54 px
+    expect(rowCapacity(17 + 5 * 54, false)).toBe(5);
+    expect(rowCapacity(17 + 5 * 54 - 1, false)).toBe(4);
+    // Der Hinweis auf den Stern braucht 24 px
+    expect(rowCapacity(17 + 5 * 54, true)).toBe(4);
+    expect(rowCapacity(80, false)).toBe(3);
   });
 });
 

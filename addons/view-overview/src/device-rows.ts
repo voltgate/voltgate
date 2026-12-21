@@ -1,12 +1,14 @@
-// Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon, Status und Leistung; Verbraucher mit
-// Modus-Schalter nach `ctx.canSwitch`, sonst Schloss. Fehler beim Schalten erscheinen unter der Liste
-// der Karte. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen.
+// Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon und Status, davor rechts die Steuerung in einer
+// Spalte fester Breite, ganz rechts die Leistung. Geregelte Verbraucher mit Modus-Schalter nach
+// `ctx.canSwitch`, sonst Modus mit Schloss; Geräte ohne Modus ohne Steuerung. Fehler beim Schalten
+// erscheinen über der Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen.
 import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
 import type { ModeOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing, type CSSResultGroup } from "lit";
 import { live as current } from "lit/directives/live.js";
 import type { DeviceRowData } from "./favorites-model.js";
+import { ROW_HEIGHT } from "./fit.js";
 import { percentText, powerText } from "./format.js";
 
 const MODES: readonly ConsumerMode[] = ["off", "smart", "on"];
@@ -24,10 +26,9 @@ const ICONS: Record<Asset["function"], string> = {
   service: "tag",
 };
 
-/** Abweichungen einer Zeile: Status, Leistung rechts, ziehbar beim Anordnen */
+/** Abweichungen einer Zeile: Status, ziehbar beim Anordnen */
 export interface RowOptions {
   status?: string;
-  power?: string;
   sortable?: boolean;
 }
 
@@ -45,6 +46,18 @@ export function isControlled(
 }
 
 export const ROW_STYLES = css`
+  voltgate-device-row {
+    box-sizing: border-box;
+    min-height: ${ROW_HEIGHT}px;
+  }
+  /* Schalter untereinander, auch wenn eine Zeile keinen hat */
+  .control {
+    display: flex;
+    width: 8.5rem;
+  }
+  :host([compact]) .control {
+    width: auto;
+  }
   .lock {
     display: inline-flex;
     align-items: center;
@@ -103,11 +116,11 @@ export class DeviceRowsCard extends LitElement {
   }
 
   /**
-   * Zeile mit Status (Standard: Begründung bzw. Ladestand), Leistung rechts (leer, wenn sie im Status
-   * steht) und Steuerung im Slot `control`; `sortable` = Zeile der Gruppe `devices`
+   * Zeile mit Status (Standard: Begründung bzw. Ladestand), Steuerung im Slot `control` und Leistung
+   * rechts; `sortable` = Zeile der Gruppe `devices`
    */
-  protected renderRow(row: DeviceRowData, control: unknown, options: RowOptions = {}) {
-    const { status = this.statusOf(row), power = this.powerOf(row), sortable = false } = options;
+  protected renderRow(row: DeviceRowData, options: RowOptions = {}) {
+    const { status = this.statusOf(row), sortable = false } = options;
     const { asset, consumer } = row;
     return html`<voltgate-device-row
       data-asset=${asset.id}
@@ -119,8 +132,8 @@ export class DeviceRowsCard extends LitElement {
       icon=${rowIcon(row)}
       name=${asset.name}
       status=${status}
-      power=${power}
-      >${control}</voltgate-device-row
+      power=${this.powerOf(row)}
+      ><span slot="control" class="control">${this.renderControl(row)}</span></voltgate-device-row
     >`;
   }
 
@@ -135,13 +148,12 @@ export class DeviceRowsCard extends LitElement {
     return power === null ? "–" : powerText(power, this.ctx.locale());
   }
 
-  /** Modus-Schalter, wenn die Sitzung das Gerät schalten darf, sonst Modus mit Schloss */
-  protected renderControl(row: DeviceRowData) {
+  /** Modus-Schalter, wenn die Sitzung das Gerät schalten darf, sonst Modus mit Schloss; ohne Modus nichts */
+  private renderControl(row: DeviceRowData) {
     if (!isControlled(row)) return nothing;
     const { consumer } = row;
     if (!this.ctx.canSwitch(consumer.id)) return this.renderLock(consumer.mode);
     return html`<voltgate-mode-switch
-      slot="control"
       size="sm"
       ?compact=${this.compact}
       label=${this.ctx.t("view-overview.active.mode", { name: consumer.name })}
@@ -152,14 +164,12 @@ export class DeviceRowsCard extends LitElement {
     ></voltgate-mode-switch>`;
   }
 
-  /** Schloss, mit Modus als Text bzw. nur das Schloss (Name für Screenreader) */
-  protected renderLock(mode?: ConsumerMode) {
-    const { t } = this.ctx;
-    const label = mode ? nothing : t("view-overview.others.readOnly");
-    return html`<span slot="control" class="lock" data-testid="locked" aria-label=${label}
-      ><voltgate-icon name="lock" size="14"></voltgate-icon>${
-        mode ? t(`core.control.mode.${mode}`) : nothing
-      }</span
+  /** Schloss mit dem Modus als Text */
+  private renderLock(mode: ConsumerMode) {
+    return html`<span class="lock" data-testid="locked"
+      ><voltgate-icon name="lock" size="14"></voltgate-icon>${this.ctx.t(
+        `core.control.mode.${mode}`,
+      )}</span
     >`;
   }
 

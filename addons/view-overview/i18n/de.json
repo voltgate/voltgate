@@ -66,9 +66,6 @@
     "hint": "Mit dem Stern bei einem Gerät legst du es hier oben ab.",
     "all": "Alle Favoriten"
   },
-  "others": {
-    "readOnly": "nur lesen"
-  },
   "hello": "Hallo {name}",
   "role": {
     "user": "Benutzer"
