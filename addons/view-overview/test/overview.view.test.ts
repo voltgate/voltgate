@@ -184,8 +184,8 @@ describe("Übersicht: Wetter in der Unterzeile", () => {
     const view = await render({ session, houseName: "Haus", dryRun: false, datapoints });
     (view.el as HTMLElement & { narrow: boolean }).narrow = true;
     const subtitle = () => text(view.query('[slot="subtitle"]'));
-    await view.waitFor(() => (subtitle()?.endsWith("User") ? 1 : null));
-    expect(subtitle()).toBe("Haus · 12:40 · Regen, 17 °C · User");
+    await view.waitFor(() => (subtitle()?.endsWith("Benutzer") ? 1 : null));
+    expect(subtitle()).toBe("Haus · 12:40 · Regen, 17 °C · Benutzer");
     expect(view.query('[slot="subtitle"] a.source')).not.toBeNull();
     expect(view.query('[slot="subtitle"] voltgate-icon')?.getAttribute("name")).toBe("cloud");
   });
@@ -449,7 +449,7 @@ describe("Übersicht je Rolle", () => {
     });
     await view.waitFor(() => (text(view.query('[slot="subtitle"]'))?.includes("12:40") ? 1 : null));
     expect(header).not.toBeNull();
-    expect(text(view.query('[slot="subtitle"]'))).toBe("Haus Lindenweg · 12:40 · User");
+    expect(text(view.query('[slot="subtitle"]'))).toBe("Haus Lindenweg · 12:40 · Benutzer");
   });
 });
 

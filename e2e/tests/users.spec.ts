@@ -15,7 +15,10 @@ async function createJonas(page: Page): Promise<string> {
   const dialog = page.getByRole("dialog", { name: "Benutzer anlegen" });
   await dialog.getByLabel("Name", { exact: true }).fill("Jonas Keller");
   await expect(dialog.getByLabel("Anmeldename")).toHaveValue("jonas");
-  await expect(dialog.getByRole("radio", { name: "User" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByRole("radio", { name: "Benutzer" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await dialog.getByRole("button", { name: "Anlegen" }).click();
   const shown = dialog.getByTestId("start-password");
   await expect(shown).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-\d{4}$/);
@@ -40,7 +43,7 @@ async function jonasFirstLogin(browser: Browser, core: StartedCore, start: strin
 }
 
 /** Rolle in der Karte des gewählten Benutzers setzen und speichern */
-async function setRole(page: Page, role: "Admin" | "User") {
+async function setRole(page: Page, role: "Admin" | "Benutzer") {
   const card = page.getByTestId("user-card");
   await card.getByRole("radio", { name: role }).click();
   await card.getByRole("button", { name: "Speichern" }).click();
@@ -99,7 +102,7 @@ test("Benutzer anlegen, erste Anmeldung mit Startpasswort, Rolle wechseln, Passw
   await setRole(page, "Admin");
   await jonas.page.goto(`${core.url}/#/devices`);
   await expectAdminNav(jonas.page, true);
-  await setRole(page, "User");
+  await setRole(page, "Benutzer");
   await expect.poll(() => sessionUser(jonas.page, core)).toBeNull();
   if (isMobile()) await navLink(jonas.page, "Mehr").click();
   await expect(jonas.page.getByText("Nicht angemeldet").filter({ visible: true })).toBeVisible();

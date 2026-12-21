@@ -3,6 +3,8 @@
 ## Unveröffentlicht
 
 - Übersicht: Beim Anordnen lässt sich auch die Karte „Heute“ mit der Maus verschieben
+- Übersicht: Eine Batterie, die weder lädt noch entlädt, zeigt jetzt „wartet“ statt „ruht“
+- Die Rolle „User“ heißt auf Deutsch jetzt „Benutzer“
 
 ## 0.14.0 (21.12.2026)
 

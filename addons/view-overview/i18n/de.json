@@ -1,6 +1,6 @@
 {
   "name": "Übersicht",
-  "description": "Startseite mit Kennzahlen, Energiefluss, Favoriten und laufenden Geräten (für User die freigegebenen), dem heutigen Tag und den Karten anderer Addons",
+  "description": "Startseite mit Kennzahlen, Energiefluss, Favoriten und laufenden Geräten (für Benutzer die freigegebenen), dem heutigen Tag und den Karten anderer Addons",
   "nav": "Übersicht",
   "subtitle": "{date} · {time}",
   "kpis": "Kennzahlen",
@@ -14,7 +14,7 @@
       "consumption": "Haus {home} · {name} {power}",
       "charging": "lädt mit {power}",
       "discharging": "entlädt mit {power}",
-      "idle": "ruht",
+      "idle": "wartet",
       "export": "Einspeisung",
       "import": "Bezug",
       "exportPrice": "Einspeisung · {price}",
@@ -71,7 +71,7 @@
   },
   "hello": "Hallo {name}",
   "role": {
-    "user": "User"
+    "user": "Benutzer"
   },
   "readOnly": "Nur lesen",
   "readOnlyText": "nur lesen",

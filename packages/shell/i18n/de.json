@@ -288,7 +288,7 @@
       "batteryMode": "Batteriemodus",
       "toSmart": "Jetzt Smart",
       "measureTitle": "Nur Messen.",
-      "measureText": "Schalten ist für dieses Gerät nicht erlaubt; Regelung, Strategien und User schalten es nie.",
+      "measureText": "Schalten ist für dieses Gerät nicht erlaubt; Regelung, Strategien und Benutzer schalten es nie.",
       "values": "Werte",
       "noValues": "Noch keine Werte."
     },
@@ -582,7 +582,7 @@
   "user": {
     "role": {
       "admin": "Admin",
-      "user": "User"
+      "user": "Benutzer"
     },
     "anonymous": "Nicht angemeldet",
     "readOnly": "Nur lesen"
@@ -798,7 +798,7 @@
     "toGrants": "Weiter: Geräte freigeben",
     "roleHint": {
       "admin": "Admins ändern alles: Haus, Geräte, Benutzer, Addons und Einstellungen.",
-      "user": "User sehen alles und schalten nur freigegebene Geräte. Einstellungen ändern nur Admins."
+      "user": "Benutzer sehen alles und schalten nur freigegebene Geräte. Einstellungen ändern nur Admins."
     },
     "createdBy": "angelegt von {name}",
     "grants": {
