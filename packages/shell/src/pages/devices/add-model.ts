@@ -1,7 +1,7 @@
 // Modell des Dialogs „Gerät hinzufügen“ ohne DOM: Schritte (Gerät → Verbindung → Einordnen),
 // Übernahme eines Fundes, Hersteller aus den installierten Gerätetypen, Startblöcke und Namen im
 // Formular „Einordnen“, Fehler je Block
-import { detectedWords, functionFits, type AssetFn } from "@voltgate/sdk/internal";
+import { detectedWords, functionFits, resolveSettings, type AssetFn } from "@voltgate/sdk/internal";
 import type {
   DeviceCreateBody,
   DeviceTestResult,
@@ -11,7 +11,7 @@ import type {
 
 export type AddStep = 0 | 1 | 2;
 
-/** Gewählter Typ mit Vorbelegung (aus einem Fund, sonst leer) */
+/** Gewählter Typ mit Vorbelegung (Defaults des Typs, dazu die Werte eines Fundes) */
 export interface Choice {
   type: DeviceTypeInfo;
   name: string;
@@ -88,14 +88,18 @@ export interface AddState {
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-/** Typ wählen; ein Fund liefert Name, Config und Adresse */
+/**
+ * Typ wählen; das Formular zeigt die Defaults des Typs, ein Fund liefert Name, Config und Adresse
+ * (seine Werte gehen vor)
+ */
 export function choiceOf(
   type: DeviceTypeInfo,
   translate: Translate,
   entry?: DiscoveryEntry,
 ): Choice {
-  if (!entry) return { type, name: translate(type.name), values: {} };
-  return { type, name: entry.name, values: entry.config, host: entry.host };
+  const defaults = resolveSettings(type.config, {});
+  if (!entry) return { type, name: translate(type.name), values: defaults };
+  return { type, name: entry.name, values: { ...defaults, ...entry.config }, host: entry.host };
 }
 
 export function pick(choice: Choice): AddState {

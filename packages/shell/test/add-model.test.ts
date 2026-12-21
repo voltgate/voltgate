@@ -40,7 +40,7 @@ function draft(result = OK): Draft {
 }
 
 describe("Schritte von „Gerät hinzufügen“", () => {
-  it("Typ ohne Fund: Name des Typs, leere Werte", () => {
+  it("Typ ohne Fund und ohne Defaults: Name des Typs, leere Werte", () => {
     expect(choiceOf(PLUG, translate)).toEqual({
       type: PLUG,
       name: "«shelly.type.plug»",
@@ -53,6 +53,22 @@ describe("Schritte von „Gerät hinzufügen“", () => {
     expect(choice).toMatchObject({ name: "Shelly Plus Plug S", host: "192.168.1.71" });
     expect(choice.values).toEqual({ host: "192.168.1.71" });
     expect(pick(choice)).toEqual({ step: 1, choice });
+  });
+
+  it("belegt das Formular mit den Defaults des Typs vor, Werte eines Fundes gehen vor", () => {
+    const fields = [
+      { type: "string", key: "host", label: "x.host", default: "plug.local" },
+      { type: "string", key: "topic", label: "x.topic", required: true },
+      { type: "boolean", key: "ended", label: "x.ended", default: true },
+      { type: "boolean", key: "started", label: "x.started", default: false },
+    ] as const;
+    const withDefaults = { ...PLUG, config: { fields: [...fields] } };
+    const defaults = { host: "plug.local", ended: true, started: false };
+    expect(choiceOf(withDefaults, translate).values).toEqual(defaults);
+    expect(choiceOf(withDefaults, translate, entry).values).toEqual({
+      ...defaults,
+      host: "192.168.1.71",
+    });
   });
 
   it("Schritt 3 erst mit erfolgreichem Test", () => {

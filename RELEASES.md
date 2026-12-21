@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Gerät hinzufügen: Das Formular der Verbindung zeigt jetzt die Standardwerte des Gerätetyps. Bisher sahen Felder mit Vorgabe leer und eingeschaltete Schalter ausgeschaltet aus, z. B. Server und Ereignisse bei ntfy
+
 ## 0.15.0 (21.12.2026)
 
 - Übersicht: In „Favoriten & Aktiv“ trennt eine deutlichere Linie deine Favoriten von den übrigen laufenden Geräten
