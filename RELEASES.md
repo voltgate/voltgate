@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.16.0 (21.12.2026)
+
 - Gerät hinzufügen: Benachrichtigungen (ntfy, Telegram, Webhook) werden wie Wetter oder Tarif als Dienst angelegt, ohne Funktion und ohne Raum. Bisher brach „Einordnen“ mit „Für diese Verbindung ist keine Funktion mehr frei“ ab
 
 ### Für Addon-Autoren
