@@ -846,6 +846,13 @@
   "maxPhase": "max. phase",
   "phaseEstimated": "estimated, no phase values",
   "readOnly": "Only an admin or users with access can change this.",
+  "dayAxis": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "oneDay": "1 day",
+    "twoDays": "2 days",
+    "period": "Period"
+  },
   "passwordRequired": {
     "title": "Set a new password",
     "intro": "Hello {name}, you signed in with a start password. Set your own password now; until then you cannot change anything.",

@@ -621,7 +621,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 
 ## ADR-029: UI-Vertrag: Slots, Web Components, Import Map
 
-**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17 und 2026-12-18)
+**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17, 2026-12-18 und 2026-12-21)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -632,6 +632,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 - Elemente einer View heißen `<addon-id>-…`.
 - Seiten zeichnen ihren Kopf selbst mit `voltgate-page-header`; die Shell nimmt Slots auf und zeichnet nur Rahmen und Navigation (2026-12-17).
 - Die Slots `consumer.actions` (Props `{consumer}`), `storage.actions` (`{storage}`) und `device.detail` (`{device}`) hostet das Gerätedetail der Shell (`#/devices/<id>`), die ersten beiden in der Karte „Strategien“; ohne Views entfällt die Karte (2026-12-18).
+- Karten im Slot `dashboard.card` bekommen neben `ctx` die Props `arranging` (die Übersicht wird angeordnet) und `options` (Einstellungen der Karte für den Benutzer, gespeichert als `cardOptions` mit der Anordnung). Nur beim Anordnen bietet eine Karte ihre Einstellungen an; Änderungen meldet sie mit dem Ereignis `voltgate-card-options`, der Slot-Host ergänzt den Schlüssel der Karte. Die Zellen einer Zeile sind gleich hoch (2026-12-21).
 
 **Konsequenzen:**
 

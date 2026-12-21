@@ -1,9 +1,16 @@
 // Slot-Host `<voltgate-slot name="…">`: rendert die Elemente der Views eines Slots, setzt `ctx` und weitere
 // Properties und begrenzt Fehler auf das einzelne Element. `dashboard.card` legt die Karten in ein
-// Raster mit drei Spalten; der Eingang `lead` ist eine Zelle der Seite selbst („Heute“). Reihenfolge
-// (`order`) und Anordnen (`arranging`) gibt die Seite vor: Beim Anordnen lassen sich die Zellen mit
-// der Maus ziehen, das Ereignis `voltgate-reorder` meldet die neue Reihenfolge.
-import type { ViewInfo, ViewSlot } from "@voltgate/sdk/schema";
+// Raster mit drei Spalten und gleich hohen Zellen; der Eingang `lead` ist eine Zelle der Seite selbst
+// („Heute“). Reihenfolge (`order`), Anordnen (`arranging`) und Einstellungen je Karte (`cardOptions`)
+// gibt die Seite vor: Beim Anordnen lassen sich die Zellen mit der Maus ziehen, das Ereignis
+// `voltgate-reorder` meldet die neue Reihenfolge. Jede Karte bekommt `arranging` und ihre `options`;
+// ändert sie diese (`voltgate-card-options`), meldet der Slot dasselbe Ereignis mit ihrem Schlüssel.
+import type { CardOptions, ViewInfo, ViewSlot } from "@voltgate/sdk/schema";
+import {
+  CARD_OPTIONS_EVENT,
+  type CardOptionsChange,
+  type CardOptionsDetail,
+} from "@voltgate/sdk/view";
 import { DragSortController, type ReorderDetail } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -11,6 +18,8 @@ import { cardKey, cardKeys, LEAD_KEY, viewStore } from "./addon-loader.js";
 import { errorText } from "./errors.js";
 import { StoreController, t } from "./store.js";
 import { createViewContext } from "./view-context.js";
+
+const NO_OPTIONS: CardOptions = Object.freeze({});
 
 export class VoltgateSlot extends LitElement {
   static override properties = {
@@ -20,6 +29,7 @@ export class VoltgateSlot extends LitElement {
     props: { attribute: false },
     order: { attribute: false },
     arranging: { type: Boolean },
+    cardOptions: { attribute: false },
   };
   static override styles = css`
     :host {
@@ -30,7 +40,11 @@ export class VoltgateSlot extends LitElement {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--voltgate-layout-gap);
-      align-items: start;
+    }
+    /* Die Karte füllt ihre Zelle; gleich hoch wird sie mit voltgate-card fill */
+    .grid > div {
+      display: grid;
+      min-width: 0;
     }
     @media (max-width: 899px) {
       .grid {
@@ -52,6 +66,8 @@ export class VoltgateSlot extends LitElement {
   declare order: readonly string[];
   /** Zellen lassen sich mit der Maus ziehen */
   declare arranging: boolean;
+  /** Gespeicherte Einstellungen je Karte (`<addon-id>/<element>`) */
+  declare cardOptions: Readonly<Record<string, CardOptions>>;
   private readonly elements = new Map<string, HTMLElement>();
   private readonly failures = new Map<string, string>();
   private readonly onViews = () => this.requestUpdate();
@@ -65,6 +81,7 @@ export class VoltgateSlot extends LitElement {
     this.props = {};
     this.order = [];
     this.arranging = false;
+    this.cardOptions = {};
     new DragSortController(this, {
       group: "cards",
       axis: "x",
@@ -107,17 +124,21 @@ export class VoltgateSlot extends LitElement {
       ${repeat(
         cardKeys(views, lead, this.order),
         (key) => key,
-        (key) => {
-          const view = byKey.get(key);
-          return html`<div
-            data-sort-group="cards"
-            data-sort-key=${key}
-            draggable=${this.arranging ? "true" : nothing}
-          >
-            ${view ? this.renderView(view) : html`<slot name=${LEAD_KEY}></slot>`}
-          </div>`;
-        },
+        (key) => this.renderCell(key, byKey.get(key)),
       )}
+    </div>`;
+  }
+
+  /** Zelle einer Karte; ohne View der Eingang `lead` der Seite */
+  private renderCell(key: string, view: ViewInfo | undefined) {
+    return html`<div
+      data-sort-group="cards"
+      data-sort-key=${key}
+      draggable=${this.arranging ? "true" : nothing}
+      @voltgate-card-options=${(event: CustomEvent<CardOptionsDetail>) =>
+        this.optionsChanged(key, event)}
+    >
+      ${view ? this.renderView(view) : html`<slot name=${LEAD_KEY}></slot>`}
     </div>`;
   }
 
@@ -149,12 +170,26 @@ export class VoltgateSlot extends LitElement {
         this.guard(element, key);
       }
       const ctx = createViewContext(view.addon, viewStore.settings[view.addon] ?? {});
-      Object.assign(element, { ...this.props, ctx: (element as { ctx?: unknown }).ctx ?? ctx });
+      const own = (element as { ctx?: unknown }).ctx ?? ctx;
+      Object.assign(element, { ...this.props, ...this.cardProps(key), ctx: own });
       return element;
     } catch (err) {
       this.fail(key, err);
       return undefined;
     }
+  }
+
+  /** Properties der Dashboard-Karten; die gespeicherten Einstellungen behalten ihre Identität */
+  private cardProps(key: string): Record<string, unknown> {
+    if (this.name !== "dashboard.card") return {};
+    return { arranging: this.arranging, options: this.cardOptions[key] ?? NO_OPTIONS };
+  }
+
+  /** Einstellungen einer Karte mit ihrem Schlüssel an die Seite; sie speichert und setzt `cardOptions` */
+  private optionsChanged(key: string, event: CustomEvent<CardOptionsDetail>): void {
+    event.stopPropagation();
+    const detail: CardOptionsChange = { key, options: event.detail.options };
+    this.dispatchEvent(new CustomEvent(CARD_OPTIONS_EVENT, { detail }));
   }
 
   /** Fehler beim Rendern eines Lit-Elements lassen `updateComplete` scheitern */

@@ -14,6 +14,13 @@ export interface UiTexts {
   phaseEstimated: string;
   /** Hinweis von `voltgate-strategy-target readonly` */
   readOnly: string;
+  /** Tagesachse (`dayAxis`) über zwei Tage */
+  today: string;
+  tomorrow: string;
+  /** Umschalter `daysSwitch` und sein Name für Screenreader */
+  oneDay: string;
+  twoDays: string;
+  period: string;
 }
 
 const texts: UiTexts = {
@@ -25,6 +32,11 @@ const texts: UiTexts = {
   maxPhase: "max. phase",
   phaseEstimated: "estimated, no phase values",
   readOnly: "Only an admin or users with access can change this.",
+  today: "Today",
+  tomorrow: "Tomorrow",
+  oneDay: "1 day",
+  twoDays: "2 days",
+  period: "Period",
 };
 
 export function uiTexts(): Readonly<UiTexts> {

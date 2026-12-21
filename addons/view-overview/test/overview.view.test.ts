@@ -42,9 +42,28 @@ const WALLBOX = {
   reason: { key: "core.reason.surplus", params: {} },
 } as unknown as ConsumerStatus;
 const METER = { ...WALLBOX, id: "haus", name: "Haus", kind: "meter" } as ConsumerStatus;
+/** Beginn des 18. April 2026 in Berlin */
+const DAY_START = Date.UTC(2026, 3, 17, 22);
+const HOUR = 3_600_000;
+const bucket = (hour: number, consumption: number, gridImport: number, batteryDischarge = 0) => ({
+  ...{ start: DAY_START + hour * HOUR, label: String(hour).padStart(2, "0") },
+  ...{ consumption, gridImport, batteryDischarge },
+});
 const REPORT = {
   autarky: 0.78,
+  from: DAY_START,
+  to: DAY_START + 24 * HOUR,
   totals: { pv: 12_300, consumption: 9100, gridImport: 2000, gridExport: 5200 },
+  // 0 Uhr nur Netz, 11 Uhr PV, Batterie und Netz, 12 Uhr nur PV, übrige Stunden ohne Verbrauch
+  buckets: Array.from({ length: 24 }, (_, hour) =>
+    hour === 0
+      ? bucket(0, 400, 400)
+      : hour === 11
+        ? bucket(11, 1000, 200, 100)
+        : hour === 12
+          ? bucket(12, 800, 0)
+          : bucket(hour, 0, 0),
+  ),
 } as unknown as EnergyReport;
 
 /** Netz, PV, Wallbox (Garage, „Schalten erlauben“) und Hauslast (nur messen) */
@@ -60,7 +79,10 @@ const ASSETS: Asset[] = [
   asset("wb", "Wallbox", "consumer", { switchable: true, room: "garage" }),
   asset("haus", "Haus", "consumer"),
 ];
-const EMPTY_LAYOUT: DashboardLayout = { kpis: [], main: [], cards: [], devices: [] };
+const EMPTY_LAYOUT: DashboardLayout = {
+  ...{ kpis: [], main: [], cards: [], devices: [] },
+  cardOptions: {},
+};
 const HOUSE = { rooms: [{ id: "garage", name: "Garage", floor: "eg", icon: "car" }] };
 const USER = {
   ...{ id: 2, name: "Jonas Keller", login: "jonas", role: "user" as const },
@@ -306,6 +328,33 @@ describe("Übersicht", () => {
     expect(text(autarky)).toBe("78 %");
     expect(text(deep(view.root, '[data-testid="today-pv"]'))).toBe("12,3 kWh");
     expect(text(deep(view.root, '[data-testid="today-gridExport"]'))).toBe("5,2 kWh");
+    expect(text(deep(view.root, '[data-testid="today-meta"]'))).toBe(
+      "Verbrauch 9,1 kWh · bis 12:40",
+    );
+  });
+
+  it("Heute: Verbrauch je Stunde gestapelt nach PV, Batterie und Netz, Linie für jetzt", async () => {
+    const view = await render();
+    const today = await view.waitFor(() => deep(view.root, "view-overview-today")?.shadowRoot);
+    const bars = await view.waitFor(() => {
+      const found = [...(today?.querySelectorAll("rect") ?? [])];
+      return found.length > 0 ? found : null;
+    });
+    expect(bars?.map((bar) => bar.getAttribute("class"))).toEqual([
+      ...["grid"],
+      ...["pv", "battery", "grid"],
+      ...["pv"],
+    ]);
+    // 11 Uhr ist die Stunde mit dem meisten Verbrauch und füllt die Höhe unter der Legende
+    const heights = bars?.map((bar) => Number(bar.getAttribute("height")));
+    expect((heights?.[1] ?? 0) + (heights?.[2] ?? 0) + (heights?.[3] ?? 0)).toBeCloseTo(64, 0);
+    expect(bars?.[3]?.getAttribute("y")).toBe("16");
+    expect(today?.querySelector("svg")?.getAttribute("aria-label")).toBe(
+      "Verbrauch je Stunde nach Quelle: PV, Batterie, Netz",
+    );
+    expect(today?.querySelector("[data-now]")).not.toBeNull();
+    const ticks = [...(today?.querySelectorAll(".day-axis span") ?? [])];
+    expect(ticks.map((tick) => tick.textContent)).toEqual(["0", "6", "12", "18", "24 h"]);
   });
 
   it("Heute: „bis“ nennt den Stand des Berichts, neu geladen nach fünf Minuten", async () => {
@@ -530,6 +579,7 @@ describe("Übersicht anordnen", () => {
   const LAYOUT: DashboardLayout = {
     ...{ kpis: ["grid", "pv"], main: ["active", "flow"] },
     ...{ cards: ["x/x-card", "lead"], devices: ["wb", "pv"] },
+    cardOptions: { "x/x-card": { days: 2 } },
   };
 
   /** Schlüssel einer Gruppe in der Reihenfolge des DOM */
@@ -543,8 +593,10 @@ describe("Übersicht anordnen", () => {
     await view.waitFor(() => (keysOf(view.root, "kpis")[0] === "grid" ? 1 : null));
     expect(keysOf(view.root, "kpis")).toEqual(["grid", "pv", "consumption"]);
     expect(keysOf(view.root, "main")).toEqual(["active", "flow"]);
-    const slot = view.query<HTMLElement & { order: string[] }>("voltgate-slot");
+    type Slot = HTMLElement & { order: string[]; cardOptions: DashboardLayout["cardOptions"] };
+    const slot = view.query<Slot>("voltgate-slot");
     expect(slot?.order).toEqual(["x/x-card", "lead"]);
+    expect(slot?.cardOptions).toEqual({ "x/x-card": { days: 2 } });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
       return rowsOf(found).length === 3 ? found : null;
@@ -601,6 +653,27 @@ describe("Übersicht anordnen", () => {
       { cards: order },
       { devices: ["wb", "pv"] },
     ]);
+  });
+
+  it("speichert die Einstellungen einer Karte, die übrigen bleiben", async () => {
+    const LAYOUT_WITH = { ...EMPTY_LAYOUT, cardOptions: { "y/y-card": { days: 2 } } };
+    const view = await render({ layout: LAYOUT_WITH });
+    type Slot = HTMLElement & { cardOptions: DashboardLayout["cardOptions"] };
+    const slot = await view.waitFor(() => {
+      const found = view.query<Slot>("voltgate-slot");
+      return found?.cardOptions["y/y-card"] ? found : null;
+    });
+    const detail = { key: "x/x-card", options: { days: 1 } };
+    slot?.dispatchEvent(new CustomEvent("voltgate-card-options", { detail }));
+    const expected = { "y/y-card": { days: 2 }, "x/x-card": { days: 1 } };
+    await view.waitFor(() =>
+      view.query<Slot>("voltgate-slot")?.cardOptions["x/x-card"] ? 1 : null,
+    );
+    expect(view.query<Slot>("voltgate-slot")?.cardOptions).toEqual(expected);
+    const puts = view.ctx.calls.filter(
+      (call) => call.init?.method === "PUT" && call.path === "/api/v1/dashboard",
+    );
+    expect(puts.map((call) => call.init?.body)).toEqual([{ cardOptions: expected }]);
   });
 
   it("ohne Anmeldung und mobil kein „Anordnen“, ohne Anmeldung keine gespeicherte Anordnung", async () => {

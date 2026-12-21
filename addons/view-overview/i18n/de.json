@@ -59,7 +59,14 @@
     "pv": "PV-Erzeugung",
     "consumption": "Verbrauch",
     "gridImport": "Netzbezug",
-    "gridExport": "Einspeisung"
+    "gridExport": "Einspeisung",
+    "consumptionShort": "Verbrauch {energy}",
+    "chart": "Verbrauch je Stunde nach Quelle: PV, Batterie, Netz",
+    "source": {
+      "pv": "PV",
+      "battery": "Batterie",
+      "grid": "Netz"
+    }
   },
   "favorites": {
     "title": "Favoriten & Aktiv",

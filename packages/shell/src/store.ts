@@ -27,6 +27,11 @@ class ShellStore extends EventTarget {
       maxPhase: t("shell.maxPhase"),
       phaseEstimated: t("shell.phaseEstimated"),
       readOnly: t("shell.readOnly"),
+      today: t("shell.dayAxis.today"),
+      tomorrow: t("shell.dayAxis.tomorrow"),
+      oneDay: t("shell.dayAxis.oneDay"),
+      twoDays: t("shell.dayAxis.twoDays"),
+      period: t("shell.dayAxis.period"),
     });
     this.changed();
   }

@@ -14,7 +14,13 @@ import type {
   ShadowStatus,
   SiteLive,
 } from "@voltgate/sdk/schema";
-import { apiErrorText, LiveController, timeOfDay, type ViewContext } from "@voltgate/sdk/view";
+import {
+  apiErrorText,
+  LiveController,
+  timeOfDay,
+  type CardOptionsChange,
+  type ViewContext,
+} from "@voltgate/sdk/view";
 import { applyOrder, DragSortController, type ReorderDetail } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -39,6 +45,7 @@ const NARROW = "(max-width: 899px)";
 const MAIN_KEYS = ["flow", "active"] as const;
 
 type Reorder = CustomEvent<ReorderDetail>;
+type OptionsChange = CustomEvent<CardOptionsChange>;
 
 export class OverviewPage extends LitElement {
   static override properties = {
@@ -203,8 +210,7 @@ export class OverviewPage extends LitElement {
   }
 
   private renderWide() {
-    const { layout } = this.layout;
-    const main = applyOrder(MAIN_KEYS, (key) => key, layout.main);
+    const main = applyOrder(MAIN_KEYS, (key) => key, this.layout.layout.main);
     return html`${this.renderKpis()}
       <div class="row">
         ${repeat(
@@ -213,19 +219,38 @@ export class OverviewPage extends LitElement {
           (key) => (key === "flow" ? this.renderFlow() : this.renderActive()),
         )}
       </div>
-      <voltgate-slot
-        name="dashboard.card"
-        .order=${layout.cards}
-        ?arranging=${this.arranging()}
-        @voltgate-reorder=${(e: Reorder) => void this.layout.save({ cards: e.detail.order })}
-        >${this.renderToday("lead")}</voltgate-slot
-      >`;
+      ${this.renderCards()}`;
+  }
+
+  /** Karten der dritten Zeile mit „Heute“; beim Anordnen ziehbar und mit Einstellungen */
+  private renderCards() {
+    const { layout } = this.layout;
+    return html`<voltgate-slot
+      name="dashboard.card"
+      .order=${layout.cards}
+      .cardOptions=${layout.cardOptions}
+      ?arranging=${this.arranging()}
+      @voltgate-reorder=${(e: Reorder) => void this.layout.save({ cards: e.detail.order })}
+      @voltgate-card-options=${(e: OptionsChange) => this.saveCardOptions(e.detail)}
+      >${this.renderToday("lead")}</voltgate-slot
+    >`;
   }
 
   private renderNarrow() {
+    const { layout } = this.layout;
     return html`${this.renderKpis()} ${this.renderActive()}
-      <voltgate-slot name="dashboard.card" .order=${this.layout.layout.cards}></voltgate-slot>
+      <voltgate-slot
+        name="dashboard.card"
+        .order=${layout.cards}
+        .cardOptions=${layout.cardOptions}
+      ></voltgate-slot>
       ${this.renderFlow()} ${this.renderToday()}`;
+  }
+
+  /** Einstellungen einer Karte (z. B. 1 oder 2 Tage) für den Benutzer speichern */
+  private saveCardOptions({ key, options }: CardOptionsChange): void {
+    const cardOptions = { ...this.layout.layout.cardOptions, [key]: options };
+    void this.layout.save({ cardOptions });
   }
 
   /** Anordnen nur am Desktop */

@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.47"
+    "version": "1.0.0-beta.48"
   },
   "components": {
     "securitySchemes": {
@@ -5140,7 +5140,8 @@
                     "kpis",
                     "main",
                     "cards",
-                    "devices"
+                    "devices",
+                    "cardOptions"
                   ],
                   "properties": {
                     "kpis": {
@@ -5178,6 +5179,35 @@
                       },
                       "maxItems": 200,
                       "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                    },
+                    "cardOptions": {
+                      "type": "object",
+                      "maxProperties": 200,
+                      "propertyNames": {
+                        "maxLength": 120
+                      },
+                      "description": "Einstellungen je Dashboard-Karte (`<addon-id>/<element>`), z. B. `{days: 2}`",
+                      "additionalProperties": {
+                        "type": "object",
+                        "maxProperties": 20,
+                        "propertyNames": {
+                          "maxLength": 60
+                        },
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ]
+                        }
+                      }
                     }
                   },
                   "additionalProperties": false
@@ -5314,6 +5344,35 @@
                     },
                     "maxItems": 200,
                     "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                  },
+                  "cardOptions": {
+                    "type": "object",
+                    "maxProperties": 200,
+                    "propertyNames": {
+                      "maxLength": 120
+                    },
+                    "description": "Einstellungen je Dashboard-Karte (`<addon-id>/<element>`), z. B. `{days: 2}`",
+                    "additionalProperties": {
+                      "type": "object",
+                      "maxProperties": 20,
+                      "propertyNames": {
+                        "maxLength": 60
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -5341,7 +5400,8 @@
                     "kpis",
                     "main",
                     "cards",
-                    "devices"
+                    "devices",
+                    "cardOptions"
                   ],
                   "properties": {
                     "kpis": {
@@ -5379,6 +5439,35 @@
                       },
                       "maxItems": 200,
                       "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                    },
+                    "cardOptions": {
+                      "type": "object",
+                      "maxProperties": 200,
+                      "propertyNames": {
+                        "maxLength": 120
+                      },
+                      "description": "Einstellungen je Dashboard-Karte (`<addon-id>/<element>`), z. B. `{days: 2}`",
+                      "additionalProperties": {
+                        "type": "object",
+                        "maxProperties": 20,
+                        "propertyNames": {
+                          "maxLength": 60
+                        },
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ]
+                        }
+                      }
                     }
                   },
                   "additionalProperties": false
@@ -41617,6 +41706,35 @@
                                 },
                                 "maxItems": 200,
                                 "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                              },
+                              "cardOptions": {
+                                "type": "object",
+                                "maxProperties": 200,
+                                "propertyNames": {
+                                  "maxLength": 120
+                                },
+                                "description": "Einstellungen je Dashboard-Karte (`<addon-id>/<element>`), z. B. `{days: 2}`",
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "maxProperties": 20,
+                                  "propertyNames": {
+                                    "maxLength": 60
+                                  },
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      }
+                                    ]
+                                  }
+                                }
                               }
                             },
                             "additionalProperties": false
@@ -42508,6 +42626,35 @@
                               },
                               "maxItems": 200,
                               "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                            },
+                            "cardOptions": {
+                              "type": "object",
+                              "maxProperties": 200,
+                              "propertyNames": {
+                                "maxLength": 120
+                              },
+                              "description": "Einstellungen je Dashboard-Karte (`<addon-id>/<element>`), z. B. `{days: 2}`",
+                              "additionalProperties": {
+                                "type": "object",
+                                "maxProperties": 20,
+                                "propertyNames": {
+                                  "maxLength": 60
+                                },
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    }
+                                  ]
+                                }
+                              }
                             }
                           },
                           "additionalProperties": false

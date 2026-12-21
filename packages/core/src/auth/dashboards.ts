@@ -1,13 +1,14 @@
 // Anordnung der Übersicht je Benutzer (`user_dashboard`, JSON); beim Entfernen eines Benutzers per
-// CASCADE gelöscht. Gelesen wird nur, was eine Liste von Texten ist; Fehlendes gilt als Standard.
-import type { DashboardLayout } from "@voltgate/sdk/schema";
+// CASCADE gelöscht. Gelesen werden nur Listen von Texten und Einstellungen mit einfachen Werten;
+// Fehlendes gilt als Standard.
+import type { CardOptions, DashboardLayout } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
 
 const FIELDS = ["kpis", "main", "cards", "devices"] as const;
 
 /** Leere Listen = Standard-Anordnung */
 export function emptyLayout(): DashboardLayout {
-  return { kpis: [], main: [], cards: [], devices: [] };
+  return { kpis: [], main: [], cards: [], devices: [], cardOptions: {} };
 }
 
 /** Gespeichertes JSON als vollständige Anordnung; ungültige Felder fallen weg */
@@ -18,7 +19,32 @@ export function layoutOf(value: unknown): DashboardLayout {
     const list = (value as Record<string, unknown>)[field];
     if (Array.isArray(list)) layout[field] = list.filter((key) => typeof key === "string");
   }
+  layout.cardOptions = cardOptionsOf((value as Record<string, unknown>).cardOptions);
   return layout;
+}
+
+/** Einstellungen je Karte; nur Objekte, darin nur Texte, Zahlen und Wahrheitswerte */
+function cardOptionsOf(value: unknown): Record<string, CardOptions> {
+  if (!isObject(value)) return {};
+  const result: Record<string, CardOptions> = {};
+  for (const [card, options] of Object.entries(value)) {
+    if (!isObject(options)) continue;
+    const simple = Object.entries(options).filter((entry): entry is [string, Simple] =>
+      isSimple(entry[1]),
+    );
+    result[card] = Object.fromEntries(simple);
+  }
+  return result;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+type Simple = CardOptions[string];
+
+function isSimple(value: unknown): value is Simple {
+  return ["string", "number", "boolean"].includes(typeof value);
 }
 
 export interface UserDashboard {

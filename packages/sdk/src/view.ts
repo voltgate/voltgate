@@ -1,4 +1,5 @@
 // View-Seite der Addon-API: Kontext der Shell, typisierte Slot-Properties und LiveController
+import type { CardOptions } from "./schema/api/dashboard.js";
 import type { DeviceInfo } from "./schema/api/devices.js";
 import type { SessionInfo } from "./schema/api/system.js";
 import type { ConsumerStatus } from "./schema/control.js";
@@ -81,7 +82,11 @@ export interface ViewContext {
 /** Properties, die die Shell pro Slot am Element setzt */
 export interface SlotProps {
   page: { ctx: ViewContext };
-  "dashboard.card": { ctx: ViewContext };
+  /**
+   * `arranging`: Die Übersicht wird gerade angeordnet, die Karte darf ihre Einstellungen anbieten.
+   * `options`: gespeicherte Einstellungen der Karte für den Benutzer (`{}` = Standard)
+   */
+  "dashboard.card": { ctx: ViewContext; arranging: boolean; options: CardOptions };
   "consumer.actions": { ctx: ViewContext; consumer: ConsumerStatus };
   "storage.actions": { ctx: ViewContext; storage: SiteNode };
   "device.detail": { ctx: ViewContext; device: DeviceInfo };
@@ -89,6 +94,23 @@ export interface SlotProps {
 }
 
 export type ViewProps<S extends ViewSlot> = SlotProps[S];
+
+export type { CardOptions };
+
+/**
+ * Ereignis einer Karte im Slot `dashboard.card` mit ihren neuen Einstellungen (`bubbles` und
+ * `composed`); die Übersicht speichert sie je Benutzer und setzt danach `options`
+ */
+export const CARD_OPTIONS_EVENT = "voltgate-card-options";
+
+export interface CardOptionsDetail {
+  options: CardOptions;
+}
+
+/** Dasselbe Ereignis am Slot-Host `<voltgate-slot>`, ergänzt um die Karte (`<addon-id>/<element>`) */
+export interface CardOptionsChange extends CardOptionsDetail {
+  key: string;
+}
 
 /** Strukturell gleich mit Lits `ReactiveControllerHost` (ohne Abhängigkeit von Lit) */
 export interface ControllerHost {

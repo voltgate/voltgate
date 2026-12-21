@@ -9,7 +9,10 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 const DASHBOARD = "/api/v1/dashboard";
 
 /** Leere Listen = Standard-Anordnung */
-export const DEFAULT_LAYOUT: DashboardLayout = { kpis: [], main: [], cards: [], devices: [] };
+export const DEFAULT_LAYOUT: DashboardLayout = {
+  ...{ kpis: [], main: [], cards: [], devices: [] },
+  cardOptions: {},
+};
 
 type LayoutHost = ReactiveControllerHost & { ctx: ViewContext };
 

@@ -135,18 +135,34 @@ Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18
 
 ### Slots
 
-| Slot               | Ort in der Shell                                          | Properties am Element |
-| ------------------ | --------------------------------------------------------- | --------------------- |
-| `page`             | eigene Seite unter `#/a/<id>/<path>`                      | `ctx`                 |
-| `dashboard.card`   | Karte in der Übersicht (Raster)                           | `ctx`                 |
-| `consumer.actions` | Karte „Strategien“ im Gerätedetail eines Verbrauchers     | `ctx`, `consumer`     |
-| `storage.actions`  | Karte „Strategien“ im Gerätedetail eines Speichers        | `ctx`, `storage`      |
-| `device.detail`    | Karte „Verbindung“ im Gerätedetail (`#/devices/<id>`)     | `ctx`, `device`       |
-| `settings.section` | Karte in den Einstellungen (rechte Spalte unter „System“) | `ctx`                 |
+| Slot               | Ort in der Shell                                          | Properties am Element         |
+| ------------------ | --------------------------------------------------------- | ----------------------------- |
+| `page`             | eigene Seite unter `#/a/<id>/<path>`                      | `ctx`                         |
+| `dashboard.card`   | Karte in der Übersicht (Raster)                           | `ctx`, `arranging`, `options` |
+| `consumer.actions` | Karte „Strategien“ im Gerätedetail eines Verbrauchers     | `ctx`, `consumer`             |
+| `storage.actions`  | Karte „Strategien“ im Gerätedetail eines Speichers        | `ctx`, `storage`              |
+| `device.detail`    | Karte „Verbindung“ im Gerätedetail (`#/devices/<id>`)     | `ctx`, `device`               |
+| `settings.section` | Karte in den Einstellungen (rechte Spalte unter „System“) | `ctx`                         |
 
 Elemente heißen `<addon-id>-…`. lit, `@voltgate/ui` und `@voltgate/sdk/view` stellt die Shell über eine Import Map bereit; die CLI bündelt sie nicht mit.
 
 Karten im Slot `dashboard.card` legt der Slot-Host `<voltgate-slot>` in ein Raster mit drei Spalten (mobil eine). Die Seite, die den Slot einbettet, kann die erste Zelle über den Eingang `lead` füllen (`<voltgate-slot name="dashboard.card"><my-card slot="lead"></my-card></voltgate-slot>`); die Übersicht setzt dort „Heute“.
+
+Die Zellen einer Zeile sind gleich hoch. Damit die Karte ihre Zelle füllt, bekommt das Element `:host { display: block; height: 100%; }` und die Karte `<voltgate-card fill>`. Für Tageskarten wie „Heute“, PV-Prognose und Strompreis liefert `@voltgate/ui` die Teile im gleichen Aufbau: Diagrammfläche `.day-chart` (Höhe `DAY_CHART_HEIGHT`) mit Legende `.day-legend`, Zeitachse `dayAxis(1 | 2)` und unten die Leiste `statStrip(items)`; die Stile kommen aus `dayCardStyles`.
+
+Eine Karte kann Einstellungen je Benutzer haben, z. B. „1 Tag“ oder „2 Tage“. Die Shell setzt `options` (gespeicherte Einstellungen, `{}` = Standard) und `arranging` (`true`, solange der Benutzer die Übersicht anordnet). Nur dann bietet die Karte ihre Einstellungen an, etwa mit `voltgate-mode-switch` im Slot `actions` von `voltgate-card`. Eine Änderung meldet sie mit dem Ereignis `CARD_OPTIONS_EVENT` aus `@voltgate/sdk/view`:
+
+```ts
+this.dispatchEvent(
+  new CustomEvent<CardOptionsDetail>(CARD_OPTIONS_EVENT, {
+    detail: { options: { ...this.options, days: 2 } },
+    bubbles: true,
+    composed: true,
+  }),
+);
+```
+
+Die Übersicht speichert die Einstellungen mit der Anordnung (`cardOptions` in `/api/v1/dashboard`) und setzt danach `options` neu. Erlaubt sind höchstens 20 Schlüssel mit Texten, Zahlen oder Wahrheitswerten; die Karte prüft gelesene Werte selbst und fällt auf ihren Standard zurück. Ohne Anmeldung gilt `{}`.
 
 Die Shell zeichnet nur Rahmen und Navigation. Eine Seite (`page`) zeichnet ihren Kopf selbst mit `voltgate-page-header` (Titel, Kurzbeschreibung, Aktionen) und gibt `theme=${ctx.theme()}` mit, damit der Knopf Hell/Dunkel auf dem Telefon das richtige Symbol zeigt. Seiten fremder Addons stehen in der Navigation unter „Betrieb“, für alle sichtbar. Übersicht (`#/overview`) und Verlauf (`#/history`) sind feste Routen der Pflicht-Addons `view-overview` und `view-history`; sie lassen sich weder deaktivieren noch entfernen (409 `addon-required`). Geräte liegen unter `#/devices` („Verwaltung → Geräte“, nur für den Admin).
 

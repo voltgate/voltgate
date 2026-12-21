@@ -7,6 +7,16 @@
 - Der Schalter Aus/Smart/An steht jetzt vor der Leistung, die Leistung ganz rechts. Unter dem Namen stehen die Begründung der Regelung und der Raum
 - Geräte, die nur messen, zeigen kein Schloss mehr. Das Schloss erscheint nur noch, wenn ein Gerät einen Modus hat, du ihn aber nicht ändern darfst
 - Stromkreise mit eigenem Zähler stehen nicht mehr in „Außerdem an“. Du siehst sie weiter im Energiefluss
+- Übersicht: Die Karte „Heute“ zeigt jetzt den Verbrauch je Stunde, aufgeteilt nach PV, Batterie und Netz. Darunter stehen Autarkie, PV-Erzeugung, Netzbezug und Einspeisung in einer Leiste, der Verbrauch des Tages steht oben neben „bis …“
+- Übersicht: Die Karten in der Zeile mit „Heute“ sind jetzt gleich hoch
+- Übersicht: Beim Anordnen wählst du bei Karten, die das anbieten, ob sie einen Tag oder zwei Tage (heute und morgen) zeigen, z. B. PV-Prognose und Strompreis. Die Wahl gilt für dich allein und bleibt gespeichert
+
+### Für Addon-Autoren
+
+- Dashboard-Karten (`dashboard.card`) bekommen zusätzlich `arranging` und `options`. Mit dem Ereignis `CARD_OPTIONS_EVENT` (`voltgate-card-options`, Detail `CardOptionsDetail`) aus `@voltgate/sdk/view` speichert eine Karte ihre Einstellungen je Benutzer
+- API: `DashboardLayout` hat das Feld `cardOptions` (Einstellungen je Karte), `PUT /api/v1/dashboard` nimmt es an
+- `@voltgate/ui`: `voltgate-card fill` füllt die Höhe der Zelle; `dayAxis`, `statStrip`, `dayCardStyles` und `DAY_CHART_HEIGHT` für Tageskarten im Aufbau von „Heute“
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.48`
 
 ## 0.14.1 (21.12.2026)
 

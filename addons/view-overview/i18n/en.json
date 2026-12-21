@@ -59,7 +59,14 @@
     "pv": "PV generation",
     "consumption": "Consumption",
     "gridImport": "Grid import",
-    "gridExport": "Feed-in"
+    "gridExport": "Feed-in",
+    "consumptionShort": "Consumption {energy}",
+    "chart": "Consumption per hour by source: PV, battery, grid",
+    "source": {
+      "pv": "PV",
+      "battery": "Battery",
+      "grid": "Grid"
+    }
   },
   "favorites": {
     "title": "Favorites & active",

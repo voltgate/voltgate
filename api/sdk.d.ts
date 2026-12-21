@@ -576,11 +576,15 @@ export type OkResponse = Static<typeof OkResponse>;
 
 // ── schema/api/dashboard.d.ts ──
 import Type, { type Static } from "typebox";
+/** Einstellungen einer Dashboard-Karte, z. B. `{days: 2}`; die Schlüssel legt die Karte selbst fest */
+export declare const CardOptions: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>;
+export type CardOptions = Static<typeof CardOptions>;
 export declare const DashboardLayout: Type.TObject<{
     kpis: Type.TArray<Type.TString>;
     main: Type.TArray<Type.TString>;
     cards: Type.TArray<Type.TString>;
     devices: Type.TArray<Type.TString>;
+    cardOptions: Type.TRecord<"^.*$", Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>>;
 }>;
 export type DashboardLayout = Static<typeof DashboardLayout>;
 /** Nur die angegebenen Felder ändern sich (Shell und Übersicht speichern getrennt) */
@@ -589,6 +593,7 @@ export declare const DashboardLayoutPatch: Type.TObject<{
     main: Type.TOptional<Type.TArray<Type.TString>>;
     cards: Type.TOptional<Type.TArray<Type.TString>>;
     devices: Type.TOptional<Type.TArray<Type.TString>>;
+    cardOptions: Type.TOptional<Type.TRecord<"^.*$", Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>>>;
 }>;
 export type DashboardLayoutPatch = Static<typeof DashboardLayoutPatch>;
 
@@ -2868,6 +2873,7 @@ export declare const BackupDashboard: Type.TObject<{
         main: Type.TOptional<Type.TArray<Type.TString>>;
         cards: Type.TOptional<Type.TArray<Type.TString>>;
         devices: Type.TOptional<Type.TArray<Type.TString>>;
+        cardOptions: Type.TOptional<Type.TRecord<"^.*$", Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>>>;
     }>;
 }>;
 export type BackupDashboard = Static<typeof BackupDashboard>;
@@ -3002,6 +3008,7 @@ export declare const ConfigBackup: Type.TObject<{
             main: Type.TOptional<Type.TArray<Type.TString>>;
             cards: Type.TOptional<Type.TArray<Type.TString>>;
             devices: Type.TOptional<Type.TArray<Type.TString>>;
+            cardOptions: Type.TOptional<Type.TRecord<"^.*$", Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>>>;
         }>;
     }>>>;
 }>;
@@ -9005,6 +9012,7 @@ export declare function endOfDay(ts: number, timezone: string): number;
 export declare function weekday(day: string): number;
 
 // ── view.d.ts ──
+import type { CardOptions } from "./schema/api/dashboard.js";
 import type { DeviceInfo } from "./schema/api/devices.js";
 import type { SessionInfo } from "./schema/api/system.js";
 import type { ConsumerStatus } from "./schema/control.js";
@@ -9070,8 +9078,14 @@ export interface SlotProps {
     page: {
         ctx: ViewContext;
     };
+    /**
+     * `arranging`: Die Übersicht wird gerade angeordnet, die Karte darf ihre Einstellungen anbieten.
+     * `options`: gespeicherte Einstellungen der Karte für den Benutzer (`{}` = Standard)
+     */
     "dashboard.card": {
         ctx: ViewContext;
+        arranging: boolean;
+        options: CardOptions;
     };
     "consumer.actions": {
         ctx: ViewContext;
@@ -9090,6 +9104,19 @@ export interface SlotProps {
     };
 }
 export type ViewProps<S extends ViewSlot> = SlotProps[S];
+export type { CardOptions };
+/**
+ * Ereignis einer Karte im Slot `dashboard.card` mit ihren neuen Einstellungen (`bubbles` und
+ * `composed`); die Übersicht speichert sie je Benutzer und setzt danach `options`
+ */
+export declare const CARD_OPTIONS_EVENT = "voltgate-card-options";
+export interface CardOptionsDetail {
+    options: CardOptions;
+}
+/** Dasselbe Ereignis am Slot-Host `<voltgate-slot>`, ergänzt um die Karte (`<addon-id>/<element>`) */
+export interface CardOptionsChange extends CardOptionsDetail {
+    key: string;
+}
 /** Strukturell gleich mit Lits `ReactiveControllerHost` (ohne Abhängigkeit von Lit) */
 export interface ControllerHost {
     addController(controller: {

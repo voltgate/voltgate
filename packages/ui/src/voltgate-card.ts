@@ -1,10 +1,16 @@
-// Karte mit optionaler Überschrift; Inhalt über den Standard-Slot, Aktionen rechts im Kopf über den Slot `actions`
+// Karte mit optionaler Überschrift; Inhalt über den Standard-Slot, Aktionen rechts im Kopf über den Slot `actions`.
+// `fill`: füllt die Höhe des Elternelements und stapelt den Inhalt, z. B. für gleich hohe Karten einer Zeile
 import { css, html, LitElement } from "lit";
 import { defineElement } from "./define.js";
 
 export class VoltgateCard extends LitElement {
-  static override properties = { heading: { type: String }, hasActions: { state: true } };
+  static override properties = {
+    heading: { type: String },
+    fill: { type: Boolean, reflect: true },
+    hasActions: { state: true },
+  };
   declare heading: string;
+  declare fill: boolean;
   declare hasActions: boolean;
 
   static override styles = css`
@@ -17,6 +23,15 @@ export class VoltgateCard extends LitElement {
       border: 1px solid var(--voltgate-color-border);
       border-radius: var(--voltgate-radius-md);
       padding: 14px 16px;
+    }
+    :host([fill]) {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    /* Gleich hoch mit und ohne Umschalter im Kopf (voltgate-mode-switch size="sm") */
+    :host([fill]) .head {
+      min-height: 28px;
     }
     .head {
       display: flex;
@@ -50,6 +65,7 @@ export class VoltgateCard extends LitElement {
   constructor() {
     super();
     this.heading = "";
+    this.fill = false;
     this.hasActions = false;
   }
 

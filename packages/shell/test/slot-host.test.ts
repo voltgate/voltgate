@@ -81,4 +81,31 @@ describe("<voltgate-slot name=dashboard.card>", () => {
     await slot.updateComplete;
     expect(lead.hasAttribute("draggable")).toBe(false);
   });
+
+  it("gibt Karten Anordnen und ihre Einstellungen und meldet Änderungen mit dem Schlüssel", async () => {
+    const options = { days: 2 };
+    const slot = await mount({ cardOptions: { "x/x-card": options } });
+    const [x, y] = ["x-card", "y-card"].map(
+      (tag) => slot.shadowRoot!.querySelector(tag) as HTMLElement & Record<string, unknown>,
+    );
+    expect(x?.options).toBe(options);
+    expect(y?.options).toEqual({});
+    expect(x?.arranging).toBe(false);
+    slot.arranging = true;
+    await slot.updateComplete;
+    expect(x?.arranging).toBe(true);
+    const changes: unknown[] = [];
+    let leaked = 0;
+    slot.addEventListener("voltgate-card-options", (event) =>
+      changes.push((event as CustomEvent).detail),
+    );
+    document.body.addEventListener("voltgate-card-options", () => (leaked += 1));
+    const detail = { options: { days: 1 } };
+    y?.dispatchEvent(
+      new CustomEvent("voltgate-card-options", { detail, bubbles: true, composed: true }),
+    );
+    expect(changes).toEqual([{ key: "y/y-card", options: { days: 1 } }]);
+    // Das Ereignis der Karte endet am Slot; nach außen geht nur das mit dem Schlüssel (nicht bubbelnd)
+    expect(leaked).toBe(0);
+  });
 });

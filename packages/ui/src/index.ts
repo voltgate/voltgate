@@ -1,6 +1,16 @@
 // @voltgate/ui: Lit-Komponenten, die nur Theme-Tokens (CSS-Variablen --voltgate-*) verwenden
 export { defineElement } from "./define.js";
 export {
+  cardDays,
+  DAY_CHART_HEIGHT,
+  DAY_LEGEND_SPACE,
+  dayAxis,
+  dayCardStyles,
+  daysSwitch,
+  statStrip,
+  type StatItem,
+} from "./day-card.js";
+export {
   applyOrder,
   DragSortController,
   dropTarget,

@@ -11,7 +11,7 @@ afterEach(async () => {
 
 type Method = "GET" | "PUT";
 const SAME_ORIGIN = { origin: "http://localhost:80", host: "localhost:80" };
-const EMPTY = { kpis: [], main: [], cards: [], devices: [] };
+const EMPTY = { kpis: [], main: [], cards: [], devices: [], cardOptions: {} };
 
 function client(c: TestCore, cookie?: string) {
   const headers = { ...SAME_ORIGIN, ...(cookie && { cookie: `voltgate_session=${cookie}` }) };
@@ -55,6 +55,29 @@ describe("/api/v1/dashboard", () => {
     const denied = await anon("PUT", { kpis: ["pv"] });
     expect(denied.statusCode).toBe(403);
     expect(denied.json().code).toBe("forbidden");
+  });
+
+  it("speichert Einstellungen je Karte und ersetzt sie als Ganzes", async () => {
+    const { admin } = await clients();
+    const first = { "forecast-solar/forecast-solar-card": { days: 2 } };
+    const saved = await admin("PUT", { cardOptions: first });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json()).toEqual({ ...EMPTY, cardOptions: first });
+    const second = { "tibber/tibber-prices": { days: 1, compact: true, mode: "bars" } };
+    await admin("PUT", { cardOptions: second });
+    expect((await admin("GET")).json().cardOptions).toEqual(second);
+  });
+
+  it("weist ungültige Einstellungen je Karte ab", async () => {
+    const { admin } = await clients();
+    const put = (cardOptions: unknown) => admin("PUT", { cardOptions });
+    expect((await put({ "a/b": { days: [2] } })).statusCode).toBe(400);
+    expect((await put({ "a/b": { days: { n: 2 } } })).statusCode).toBe(400);
+    expect((await put({ "a/b": 2 })).statusCode).toBe(400);
+    expect((await put({ "a/b": { ["x".repeat(61)]: 1 } })).statusCode).toBe(400);
+    expect((await put({ ["x".repeat(121)]: { days: 1 } })).statusCode).toBe(400);
+    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`k${i}`, i]));
+    expect((await put({ "a/b": many })).statusCode).toBe(400);
   });
 
   it("weist unbekannte Felder und zu lange Schlüssel ab", async () => {

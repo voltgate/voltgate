@@ -274,7 +274,10 @@ describe("Backup Version 3: Benutzer, Freigaben, Favoriten und Tokens", () => {
     ]);
     expect(backup.tokens?.[0].hash).toMatch(/^[0-9a-f]{64}$/);
     expect(backup.dashboards).toEqual([
-      { user: "admin", layout: { kpis: ["grid", "pv"], main: [], cards: [], devices: [] } },
+      {
+        user: "admin",
+        layout: { kpis: ["grid", "pv"], main: [], cards: [], devices: [], cardOptions: {} },
+      },
     ]);
     expect(backup).not.toHaveProperty("sessions");
     expect(JSON.stringify(backup)).not.toContain("lastLogin");

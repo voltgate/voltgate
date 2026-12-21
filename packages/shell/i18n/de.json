@@ -846,6 +846,13 @@
   "maxPhase": "max. Phase",
   "phaseEstimated": "geschätzt, ohne Phasenwerte",
   "readOnly": "Nur der Admin oder freigegebene Benutzer ändern das.",
+  "dayAxis": {
+    "today": "Heute",
+    "tomorrow": "Morgen",
+    "oneDay": "1 Tag",
+    "twoDays": "2 Tage",
+    "period": "Zeitraum"
+  },
   "passwordRequired": {
     "title": "Neues Passwort festlegen",
     "intro": "Hallo {name}, du hast dich mit einem Startpasswort angemeldet. Lege jetzt ein eigenes Passwort fest; bis dahin kannst du nichts ändern.",
