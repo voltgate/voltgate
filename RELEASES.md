@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.16.3 (21.12.2026)
+
 - Handy: Die Reiter unten schweben als abgerundete Leiste mit Abstand zum Rand über der Seite, der Inhalt scheint beim Scrollen leicht durch. Der aktive Reiter ist farbig hinterlegt
 
 ## 0.16.2 (21.12.2026)
