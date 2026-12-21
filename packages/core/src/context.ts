@@ -22,6 +22,7 @@ import type { EventBus } from "./events/bus.js";
 import type { CoreEventSources } from "./events/sources.js";
 import type { MarketplaceService } from "./catalog/service.js";
 import type { GeocodeService } from "./house/geocode.js";
+import type { DashboardService } from "./auth/dashboard-service.js";
 import type { FavoriteService } from "./auth/favorite-service.js";
 import type { BackupService } from "./backup/service.js";
 import type { ViewService } from "./addons/views.js";
@@ -62,6 +63,8 @@ export interface CoreContext {
   geocode: GeocodeService;
   /** Favoriten der Benutzer */
   favorites: FavoriteService;
+  /** Anordnung der Übersicht je Benutzer */
+  dashboard: DashboardService;
   /** Backup der Konfiguration und Snapshot der Historie */
   backup: BackupService;
   /** Views der aktiven Addons für die Shell */

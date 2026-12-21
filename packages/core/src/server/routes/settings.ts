@@ -1,7 +1,5 @@
-// /api/v1/settings/security, /api/v1/settings/dashboard (Kartenreihenfolge) und
-// /api/v1/settings/system (Hausname, Adresse, Zeitzone, Standort, Historie)
+// /api/v1/settings/security und /api/v1/settings/system (Hausname, Adresse, Zeitzone, Standort, Historie)
 import {
-  DashboardSettings,
   ErrorResponse,
   SecuritySettings,
   SystemSettings,
@@ -14,11 +12,8 @@ const TAGS = ["settings"];
 const errors = { 400: ErrorResponse, 401: ErrorResponse, 422: ErrorResponse, 403: ErrorResponse };
 const ADMIN = { scope: "admin" } as const;
 
-const DASHBOARD_KEY = "dashboard.order";
-
 export function settingsRoutes(app: App, ctx: CoreContext): void {
   securityRoutes(app, ctx);
-  dashboardRoutes(app, ctx);
   systemSettingsRoutes(app, ctx);
 }
 
@@ -32,18 +27,6 @@ function systemSettingsRoutes(app: App, ctx: CoreContext): void {
     const { address, ...logged } = saved;
     ctx.logger.info("system settings changed", { ...logged, addressSet: address !== undefined });
     return saved;
-  });
-}
-
-function dashboardRoutes(app: App, ctx: CoreContext): void {
-  const schema = { tags: TAGS, response: { 200: DashboardSettings, ...errors } };
-  app.get("/api/v1/settings/dashboard", { config: { scope: "read" }, schema }, async () => ({
-    order: ctx.settings.get<string[]>(DASHBOARD_KEY, []),
-  }));
-  const putSchema = { ...schema, body: DashboardSettings };
-  app.put("/api/v1/settings/dashboard", { config: ADMIN, schema: putSchema }, async (request) => {
-    ctx.settings.set(DASHBOARD_KEY, request.body.order);
-    return { order: request.body.order };
   });
 }
 

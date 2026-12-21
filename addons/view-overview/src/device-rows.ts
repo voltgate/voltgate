@@ -1,6 +1,6 @@
-// Gemeinsame Zeilen der Karten „Favoriten & Aktiv“, „Meine Geräte“ und „Andere Geräte“: Gerät mit
-// Icon, Status und Leistung; Verbraucher mit Modus-Schalter nach `ctx.canSwitch`, sonst Schloss.
-// Fehler beim Schalten erscheinen unter der Liste der Karte.
+// Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon, Status und Leistung; Verbraucher mit
+// Modus-Schalter nach `ctx.canSwitch`, sonst Schloss. Fehler beim Schalten erscheinen unter der Liste
+// der Karte. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen.
 import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
 import type { ModeOption } from "@voltgate/ui";
@@ -23,6 +23,13 @@ const ICONS: Record<Asset["function"], string> = {
   measurement: "gauge",
   service: "tag",
 };
+
+/** Abweichungen einer Zeile: Status, Leistung rechts, ziehbar beim Anordnen */
+export interface RowOptions {
+  status?: string;
+  power?: string;
+  sortable?: boolean;
+}
 
 /** Icon der Zeile: eigenes Icon des Geräts, sonst nach Funktion; Wallboxen mit Auto */
 export function rowIcon({ asset, consumer }: DeviceRowData): string {
@@ -67,6 +74,9 @@ export const ROW_STYLES = css`
   .error {
     color: var(--voltgate-color-danger);
   }
+  [draggable="true"] {
+    cursor: grab;
+  }
 `;
 
 /** Basis der Karten: Zeilen, Modus-Schalter, Schloss und Fehler beim Schalten */
@@ -74,34 +84,37 @@ export class DeviceRowsCard extends LitElement {
   static override properties = {
     ctx: { attribute: false },
     compact: { type: Boolean },
+    arranging: { type: Boolean },
     error: { state: true },
   };
   static override styles: CSSResultGroup = ROW_STYLES;
   declare ctx: ViewContext;
   /** Schmale Ansicht: Modus als Pille */
   declare compact: boolean;
+  /** Zeilen oben lassen sich ziehen */
+  declare arranging: boolean;
   declare error: string;
 
   constructor() {
     super();
     this.compact = false;
+    this.arranging = false;
     this.error = "";
   }
 
   /**
    * Zeile mit Status (Standard: Begründung bzw. Ladestand), Leistung rechts (leer, wenn sie im Status
-   * steht) und Steuerung im Slot `control`
+   * steht) und Steuerung im Slot `control`; `sortable` = Zeile der Gruppe `devices`
    */
-  protected renderRow(
-    row: DeviceRowData,
-    control: unknown,
-    status = this.statusOf(row),
-    power = this.powerOf(row),
-  ) {
+  protected renderRow(row: DeviceRowData, control: unknown, options: RowOptions = {}) {
+    const { status = this.statusOf(row), power = this.powerOf(row), sortable = false } = options;
     const { asset, consumer } = row;
     return html`<voltgate-device-row
       data-asset=${asset.id}
       data-consumer=${consumer?.id ?? nothing}
+      data-sort-group=${sortable ? "devices" : nothing}
+      data-sort-key=${sortable ? asset.id : nothing}
+      draggable=${sortable && this.arranging ? "true" : nothing}
       fn=${asset.function}
       icon=${rowIcon(row)}
       name=${asset.name}

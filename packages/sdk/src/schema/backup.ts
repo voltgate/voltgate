@@ -1,6 +1,7 @@
 // Backup der Konfiguration (versioniertes JSON) und Ergebnis eines Imports
 import Type, { type Static } from "typebox";
 import { Login, Scope, UserName, UserRole } from "./api/auth.js";
+import { DashboardLayoutPatch } from "./api/dashboard.js";
 import { DetectedProvides, DeviceModel } from "./api/devices.js";
 import { Asset } from "./asset.js";
 import { Circuit, Floor, GridLimits, Room } from "./house.js";
@@ -80,6 +81,10 @@ export const BackupUserAsset = Type.Object({
 });
 export type BackupUserAsset = Static<typeof BackupUserAsset>;
 
+/** Anordnung der Übersicht eines Benutzers (Anmeldename) */
+export const BackupDashboard = Type.Object({ user: Login, layout: DashboardLayoutPatch });
+export type BackupDashboard = Static<typeof BackupDashboard>;
+
 /** API-Token mit sha256 (Hex); `createdBy` = Anmeldename oder null */
 export const BackupToken = Type.Object({
   name: Type.String({ minLength: 1, maxLength: 80 }),
@@ -114,6 +119,8 @@ export const ConfigBackup = Type.Object({
   favorites: Type.Optional(Type.Array(BackupUserAsset, { maxItems: 20000 })),
   /** Ab Version 3 */
   tokens: Type.Optional(Type.Array(BackupToken, { maxItems: 500 })),
+  /** Ab Version 3 (ab 0.14), Anordnung der Übersicht je Benutzer */
+  dashboards: Type.Optional(Type.Array(BackupDashboard, { maxItems: 200 })),
 });
 export type ConfigBackup = Static<typeof ConfigBackup>;
 

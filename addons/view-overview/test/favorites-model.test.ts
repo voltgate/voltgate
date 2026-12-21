@@ -1,12 +1,6 @@
 import type { Asset, ConsumerStatus, SiteLive } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import {
-  controlledRows,
-  favoriteRows,
-  firstName,
-  myDevices,
-  otherDevices,
-} from "../src/favorites-model.js";
+import { controlledRows, favoriteRows, firstName, runningDevices } from "../src/favorites-model.js";
 
 const asset = (id: string, fn: Asset["function"] = "consumer") =>
   ({
@@ -59,24 +53,14 @@ describe("favoriteRows", () => {
   });
 });
 
-describe("myDevices", () => {
-  it("nur schaltbare, eigene Favoriten zuerst, dann nach Priorität", () => {
-    const granted = new Set(["trockner", "heizstab", "wallbox", "speicher"]);
-    const mine = myDevices(ASSETS, (id) => granted.has(id), ["speicher", "trockner"], CONSUMERS);
-    expect(mine.map((each) => each.id)).toEqual(["speicher", "trockner", "wallbox", "heizstab"]);
-  });
-});
-
-describe("otherDevices", () => {
-  it("Favoriten ohne Freigabe, dann laufende Verbraucher ab 1 W, ohne Doppelte", () => {
-    const granted = new Set(["wallbox"]);
-    const others = otherDevices(
+describe("runningDevices", () => {
+  it("laufende Verbraucher ab 1 W, die oben nicht stehen, nach Leistung", () => {
+    const running = runningDevices(
       ASSETS,
-      (id) => granted.has(id),
-      ["heizstab", "wallbox", "tarif"],
+      ["wallbox"],
       live({ spueler: 520, trockner: 0.5, heizstab: 2000, wallbox: 3700, speicher: 900 }),
     );
-    expect(others.map((each) => each.id)).toEqual(["heizstab", "spueler"]);
+    expect(running.map((each) => each.id)).toEqual(["heizstab", "spueler"]);
   });
 });
 

@@ -5,6 +5,7 @@ import type { Scope, SessionInfo, SessionUser, SetupBody } from "@voltgate/sdk/s
 import type { Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import type { CoreLogger } from "../logger.js";
+import { DashboardStore } from "./dashboards.js";
 import { FavoriteStore } from "./favorites.js";
 import { GrantStore } from "./grants.js";
 import { hashPassword, verifyPassword } from "./password.js";
@@ -51,6 +52,7 @@ export class AuthService {
   readonly users: UserStore;
   readonly grants: GrantStore;
   readonly favorites: FavoriteStore;
+  readonly dashboards: DashboardStore;
   /** Benutzerverwaltung mit ihren Regeln */
   readonly accounts: UserService;
   private readonly settings: SettingsRepo;
@@ -67,6 +69,7 @@ export class AuthService {
     this.users = new UserStore(db, clock);
     this.grants = new GrantStore(db);
     this.favorites = new FavoriteStore(db);
+    this.dashboards = new DashboardStore(db);
     const { users, sessions, grants } = this;
     this.accounts = new UserService({ users, sessions, grants, logger });
   }

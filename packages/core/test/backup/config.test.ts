@@ -125,6 +125,7 @@ const withoutUsers = ({
   grants: _grants,
   favorites: _favorites,
   tokens: _tokens,
+  dashboards: _dashboards,
   ...rest
 }: ConfigBackup) => rest;
 
@@ -214,13 +215,18 @@ describe("Backup der Konfiguration", () => {
 
 type AdminCore = Awaited<ReturnType<typeof adminCore>>;
 
-/** Haus, User `jonas` mit Freigaben pv und uv, Favoriten des Admins uv, pv und ein Admin-Token */
+/**
+ * Haus, User `jonas` mit Freigaben pv und uv, Favoriten des Admins uv, pv, Anordnung der Kennzahlen
+ * und ein Admin-Token
+ */
 async function configureUsers(a: AdminCore) {
   await configureHouse(a.api);
   const jonas = userSession(a.core, { grants: ["pv", "uv"] });
   for (const asset of ["uv", "pv"]) {
     expect((await a.api("PUT", `/api/v1/favorites/${asset}`)).statusCode).toBe(200);
   }
+  const layout = await a.api("PUT", "/api/v1/dashboard", { kpis: ["grid", "pv"] });
+  expect(layout.statusCode, layout.body).toBe(200);
   const created = await a.api("POST", "/api/v1/auth/tokens", {
     name: "Home Assistant",
     scope: "admin",
@@ -267,6 +273,9 @@ describe("Backup Version 3: Benutzer, Freigaben, Favoriten und Tokens", () => {
       expect.objectContaining({ name: "Home Assistant", scope: "admin", createdBy: "admin" }),
     ]);
     expect(backup.tokens?.[0].hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(backup.dashboards).toEqual([
+      { user: "admin", layout: { kpis: ["grid", "pv"], main: [], cards: [], devices: [] } },
+    ]);
     expect(backup).not.toHaveProperty("sessions");
     expect(JSON.stringify(backup)).not.toContain("lastLogin");
 
@@ -288,6 +297,7 @@ describe("Backup Version 3: Benutzer, Freigaben, Favoriten und Tokens", () => {
     expect((await bearer(b, token)).statusCode).toBe(200);
     expect(await grantsOf(b, "jonas")).toEqual(["pv", "uv"]);
     expect(await favorites(b)).toEqual(["uv", "pv"]);
+    expect((await b.api("GET", "/api/v1/dashboard")).json().kpis).toEqual(["grid", "pv"]);
   });
 
   it("Version 2 lässt Benutzer und Tokens, behält Freigaben und Favoriten für Geräte im Backup", async () => {

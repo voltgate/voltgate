@@ -28,7 +28,7 @@ export interface BackupServiceDeps {
   historyDb: Database;
   dataDir: string;
   addons: AddonStore;
-  auth: Pick<AuthService, "users" | "tokens" | "grants" | "favorites" | "sessions">;
+  auth: Pick<AuthService, "users" | "tokens" | "grants" | "favorites" | "dashboards" | "sessions">;
   history: Pick<HistoryService, "flush">;
   clock: { now(): number };
   logger: CoreLogger;
@@ -69,10 +69,10 @@ export class BackupService {
 function reposOf(deps: BackupServiceDeps): ConfigRepos {
   const { db, auth } = deps;
   const settings = new SettingsRepo(db);
-  const { users, tokens, grants, favorites, sessions } = auth;
+  const { users, tokens, grants, favorites, dashboards, sessions } = auth;
   return {
     ...{ addons: deps.addons, devices: new DeviceStore(db), assets: new AssetRepo(db) },
     ...{ house: new HouseRepo(db), strategies: new StrategyRepo(db, settings), settings },
-    ...{ users, tokens, grants, favorites, sessions },
+    ...{ users, tokens, grants, favorites, dashboards, sessions },
   };
 }

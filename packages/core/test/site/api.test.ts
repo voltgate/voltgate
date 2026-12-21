@@ -93,14 +93,6 @@ describe("Anlage über die API", () => {
     // Ohne Verbraucher und Batterie: Haus = Netz + PV
     expect(live.home).toBeCloseTo(grid + pv, 6);
   });
-
-  it("speichert die Reihenfolge der Dashboard-Karten", async () => {
-    const { api } = await adminCore();
-    expect((await api("GET", "/api/v1/settings/dashboard")).json()).toEqual({ order: [] });
-    const order = ["hello-worker/hello-worker-card"];
-    expect((await api("PUT", "/api/v1/settings/dashboard", { order })).json()).toEqual({ order });
-    expect((await api("GET", "/api/v1/settings/dashboard")).json()).toEqual({ order });
-  });
 });
 
 describe("Views und statische Dateien", () => {

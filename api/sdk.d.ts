@@ -574,6 +574,24 @@ export declare const OkResponse: Type.TObject<{
 }>;
 export type OkResponse = Static<typeof OkResponse>;
 
+// ── schema/api/dashboard.d.ts ──
+import Type, { type Static } from "typebox";
+export declare const DashboardLayout: Type.TObject<{
+    kpis: Type.TArray<Type.TString>;
+    main: Type.TArray<Type.TString>;
+    cards: Type.TArray<Type.TString>;
+    devices: Type.TArray<Type.TString>;
+}>;
+export type DashboardLayout = Static<typeof DashboardLayout>;
+/** Nur die angegebenen Felder ändern sich (Shell und Übersicht speichern getrennt) */
+export declare const DashboardLayoutPatch: Type.TObject<{
+    kpis: Type.TOptional<Type.TArray<Type.TString>>;
+    main: Type.TOptional<Type.TArray<Type.TString>>;
+    cards: Type.TOptional<Type.TArray<Type.TString>>;
+    devices: Type.TOptional<Type.TArray<Type.TString>>;
+}>;
+export type DashboardLayoutPatch = Static<typeof DashboardLayoutPatch>;
+
 // ── schema/api/devices.d.ts ──
 import Type, { type Static } from "typebox";
 /** Kennung eines Geräts: Kleinbuchstaben, Ziffern und `-`, aus dem Namen erzeugt */
@@ -1834,11 +1852,6 @@ export declare const ViewList: Type.TObject<{
     settings: Type.TRecord<"^.*$", Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>>;
 }>;
 export type ViewList = Static<typeof ViewList>;
-/** Reihenfolge der Dashboard-Karten als `<addon-id>/<element>` */
-export declare const DashboardSettings: Type.TObject<{
-    order: Type.TArray<Type.TString>;
-}>;
-export type DashboardSettings = Static<typeof DashboardSettings>;
 
 // ── schema/api/ws.d.ts ──
 import Type, { type Static } from "typebox";
@@ -2847,6 +2860,17 @@ export declare const BackupUserAsset: Type.TObject<{
     asset: Type.TString;
 }>;
 export type BackupUserAsset = Static<typeof BackupUserAsset>;
+/** Anordnung der Übersicht eines Benutzers (Anmeldename) */
+export declare const BackupDashboard: Type.TObject<{
+    user: Type.TString;
+    layout: Type.TObject<{
+        kpis: Type.TOptional<Type.TArray<Type.TString>>;
+        main: Type.TOptional<Type.TArray<Type.TString>>;
+        cards: Type.TOptional<Type.TArray<Type.TString>>;
+        devices: Type.TOptional<Type.TArray<Type.TString>>;
+    }>;
+}>;
+export type BackupDashboard = Static<typeof BackupDashboard>;
 /** API-Token mit sha256 (Hex); `createdBy` = Anmeldename oder null */
 export declare const BackupToken: Type.TObject<{
     name: Type.TString;
@@ -2969,6 +2993,16 @@ export declare const ConfigBackup: Type.TObject<{
         hash: Type.TString;
         createdBy: Type.TUnion<[Type.TString, Type.TNull]>;
         created: Type.TNumber;
+    }>>>;
+    /** Ab Version 3 (ab 0.14), Anordnung der Übersicht je Benutzer */
+    dashboards: Type.TOptional<Type.TArray<Type.TObject<{
+        user: Type.TString;
+        layout: Type.TObject<{
+            kpis: Type.TOptional<Type.TArray<Type.TString>>;
+            main: Type.TOptional<Type.TArray<Type.TString>>;
+            cards: Type.TOptional<Type.TArray<Type.TString>>;
+            devices: Type.TOptional<Type.TArray<Type.TString>>;
+        }>;
     }>>>;
 }>;
 export type ConfigBackup = Static<typeof ConfigBackup>;
@@ -4545,6 +4579,7 @@ export type LocationServices = Static<typeof LocationServices>;
 export * from "./api/addons.js";
 export * from "./api/auth.js";
 export * from "./api/users.js";
+export * from "./api/dashboard.js";
 export * from "./api/favorites.js";
 export * from "./api/devices.js";
 export * from "./api/common.js";

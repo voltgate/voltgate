@@ -22,6 +22,7 @@ import { marketplaceRoutes } from "./routes/marketplace.js";
 import { deviceRoutes } from "./routes/devices.js";
 import { authRoutes } from "./routes/auth.js";
 import { userRoutes } from "./routes/users.js";
+import { dashboardRoutes } from "./routes/dashboard.js";
 import { favoriteRoutes } from "./routes/favorites.js";
 import { i18nRoutes } from "./routes/i18n.js";
 import { settingsRoutes } from "./routes/settings.js";
@@ -115,6 +116,7 @@ const API_ROUTES = [
   authRoutes,
   userRoutes,
   favoriteRoutes,
+  dashboardRoutes,
   settingsRoutes,
   i18nRoutes,
   addonRoutes,

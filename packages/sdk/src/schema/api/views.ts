@@ -1,4 +1,4 @@
-// REST-API /api/v1/views (aktive Views für die Shell) und /api/v1/settings/dashboard
+// REST-API /api/v1/views (aktive Views für die Shell)
 import Type, { type Static } from "typebox";
 import { CapabilityId } from "../capabilities.js";
 import { AddonId, ViewIcon, ViewSlot } from "../manifest.js";
@@ -28,10 +28,3 @@ export const ViewList = Type.Object({
   settings: Type.Record(Type.String(), Type.Record(Type.String(), SettingValue)),
 });
 export type ViewList = Static<typeof ViewList>;
-
-/** Reihenfolge der Dashboard-Karten als `<addon-id>/<element>` */
-export const DashboardSettings = Type.Object(
-  { order: Type.Array(Type.String({ maxLength: 120 }), { maxItems: 100 }) },
-  { additionalProperties: false },
-);
-export type DashboardSettings = Static<typeof DashboardSettings>;

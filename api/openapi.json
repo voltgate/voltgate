@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.46"
+    "version": "1.0.0-beta.47"
   },
   "components": {
     "securitySchemes": {
@@ -5115,6 +5115,361 @@
         }
       }
     },
+    "/api/v1/dashboard": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "kpis",
+                    "main",
+                    "cards",
+                    "devices"
+                  ],
+                  "properties": {
+                    "kpis": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Kennzahlen der ersten Zeile: `pv`, `consumption`, `battery`, `grid`"
+                    },
+                    "main": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Karten der zweiten Zeile: `flow` (Energiefluss), `active` (Favoriten & Aktiv)"
+                    },
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Karten der dritten Zeile: `lead` (Heute) und Dashboard-Karten als `<addon-id>/<element>`"
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "dashboard"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kpis": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "maxItems": 200,
+                    "description": "Kennzahlen der ersten Zeile: `pv`, `consumption`, `battery`, `grid`"
+                  },
+                  "main": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "maxItems": 200,
+                    "description": "Karten der zweiten Zeile: `flow` (Energiefluss), `active` (Favoriten & Aktiv)"
+                  },
+                  "cards": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "maxItems": 200,
+                    "description": "Karten der dritten Zeile: `lead` (Heute) und Dashboard-Karten als `<addon-id>/<element>`"
+                  },
+                  "devices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "maxItems": 200,
+                    "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "kpis",
+                    "main",
+                    "cards",
+                    "devices"
+                  ],
+                  "properties": {
+                    "kpis": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Kennzahlen der ersten Zeile: `pv`, `consumption`, `battery`, `grid`"
+                    },
+                    "main": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Karten der zweiten Zeile: `flow` (Energiefluss), `active` (Favoriten & Aktiv)"
+                    },
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Karten der dritten Zeile: `lead` (Heute) und Dashboard-Karten als `<addon-id>/<element>`"
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 200,
+                      "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/security": {
       "get": {
         "tags": [
@@ -5307,328 +5662,6 @@
                       "description": "Lesen ohne Anmeldung erlaubt"
                     }
                   }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/settings/dashboard": {
-      "get": {
-        "tags": [
-          "settings"
-        ],
-        "security": [
-          {
-            "cookieAuth": []
-          },
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-voltgate-scope": "read",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "order"
-                  ],
-                  "properties": {
-                    "order": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 120
-                      },
-                      "maxItems": 100
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "details": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "settings"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "order"
-                ],
-                "properties": {
-                  "order": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 120
-                    },
-                    "maxItems": 100
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          },
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-voltgate-scope": "admin",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "order"
-                  ],
-                  "properties": {
-                    "order": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 120
-                      },
-                      "maxItems": 100
-                    }
-                  },
-                  "additionalProperties": false
                 }
               }
             }
@@ -41531,6 +41564,66 @@
                         }
                       },
                       "maxItems": 500
+                    },
+                    "dashboards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "user",
+                          "layout"
+                        ],
+                        "properties": {
+                          "user": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._-]{1,32}$",
+                            "description": "Anmeldename (Buchstaben, Ziffern, `.`, `_`, `-`); Groß-/Kleinschreibung egal"
+                          },
+                          "layout": {
+                            "type": "object",
+                            "properties": {
+                              "kpis": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "maxItems": 200,
+                                "description": "Kennzahlen der ersten Zeile: `pv`, `consumption`, `battery`, `grid`"
+                              },
+                              "main": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "maxItems": 200,
+                                "description": "Karten der zweiten Zeile: `flow` (Energiefluss), `active` (Favoriten & Aktiv)"
+                              },
+                              "cards": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "maxItems": 200,
+                                "description": "Karten der dritten Zeile: `lead` (Heute) und Dashboard-Karten als `<addon-id>/<element>`"
+                              },
+                              "devices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "maxItems": 200,
+                                "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "maxItems": 200
                     }
                   }
                 }
@@ -42362,6 +42455,66 @@
                       }
                     },
                     "maxItems": 500
+                  },
+                  "dashboards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "user",
+                        "layout"
+                      ],
+                      "properties": {
+                        "user": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9._-]{1,32}$",
+                          "description": "Anmeldename (Buchstaben, Ziffern, `.`, `_`, `-`); Groß-/Kleinschreibung egal"
+                        },
+                        "layout": {
+                          "type": "object",
+                          "properties": {
+                            "kpis": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "maxItems": 200,
+                              "description": "Kennzahlen der ersten Zeile: `pv`, `consumption`, `battery`, `grid`"
+                            },
+                            "main": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "maxItems": 200,
+                              "description": "Karten der zweiten Zeile: `flow` (Energiefluss), `active` (Favoriten & Aktiv)"
+                            },
+                            "cards": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "maxItems": 200,
+                              "description": "Karten der dritten Zeile: `lead` (Heute) und Dashboard-Karten als `<addon-id>/<element>`"
+                            },
+                            "devices": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              },
+                              "maxItems": 200,
+                              "description": "Geräte oben in „Favoriten & Aktiv“ als IDs"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "maxItems": 200
                   }
                 }
               }

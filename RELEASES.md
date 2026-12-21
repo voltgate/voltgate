@@ -2,8 +2,19 @@
 
 ## Unveröffentlicht
 
+- Übersicht: „Anordnen“ steht jetzt oben im Seitenkopf. Danach ziehst du mit der Maus die Kennzahlen, Energiefluss und „Favoriten & Aktiv“, die Karten darunter (auch „Heute“) und die Geräte oben in „Favoriten & Aktiv“ an ihren Platz. Eine Linie zeigt, wo sie landen. Die Anordnung gilt für dich allein und bleibt gespeichert; ohne Anmeldung zeigt die Übersicht die Standard-Anordnung. Eine bisher gespeicherte Reihenfolge der Karten übernimmt jeder Benutzer
+- Übersicht für Benutzer mit der Rolle User: „Meine Geräte“ und „Andere Geräte“ sind jetzt eine Karte „Favoriten & Aktiv“ wie beim Admin. Oben stehen deine Favoriten, unter einer Linie die übrigen Geräte, die gerade laufen. Geräte, die du schalten darfst, erscheinen oben erst, wenn du sie mit dem Stern zu Favoriten machst
+- Nach dem Anmelden oder Abmelden zeigt die Übersicht sofort die passenden Favoriten
+- Das Backup enthält die Anordnung der Übersicht jedes Benutzers
 - Übersicht: Die Quelle der Wetterdaten steht jetzt als kleines Info-Symbol direkt neben dem Wetter. Ein Klick darauf öffnet die Seite des Anbieters, z. B. Open-Meteo. Die Unterzeile wird dadurch kürzer
 - Geräte: In den Details eines Wetter-Dienstes ist die Quelle jetzt ein Link zum Anbieter. Die Adresse steht nicht mehr als eigene Zeile darunter
+
+### Für Addon-Autoren
+
+- API: `GET`/`PUT /api/v1/dashboard` (Stufe `read`) liefert bzw. ändert die Anordnung der Übersicht der Sitzung (`DashboardLayout`: `kpis`, `main`, `cards`, `devices`; `PUT` ändert nur die angegebenen Felder, ohne Sitzung 403). `/api/v1/settings/dashboard` und der Typ `DashboardSettings` entfallen
+- Dashboard-Karten (`dashboard.card`) stehen in der Reihenfolge des Benutzers; eine neue Karte steht hinter den gespeicherten. Beim Anordnen ist die Zelle um die Karte `draggable`; Elemente in der Karte, die selbst gezogen werden sollen, bekommen kein `draggable`
+- `@voltgate/ui`: `DragSortController` ordnet Einträge mit `data-sort-group`/`data-sort-key` per Maus, dazu `applyOrder`, `moveKey` und `dropTarget`
+- `PLATFORM_API_VERSION` ist `1.0.0-beta.47`
 
 ## 0.13.0 (20.12.2026)
 

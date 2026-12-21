@@ -435,11 +435,6 @@
   "views": {
     "failed": "Die Ansicht von {addon} konnte nicht geladen werden: {message}"
   },
-  "dashboard": {
-    "arrange": "Anordnen",
-    "done": "Fertig",
-    "move": "Verschieben"
-  },
   "control": {
     "title": "Regelung",
     "decisions": "Entscheidungs-Log",

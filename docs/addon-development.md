@@ -511,7 +511,7 @@ Ziel: Eine Karte in der Übersicht zeigt Netz, PV und Hausverbrauch.
 2. `voltgate-addon.json`: `views` enthält die Karte im Slot `dashboard.card` mit `requires: ["meter.power@1"]`. `module` nennt die gebaute Datei; `src/views/card.ts` wird zu `views/card.js`.
 3. `src/views/card.ts`: Ein Lit-Element `my-card-card` abonniert mit `LiveController` das Thema `site.live` und rendert die Werte. Texte kommen aus `ctx.t`, Farben und Abstände aus den Tokens (`var(--voltgate-…)`).
 4. `test/card.view.test.ts` rendert die Karte mit `renderView` in happy-dom, mit einem Snapshot für `site.live` und den Texten aus `i18n/`.
-5. In `npm run dev` erscheint die Karte in der Übersicht unter den Kennzahlen, im Raster mit drei Spalten neben „Heute“ (mobil untereinander). Der Admin ordnet die Karten über „Anordnen“. Jede Änderung lädt die Seite neu.
+5. In `npm run dev` erscheint die Karte in der Übersicht unter den Kennzahlen, im Raster mit drei Spalten neben „Heute“ (mobil untereinander). Über „Anordnen“ im Seitenkopf zieht jeder angemeldete Benutzer die Karten mit der Maus an ihren Platz; die Anordnung gilt je Benutzer, neue Karten stehen hinten. Jede Änderung lädt die Seite neu.
 
 ## Tutorial: Sprachpaket (`locale`)
 

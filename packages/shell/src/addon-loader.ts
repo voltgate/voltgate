@@ -1,6 +1,7 @@
 // Views der aktiven Addons: Liste vom Core, Module parallel laden (ein Fehler pro Addon),
-// Sichtbarkeit nach `requires` und Reihenfolge der Dashboard-Karten
-import type { DashboardSettings, ViewInfo, ViewList, ViewSlot } from "@voltgate/sdk/schema";
+// Sichtbarkeit nach `requires`
+import type { ViewInfo, ViewList, ViewSlot } from "@voltgate/sdk/schema";
+import { applyOrder } from "@voltgate/ui";
 import { api } from "./api.js";
 import { errorText } from "./errors.js";
 import { afterSnapshot, subscribe } from "./ws.js";
@@ -15,18 +16,22 @@ export function isAvailable(view: ViewInfo, capabilities: readonly string[]): bo
   return view.requires.every((id) => capabilities.includes(id));
 }
 
-/** Schlüssel einer Karte in `dashboard.order` */
+/** Schlüssel einer Karte in der Anordnung der Übersicht (`cards`) */
 export function cardKey(view: Pick<ViewInfo, "addon" | "element">): string {
   return `${view.addon}/${view.element}`;
 }
 
-/** Gespeicherte Reihenfolge zuerst, neue Karten danach in der Reihenfolge der Views */
-export function orderCards(views: readonly ViewInfo[], order: readonly string[]): ViewInfo[] {
-  const rank = (view: ViewInfo) => {
-    const index = order.indexOf(cardKey(view));
-    return index === -1 ? order.length : index;
-  };
-  return [...views].sort((a, b) => rank(a) - rank(b));
+/** Schlüssel der ersten Zelle, die die Seite selbst füllt („Heute“ der Übersicht) */
+export const LEAD_KEY = "lead";
+
+/** Zellen des Rasters: gespeicherte Reihenfolge zuerst, neue danach (Standard: `lead` vorn) */
+export function cardKeys(
+  views: readonly ViewInfo[],
+  lead: boolean,
+  order: readonly string[],
+): string[] {
+  const keys = [...(lead ? [LEAD_KEY] : []), ...views.map(cardKey)];
+  return applyOrder(keys, (key) => key, order);
 }
 
 /** Module parallel laden; liefert die Fehler pro Addon (fehlendes Element zählt als Fehler) */
@@ -66,19 +71,15 @@ class ViewStore extends EventTarget {
   settings: ViewList["settings"] = {};
   /** Fehler beim Laden pro Addon */
   failed = new Map<string, string>();
-  order: string[] = [];
   loaded = false;
   private unsubscribe: (() => void)[] = [];
 
   /** Lädt Liste und Module neu; erst danach zeigen Slots die Elemente */
   async refresh(): Promise<void> {
-    const [list, dashboard] = await Promise.all([
-      api<ViewList>("/api/v1/views"),
-      api<DashboardSettings>("/api/v1/settings/dashboard"),
-    ]);
+    const list = await api<ViewList>("/api/v1/views");
     if (needsPageReload(this.views, list.views)) return location.reload();
     this.failed = await loadModules(list.views);
-    Object.assign(this, { ...list, order: dashboard.order, loaded: true });
+    Object.assign(this, { ...list, loaded: true });
     this.changed();
   }
 
@@ -94,22 +95,12 @@ class ViewStore extends EventTarget {
   }
 
   forSlot(slot: ViewSlot): ViewInfo[] {
-    const views = this.views.filter((v) => v.slot === slot && isAvailable(v, this.capabilities));
-    return slot === "dashboard.card" ? orderCards(views, this.order) : views;
+    return this.views.filter((v) => v.slot === slot && isAvailable(v, this.capabilities));
   }
 
   /** Seiten für die Navigation; die erste ist die Startseite */
   pages(): ViewInfo[] {
     return this.forSlot("page");
-  }
-
-  async saveOrder(order: string[]): Promise<void> {
-    const saved = await api<DashboardSettings>("/api/v1/settings/dashboard", {
-      method: "PUT",
-      body: { order },
-    });
-    this.order = saved.order;
-    this.changed();
   }
 
   changed(): void {

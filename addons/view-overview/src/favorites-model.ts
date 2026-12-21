@@ -1,5 +1,5 @@
-// Zeilen der Übersicht ohne DOM: Favoriten („Favoriten & Aktiv“), für User „Meine Geräte“ und
-// „Andere Geräte“, dazu „Außerdem an“ und der Vorname für „Hallo …“
+// Zeilen der Übersicht ohne DOM: „Favoriten & Aktiv“ (für User unter den Favoriten die übrigen
+// laufenden Verbraucher), dazu „Außerdem an“ und der Vorname für „Hallo …“
 import type { Asset, ConsumerStatus, LiveNode, SiteLive } from "@voltgate/sdk/schema";
 import { IDLE_POWER, isMetered } from "./kpis.js";
 
@@ -18,9 +18,6 @@ export interface RowSources {
   consumers: readonly ConsumerStatus[];
   live: SiteLive | undefined;
 }
-
-/** Darf die Sitzung das Gerät schalten? (`ctx.canSwitch`) */
-export type CanSwitch = (id: string) => boolean;
 
 export function rowOf(asset: RowAsset, sources: RowSources): DeviceRowData {
   const consumer = sources.consumers.find((each) => each.id === asset.id);
@@ -55,42 +52,17 @@ export function controlledRows(assets: readonly Asset[], sources: RowSources): D
   });
 }
 
-/** „Meine Geräte“: was die Sitzung schalten darf, eigene Favoriten zuerst, dann nach Priorität */
-export function myDevices(
+/** User, unter der Linie: laufende Verbraucher (ab 1 W), die oben nicht stehen, absteigend nach Leistung */
+export function runningDevices(
   assets: readonly Asset[],
-  canSwitch: CanSwitch,
-  favorites: readonly string[],
-  consumers: readonly ConsumerStatus[],
-): Asset[] {
-  const priority = (id: string) =>
-    consumers.find((each) => each.id === id)?.priority ?? Number.MAX_SAFE_INTEGER;
-  const rank = (id: string) => {
-    const index = favorites.indexOf(id);
-    return index === -1 ? favorites.length : index;
-  };
-  return assets
-    .filter((asset) => canSwitch(asset.id))
-    .sort((a, b) => rank(a.id) - rank(b.id) || priority(a.id) - priority(b.id));
-}
-
-/**
- * „Andere Geräte“: eigene Favoriten ohne Freigabe, dann laufende Verbraucher (ab 1 W) ohne
- * Freigabe, absteigend nach Leistung; jedes Gerät einmal
- */
-export function otherDevices(
-  assets: readonly Asset[],
-  canSwitch: CanSwitch,
-  favorites: readonly string[],
+  pinned: readonly string[],
   live: SiteLive | undefined,
 ): Asset[] {
   const power = (id: string) => live?.nodes.find((node) => node.id === id)?.power ?? 0;
-  const open = assets.filter((asset) => asset.function !== "service" && !canSwitch(asset.id));
-  const favored = favorites.flatMap((id) => open.filter((asset) => asset.id === id));
-  const running = open
-    .filter((asset) => asset.function === "consumer" && power(asset.id) >= IDLE_POWER)
-    .filter((asset) => !favorites.includes(asset.id))
+  return assets
+    .filter((asset) => asset.function === "consumer" && !pinned.includes(asset.id))
+    .filter((asset) => power(asset.id) >= IDLE_POWER)
     .sort((a, b) => power(b.id) - power(a.id));
-  return [...favored, ...running];
 }
 
 /** Die größten Messpunkte (auch Kreise mit Zähler) und übrigen Verbraucher, absteigend */

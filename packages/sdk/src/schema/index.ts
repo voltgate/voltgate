@@ -2,6 +2,7 @@
 export * from "./api/addons.js";
 export * from "./api/auth.js";
 export * from "./api/users.js";
+export * from "./api/dashboard.js";
 export * from "./api/favorites.js";
 export * from "./api/devices.js";
 export * from "./api/common.js";

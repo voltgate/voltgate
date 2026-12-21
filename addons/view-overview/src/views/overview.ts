@@ -1,7 +1,9 @@
 // Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit, Wetter und Schattenbetrieb, Pause-Banner,
-// Kennzahlen, Energiefluss neben „Favoriten & Aktiv“ (User: „Meine Geräte“ und „Andere Geräte“), darunter
-// „Heute“ und die Karten des Slots `dashboard.card`. Mobil: Kennzahlen-Leiste, Geräte kompakt, Karten der
-// Addons, Energiefluss, „Heute“; für User der Titel „Hallo <Vorname>“. Ohne Anmeldung die Pille „Nur lesen“.
+// Kennzahlen, Energiefluss neben „Favoriten & Aktiv“, darunter „Heute“ und die Karten des Slots
+// `dashboard.card`. Mobil: Kennzahlen-Leiste, Geräte kompakt, Karten der Addons, Energiefluss, „Heute“;
+// für User der Titel „Hallo <Vorname>“. Ohne Anmeldung die Pille „Nur lesen“. Mit Anmeldung am Desktop
+// „Anordnen“: Kennzahlen, die Karten der zweiten und dritten Zeile und die Geräte oben in „Favoriten &
+// Aktiv“ lassen sich in ihrer Zeile ziehen; die Anordnung gilt je Benutzer (`layout.ts`).
 import type {
   Asset,
   AssetList,
@@ -13,10 +15,12 @@ import type {
   SiteLive,
 } from "@voltgate/sdk/schema";
 import { apiErrorText, LiveController, timeOfDay, type ViewContext } from "@voltgate/sdk/view";
+import { applyOrder, DragSortController, type ReorderDetail } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import "../favorites-card.js";
 import { firstName } from "../favorites-model.js";
-import "../user-cards.js";
+import { LayoutController } from "../layout.js";
 import { forecastSeries, mergeDatapoints, priceSeries, type Datapoints } from "../datapoints.js";
 import "../flow.js";
 import { kpiFormat, percentText, powerText } from "../format.js";
@@ -31,6 +35,10 @@ const KPI_ICONS: Record<Kpi["id"], [string, string]> = {
   grid: ["grid", "grid"],
 };
 const NARROW = "(max-width: 899px)";
+/** Karten der zweiten Zeile in der Standard-Reihenfolge */
+const MAIN_KEYS = ["flow", "active"] as const;
+
+type Reorder = CustomEvent<ReorderDetail>;
 
 export class OverviewPage extends LitElement {
   static override properties = {
@@ -63,6 +71,15 @@ export class OverviewPage extends LitElement {
   private readonly forecast = this.datapoints("forecast.pv@1");
   private readonly prices = this.datapoints("tariff.prices@1");
   private readonly weather = this.datapoints("weather@1");
+  private readonly layout = new LayoutController(
+    this,
+    (err) => (this.error = apiErrorText(this.ctx.t, err)),
+    // Andere Sitzung (Anmelden, Abmelden): ihre Favoriten und Geräte
+    () => {
+      void this.loadDevices();
+      void this.loadFavorites();
+    },
+  );
 
   static override styles = css`
     :host {
@@ -101,10 +118,21 @@ export class OverviewPage extends LitElement {
     .error {
       color: var(--voltgate-color-danger);
     }
+    [draggable="true"] {
+      cursor: grab;
+    }
   `;
 
   constructor() {
     super();
+    new DragSortController(this, {
+      ...{ group: "kpis", axis: "x" },
+      onReorder: (kpis) => void this.layout.save({ kpis }),
+    });
+    new DragSortController(this, {
+      ...{ group: "main", axis: "x" },
+      onReorder: (main) => void this.layout.save({ main }),
+    });
     this.shadow = null;
     this.assets = [];
     this.favorites = [];
@@ -174,15 +202,53 @@ export class OverviewPage extends LitElement {
   }
 
   private renderWide() {
+    const { layout } = this.layout;
+    const main = applyOrder(MAIN_KEYS, (key) => key, layout.main);
     return html`${this.renderKpis()}
-      <div class="row">${this.renderFlow()} ${this.renderActive()}</div>
-      <voltgate-slot name="dashboard.card">${this.renderToday("lead")}</voltgate-slot>`;
+      <div class="row">
+        ${repeat(
+          main,
+          (key) => key,
+          (key) => (key === "flow" ? this.renderFlow() : this.renderActive()),
+        )}
+      </div>
+      <voltgate-slot
+        name="dashboard.card"
+        .order=${layout.cards}
+        ?arranging=${this.arranging()}
+        @voltgate-reorder=${(e: Reorder) => void this.layout.save({ cards: e.detail.order })}
+        >${this.renderToday("lead")}</voltgate-slot
+      >`;
   }
 
   private renderNarrow() {
     return html`${this.renderKpis()} ${this.renderActive()}
-      <voltgate-slot name="dashboard.card"></voltgate-slot>
+      <voltgate-slot name="dashboard.card" .order=${this.layout.layout.cards}></voltgate-slot>
       ${this.renderFlow()} ${this.renderToday()}`;
+  }
+
+  /** Anordnen nur am Desktop */
+  private arranging(): boolean {
+    return this.layout.arranging && !this.narrow;
+  }
+
+  /** `draggable` der Karten und Kennzahlen */
+  private dragAttr() {
+    return this.arranging() ? "true" : nothing;
+  }
+
+  /** „Anordnen“ bzw. „Fertig“ im Seitenkopf: mit Anmeldung, nicht auf dem Telefon */
+  private renderArrange() {
+    if (this.narrow || !this.layout.canArrange()) return nothing;
+    const active = this.layout.arranging;
+    return html`<voltgate-button
+      slot="actions"
+      icon=${active ? "check" : "grip"}
+      variant=${active ? "primary" : "secondary"}
+      data-testid="arrange"
+      @click=${() => this.layout.toggle()}
+      >${this.ctx.t(active ? "view-overview.arrangeDone" : "view-overview.arrange")}</voltgate-button
+    >`;
   }
 
   /**
@@ -199,7 +265,7 @@ export class OverviewPage extends LitElement {
     return html`<voltgate-page-header heading=${heading} theme=${this.ctx.theme()}
       ><span slot="subtitle"
         >${hello ? this.renderHello() : this.renderDate()}${this.renderShadow()}${this.readOnlyText()}</span
-      >${this.renderReadOnly()}</voltgate-page-header
+      >${this.renderReadOnly()}${this.renderArrange()}</voltgate-page-header
     >`;
   }
 
@@ -306,20 +372,32 @@ export class OverviewPage extends LitElement {
     return kpisOf(input, kpiFormat(this.ctx.locale()));
   }
 
-  /** Vier Kacheln, mobil eine Leiste in einer Karte */
+  /** Vier Kacheln in der gespeicherten Reihenfolge, mobil eine Leiste in einer Karte */
   private renderKpis() {
-    const kpis = this.kpis();
+    const kpis = applyOrder(this.kpis(), (kpi) => kpi.id, this.layout.layout.kpis);
     if (kpis.length === 0) return nothing;
-    const tiles = kpis.map((kpi) => this.renderKpi(kpi));
     const label = this.ctx.t("view-overview.kpis");
     if (this.narrow) {
       return html`<voltgate-card aria-label=${label}
-        ><div class="strip">${tiles}</div></voltgate-card
+        ><div class="strip">${kpis.map((kpi) => this.renderKpi(kpi))}</div></voltgate-card
       >`;
     }
     return html`<div class="kpis" aria-label=${label}>
-      ${tiles.map((tile) => html`<voltgate-card>${tile}</voltgate-card>`)}
+      ${repeat(
+        kpis,
+        (kpi) => kpi.id,
+        (kpi) => this.renderKpiCard(kpi),
+      )}
     </div>`;
+  }
+
+  private renderKpiCard(kpi: Kpi) {
+    return html`<voltgate-card
+      data-sort-group="kpis"
+      data-sort-key=${kpi.id}
+      draggable=${this.dragAttr()}
+      >${this.renderKpi(kpi)}</voltgate-card
+    >`;
   }
 
   private renderKpi(kpi: Kpi) {
@@ -344,23 +422,26 @@ export class OverviewPage extends LitElement {
 
   /** Energiefluss mit Pille „Regelung aktiv“ bzw. „Schattenbetrieb“; ohne Netzanschluss der Hinweis */
   private renderFlow() {
-    const { t } = this.ctx;
     const live = this.live.value;
     const hasGrid = live?.nodes.some((node) => node.type === "grid") ?? false;
-    return html`<voltgate-card heading=${t("view-overview.flow.title")}>
-      ${this.renderStatus()}
-      ${
-        hasGrid
-          ? html`<view-overview-flow
-              .live=${live}
-              .consumers=${this.consumers.value?.consumers ?? []}
-              .t=${t}
-              locale=${this.ctx.locale()}
-              ?interactive=${!this.narrow}
-            ></view-overview-flow>`
-          : this.renderEmpty()
-      }
+    return html`<voltgate-card
+      heading=${this.ctx.t("view-overview.flow.title")}
+      data-sort-group="main"
+      data-sort-key="flow"
+      draggable=${this.dragAttr()}
+    >
+      ${this.renderStatus()} ${hasGrid ? this.renderFlowChart(live) : this.renderEmpty()}
     </voltgate-card>`;
+  }
+
+  private renderFlowChart(live: SiteLive | undefined) {
+    return html`<view-overview-flow
+      .live=${live}
+      .consumers=${this.consumers.value?.consumers ?? []}
+      .t=${this.ctx.t}
+      locale=${this.ctx.locale()}
+      ?interactive=${!this.narrow}
+    ></view-overview-flow>`;
   }
 
   private renderStatus() {
@@ -382,30 +463,23 @@ export class OverviewPage extends LitElement {
       >`;
   }
 
-  /** User: „Meine Geräte“ und „Andere Geräte“, sonst „Favoriten & Aktiv“ */
+  /** „Favoriten & Aktiv“; die Reihenfolge der Geräte oben gilt je Benutzer */
   private renderActive() {
-    const consumers = this.consumers.value?.consumers ?? [];
-    if (this.ctx.session().user?.role === "user") return this.renderUserCards(consumers);
     return html`<view-overview-favorites
+      data-sort-group="main"
+      data-sort-key="active"
+      draggable=${this.dragAttr()}
       .ctx=${this.ctx}
       .assets=${this.assets}
       .favorites=${this.favorites}
-      .consumers=${consumers}
-      .live=${this.live.value}
-      ?compact=${this.narrow}
-    ></view-overview-favorites>`;
-  }
-
-  private renderUserCards(consumers: ConsumerList["consumers"]) {
-    return html`<view-overview-user-cards
-      .ctx=${this.ctx}
-      .assets=${this.assets}
-      .favorites=${this.favorites}
-      .consumers=${consumers}
+      .consumers=${this.consumers.value?.consumers ?? []}
       .live=${this.live.value}
       .rooms=${this.rooms}
+      .order=${this.layout.layout.devices}
+      ?arranging=${this.arranging()}
       ?compact=${this.narrow}
-    ></view-overview-user-cards>`;
+      @voltgate-reorder=${(e: Reorder) => void this.layout.save({ devices: e.detail.order })}
+    ></view-overview-favorites>`;
   }
 
   private renderToday(slot?: string) {

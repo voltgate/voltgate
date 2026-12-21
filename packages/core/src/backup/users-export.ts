@@ -1,10 +1,17 @@
-// Benutzer, Freigaben, Favoriten und API-Tokens im Backup (ab Version 3). Die Datei enthält damit
+// Benutzer, Freigaben, Favoriten, Anordnungen der Übersicht und API-Tokens im Backup (ab Version 3). Die Datei enthält damit
 // die Hashes von Passwörtern und Tokens, nie Sitzungen. Der Import ersetzt Benutzer und Tokens und
 // beendet alle Sitzungen; Freigaben und Favoriten auf unbekannte Geräte oder Benutzer entfallen.
 // Version 1 und 2 lassen Benutzer und Tokens unverändert und behalten Freigaben und Favoriten für
 // Geräte, die es nach dem Import noch gibt.
 import { HttpError } from "@voltgate/sdk/internal";
-import type { BackupToken, BackupUser, BackupUserAsset, ConfigBackup } from "@voltgate/sdk/schema";
+import type {
+  BackupDashboard,
+  BackupToken,
+  BackupUser,
+  BackupUserAsset,
+  ConfigBackup,
+} from "@voltgate/sdk/schema";
+import { layoutOf, type DashboardStore } from "../auth/dashboards.js";
 import type { FavoriteStore } from "../auth/favorites.js";
 import type { GrantStore, UserAsset } from "../auth/grants.js";
 import type { SessionStore } from "../auth/sessions.js";
@@ -14,7 +21,9 @@ import { normalizeLogin, type UserRow, type UserStore } from "../auth/users.js";
 /** Erste Version mit Benutzern und Tokens */
 export const USERS_BACKUP_VERSION = 3;
 
-export type UsersBackup = Required<Pick<ConfigBackup, "users" | "grants" | "favorites" | "tokens">>;
+export type UsersBackup = Required<
+  Pick<ConfigBackup, "users" | "grants" | "favorites" | "tokens" | "dashboards">
+>;
 
 /** Benutzer, Tokens, Freigaben, Favoriten und Sitzungen in voltgate.db */
 export interface UserRepos {
@@ -22,6 +31,7 @@ export interface UserRepos {
   tokens: TokenStore;
   grants: GrantStore;
   favorites: FavoriteStore;
+  dashboards: DashboardStore;
   sessions: SessionStore;
 }
 
@@ -44,6 +54,10 @@ export function exportUsers(repos: UserRepos): UsersBackup {
     grants: named(repos.grants.all()),
     favorites: named(repos.favorites.all()),
     tokens: repos.tokens.stored().map((token) => tokenOf(token, logins)),
+    dashboards: repos.dashboards.all().flatMap(({ user, layout }): BackupDashboard[] => {
+      const login = logins.get(user);
+      return login ? [{ user: login, layout }] : [];
+    }),
   };
 }
 
@@ -98,10 +112,7 @@ export function importUsers(repos: UserRepos, backup: ConfigBackup): void {
     (backup.users ?? []).map((user) => [normalizeLogin(user.login), repos.users.restore(user)]),
   );
   const idOf = (login: string) => ids.get(normalizeLogin(login));
-  for (const token of backup.tokens ?? []) {
-    const userId = token.createdBy === null ? null : (idOf(token.createdBy) ?? null);
-    repos.tokens.restore({ ...token, userId });
-  }
+  restoreTokens(repos, backup, idOf);
   const assetsOf = (list: BackupUserAsset[] | undefined) =>
     (list ?? []).flatMap(({ user, asset }) => {
       const id = idOf(user);
@@ -111,6 +122,25 @@ export function importUsers(repos: UserRepos, backup: ConfigBackup): void {
     grants: assetsOf(backup.grants),
     favorites: assetsOf(backup.favorites),
   });
+  restoreDashboards(repos, backup, idOf);
+}
+
+type IdOf = (login: string) => number | undefined;
+
+/** Tokens mit ihrem Urheber, sofern es ihn gibt */
+function restoreTokens(repos: UserRepos, backup: ConfigBackup, idOf: IdOf): void {
+  for (const token of backup.tokens ?? []) {
+    const userId = token.createdBy === null ? null : (idOf(token.createdBy) ?? null);
+    repos.tokens.restore({ ...token, userId });
+  }
+}
+
+/** Anordnungen der Übersicht für Benutzer, die es gibt */
+function restoreDashboards(repos: UserRepos, backup: ConfigBackup, idOf: IdOf): void {
+  for (const { user, layout } of backup.dashboards ?? []) {
+    const id = idOf(user);
+    if (id !== undefined) repos.dashboards.set(id, layoutOf(layout));
+  }
 }
 
 /** Sitzungen, Favoriten, Freigaben, Tokens und Benutzer löschen */
@@ -118,6 +148,7 @@ function clearUsers(repos: UserRepos): void {
   // Über den Store, damit offene WebSockets der beendeten Sitzungen schließen
   repos.sessions.deleteAll();
   repos.favorites.deleteAll();
+  repos.dashboards.deleteAll();
   repos.grants.deleteAll();
   repos.tokens.deleteAll();
   repos.users.deleteAll();

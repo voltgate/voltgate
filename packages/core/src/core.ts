@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createAddons } from "./addons/create.js";
 import { installBundled } from "./addons/bundled.js";
 import { AuthService } from "./auth/service.js";
+import { DashboardService } from "./auth/dashboard-service.js";
 import { FavoriteService } from "./auth/favorite-service.js";
 import { BackupService } from "./backup/service.js";
 import { ViewService } from "./addons/views.js";
@@ -221,7 +222,7 @@ function createServices(base: ServiceBase) {
   return { ...services, house, assets, history, discovery, bus };
 }
 
-/** Dienste, die nur Routen nutzen: Favoriten, Backup, Views */
+/** Dienste, die nur Routen nutzen: Favoriten, Anordnung der Übersicht, Backup, Views */
 function createFrontServices(
   base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger">,
   deps: Pick<CoreContext, "auth" | "events" | "assets" | "history" | "addons" | "site" | "devices">,
@@ -237,7 +238,8 @@ function createFrontServices(
     siteNodes: () => site.get().nodes,
     devices: () => devices.list(),
   });
-  return { favorites, backup: createBackup(base, deps), views };
+  const dashboard = new DashboardService(auth.dashboards);
+  return { favorites, dashboard, backup: createBackup(base, deps), views };
 }
 
 function createBackup(

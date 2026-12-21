@@ -66,13 +66,7 @@
     "hint": "Mit dem Stern bei einem Gerät legst du es hier oben ab.",
     "all": "Alle Favoriten"
   },
-  "mine": {
-    "title": "Meine Geräte",
-    "count": "{count} freigegeben",
-    "empty": "Dir sind noch keine Geräte zum Schalten freigegeben."
-  },
   "others": {
-    "title": "Andere Geräte",
     "readOnly": "nur lesen"
   },
   "hello": "Hallo {name}",
@@ -97,5 +91,7 @@
     "thunderstorm": "Gewitter"
   },
   "temperature": "{value} °C",
+  "arrange": "Anordnen",
+  "arrangeDone": "Fertig",
   "weatherSource": "Wetterdaten: {source}"
 }

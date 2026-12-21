@@ -1,5 +1,15 @@
 // @voltgate/ui: Lit-Komponenten, die nur Theme-Tokens (CSS-Variablen --voltgate-*) verwenden
 export { defineElement } from "./define.js";
+export {
+  applyOrder,
+  DragSortController,
+  dropTarget,
+  moveKey,
+  type DragSortOptions,
+  type DropTarget,
+  type SortAxis,
+  type SortBox,
+} from "./drag-sort.js";
 export { formatValue, type FormattedValue } from "./format.js";
 export { VoltgateAvatar } from "./voltgate-avatar.js";
 export { VoltgateBadge, type BadgeVariant } from "./voltgate-badge.js";

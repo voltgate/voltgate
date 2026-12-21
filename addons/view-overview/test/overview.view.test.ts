@@ -1,5 +1,6 @@
 import type {
   Asset,
+  DashboardLayout,
   ConsumerStatus,
   DatapointEntry,
   EnergyReport,
@@ -60,6 +61,7 @@ const ASSETS: Asset[] = [
   asset("wb", "Wallbox", "consumer", { switchable: true, room: "garage" }),
   asset("haus", "Haus", "consumer"),
 ];
+const EMPTY_LAYOUT: DashboardLayout = { kpis: [], main: [], cards: [], devices: [] };
 const HOUSE = { rooms: [{ id: "garage", name: "Garage", floor: "eg", icon: "car" }] };
 const USER = {
   ...{ id: 2, name: "Jonas Keller", login: "jonas", role: "user" as const },
@@ -75,6 +77,7 @@ function render(
     live?: SiteLive;
     favorites?: string[];
     datapoints?: DatapointEntry[];
+    layout?: DashboardLayout;
   } = {},
 ) {
   const { dryRun = true } = options;
@@ -94,6 +97,8 @@ function render(
         "/api/v1/assets": { assets: ASSETS },
         "/api/v1/favorites": { assets: options.favorites ?? [], owner: "session" },
         "/api/v1/house": HOUSE,
+        "/api/v1/dashboard": options.layout ?? EMPTY_LAYOUT,
+        "PUT /api/v1/dashboard": {},
         ...options.api,
       },
       live: {
@@ -393,31 +398,46 @@ describe("Übersicht je Rolle", () => {
     expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
   });
 
-  it("User: „Meine Geräte“ mit Raum und Schalter, „Andere Geräte“ nur lesen", async () => {
-    const view = await render({ session: JONAS });
-    const mine = await view.waitFor(() => {
-      const found = deep(view.root, '[data-testid="mine"]');
-      return rowsOf(found).length === 1 ? found : null;
+  it("User: oben nur eigene Favoriten, unter einer Linie die laufenden Verbraucher", async () => {
+    const view = await render({ session: JONAS, favorites: ["pv"] });
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 3 ? found : null;
     });
-    expect(rowsOf(mine)).toEqual(["wb"]);
-    expect(text(mine)).toContain("1 freigegeben");
-    const wallbox = mine?.querySelector("voltgate-device-row");
-    expect(wallbox?.getAttribute("status")).toBe("3,7 kW · Garage");
-    expect(wallbox?.querySelector("voltgate-mode-switch")).not.toBeNull();
-    const others = deep(view.root, '[data-testid="others-card"]');
-    expect(rowsOf(others)).toEqual(["haus"]);
-    expect(text(others)).toContain("nur lesen");
-    expect(others?.querySelector('[data-testid="locked"]')).not.toBeNull();
-    expect(deep(view.root, '[data-testid="active"]')).toBeNull();
+    expect(card?.getAttribute("heading")).toBe("Favoriten & Aktiv");
+    // Die freigegebene Wallbox steht nicht oben, sondern läuft und steht unter der Linie
+    expect(rowsOf(card)).toEqual(["pv", "wb", "haus"]);
+    const divider = card?.querySelector('[data-testid="active-divider"]');
+    expect(divider?.previousElementSibling?.getAttribute("data-asset")).toBe("pv");
+    expect(divider?.nextElementSibling?.getAttribute("data-asset")).toBe("wb");
+    const rows = [...(card?.querySelectorAll("voltgate-device-row") ?? [])];
+    expect(rows[0]?.getAttribute("data-sort-group")).toBe("devices");
+    expect(rows[1]?.getAttribute("data-sort-group")).toBeNull();
+    expect(rows[1]?.querySelector("voltgate-mode-switch")).not.toBeNull();
+    expect(rows[2]?.querySelector('[data-testid="locked"]')).not.toBeNull();
+    expect(card?.querySelector('[data-testid="favorites-hint"]')).toBeNull();
+    expect(deep(view.root, '[data-testid="others"]')).toBeNull();
     expect(view.query("voltgate-page-header")?.getAttribute("heading")).toBe("Übersicht");
     expect(view.query('[data-testid="read-only"]')).toBeNull();
   });
 
-  it("User ohne Freigaben: Hinweis in „Meine Geräte“", async () => {
-    const view = await render({ session: { ...JONAS, switchable: [] } });
-    const mine = await view.waitFor(() => deep(view.root, '[data-testid="mine"]'));
-    await view.waitFor(() => (text(mine)?.includes("Dir sind") ? 1 : null));
-    expect(text(mine)).toContain("Dir sind noch keine Geräte zum Schalten freigegeben.");
+  it("User ohne Favoriten: Hinweis auf den Stern, freigegebene Geräte nur, wenn sie laufen", async () => {
+    const view = await render({ session: JONAS });
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 2 ? found : null;
+    });
+    expect(text(card?.querySelector('[data-testid="favorites-hint"]') ?? null)).toBe(
+      "Mit dem Stern bei einem Gerät legst du es hier oben ab.",
+    );
+    expect(rowsOf(card)).toEqual(["wb", "haus"]);
+    expect(card?.querySelector('[data-testid="active-divider"]')).toBeNull();
+    document.body.replaceChildren();
+    const quiet: SiteLive = { ...LIVE, nodes: LIVE.nodes.map((node) => ({ ...node, power: 0 })) };
+    const idle = await render({ session: JONAS, live: quiet });
+    const empty = await idle.waitFor(() => deep(idle.root, '[data-testid="favorites-hint"]'));
+    expect(empty).not.toBeNull();
+    expect(rowsOf(deep(idle.root, '[data-testid="active"]'))).toEqual([]);
   });
 
   it("User mobil: „Hallo Jonas“ und „Haus · Uhrzeit · User“", async () => {
@@ -430,5 +450,106 @@ describe("Übersicht je Rolle", () => {
     await view.waitFor(() => (text(view.query('[slot="subtitle"]'))?.includes("12:40") ? 1 : null));
     expect(header).not.toBeNull();
     expect(text(view.query('[slot="subtitle"]'))).toBe("Haus Lindenweg · 12:40 · User");
+  });
+});
+
+it("lädt Favoriten, Geräte und Anordnung nach einem Wechsel der Sitzung neu", async () => {
+  const view = await render({ session: ANON, favorites: ["wb"] });
+  const calls = (path: string) => view.ctx.calls.filter((call) => call.path === path).length;
+  await view.waitFor(() => (calls("/api/v1/favorites") === 1 ? 1 : null));
+  expect(calls("/api/v1/dashboard")).toBe(0);
+  view.ctx.session = () => JONAS;
+  (view.el as HTMLElement & { requestUpdate(): void }).requestUpdate();
+  await view.waitFor(() => (calls("/api/v1/favorites") === 2 ? 1 : null));
+  expect(calls("/api/v1/assets")).toBe(2);
+  expect(calls("/api/v1/dashboard")).toBe(1);
+});
+
+describe("Übersicht anordnen", () => {
+  const LAYOUT: DashboardLayout = {
+    ...{ kpis: ["grid", "pv"], main: ["active", "flow"] },
+    ...{ cards: ["x/x-card", "lead"], devices: ["wb", "pv"] },
+  };
+
+  /** Schlüssel einer Gruppe in der Reihenfolge des DOM */
+  const keysOf = (root: ParentNode, group: string) =>
+    [...root.querySelectorAll<HTMLElement>(`[data-sort-group="${group}"]`)].map(
+      (el) => el.dataset.sortKey,
+    );
+
+  it("zeigt Kennzahlen, Karten und Favoriten in der gespeicherten Reihenfolge", async () => {
+    const view = await render({ favorites: ["pv", "wb"], layout: LAYOUT });
+    await view.waitFor(() => (keysOf(view.root, "kpis")[0] === "grid" ? 1 : null));
+    expect(keysOf(view.root, "kpis")).toEqual(["grid", "pv", "consumption"]);
+    expect(keysOf(view.root, "main")).toEqual(["active", "flow"]);
+    const slot = view.query<HTMLElement & { order: string[] }>("voltgate-slot");
+    expect(slot?.order).toEqual(["x/x-card", "lead"]);
+    const card = await view.waitFor(() => {
+      const found = deep(view.root, '[data-testid="active"]');
+      return rowsOf(found).length === 2 ? found : null;
+    });
+    expect(rowsOf(card)).toEqual(["wb", "pv"]);
+    expect(view.ctx.calls.some((call) => call.path === "/api/v1/dashboard")).toBe(true);
+  });
+
+  it("„Anordnen“ macht Karten und Favoriten ziehbar, sonst ändert sich nichts", async () => {
+    const view = await render({ favorites: ["pv", "wb"] });
+    const button = await view.waitFor(() => view.query<HTMLElement>('[data-testid="arrange"]'));
+    expect(button?.getAttribute("slot")).toBe("actions");
+    expect(text(button)).toBe("Anordnen");
+    expect(view.query('[draggable="true"]')).toBeNull();
+    button?.click();
+    await view.waitFor(() => (text(button) === "Fertig" ? 1 : null));
+    const draggable = (group: string) =>
+      [...view.root.querySelectorAll(`[data-sort-group="${group}"]`)].every(
+        (el) => el.getAttribute("draggable") === "true",
+      );
+    expect(draggable("kpis") && draggable("main")).toBe(true);
+    expect(view.query("voltgate-slot")?.hasAttribute("arranging")).toBe(true);
+    const rows = await view.waitFor(() => {
+      const card = deep(view.root, '[data-testid="active"]');
+      const found = [...(card?.querySelectorAll('[data-sort-group="devices"]') ?? [])];
+      return found.length === 2 && found.every((row) => row.getAttribute("draggable"))
+        ? found
+        : null;
+    });
+    expect(rows).toHaveLength(2);
+    // Dieselben Karten wie vorher, keine Liste und keine Griffe
+    expect(deep(view.root, "voltgate-sortable-list")).toBeNull();
+    button?.click();
+    await view.waitFor(() => (view.query('[draggable="true"]') ? null : 1));
+  });
+
+  it("speichert die neue Reihenfolge der Karten und Geräte je Feld", async () => {
+    const view = await render({ favorites: ["pv", "wb"] });
+    const slot = await view.waitFor(() => view.query("voltgate-slot"));
+    const order = ["x/x-card", "lead"];
+    slot?.dispatchEvent(new CustomEvent("voltgate-reorder", { detail: { order } }));
+    await view.waitFor(() =>
+      view.query<HTMLElement & { order: string[] }>("voltgate-slot")?.order === order ? 1 : null,
+    );
+    const card = await view.waitFor(() => deep(view.root, "view-overview-favorites"));
+    card?.dispatchEvent(new CustomEvent("voltgate-reorder", { detail: { order: ["wb", "pv"] } }));
+    await view.waitFor(() =>
+      rowsOf(deep(view.root, '[data-testid="active"]'))[0] === "wb" ? 1 : null,
+    );
+    const puts = view.ctx.calls.filter(
+      (call) => call.init?.method === "PUT" && call.path === "/api/v1/dashboard",
+    );
+    expect(puts.map((call) => call.init?.body)).toEqual([
+      { cards: order },
+      { devices: ["wb", "pv"] },
+    ]);
+  });
+
+  it("ohne Anmeldung und mobil kein „Anordnen“, ohne Anmeldung keine gespeicherte Anordnung", async () => {
+    const anon = await render({ session: ANON, dryRun: false });
+    await anon.waitFor(() => anon.query('[data-testid="read-only"]'));
+    expect(anon.query('[data-testid="arrange"]')).toBeNull();
+    expect(anon.ctx.calls.some((call) => call.path === "/api/v1/dashboard")).toBe(false);
+    document.body.replaceChildren();
+    const phone = await render();
+    (phone.el as HTMLElement & { narrow: boolean }).narrow = true;
+    await phone.waitFor(() => (phone.query('[data-testid="arrange"]') ? null : 1));
   });
 });

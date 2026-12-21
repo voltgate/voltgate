@@ -1,7 +1,7 @@
 // Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten und Fokus auf „Verbrauch“, Moduswechsel in „Favoriten &
-// Aktiv“, mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen der Karten anderer Addons; Favoriten
-// mit dem Stern in Liste und Detail, anonym nur lesen, für User „Meine Geräte“ und „Andere Geräte“;
-// Wetter aus `sim-weather` in der Unterzeile
+// Aktiv“, mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen per Drag-and-Drop je Benutzer;
+// Favoriten mit dem Stern in Liste und Detail, anonym nur lesen, für User eigene Geräte oben und
+// laufende unter der Linie; Wetter aus `sim-weather` in der Unterzeile
 import type { Page } from "@playwright/test";
 import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addonZip } from "../helpers/addon-zip.js";
@@ -101,8 +101,8 @@ test("„Alle Geräte“ in „Favoriten & Aktiv“ führt zur Geräteliste", as
   await expect(page.locator("[data-asset=trockner]")).toBeVisible();
 });
 
-test("der Admin ordnet die Karten anderer Addons unter den Kennzahlen", async ({ page, core }) => {
-  await login(page, core, "/login");
+/** hello-worker mit seiner Dashboard-Karte installieren und aktivieren */
+async function installHello(page: Page, core: StartedCore) {
   const zip = addonZip("hello-worker");
   const upload = await page.request.post(`${core.url}/api/v1/addons`, {
     data: zip.buffer,
@@ -111,12 +111,95 @@ test("der Admin ordnet die Karten anderer Addons unter den Kennzahlen", async ({
   expect(upload.status(), await upload.text()).toBe(201);
   const enable = sameOrigin(core, { enabled: true, confirm: true });
   await page.request.put(`${core.url}/api/v1/addons/hello-worker/enabled`, enable);
+}
+
+/** Schlüssel einer Gruppe in der Reihenfolge der Seite */
+function sortKeys(page: Page, group: string) {
+  return page
+    .locator(`[data-sort-group="${group}"]`)
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.sortKey));
+}
+
+/** Mit der Maus ziehen; vor dem Loslassen zeigt die Linie den Landeplatz */
+async function dragBefore(page: Page, source: string, target: string, grab = { x: 20, y: 12 }) {
+  const from = await page.locator(source).boundingBox();
+  const to = await page.locator(target).boundingBox();
+  if (!from || !to) throw new Error(`${source} oder ${target} nicht sichtbar`);
+  await page.mouse.move(from.x + grab.x, from.y + grab.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 8, to.y + 8, { steps: 8 });
+  await expect(page.getByTestId("drop-line")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.getByTestId("drop-line")).toHaveCount(0);
+}
+
+test("Anordnen: Kennzahlen, Karten und Favoriten per Drag-and-Drop, je Benutzer dauerhaft", async ({
+  page,
+  core,
+  browser,
+}) => {
+  test.skip(isMobile(), "Anordnen nur am Desktop");
+  await login(page, core, "/login");
+  await plant(page, core);
+  await installHello(page, core);
+  const api = voltgateApi(page, core.url);
+  for (const id of ["dach", "trockner"]) await api.put(`/api/v1/favorites/${id}`, {});
+  await page.goto(`${core.url}/#/overview`);
+  await expect(page.getByTestId("hello-greeting")).toBeVisible();
+  await expect.poll(() => sortKeys(page, "kpis")).toEqual(["pv", "consumption", "battery", "grid"]);
+  await expect
+    .poll(() => sortKeys(page, "cards"))
+    .toEqual(["lead", "hello-worker/hello-worker-card"]);
+  await expect(page.locator('[draggable="true"]')).toHaveCount(0);
+
+  await page.getByTestId("arrange").click();
+  await expect(page.getByTestId("arrange")).toHaveText("Fertig");
+  await dragBefore(page, '[data-sort-key="grid"]', '[data-sort-key="pv"]');
+  await expect.poll(() => sortKeys(page, "kpis")).toEqual(["grid", "pv", "consumption", "battery"]);
+  // Am Kopf der Karte greifen, nicht an einer Gerätezeile
+  await dragBefore(page, '[data-sort-key="active"]', '[data-sort-key="flow"]');
+  await expect.poll(() => sortKeys(page, "main")).toEqual(["active", "flow"]);
+  await dragBefore(
+    page,
+    '[data-sort-key="hello-worker/hello-worker-card"]',
+    '[data-sort-key="lead"]',
+  );
+  await expect
+    .poll(() => sortKeys(page, "cards"))
+    .toEqual(["hello-worker/hello-worker-card", "lead"]);
+  await dragBefore(
+    page,
+    "voltgate-device-row[data-asset=trockner]",
+    "voltgate-device-row[data-asset=dach]",
+    {
+      x: 60,
+      y: 12,
+    },
+  );
+  await expect.poll(() => rowsOf(page, "active")).toEqual(["trockner", "dach"]);
+  await page.getByTestId("arrange").click();
+  await expect(page.locator('[draggable="true"]')).toHaveCount(0);
+
+  // Dauerhaft: nach dem Neuladen dieselbe Anordnung
   await page.reload();
-  await expect(page.getByTestId("hello-greeting")).toBeVisible();
-  await page.getByRole("button", { name: "Anordnen" }).click();
-  await expect(page.locator("voltgate-sortable-list")).toBeVisible();
-  await page.getByRole("button", { name: "Fertig" }).click();
-  await expect(page.getByTestId("hello-greeting")).toBeVisible();
+  await expect.poll(() => sortKeys(page, "kpis")).toEqual(["grid", "pv", "consumption", "battery"]);
+  await expect.poll(() => sortKeys(page, "main")).toEqual(["active", "flow"]);
+  await expect
+    .poll(() => sortKeys(page, "cards"))
+    .toEqual(["hello-worker/hello-worker-card", "lead"]);
+  await expect.poll(() => rowsOf(page, "active")).toEqual(["trockner", "dach"]);
+
+  // Ohne Anmeldung die Standard-Anordnung und kein „Anordnen“
+  const anon = await browser.newContext();
+  const reader = await anon.newPage();
+  await reader.goto(`${core.url}/#/overview`);
+  await expect(reader.getByTestId("read-only")).toBeVisible();
+  await expect
+    .poll(() => sortKeys(reader, "kpis"))
+    .toEqual(["pv", "consumption", "battery", "grid"]);
+  await expect.poll(() => sortKeys(reader, "main")).toEqual(["flow", "active"]);
+  await expect(reader.getByTestId("arrange")).toHaveCount(0);
+  await anon.close();
 });
 
 /** Zeilen einer Karte der Übersicht (`data-asset`) */
@@ -167,16 +250,25 @@ test("Favoriten: Stern in Liste und Detail, anonym nur lesen, Jonas mit eigenen 
   await expect(dryer.getByRole("radio")).toHaveCount(0);
   await anon.close();
 
-  // Jonas darf den Trockner schalten; die Hauslast läuft und steht unter „Andere Geräte“
+  // Jonas darf den Trockner schalten; ohne Favoriten steht er nicht oben, nur der Hinweis und was läuft
   const admin = voltgateApi(page, core.url);
   const jonas = await admin.createUser({ name: "Jonas Keller", login: "jonas" });
   await admin.setGrants(jonas.id, ["trockner"]);
   const user = await userContext(browser, core, "jonas", jonas.password);
   await user.page.goto(`${core.url}/#/overview`);
-  await expect.poll(() => rowsOf(user.page, "mine")).toEqual(["trockner"]);
-  await expect(user.page.getByTestId("mine")).toContainText("1 freigegeben");
-  await expect.poll(() => rowsOf(user.page, "others-card")).toContain("hauslast");
-  await expect(user.page.getByTestId("others-card").getByTestId("locked").first()).toBeVisible();
+  const card = user.page.getByTestId("active");
+  await expect(card.getByTestId("favorites-hint")).toBeVisible();
+  await expect.poll(() => rowsOf(user.page, "active")).toEqual(["hauslast"]);
+  // Mit dem Stern steht der Trockner oben, die laufende Hauslast unter der Linie
+  const starred = await user.page.request.put(
+    `${core.url}/api/v1/favorites/trockner`,
+    sameOrigin(core, {}),
+  );
+  expect(starred.status(), await starred.text()).toBe(200);
+  await expect.poll(() => rowsOf(user.page, "active")).toEqual(["trockner", "hauslast"]);
+  await expect(card.getByTestId("active-divider")).toBeVisible();
+  const house = user.page.locator("voltgate-device-row[data-asset=hauslast]");
+  await expect(house.getByTestId("locked")).toBeVisible();
   const heading = isMobile() ? "Hallo Jonas" : "Übersicht";
   await expect(user.page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
   await user.context.close();

@@ -66,13 +66,7 @@
     "hint": "Star a device to keep it up here.",
     "all": "All favorites"
   },
-  "mine": {
-    "title": "My devices",
-    "count": "{count} granted",
-    "empty": "No devices have been granted to you for switching yet."
-  },
   "others": {
-    "title": "Other devices",
     "readOnly": "read only"
   },
   "hello": "Hello {name}",
@@ -97,5 +91,7 @@
     "thunderstorm": "Thunderstorm"
   },
   "temperature": "{value} °C",
+  "arrange": "Arrange",
+  "arrangeDone": "Done",
   "weatherSource": "Weather data by {source}"
 }

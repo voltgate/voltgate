@@ -9,6 +9,7 @@ import catalogs from "./006_catalogs.sql?raw";
 import houseAssets from "./007_house_assets.sql?raw";
 import users from "./008_users.sql?raw";
 import deviceDetection from "./009_device_detection.sql?raw";
+import userDashboard from "./010_user_dashboard.sql?raw";
 import { migrateSite } from "../../../house/migrate-site.js";
 
 export const VOLTGATE_MIGRATIONS: Migration[] = [
@@ -21,4 +22,5 @@ export const VOLTGATE_MIGRATIONS: Migration[] = [
   { version: 7, name: "007_house_assets", sql: houseAssets, up: migrateSite },
   { version: 8, name: "008_users", sql: users },
   { version: 9, name: "009_device_detection", sql: deviceDetection },
+  { version: 10, name: "010_user_dashboard", sql: userDashboard },
 ];

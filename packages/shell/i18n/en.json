@@ -435,11 +435,6 @@
   "views": {
     "failed": "The view of {addon} could not be loaded: {message}"
   },
-  "dashboard": {
-    "arrange": "Arrange",
-    "done": "Done",
-    "move": "Move"
-  },
   "control": {
     "title": "Control",
     "decisions": "Decision log",

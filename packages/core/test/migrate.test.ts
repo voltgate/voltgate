@@ -33,6 +33,7 @@ describe("migrate", () => {
         "schema_version",
         "settings",
         "site",
+        "user_dashboard",
         "user_favorites",
         "user_grants",
         "users",
@@ -51,7 +52,7 @@ describe("migrate", () => {
       `INSERT INTO devices (id, addon, type, name, config, enabled, created)
        VALUES ('plug', 'shelly', 'shelly', 'Plug', '{"host":"1.2.3.4"}', 1, 42)`,
     ).run();
-    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([9]);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([9, 10]);
     expect(db.prepare("SELECT * FROM devices").all()).toEqual([
       {
         ...{ id: "plug", addon: "shelly", type: "shelly", name: "Plug" },
@@ -209,6 +210,44 @@ describe("migrate", () => {
     });
   });
 
+  it("Migration 010: gemeinsame Kartenreihenfolge wird Startwert jedes Benutzers, „Heute“ vorn", () => {
+    const db = openDatabase(":memory:");
+    migrate(
+      db,
+      VOLTGATE_MIGRATIONS.filter((m) => m.version < 10),
+    );
+    const insertUser = db.prepare(
+      "INSERT INTO users (id, password_hash, created, login, name, role) VALUES (?, '-', 1, ?, ?, ?)",
+    );
+    insertUser.run(1, "admin", "Admin", "admin");
+    insertUser.run(2, "jonas", "Jonas", "user");
+    db.prepare("INSERT INTO settings (key, value) VALUES ('dashboard.order', ?)").run(
+      JSON.stringify(["tibber/tibber-card", "forecast-solar/forecast-card"]),
+    );
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([10]);
+    const rows = db.prepare("SELECT user_id, layout FROM user_dashboard ORDER BY user_id").all();
+    const cards = ["lead", "tibber/tibber-card", "forecast-solar/forecast-card"];
+    expect(rows.map((row) => [row.user_id, JSON.parse(String(row.layout))])).toEqual([
+      [1, { cards }],
+      [2, { cards }],
+    ]);
+    expect(db.prepare("SELECT * FROM settings WHERE key = 'dashboard.order'").all()).toEqual([]);
+  });
+
+  it("Migration 010: ohne gespeicherte Reihenfolge keine Anordnung", () => {
+    const db = openDatabase(":memory:");
+    migrate(
+      db,
+      VOLTGATE_MIGRATIONS.filter((m) => m.version < 10),
+    );
+    db.prepare(
+      "INSERT INTO users (id, password_hash, created, login, name, role) VALUES (1, '-', 1, 'admin', 'Admin', 'admin')",
+    ).run();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('dashboard.order', '[]')").run();
+    migrate(db, VOLTGATE_MIGRATIONS);
+    expect(db.prepare("SELECT * FROM user_dashboard").all()).toEqual([]);
+  });
+
   describe("008: Benutzer", () => {
     function schema7() {
       const db = openDatabase(":memory:");
@@ -229,7 +268,7 @@ describe("migrate", () => {
 
     it("macht User 1 zum Admin „Admin“ (`admin`), behält Sitzung und Token", () => {
       const db = schema7();
-      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8, 9]);
+      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8, 9, 10]);
       expect(db.prepare("SELECT * FROM users").all()).toEqual([
         {
           ...{ id: 1, password_hash: "scrypt$x", created: 5, login: "admin", name: "Admin" },

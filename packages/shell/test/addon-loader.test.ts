@@ -1,6 +1,6 @@
 import type { ViewInfo } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import { isAvailable, loadModules, needsPageReload, orderCards } from "../src/addon-loader.js";
+import { cardKeys, isAvailable, loadModules, needsPageReload } from "../src/addon-loader.js";
 import { pagePath, parsePagePath } from "../src/routes.js";
 
 const view = (addon: string, element: string, extra: Partial<ViewInfo> = {}): ViewInfo => ({
@@ -20,10 +20,16 @@ describe("addon-loader", () => {
     expect(isAvailable(tariff, ["tariff.prices@1", "meter.power@1"])).toBe(true);
   });
 
-  it("sortiert Karten nach der gespeicherten Reihenfolge, neue danach", () => {
+  it("sortiert Karten samt „Heute“ nach der gespeicherten Reihenfolge, neue danach", () => {
     const views = [view("a", "a-one"), view("b", "b-two"), view("c", "c-new")];
-    const order = orderCards(views, ["b/b-two", "a/a-one"]).map((each) => each.element);
-    expect(order).toEqual(["b-two", "a-one", "c-new"]);
+    expect(cardKeys(views, true, [])).toEqual(["lead", "a/a-one", "b/b-two", "c/c-new"]);
+    expect(cardKeys(views, true, ["b/b-two", "lead", "a/a-one"])).toEqual([
+      "b/b-two",
+      "lead",
+      "a/a-one",
+      "c/c-new",
+    ]);
+    expect(cardKeys(views, false, ["b/b-two", "lead"])).toEqual(["b/b-two", "a/a-one", "c/c-new"]);
   });
 
   it("lädt Module parallel und meldet Fehler pro Addon", async () => {
