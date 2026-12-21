@@ -3,6 +3,7 @@
 ## Unveröffentlicht
 
 - Übersicht: In „Favoriten & Aktiv“ trennt eine deutlichere Linie deine Favoriten von den übrigen laufenden Geräten
+- Haus: Eine Etage benennst du jetzt über den Stift direkt hinter ihrem Namen um
 
 ## 0.14.2 (21.12.2026)
 

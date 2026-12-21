@@ -1,5 +1,5 @@
 // Reiter „Etagen & Räume“: Karte „Etagen“ (Anzahl, „unterste ist Keller“, je Etage von oben nach
-// unten Name, „Umbenennen“, „+ Raum“ und Raumkacheln), Karte „Außen“ und der Raum im Panel (Desktop)
+// unten Name mit Stift zum Umbenennen, „+ Raum“ und Raumkacheln), Karte „Außen“ und der Raum im Panel (Desktop)
 // bzw. im Sheet (mobil). Leistung der Räume live aus `site.live`.
 import type { Asset, AssetList, Floor, HouseInfo, LiveNode, SiteLive } from "@voltgate/sdk/schema";
 import { formatValue } from "@voltgate/ui";
@@ -50,6 +50,27 @@ const ROOM_STYLES = css`
   }
   .fl small {
     color: var(--voltgate-color-muted);
+  }
+  .fname {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .rename {
+    display: inline-flex;
+    margin: -4px 0;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--voltgate-radius-control);
+    background: none;
+    color: var(--voltgate-color-muted);
+    cursor: pointer;
+  }
+  .rename:hover {
+    color: var(--voltgate-color-primary);
+  }
+  .rename:focus-visible {
+    outline: 3px solid var(--voltgate-color-focus-ring);
   }
   .rooms {
     display: flex;
@@ -238,21 +259,26 @@ export class HouseRooms extends LitElement {
     const tiles = roomTiles(this.house?.rooms ?? [], floor, this.assets, this.live);
     return html`<div class="floor" data-floor=${floor ?? "outside"}>
       <div class="fl">
-        <b>${short}</b><small>${name}</small>
-        ${rename ? this.renderRename(rename) : nothing} ${this.renderAdd(floor)}
+        <b>${short}</b>
+        <span class="fname"
+          ><small>${name}</small>${rename ? this.renderRename(rename, name) : nothing}</span
+        >
+        ${this.renderAdd(floor)}
       </div>
       <div class="rooms">${tiles.map((tile) => this.renderTile(tile))}</div>
     </div>`;
   }
 
-  private renderRename(floor: Floor) {
-    return html`<voltgate-button
-      variant="link"
-      size="sm"
-      icon="edit"
+  /** Stift hinter dem Namen der Etage; Name für Screenreader „<Name> umbenennen“ */
+  private renderRename(floor: Floor, name: string) {
+    return html`<button
+      class="rename"
+      aria-label=${t("shell.house.floorRename.title", { floor: name })}
+      title=${t("shell.house.floorRename.title", { floor: name })}
       @click=${() => (this.renaming = floor)}
-      >${t("shell.house.rename")}</voltgate-button
-    >`;
+    >
+      <voltgate-icon name="edit" size="13" stroke="2"></voltgate-icon>
+    </button>`;
   }
 
   private renderAdd(floor: string | null) {

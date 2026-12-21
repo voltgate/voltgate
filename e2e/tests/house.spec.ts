@@ -183,7 +183,7 @@ test("Etagen & Räume: drei Etagen mit Keller, Raum anlegen, umbenennen, Lösche
   await expect(row(page, "kg").locator('[data-room="wohnzimmer"]')).toContainText("Hobbyraum");
 
   // Etage umbenennen
-  await row(page, "og").getByRole("button", { name: "Umbenennen" }).click();
+  await row(page, "og").getByRole("button", { name: "Obergeschoss umbenennen" }).click();
   await page.getByLabel("Name der Etage").fill("Dachgeschoss");
   await page.getByRole("dialog").getByRole("button", { name: "Übernehmen" }).click();
   await expect(row(page, "og")).toContainText("Dachgeschoss");
