@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.16.1 (21.12.2026)
+
 - Übersicht: „Favoriten & Aktiv“ zeigt am Desktop jetzt mindestens vier Geräte und darunter „Außerdem an“. Die Karte und der Energiefluss daneben sind dafür etwas höher, die Linie zwischen Favoriten und laufenden Geräten hat weniger Abstand
 
 ## 0.16.0 (21.12.2026)
