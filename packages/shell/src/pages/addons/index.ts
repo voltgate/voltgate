@@ -4,6 +4,7 @@
 import type {
   AddonInfo,
   AddonList,
+  AddonStatusEntry,
   AddonStatusList,
   CatalogList,
   DeviceList,
@@ -20,7 +21,7 @@ import { subscribe } from "../../ws.js";
 import "../login.js";
 import "./addon-page.js";
 import { showToast } from "../../toast.js";
-import { checkResult, deviceCounts } from "./addon-model.js";
+import { checkResult, deviceCounts, withLiveStatus } from "./addon-model.js";
 import { cardStyles } from "../../card-styles.js";
 import "./catalogs.js";
 import "./installed.js";
@@ -65,6 +66,8 @@ export class AddonsPage extends LitElement {
   declare error: string;
   private readonly route = new RouteController(this);
   private unsubscribe: (() => void) | undefined;
+  /** Zuletzt über WS gemeldeter Status je Addon; gilt vor dem Status einer REST-Antwort */
+  private liveStatus = new Map<string, AddonStatusEntry>();
   private shownPath = "";
 
   constructor() {
@@ -91,6 +94,8 @@ export class AddonsPage extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.unsubscribe?.();
+    // Ohne Abo veraltet der Stand; ein neues Abo liefert zuerst einen frischen Snapshot
+    this.liveStatus = new Map();
   }
 
   /** Meldungen gelten für die Seite, auf der sie entstanden sind */
@@ -255,22 +260,20 @@ export class AddonsPage extends LitElement {
       api<AddonList>("/api/v1/addons"),
       api<DeviceList>("/api/v1/devices"),
     ]);
-    this.addons = addons.addons;
+    this.addons = withLiveStatus(addons.addons, this.liveStatus);
     this.counts = deviceCounts(devices.devices);
     this.loaded = true;
   }
 
   private replace(updated: AddonInfo): void {
-    this.addons = this.addons.map((addon) => (addon.id === updated.id ? updated : addon));
+    const addons = this.addons.map((addon) => (addon.id === updated.id ? updated : addon));
+    this.addons = withLiveStatus(addons, this.liveStatus);
   }
 
   /** Status aus dem WS-Thema `addons` übernehmen */
   private applyStatus(list: AddonStatusList): void {
-    const entries = new Map(list.addons.map((entry) => [entry.id, entry]));
-    this.addons = this.addons.map((addon) => {
-      const entry = entries.get(addon.id);
-      return entry ? { ...addon, enabled: entry.enabled, status: entry.status } : addon;
-    });
+    this.liveStatus = new Map(list.addons.map((entry) => [entry.id, entry]));
+    this.addons = withLiveStatus(this.addons, this.liveStatus);
   }
 
   /** Fehlergrenze der Seite: Laden und „Nach Updates suchen“ */

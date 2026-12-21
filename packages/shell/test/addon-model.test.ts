@@ -9,6 +9,7 @@ import {
   originOf,
   recommendations,
   updatesOf,
+  withLiveStatus,
 } from "../src/pages/addons/addon-model.js";
 
 type AddonSource = AddonInfo["source"];
@@ -31,6 +32,20 @@ describe("Modell der Seite Addons", () => {
     ]);
     expect(categoryOf(["locale", "view"])).toBe("view");
     expect(categoryOf([])).toBe("function");
+  });
+
+  it("legt den Status aus WS über eine spätere REST-Antwort", () => {
+    const idle = { error: null, restarts: 0, nextRetryAt: null };
+    const starting = { ...addon("hello", ["device"]), enabled: true };
+    const response = [{ ...starting, status: { state: "starting", ...idle } }] as AddonInfo[];
+    const other = { ...addon("other", ["view"]), enabled: false } as AddonInfo;
+    const running = { id: "hello", enabled: true, status: { state: "running" as const, ...idle } };
+    const merged = withLiveStatus([...response, other], new Map([["hello", running]]));
+    expect(merged.map((each) => [each.id, each.enabled, each.status?.state])).toEqual([
+      ["hello", true, "running"],
+      ["other", false, undefined],
+    ]);
+    expect(withLiveStatus(response, new Map())).toEqual(response);
   });
 
   it("wählt das Icon nach der ersten Kategorie", () => {

@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Addons: Nach dem Aktivieren zeigt die Seite eines Addons zuverlässig „Läuft“. Bisher blieb sie manchmal bis zum Neuladen auf „Startet“ stehen
+
 ## 0.16.3 (21.12.2026)
 
 - Handy: Die Reiter unten schweben als abgerundete Leiste mit Abstand zum Rand über der Seite, der Inhalt scheint beim Scrollen leicht durch. Der aktive Reiter ist farbig hinterlegt

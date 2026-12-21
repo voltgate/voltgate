@@ -4,6 +4,7 @@ import {
   SITE_WIDE_CAPABILITIES,
   type AddonCategory,
   type AddonInfo,
+  type AddonStatusEntry,
   type CatalogInfo,
   type DeviceInfo,
   type DeviceTypeInfo,
@@ -11,6 +12,21 @@ import {
   type MarketplaceEntry,
 } from "@voltgate/sdk/schema";
 import type { BadgeVariant } from "@voltgate/ui";
+
+/**
+ * Status aus dem WS-Thema `addons` über eine REST-Antwort legen. Der Core meldet jede Änderung, bevor
+ * er auf die auslösende Anfrage antwortet; eine später eintreffende Antwort (z. B. „Startet“ nach dem
+ * Aktivieren) ist daher nie neuer als der zuletzt gemeldete Status (z. B. schon „Läuft“).
+ */
+export function withLiveStatus(
+  addons: readonly AddonInfo[],
+  live: ReadonlyMap<string, AddonStatusEntry>,
+): AddonInfo[] {
+  return addons.map((addon) => {
+    const entry = live.get(addon.id);
+    return entry ? { ...addon, enabled: entry.enabled, status: entry.status } : addon;
+  });
+}
 
 /** Feste Reihenfolge der Gruppen in der Liste und den Filtern */
 export const CATEGORY_ORDER: readonly AddonCategory[] = ["device", "function", "view", "locale"];
