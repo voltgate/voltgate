@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.14.2 (21.12.2026)
+
 - Übersicht: „Favoriten & Aktiv“ sieht jetzt für Admins und Benutzer gleich aus. Oben stehen deine Favoriten, ohne Favoriten die geregelten Verbraucher. Unter einer Linie folgen die übrigen Geräte, die gerade laufen, die größten zuerst
 - Am Desktop ist die Karte genau so hoch wie der Energiefluss. Was nicht mehr hineinpasst, steht ganz unten in „Außerdem an“
 - Der Schalter Aus/Smart/An steht jetzt vor der Leistung, die Leistung ganz rechts. Unter dem Namen stehen die Begründung der Regelung und der Raum
