@@ -6,7 +6,7 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 /** Mindesthöhe einer Gerätezeile in px */
 export const ROW_HEIGHT = 54;
 /** Linie zwischen Favoriten und aktiven Geräten samt Abstand in px */
-const DIVIDER_HEIGHT = 17;
+const DIVIDER_HEIGHT = 26;
 /** Hinweis auf den Stern in px */
 const HINT_HEIGHT = 24;
 /** Zeilen, solange nichts gemessen ist (auch ohne Layout, etwa in Tests) */

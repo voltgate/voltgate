@@ -54,10 +54,11 @@ export class FavoritesCard extends DeviceRowsCard {
         height: 100%;
         overflow: hidden;
       }
+      /* Kräftiger als die Linien zwischen den Zeilen, damit die Gruppen zu erkennen sind */
       hr {
-        margin: var(--voltgate-space-2) 0;
+        margin: var(--voltgate-space-3) 0;
         border: 0;
-        border-top: 1px solid var(--voltgate-color-divider);
+        border-top: 2px solid var(--voltgate-color-border);
       }
       hr + voltgate-device-row {
         border-top: 0;

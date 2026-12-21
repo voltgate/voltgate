@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Übersicht: In „Favoriten & Aktiv“ trennt eine deutlichere Linie deine Favoriten von den übrigen laufenden Geräten
+
 ## 0.14.2 (21.12.2026)
 
 - Übersicht: „Favoriten & Aktiv“ sieht jetzt für Admins und Benutzer gleich aus. Oben stehen deine Favoriten, ohne Favoriten die geregelten Verbraucher. Unter einer Linie folgen die übrigen Geräte, die gerade laufen, die größten zuerst

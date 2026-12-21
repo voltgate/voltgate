@@ -103,11 +103,11 @@ describe("fitRows", () => {
 describe("rowCapacity", () => {
   it("ohne Messung fünf Zeilen, sonst was nach Linie und Hinweis passt, mindestens drei", () => {
     expect(rowCapacity(undefined, false)).toBe(5);
-    // 17 px Linie, je Zeile 54 px
-    expect(rowCapacity(17 + 5 * 54, false)).toBe(5);
-    expect(rowCapacity(17 + 5 * 54 - 1, false)).toBe(4);
+    // 26 px Linie samt Abstand, je Zeile 54 px
+    expect(rowCapacity(26 + 5 * 54, false)).toBe(5);
+    expect(rowCapacity(26 + 5 * 54 - 1, false)).toBe(4);
     // Der Hinweis auf den Stern braucht 24 px
-    expect(rowCapacity(17 + 5 * 54, true)).toBe(4);
+    expect(rowCapacity(26 + 5 * 54, true)).toBe(4);
     expect(rowCapacity(80, false)).toBe(3);
   });
 });
