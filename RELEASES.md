@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Übersicht auf dem Handy: Die Seite passt wieder auf den Bildschirm. Bisher machte eine lange Zeile „Außerdem an“ sie breiter, sodass der Browser herauszoomte oder rechts abschnitt
+- Übersicht auf dem Handy: Die Karten stehen in derselben Reihenfolge wie am Desktop (Energiefluss, Favoriten & Aktiv, Heute, dann die Karten der Addons) und folgen auch deiner Anordnung
+
 ## 0.16.1 (21.12.2026)
 
 - Übersicht: „Favoriten & Aktiv“ zeigt am Desktop jetzt mindestens vier Geräte und darunter „Außerdem an“. Die Karte und der Energiefluss daneben sind dafür etwas höher, die Linie zwischen Favoriten und laufenden Geräten hat weniger Abstand

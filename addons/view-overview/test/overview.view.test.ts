@@ -605,6 +605,22 @@ describe("Übersicht anordnen", () => {
     expect(view.ctx.calls.some((call) => call.path === "/api/v1/dashboard")).toBe(true);
   });
 
+  it("mobil dieselbe Reihenfolge wie am Desktop, untereinander", async () => {
+    const view = await render({ favorites: ["pv", "wb"], layout: LAYOUT });
+    (view.el as HTMLElement & { narrow: boolean }).narrow = true;
+    await view.waitFor(() => (keysOf(view.root, "main")[0] === "active" ? 1 : null));
+    expect(keysOf(view.root, "main")).toEqual(["active", "flow"]);
+    expect(view.query(".row")).toBeNull();
+    // Reihenfolge im DOM: Kennzahlen, „Favoriten & Aktiv“, Energiefluss, Slot mit „Heute“
+    const children = [...view.root.children] as HTMLElement[];
+    const order = children.map((el) => el.dataset.sortKey ?? el.localName);
+    expect(order.slice(-4)).toEqual(["voltgate-card", "active", "flow", "voltgate-slot"]);
+    type Slot = HTMLElement & { order: string[] };
+    const slot = view.query<Slot>("voltgate-slot");
+    expect(slot?.order).toEqual(["x/x-card", "lead"]);
+    expect(slot?.querySelector("view-overview-today")?.getAttribute("slot")).toBe("lead");
+  });
+
   it("„Anordnen“ macht Karten und Favoriten ziehbar, sonst ändert sich nichts", async () => {
     const view = await render({ favorites: ["pv", "wb"] });
     const button = await view.waitFor(() => view.query<HTMLElement>('[data-testid="arrange"]'));

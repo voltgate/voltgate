@@ -34,6 +34,8 @@ export class VoltgateSlot extends LitElement {
   static override styles = css`
     :host {
       display: grid;
+      /* Breiter Inhalt einer View (z. B. Text mit nowrap) darf die Seite nicht verbreitern */
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--voltgate-space-4);
     }
     .grid {

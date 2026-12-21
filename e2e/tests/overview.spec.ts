@@ -131,6 +131,28 @@ test("„Favoriten & Aktiv“ zeigt am Desktop vier Geräte und darunter „Auß
   expect(await card.locator(".note").evaluate(box)).toBeLessThanOrEqual(bottom);
 });
 
+test("mobil so breit wie der Bildschirm, Karten in der Reihenfolge des Desktops", async ({
+  page,
+  core,
+}) => {
+  test.skip(!isMobile(), "nur auf dem Telefon");
+  await login(page, core, "/login");
+  await plant(page, core);
+  // Viele laufende Geräte: „Außerdem an“ ist länger als der Bildschirm breit
+  for (const name of ["Weihnachtsbaum", "Wärmepumpe", "Kühlschrank", "Server", "Aquarium"]) {
+    const device = { type: "sim-house", name, config: {} };
+    await createAsset(page, core, device, { function: "consumer", name });
+  }
+  await expect(page.getByTestId("others")).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  const top = (selector: string) =>
+    page.locator(selector).evaluate((el) => el.getBoundingClientRect().top);
+  const flow = await top('[data-sort-key="flow"]');
+  expect(await top('[data-testid="active"]')).toBeGreaterThan(flow);
+  expect(await top('[data-testid="today"]')).toBeGreaterThan(await top('[data-testid="active"]'));
+});
+
 test("„Alle Geräte“ in „Favoriten & Aktiv“ führt zur Geräteliste", async ({ page, core }) => {
   await login(page, core, "/login");
   await plant(page, core);

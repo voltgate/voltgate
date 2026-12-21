@@ -1,6 +1,6 @@
 // Seite „Übersicht“ (Entwurf A, „scr_overview“): Seitenkopf mit Datum, Uhrzeit, Wetter und Schattenbetrieb, Pause-Banner,
 // Kennzahlen, Energiefluss neben „Favoriten & Aktiv“, darunter „Heute“ und die Karten des Slots
-// `dashboard.card`. Mobil: Kennzahlen-Leiste, Geräte kompakt, Karten der Addons, Energiefluss, „Heute“;
+// `dashboard.card`. Mobil dieselbe Reihenfolge untereinander, Kennzahlen als Leiste, Geräte kompakt;
 // für User der Titel „Hallo <Vorname>“. Ohne Anmeldung die Pille „Nur lesen“. Mit Anmeldung am Desktop
 // „Anordnen“: Kennzahlen, die Karten der zweiten und dritten Zeile und die Geräte oben in „Favoriten &
 // Aktiv“ lassen sich in ihrer Zeile ziehen; die Anordnung gilt je Benutzer (`layout.ts`).
@@ -91,6 +91,8 @@ export class OverviewPage extends LitElement {
   static override styles = css`
     :host {
       display: grid;
+      /* Ohne feste Spalte wüchse sie mit nicht umbrechendem Inhalt („Außerdem an“) über den Bildschirm */
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--voltgate-layout-gap);
     }
     .kpis {
@@ -206,20 +208,18 @@ export class OverviewPage extends LitElement {
   override render() {
     return html`${this.renderHeader()} ${this.renderPause()}
     ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-    ${this.narrow ? this.renderNarrow() : this.renderWide()}`;
+    ${this.renderKpis()} ${this.renderMain()} ${this.renderCards()}`;
   }
 
-  private renderWide() {
+  /** Energiefluss und „Favoriten & Aktiv“ in der gespeicherten Reihenfolge, mobil untereinander */
+  private renderMain() {
     const main = applyOrder(MAIN_KEYS, (key) => key, this.layout.layout.main);
-    return html`${this.renderKpis()}
-      <div class="row">
-        ${repeat(
-          main,
-          (key) => key,
-          (key) => (key === "flow" ? this.renderFlow() : this.renderActive()),
-        )}
-      </div>
-      ${this.renderCards()}`;
+    const cards = repeat(
+      main,
+      (key) => key,
+      (key) => (key === "flow" ? this.renderFlow() : this.renderActive()),
+    );
+    return this.narrow ? cards : html`<div class="row">${cards}</div>`;
   }
 
   /** Karten der dritten Zeile mit „Heute“; beim Anordnen ziehbar und mit Einstellungen */
@@ -232,19 +232,8 @@ export class OverviewPage extends LitElement {
       ?arranging=${this.arranging()}
       @voltgate-reorder=${(e: Reorder) => void this.layout.save({ cards: e.detail.order })}
       @voltgate-card-options=${(e: OptionsChange) => this.saveCardOptions(e.detail)}
-      >${this.renderToday("lead")}</voltgate-slot
+      >${this.renderToday()}</voltgate-slot
     >`;
-  }
-
-  private renderNarrow() {
-    const { layout } = this.layout;
-    return html`${this.renderKpis()} ${this.renderActive()}
-      <voltgate-slot
-        name="dashboard.card"
-        .order=${layout.cards}
-        .cardOptions=${layout.cardOptions}
-      ></voltgate-slot>
-      ${this.renderFlow()} ${this.renderToday()}`;
   }
 
   /** Einstellungen einer Karte (z. B. 1 oder 2 Tage) für den Benutzer speichern */
@@ -508,9 +497,9 @@ export class OverviewPage extends LitElement {
     ></view-overview-favorites>`;
   }
 
-  private renderToday(slot?: string) {
+  private renderToday() {
     return html`<view-overview-today
-      slot=${slot ?? nothing}
+      slot="lead"
       .ctx=${this.ctx}
       now=${this.live.value?.ts ?? 0}
     ></view-overview-today>`;
