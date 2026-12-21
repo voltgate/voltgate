@@ -120,14 +120,23 @@ function sortKeys(page: Page, group: string) {
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.sortKey));
 }
 
-/** Mit der Maus ziehen; vor dem Loslassen zeigt die Linie den Landeplatz */
-async function dragBefore(page: Page, source: string, target: string, grab = { x: 20, y: 12 }) {
+/**
+ * Mit der Maus vor (bzw. mit `after` hinter) das Ziel ziehen; vor dem Loslassen zeigt die Linie den
+ * Landeplatz
+ */
+async function dragBefore(
+  page: Page,
+  source: string,
+  target: string,
+  grab = { x: 20, y: 12 },
+  after = false,
+) {
   const from = await page.locator(source).boundingBox();
   const to = await page.locator(target).boundingBox();
   if (!from || !to) throw new Error(`${source} oder ${target} nicht sichtbar`);
   await page.mouse.move(from.x + grab.x, from.y + grab.y);
   await page.mouse.down();
-  await page.mouse.move(to.x + 8, to.y + 8, { steps: 8 });
+  await page.mouse.move(after ? to.x + to.width - 8 : to.x + 8, to.y + 8, { steps: 8 });
   await expect(page.getByTestId("drop-line")).toBeVisible();
   await page.mouse.up();
   await expect(page.getByTestId("drop-line")).toHaveCount(0);
@@ -159,11 +168,9 @@ test("Anordnen: Kennzahlen, Karten und Favoriten per Drag-and-Drop, je Benutzer 
   // Am Kopf der Karte greifen, nicht an einer Gerätezeile
   await dragBefore(page, '[data-sort-key="active"]', '[data-sort-key="flow"]');
   await expect.poll(() => sortKeys(page, "main")).toEqual(["active", "flow"]);
-  await dragBefore(
-    page,
-    '[data-sort-key="hello-worker/hello-worker-card"]',
-    '[data-sort-key="lead"]',
-  );
+  // „Heute“ selbst greifen und hinter die Karte des Addons ziehen
+  const hello = '[data-sort-key="hello-worker/hello-worker-card"]';
+  await dragBefore(page, "view-overview-today", hello, { x: 20, y: 12 }, true);
   await expect
     .poll(() => sortKeys(page, "cards"))
     .toEqual(["hello-worker/hello-worker-card", "lead"]);

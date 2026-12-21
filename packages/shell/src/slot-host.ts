@@ -77,6 +77,17 @@ export class VoltgateSlot extends LitElement {
     viewStore.addEventListener("change", this.onViews);
   }
 
+  /**
+   * Der Inhalt von `lead` gehört der Seite und liegt im DOM nicht in der Zelle: Der Browser beginnt
+   * das Ziehen nur an einem Element, das selbst oder über seine DOM-Vorfahren `draggable` ist
+   */
+  protected override updated(): void {
+    for (const lead of this.querySelectorAll(`:scope > [slot="${LEAD_KEY}"]`)) {
+      if (this.arranging) lead.setAttribute("draggable", "true");
+      else lead.removeAttribute("draggable");
+    }
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     viewStore.removeEventListener("change", this.onViews);

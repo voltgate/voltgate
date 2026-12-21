@@ -69,4 +69,16 @@ describe("<voltgate-slot name=dashboard.card>", () => {
     drag(lead, "drop", 10);
     expect(orders).toEqual([["y/y-card", "lead", "x/x-card"]]);
   });
+
+  it("„Heute“ (Inhalt von lead) ist beim Anordnen selbst ziehbar", async () => {
+    const slot = await mount();
+    const lead = slot.querySelector<HTMLElement>('[slot="lead"]')!;
+    expect(lead.hasAttribute("draggable")).toBe(false);
+    slot.arranging = true;
+    await slot.updateComplete;
+    expect(lead.getAttribute("draggable")).toBe("true");
+    slot.arranging = false;
+    await slot.updateComplete;
+    expect(lead.hasAttribute("draggable")).toBe(false);
+  });
 });

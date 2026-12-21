@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Übersicht: Beim Anordnen lässt sich auch die Karte „Heute“ mit der Maus verschieben
+
 ## 0.14.0 (21.12.2026)
 
 - Übersicht: „Anordnen“ steht jetzt oben im Seitenkopf. Danach ziehst du mit der Maus die Kennzahlen, Energiefluss und „Favoriten & Aktiv“, die Karten darunter (auch „Heute“) und die Geräte oben in „Favoriten & Aktiv“ an ihren Platz. Eine Linie zeigt, wo sie landen. Die Anordnung gilt für dich allein und bleibt gespeichert; ohne Anmeldung zeigt die Übersicht die Standard-Anordnung. Eine bisher gespeicherte Reihenfolge der Karten übernimmt jeder Benutzer
