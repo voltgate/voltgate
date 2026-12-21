@@ -169,11 +169,12 @@ export function makerIcon(types: readonly DeviceTypeInfo[]): string {
 const MAX_NAME = 80;
 
 /**
- * Verbindung nur mit anlagenweiten Capabilities (Tarif, PV-Prognose, Wetter): Ihr einziges Gerät
- * ist ein Dienst, ohne Kacheln „Funktion“ und ohne Raum
+ * Verbindung nur mit anlagenweiten Capabilities (Tarif, PV-Prognose, Wetter) oder ganz ohne
+ * (Benachrichtigungen): Ihr einziges Gerät ist ein Dienst, ohne Kacheln „Funktion“ und ohne Raum;
+ * gleiche Regel wie `ensureServiceAssets` im Core
  */
 export function isServiceConnection(provides: readonly string[]): boolean {
-  return provides.length > 0 && functionFits("service", provides);
+  return functionFits("service", provides);
 }
 
 /**

@@ -215,11 +215,11 @@ describe("Startblöcke und Namen im Formular „Einordnen“", () => {
     expect(start([], "consumer")).toEqual(["LG ESS"]);
   });
 
-  it("Dienst-Verbindung (Prognose, Tarif, Wetter): ein Block „Dienst“ mit dem Verbindungsnamen", () => {
+  it("Dienst-Verbindung (Prognose, Tarif, Wetter, Benachrichtigung): ein Block „Dienst“ mit dem Verbindungsnamen", () => {
     expect(isServiceConnection(["forecast.pv@1"])).toBe(true);
     expect(isServiceConnection(["tariff.prices@1", "weather@1"])).toBe(true);
     expect(isServiceConnection(["meter.power@1", "tariff.prices@1"])).toBe(false);
-    expect(isServiceConnection([])).toBe(false);
+    expect(isServiceConnection([])).toBe(true);
     expect(initialFunctions([], undefined, true)).toEqual(["service"]);
     expect(blockName("Dachfläche Haus", "service", true, words)).toBe("Dachfläche Haus");
   });

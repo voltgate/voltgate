@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Gerät hinzufügen: Benachrichtigungen (ntfy, Telegram, Webhook) werden wie Wetter oder Tarif als Dienst angelegt, ohne Funktion und ohne Raum. Bisher brach „Einordnen“ mit „Für diese Verbindung ist keine Funktion mehr frei“ ab
+
 ## 0.15.1 (21.12.2026)
 
 - Gerät hinzufügen: Das Formular der Verbindung zeigt jetzt die Standardwerte des Gerätetyps. Bisher sahen Felder mit Vorgabe leer und eingeschaltete Schalter ausgeschaltet aus, z. B. Server und Ereignisse bei ntfy
