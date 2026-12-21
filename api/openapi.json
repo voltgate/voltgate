@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.48"
+    "version": "1.0.0-beta.49"
   },
   "components": {
     "securitySchemes": {
@@ -8958,6 +8958,26 @@
                                   "pattern": {
                                     "type": "string",
                                     "maxLength": 200
+                                  },
+                                  "generate": {
+                                    "type": "object",
+                                    "required": [
+                                      "length"
+                                    ],
+                                    "properties": {
+                                      "prefix": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                        "maxLength": 200,
+                                        "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                      },
+                                      "length": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 32
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -10307,6 +10327,26 @@
                                   "pattern": {
                                     "type": "string",
                                     "maxLength": 200
+                                  },
+                                  "generate": {
+                                    "type": "object",
+                                    "required": [
+                                      "length"
+                                    ],
+                                    "properties": {
+                                      "prefix": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                        "maxLength": 200,
+                                        "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                      },
+                                      "length": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 32
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -16192,6 +16232,26 @@
                                         "pattern": {
                                           "type": "string",
                                           "maxLength": 200
+                                        },
+                                        "generate": {
+                                          "type": "object",
+                                          "required": [
+                                            "length"
+                                          ],
+                                          "properties": {
+                                            "prefix": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                              "maxLength": 200,
+                                              "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                            },
+                                            "length": {
+                                              "type": "integer",
+                                              "minimum": 8,
+                                              "maximum": 32
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       },
                                       "additionalProperties": false
@@ -19933,6 +19993,26 @@
                                   "pattern": {
                                     "type": "string",
                                     "maxLength": 200
+                                  },
+                                  "generate": {
+                                    "type": "object",
+                                    "required": [
+                                      "length"
+                                    ],
+                                    "properties": {
+                                      "prefix": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                        "maxLength": 200,
+                                        "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                      },
+                                      "length": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 32
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -31901,6 +31981,26 @@
                                             "pattern": {
                                               "type": "string",
                                               "maxLength": 200
+                                            },
+                                            "generate": {
+                                              "type": "object",
+                                              "required": [
+                                                "length"
+                                              ],
+                                              "properties": {
+                                                "prefix": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                                  "maxLength": 200,
+                                                  "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                                },
+                                                "length": {
+                                                  "type": "integer",
+                                                  "minimum": 8,
+                                                  "maximum": 32
+                                                }
+                                              },
+                                              "additionalProperties": false
                                             }
                                           },
                                           "additionalProperties": false
@@ -32978,6 +33078,26 @@
                                             "pattern": {
                                               "type": "string",
                                               "maxLength": 200
+                                            },
+                                            "generate": {
+                                              "type": "object",
+                                              "required": [
+                                                "length"
+                                              ],
+                                              "properties": {
+                                                "prefix": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                                  "maxLength": 200,
+                                                  "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                                },
+                                                "length": {
+                                                  "type": "integer",
+                                                  "minimum": 8,
+                                                  "maximum": 32
+                                                }
+                                              },
+                                              "additionalProperties": false
                                             }
                                           },
                                           "additionalProperties": false
@@ -34336,6 +34456,26 @@
                                             "pattern": {
                                               "type": "string",
                                               "maxLength": 200
+                                            },
+                                            "generate": {
+                                              "type": "object",
+                                              "required": [
+                                                "length"
+                                              ],
+                                              "properties": {
+                                                "prefix": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                                  "maxLength": 200,
+                                                  "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                                },
+                                                "length": {
+                                                  "type": "integer",
+                                                  "minimum": 8,
+                                                  "maximum": 32
+                                                }
+                                              },
+                                              "additionalProperties": false
                                             }
                                           },
                                           "additionalProperties": false
@@ -35413,6 +35553,26 @@
                                             "pattern": {
                                               "type": "string",
                                               "maxLength": 200
+                                            },
+                                            "generate": {
+                                              "type": "object",
+                                              "required": [
+                                                "length"
+                                              ],
+                                              "properties": {
+                                                "prefix": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                                  "maxLength": 200,
+                                                  "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                                },
+                                                "length": {
+                                                  "type": "integer",
+                                                  "minimum": 8,
+                                                  "maximum": 32
+                                                }
+                                              },
+                                              "additionalProperties": false
                                             }
                                           },
                                           "additionalProperties": false
@@ -36774,6 +36934,26 @@
                                   "pattern": {
                                     "type": "string",
                                     "maxLength": 200
+                                  },
+                                  "generate": {
+                                    "type": "object",
+                                    "required": [
+                                      "length"
+                                    ],
+                                    "properties": {
+                                      "prefix": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                        "maxLength": 200,
+                                        "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                      },
+                                      "length": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 32
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -38274,6 +38454,26 @@
                                   "pattern": {
                                     "type": "string",
                                     "maxLength": 200
+                                  },
+                                  "generate": {
+                                    "type": "object",
+                                    "required": [
+                                      "length"
+                                    ],
+                                    "properties": {
+                                      "prefix": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9_-]+)+$",
+                                        "maxLength": 200,
+                                        "description": "i18n key with namespace, e.g. `<addon-id>.settings.host`"
+                                      },
+                                      "length": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 32
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false

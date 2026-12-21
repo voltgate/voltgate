@@ -1,4 +1,5 @@
-// Formular aus einem Settings-Schema: Gruppen, „Erweitert“ eingeklappt, `visibleIf`, Fehler pro Feld
+// Formular aus einem Settings-Schema: Gruppen, „Erweitert“ eingeklappt, `visibleIf`, Fehler pro Feld;
+// leere Felder mit `generate` bekommen beim Anzeigen einen zufälligen Wert
 import { checkSettingValues, isFieldVisible, type FieldError } from "@voltgate/sdk/internal";
 import type { SettingField, SettingsSchema, SettingValues } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
@@ -12,6 +13,7 @@ import {
   type Translate,
 } from "./form-controls.js";
 import { formStyles } from "./form-styles.js";
+import { withGenerated } from "./generate.js";
 
 export type { DeviceOption, FormValue, NodeOption, Translate } from "./form-controls.js";
 export type FormErrors = Record<string, FieldError>;
@@ -78,7 +80,7 @@ export class VoltgateForm extends LitElement {
     const applied = JSON.stringify([this.schema, this.values]);
     if (applied === this.applied) return;
     this.applied = applied;
-    this.current = { ...this.values };
+    this.current = withGenerated(this.schema, this.values, this.t);
   }
 
   override render() {

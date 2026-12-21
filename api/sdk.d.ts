@@ -240,6 +240,10 @@ export declare const AddonSettings: Type.TObject<{
             minLength: Type.TOptional<Type.TInteger>;
             maxLength: Type.TOptional<Type.TInteger>;
             pattern: Type.TOptional<Type.TString>;
+            generate: Type.TOptional<Type.TObject<{
+                prefix: Type.TOptional<Type.TString>;
+                length: Type.TInteger;
+            }>>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -655,6 +659,10 @@ export declare const DeviceTypeInfo: Type.TObject<{
             minLength: Type.TOptional<Type.TInteger>;
             maxLength: Type.TOptional<Type.TInteger>;
             pattern: Type.TOptional<Type.TString>;
+            generate: Type.TOptional<Type.TObject<{
+                prefix: Type.TOptional<Type.TString>;
+                length: Type.TInteger;
+            }>>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -831,6 +839,10 @@ export declare const DeviceTypeList: Type.TObject<{
                 minLength: Type.TOptional<Type.TInteger>;
                 maxLength: Type.TOptional<Type.TInteger>;
                 pattern: Type.TOptional<Type.TString>;
+                generate: Type.TOptional<Type.TObject<{
+                    prefix: Type.TOptional<Type.TString>;
+                    length: Type.TInteger;
+                }>>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -1101,6 +1113,10 @@ export declare const DeviceConfig: Type.TObject<{
             minLength: Type.TOptional<Type.TInteger>;
             maxLength: Type.TOptional<Type.TInteger>;
             pattern: Type.TOptional<Type.TString>;
+            generate: Type.TOptional<Type.TObject<{
+                prefix: Type.TOptional<Type.TString>;
+                length: Type.TInteger;
+            }>>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -4700,6 +4716,10 @@ export declare const DeviceTypeDef: Type.TObject<{
             minLength: Type.TOptional<Type.TInteger>;
             maxLength: Type.TOptional<Type.TInteger>;
             pattern: Type.TOptional<Type.TString>;
+            generate: Type.TOptional<Type.TObject<{
+                prefix: Type.TOptional<Type.TString>;
+                length: Type.TInteger;
+            }>>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -4888,6 +4908,10 @@ export declare const StrategyDef: Type.TObject<{
                 minLength: Type.TOptional<Type.TInteger>;
                 maxLength: Type.TOptional<Type.TInteger>;
                 pattern: Type.TOptional<Type.TString>;
+                generate: Type.TOptional<Type.TObject<{
+                    prefix: Type.TOptional<Type.TString>;
+                    length: Type.TInteger;
+                }>>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -5050,6 +5074,10 @@ export declare const StrategyDef: Type.TObject<{
                 minLength: Type.TOptional<Type.TInteger>;
                 maxLength: Type.TOptional<Type.TInteger>;
                 pattern: Type.TOptional<Type.TString>;
+                generate: Type.TOptional<Type.TObject<{
+                    prefix: Type.TOptional<Type.TString>;
+                    length: Type.TInteger;
+                }>>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -5281,6 +5309,10 @@ export declare const AddonManifest: Type.TObject<{
                 minLength: Type.TOptional<Type.TInteger>;
                 maxLength: Type.TOptional<Type.TInteger>;
                 pattern: Type.TOptional<Type.TString>;
+                generate: Type.TOptional<Type.TObject<{
+                    prefix: Type.TOptional<Type.TString>;
+                    length: Type.TInteger;
+                }>>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -5493,6 +5525,10 @@ export declare const AddonManifest: Type.TObject<{
                     minLength: Type.TOptional<Type.TInteger>;
                     maxLength: Type.TOptional<Type.TInteger>;
                     pattern: Type.TOptional<Type.TString>;
+                    generate: Type.TOptional<Type.TObject<{
+                        prefix: Type.TOptional<Type.TString>;
+                        length: Type.TInteger;
+                    }>>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -5655,6 +5691,10 @@ export declare const AddonManifest: Type.TObject<{
                     minLength: Type.TOptional<Type.TInteger>;
                     maxLength: Type.TOptional<Type.TInteger>;
                     pattern: Type.TOptional<Type.TString>;
+                    generate: Type.TOptional<Type.TObject<{
+                        prefix: Type.TOptional<Type.TString>;
+                        length: Type.TInteger;
+                    }>>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -5835,6 +5875,10 @@ export declare const AddonManifest: Type.TObject<{
             minLength: Type.TOptional<Type.TInteger>;
             maxLength: Type.TOptional<Type.TInteger>;
             pattern: Type.TOptional<Type.TString>;
+            generate: Type.TOptional<Type.TObject<{
+                prefix: Type.TOptional<Type.TString>;
+                length: Type.TInteger;
+            }>>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -6518,11 +6562,24 @@ export declare const VisibleIf: Type.TObject<{
     in: Type.TOptional<Type.TArray<Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>>;
 }>;
 export type VisibleIf = Static<typeof VisibleIf>;
+/**
+ * Zufälliger Wert, den das Formular in ein leeres Feld einträgt und auf Knopfdruck neu erzeugt:
+ * übersetztes `prefix` plus `length` Zeichen aus a–z und 0–9 (z. B. ein ntfy-Thema)
+ */
+export declare const GenerateOption: Type.TObject<{
+    prefix: Type.TOptional<Type.TString>;
+    length: Type.TInteger;
+}>;
+export type GenerateOption = Static<typeof GenerateOption>;
 export declare const StringField: Type.TObject<{
     default: Type.TOptional<Type.TString>;
     minLength: Type.TOptional<Type.TInteger>;
     maxLength: Type.TOptional<Type.TInteger>;
     pattern: Type.TOptional<Type.TString>;
+    generate: Type.TOptional<Type.TObject<{
+        prefix: Type.TOptional<Type.TString>;
+        length: Type.TInteger;
+    }>>;
     key: Type.TString;
     label: Type.TString;
     help: Type.TOptional<Type.TString>;
@@ -6703,6 +6760,10 @@ export declare const SettingField: Type.TUnion<[Type.TObject<{
     minLength: Type.TOptional<Type.TInteger>;
     maxLength: Type.TOptional<Type.TInteger>;
     pattern: Type.TOptional<Type.TString>;
+    generate: Type.TOptional<Type.TObject<{
+        prefix: Type.TOptional<Type.TString>;
+        length: Type.TInteger;
+    }>>;
     key: Type.TString;
     label: Type.TString;
     help: Type.TOptional<Type.TString>;
@@ -6871,6 +6932,10 @@ export declare const SettingsSchema: Type.TObject<{
         minLength: Type.TOptional<Type.TInteger>;
         maxLength: Type.TOptional<Type.TInteger>;
         pattern: Type.TOptional<Type.TString>;
+        generate: Type.TOptional<Type.TObject<{
+            prefix: Type.TOptional<Type.TString>;
+            length: Type.TInteger;
+        }>>;
         key: Type.TString;
         label: Type.TString;
         help: Type.TOptional<Type.TString>;
@@ -7284,6 +7349,10 @@ export declare const StrategyInfo: Type.TObject<{
                 minLength: Type.TOptional<Type.TInteger>;
                 maxLength: Type.TOptional<Type.TInteger>;
                 pattern: Type.TOptional<Type.TString>;
+                generate: Type.TOptional<Type.TObject<{
+                    prefix: Type.TOptional<Type.TString>;
+                    length: Type.TInteger;
+                }>>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -7446,6 +7515,10 @@ export declare const StrategyInfo: Type.TObject<{
                 minLength: Type.TOptional<Type.TInteger>;
                 maxLength: Type.TOptional<Type.TInteger>;
                 pattern: Type.TOptional<Type.TString>;
+                generate: Type.TOptional<Type.TObject<{
+                    prefix: Type.TOptional<Type.TString>;
+                    length: Type.TInteger;
+                }>>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -7624,6 +7697,10 @@ export declare const StrategyList: Type.TObject<{
                     minLength: Type.TOptional<Type.TInteger>;
                     maxLength: Type.TOptional<Type.TInteger>;
                     pattern: Type.TOptional<Type.TString>;
+                    generate: Type.TOptional<Type.TObject<{
+                        prefix: Type.TOptional<Type.TString>;
+                        length: Type.TInteger;
+                    }>>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -7786,6 +7863,10 @@ export declare const StrategyList: Type.TObject<{
                     minLength: Type.TOptional<Type.TInteger>;
                     maxLength: Type.TOptional<Type.TInteger>;
                     pattern: Type.TOptional<Type.TString>;
+                    generate: Type.TOptional<Type.TObject<{
+                        prefix: Type.TOptional<Type.TString>;
+                        length: Type.TInteger;
+                    }>>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -7973,6 +8054,10 @@ export declare const StrategyTarget: Type.TObject<{
             minLength: Type.TOptional<Type.TInteger>;
             maxLength: Type.TOptional<Type.TInteger>;
             pattern: Type.TOptional<Type.TString>;
+            generate: Type.TOptional<Type.TObject<{
+                prefix: Type.TOptional<Type.TString>;
+                length: Type.TInteger;
+            }>>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -8410,6 +8495,10 @@ export declare class FakeCore {
                 required?: boolean | undefined;
                 default?: string | undefined;
                 minLength?: number | undefined;
+                generate?: {
+                    prefix?: string | undefined;
+                    length: number;
+                } | undefined;
                 help?: string | undefined;
                 group?: string | undefined;
                 advanced?: boolean | undefined;

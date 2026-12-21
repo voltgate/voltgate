@@ -114,6 +114,7 @@
     }
   },
   "form": {
+    "generate": "Neu generieren",
     "advanced": "Erweitert",
     "secretSet": "Gespeichert. Leer lassen, um den Wert zu behalten.",
     "secretClear": "Entfernen",

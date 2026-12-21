@@ -1,8 +1,10 @@
 // Eingabeelemente pro Feldtyp des Settings-Schemas; Werte gehen über `ctx.set` zurück ans Formular
-import type { SettingField, SettingValue } from "@voltgate/sdk/schema";
+import type { GenerateOption, SettingField, SettingValue } from "@voltgate/sdk/schema";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
+import { generatedValue } from "./generate.js";
+import "./voltgate-icon.js";
 import "./voltgate-toggle.js";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -40,7 +42,10 @@ type FieldOf<T extends SettingField["type"]> = Extract<SettingField, { type: T }
 type Control<F> = (field: F, ctx: ControlContext) => TemplateResult;
 
 const CONTROLS: { [T in SettingField["type"]]: Control<FieldOf<T>> } = {
-  string: (field, ctx) => textInput(ctx, { maxLength: field.maxLength }),
+  string: (field, ctx) =>
+    field.generate
+      ? generatedInput(field.generate, ctx, field.maxLength)
+      : textInput(ctx, { maxLength: field.maxLength }),
   number: (field, ctx) => numberInput(ctx, field, field.unit),
   boolean: (field, ctx) => toggleInput(field, ctx),
   select: (field, ctx) => selectInput(field, ctx),
@@ -91,6 +96,23 @@ function textInput(ctx: ControlContext, options: TextOptions) {
     .value=${live(typeof ctx.value === "string" ? ctx.value : "")}
     @input=${(event: Event) => ctx.set(clean(inputValue(event)) || null)}
   />`;
+}
+
+/** Textfeld mit Icon-Button „Neu generieren“ rechts im Feld */
+function generatedInput(option: GenerateOption, ctx: ControlContext, maxLength?: number) {
+  const label = ctx.t("core.form.generate");
+  return html`<span class="generated">
+    ${textInput(ctx, { maxLength })}
+    <button
+      type="button"
+      class="regenerate"
+      aria-label=${label}
+      title=${label}
+      @click=${() => ctx.set(generatedValue(option, ctx.t))}
+    >
+      <voltgate-icon name="refresh" size="16"></voltgate-icon>
+    </button>
+  </span>`;
 }
 
 function numberInput(

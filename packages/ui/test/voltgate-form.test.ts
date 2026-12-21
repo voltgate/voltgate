@@ -194,4 +194,45 @@ describe("voltgate-form", () => {
     select.dispatchEvent(new Event("change"));
     expect(form.value.meter).toBe("meter-1");
   });
+
+  it("generate: leeres Feld bekommt einen Zufallswert, gesetzte bleiben, der Button erzeugt neu", async () => {
+    const schema: SettingsSchema = {
+      fields: [
+        {
+          type: "string",
+          key: "topic",
+          label: "demo.topic",
+          required: true,
+          generate: { prefix: "demo.topicPrefix", length: 10 },
+        },
+      ],
+    };
+    const form = document.createElement("voltgate-form") as VoltgateForm;
+    form.schema = schema;
+    form.t = (key) => (key === "demo.topicPrefix" ? "voltgate-haus-" : key);
+    document.body.append(form);
+    await form.updateComplete;
+
+    const first = form.value.topic as string;
+    expect(first).toMatch(/^voltgate-haus-[a-z0-9]{10}$/);
+    expect(control<HTMLInputElement>(form, "topic").value).toBe(first);
+    expect(form.validate()).toBe(true);
+
+    const changes: unknown[] = [];
+    form.addEventListener("voltgate-change", (event) =>
+      changes.push((event as CustomEvent).detail),
+    );
+    const button = field(form, "topic")?.querySelector<HTMLButtonElement>("button.regenerate");
+    expect(button?.getAttribute("aria-label")).toBe("core.form.generate");
+    button?.click();
+    await form.updateComplete;
+    const second = form.value.topic as string;
+    expect(second).toMatch(/^voltgate-haus-[a-z0-9]{10}$/);
+    expect(second).not.toBe(first);
+    expect(changes).toEqual([{ key: "topic", value: second }]);
+
+    form.values = { topic: "mein-thema" };
+    await form.updateComplete;
+    expect(form.value.topic).toBe("mein-thema");
+  });
 });

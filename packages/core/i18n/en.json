@@ -114,6 +114,7 @@
     }
   },
   "form": {
+    "generate": "Generate new",
     "advanced": "Advanced",
     "secretSet": "Saved. Leave empty to keep the value.",
     "secretClear": "Remove",

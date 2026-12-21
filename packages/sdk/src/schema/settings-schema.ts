@@ -42,6 +42,19 @@ const common = {
 
 const Bound = Type.Optional(Type.Number());
 
+/**
+ * Zufälliger Wert, den das Formular in ein leeres Feld einträgt und auf Knopfdruck neu erzeugt:
+ * übersetztes `prefix` plus `length` Zeichen aus a–z und 0–9 (z. B. ein ntfy-Thema)
+ */
+export const GenerateOption = Type.Object(
+  {
+    prefix: Type.Optional(I18nKey),
+    length: Type.Integer({ minimum: 8, maximum: 32 }),
+  },
+  { additionalProperties: false },
+);
+export type GenerateOption = Static<typeof GenerateOption>;
+
 export const StringField = Type.Object(
   {
     type: Type.Literal("string"),
@@ -50,6 +63,7 @@ export const StringField = Type.Object(
     minLength: Type.Optional(Type.Integer({ minimum: 0 })),
     maxLength: Type.Optional(Type.Integer({ minimum: 1, maximum: 10_000 })),
     pattern: Type.Optional(Type.String({ maxLength: 200 })),
+    generate: Type.Optional(GenerateOption),
   },
   { additionalProperties: false },
 );

@@ -148,6 +148,33 @@ export const formStyles = css`
   .unit {
     color: var(--voltgate-color-muted);
   }
+  /* Feld mit „Neu generieren“: Icon-Button rechts im Eingabefeld */
+  .generated {
+    position: relative;
+    display: block;
+  }
+  .generated input {
+    padding-right: 40px;
+  }
+  button.regenerate {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--voltgate-radius-control);
+    background: none;
+    color: var(--voltgate-color-muted);
+    cursor: pointer;
+  }
+  button.regenerate:hover {
+    color: var(--voltgate-color-primary);
+  }
   button.link {
     font: inherit;
     min-height: 40px;

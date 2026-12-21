@@ -4,6 +4,10 @@
 
 - Gerät hinzufügen: Benachrichtigungen (ntfy, Telegram, Webhook) werden wie Wetter oder Tarif als Dienst angelegt, ohne Funktion und ohne Raum. Bisher brach „Einordnen“ mit „Für diese Verbindung ist keine Funktion mehr frei“ ab
 
+### Für Addon-Autoren
+
+- Settings-Schema: String-Felder können mit `generate: { prefix, length }` einen zufälligen Wert vorschlagen. Das Formular trägt ihn in ein leeres Feld ein (übersetztes `prefix` plus `length` Zeichen aus a–z und 0–9, `length` 8–32) und zeigt rechts im Feld den Button „Neu generieren“. Ein gesetzter Wert bleibt. Ältere Cores lehnen Manifeste mit `generate` ab; Addons, die es nutzen, brauchen `engines.voltgate` ab `1.0.0-beta.49`
+
 ## 0.15.1 (21.12.2026)
 
 - Gerät hinzufügen: Das Formular der Verbindung zeigt jetzt die Standardwerte des Gerätetyps. Bisher sahen Felder mit Vorgabe leer und eingeschaltete Schalter ausgeschaltet aus, z. B. Server und Ereignisse bei ntfy

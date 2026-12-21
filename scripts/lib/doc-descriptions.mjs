@@ -106,7 +106,8 @@ export const DESCRIPTIONS = {
       "Nur sichtbar, wenn `field` gleich `equals` ist bzw. in `in` liegt (ohne beides: gesetzt)",
   },
   fieldTypes: {
-    string: "Text",
+    string:
+      "Text; mit `generate` trägt das Formular in ein leeres Feld einen zufälligen Wert ein (`prefix`?: i18n-Schlüssel, übersetzt vorangestellt; `length`: 8–32 Zeichen aus a–z und 0–9) und zeigt „Neu generieren“, z. B. für ntfy-Themen",
     number: "Zahl mit Einheit und Grenzen",
     boolean: "Schalter",
     select: "Auswahl; Wert ist `value` der Option",
