@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.16.2 (21.12.2026)
+
 - Übersicht auf dem Handy: Die Seite passt wieder auf den Bildschirm. Bisher machte eine lange Zeile „Außerdem an“ sie breiter, sodass der Browser herauszoomte oder rechts abschnitt
 - Übersicht auf dem Handy: Die Karten stehen in derselben Reihenfolge wie am Desktop (Energiefluss, Favoriten & Aktiv, Heute, dann die Karten der Addons) und folgen auch deiner Anordnung
 
