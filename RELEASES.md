@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.14.0 (21.12.2026)
+
 - Übersicht: „Anordnen“ steht jetzt oben im Seitenkopf. Danach ziehst du mit der Maus die Kennzahlen, Energiefluss und „Favoriten & Aktiv“, die Karten darunter (auch „Heute“) und die Geräte oben in „Favoriten & Aktiv“ an ihren Platz. Eine Linie zeigt, wo sie landen. Die Anordnung gilt für dich allein und bleibt gespeichert; ohne Anmeldung zeigt die Übersicht die Standard-Anordnung. Eine bisher gespeicherte Reihenfolge der Karten übernimmt jeder Benutzer
 - Übersicht für Benutzer mit der Rolle User: „Meine Geräte“ und „Andere Geräte“ sind jetzt eine Karte „Favoriten & Aktiv“ wie beim Admin. Oben stehen deine Favoriten, unter einer Linie die übrigen Geräte, die gerade laufen. Geräte, die du schalten darfst, erscheinen oben erst, wenn du sie mit dem Stern zu Favoriten machst
 - Nach dem Anmelden oder Abmelden zeigt die Übersicht sofort die passenden Favoriten
