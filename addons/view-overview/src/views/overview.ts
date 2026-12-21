@@ -91,6 +91,13 @@ export class OverviewPage extends LitElement {
     a {
       color: var(--voltgate-color-primary);
     }
+    a.source {
+      color: var(--voltgate-color-muted);
+      vertical-align: -2px;
+    }
+    a.source:hover {
+      color: var(--voltgate-color-primary);
+    }
     .error {
       color: var(--voltgate-color-danger);
     }
@@ -196,7 +203,7 @@ export class OverviewPage extends LitElement {
     >`;
   }
 
-  /** „Haus Lindenweg · 12:40 · ☀ Sonnig, 17 °C · Open-Meteo · User“ */
+  /** „Haus Lindenweg · 12:40 · ☀ Sonnig, 17 °C ⓘ · User“ */
   private renderHello() {
     const ts = this.live.value?.ts;
     const time = ts === undefined ? undefined : timeOfDay(ts, this.ctx.timezone());
@@ -208,7 +215,7 @@ export class OverviewPage extends LitElement {
     return html`${this.dateText()}${this.renderWeather()}`;
   }
 
-  /** „ · ☀ Sonnig, 17 °C · Open-Meteo“ (Quelle als Link); ohne gültiges Wetter nichts */
+  /** „ · ☀ Sonnig, 17 °C ⓘ“ (ⓘ = Link zur Quelle); ohne gültiges Wetter nichts */
   private renderWeather() {
     const weather = weatherOf(this.weather.value);
     if (!weather) return nothing;
@@ -225,11 +232,21 @@ export class OverviewPage extends LitElement {
     >`;
   }
 
+  /** Quelle mit Link als kleines Info-Icon direkt neben dem Wetter (Open-Meteo verlangt den Link
+   *  neben jeder Anzeige); ohne Link als Text */
   private renderSource({ source, sourceUrl }: { source: string | null; sourceUrl: string | null }) {
     if (source === null) return nothing;
     if (sourceUrl === null) return html` · ${source}`;
-    return html` ·
-      <a href=${sourceUrl} target="_blank" rel="noopener noreferrer">${source}</a>`;
+    const label = this.ctx.t("view-overview.weatherSource", { source });
+    return html` <a
+      class="source"
+      href=${sourceUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      title=${label}
+      aria-label=${label}
+      ><voltgate-icon name="info" size="13"></voltgate-icon
+    ></a>`;
   }
 
   private anonymous(): boolean {

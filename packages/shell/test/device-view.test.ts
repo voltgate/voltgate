@@ -5,6 +5,8 @@ import {
   datapointDef,
   DatapointCache,
   mainEntry,
+  shownEntries,
+  sourceHref,
   valueText,
 } from "../src/pages/devices/device-view.js";
 
@@ -51,5 +53,30 @@ describe("Anzeige von Datenpunkten", () => {
     expect(cache.apply([entry("battery@1", "soc", 51, { quality: "stale" })])).toBe(true);
     expect(cache.forDevice("d")).toHaveLength(1);
     expect(cache.forDevice("x")).toEqual([]);
+  });
+});
+
+describe("Quellenangabe", () => {
+  const source = entry("weather@1", "source", "Open-Meteo");
+  const url = entry("weather@1", "sourceUrl", "https://open-meteo.com/");
+  const temperature = entry("weather@1", "temperature", 2);
+
+  it("verlinkt die Quelle mit der sourceUrl derselben Capability", () => {
+    const entries = [temperature, source, url];
+    expect(sourceHref(entries, source)).toBe("https://open-meteo.com/");
+    expect(sourceHref(entries, temperature)).toBeNull();
+    expect(shownEntries(entries)).toEqual([temperature, source]);
+  });
+
+  it("kein Link ohne http(s) oder von einem anderen Gerät", () => {
+    const evil = entry("weather@1", "sourceUrl", "javascript:alert(1)");
+    expect(sourceHref([source, evil], source)).toBeNull();
+    const other = entry("weather@1", "sourceUrl", "https://x.example/", { device: "e" });
+    expect(sourceHref([source, other], source)).toBeNull();
+    expect(shownEntries([source, other])).toEqual([source, other]);
+  });
+
+  it("ohne Quelle bleibt die sourceUrl als eigene Zeile", () => {
+    expect(shownEntries([temperature, url])).toEqual([temperature, url]);
   });
 });

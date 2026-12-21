@@ -96,5 +96,6 @@
     "snow": "Schnee",
     "thunderstorm": "Gewitter"
   },
-  "temperature": "{value} °C"
+  "temperature": "{value} °C",
+  "weatherSource": "Wetterdaten: {source}"
 }

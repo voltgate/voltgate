@@ -29,7 +29,7 @@ import "../../slot-host.js";
 import "./asset-form.js";
 import "./device-command.js";
 import "./connection-form.js";
-import { qualityBadge, STATE_VARIANT, valueTemplate } from "./device-view.js";
+import { entryTemplate, qualityBadge, STATE_VARIANT } from "./device-view.js";
 import { typeFactOf } from "./type-name.js";
 import { canSwitchAsset } from "../../access.js";
 
@@ -209,7 +209,7 @@ export class ConnectionCard extends LitElement {
     const def = this.capabilities
       .find((each) => each.id === capability)
       ?.datapoints.find((each) => each.key === key);
-    return html`${valueTemplate(entry, def)} ${qualityBadge(entry.quality)}`;
+    return html`${entryTemplate(this.entries, entry, def)} ${qualityBadge(entry.quality)}`;
   }
 
   /** Befehle nach `commandAccess`; ohne Erlaubnis an der Verbindung ein Hinweis */

@@ -143,12 +143,15 @@ async function subtitleWith(datapoints: DatapointEntry[], session?: Partial<Sess
 }
 
 describe("Übersicht: Wetter in der Unterzeile", () => {
-  it("zeigt Wetterlage, Temperatur und die Quelle als Link", async () => {
+  it("zeigt Wetterlage, Temperatur und die Quelle als Info-Icon mit Link", async () => {
     const subtitle = await subtitleWith(weather(SUNNY));
-    expect(text(subtitle)).toBe("Haus · Sa., 18. April · 12:40 · Sonnig, 17 °C · Open-Meteo");
-    const link = subtitle.querySelector("a");
+    expect(text(subtitle)).toBe("Haus · Sa., 18. April · 12:40 · Sonnig, 17 °C");
+    const link = subtitle.querySelector("a.source");
     expect(link?.getAttribute("href")).toBe("https://open-meteo.com/");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link?.getAttribute("aria-label")).toBe("Wetterdaten: Open-Meteo");
+    expect(link?.getAttribute("title")).toBe("Wetterdaten: Open-Meteo");
+    expect(link?.querySelector("voltgate-icon")?.getAttribute("name")).toBe("info");
     expect(subtitle.querySelector("voltgate-icon")?.getAttribute("name")).toBe("sun");
   });
 
@@ -177,7 +180,8 @@ describe("Übersicht: Wetter in der Unterzeile", () => {
     (view.el as HTMLElement & { narrow: boolean }).narrow = true;
     const subtitle = () => text(view.query('[slot="subtitle"]'));
     await view.waitFor(() => (subtitle()?.endsWith("User") ? 1 : null));
-    expect(subtitle()).toBe("Haus · 12:40 · Regen, 17 °C · Open-Meteo · User");
+    expect(subtitle()).toBe("Haus · 12:40 · Regen, 17 °C · User");
+    expect(view.query('[slot="subtitle"] a.source')).not.toBeNull();
     expect(view.query('[slot="subtitle"] voltgate-icon')?.getAttribute("name")).toBe("cloud");
   });
 });

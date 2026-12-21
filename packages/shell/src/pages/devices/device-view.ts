@@ -40,6 +40,39 @@ export function mainEntry(entries: DatapointEntry[]): DatapointEntry | undefined
   return entries[0];
 }
 
+const isHttpUrl = (value: unknown): value is string =>
+  typeof value === "string" && /^https?:\/\//i.test(value);
+
+const sameCapability = (a: DatapointEntry, b: DatapointEntry) =>
+  a.device === b.device && a.capability === b.capability;
+
+/** Link der Quellenangabe (z. B. nach CC BY 4.0): zu `source` die `sourceUrl` derselben Capability, nur http(s) */
+export function sourceHref(entries: DatapointEntry[], entry: DatapointEntry): string | null {
+  if (entry.key !== "source") return null;
+  const url = entries.find((each) => sameCapability(each, entry) && each.key === "sourceUrl");
+  return isHttpUrl(url?.value) ? url.value : null;
+}
+
+/** Ohne eigene Zeile für `sourceUrl`, wenn es dazu ein `source` gibt (die Quelle trägt dann den Link) */
+export function shownEntries(entries: DatapointEntry[]): DatapointEntry[] {
+  const hasSource = (entry: DatapointEntry) =>
+    entries.some((each) => sameCapability(each, entry) && each.key === "source");
+  return entries.filter((entry) => entry.key !== "sourceUrl" || !hasSource(entry));
+}
+
+/** Wert wie `valueTemplate`, die Quelle als Link auf `sourceUrl` */
+export function entryTemplate(
+  entries: DatapointEntry[],
+  entry: DatapointEntry,
+  def?: DatapointDef,
+): TemplateResult {
+  const href = sourceHref(entries, entry);
+  if (href === null) return valueTemplate(entry, def);
+  return html`<a href=${href} target="_blank" rel="noopener noreferrer"
+    >${valueText(entry, def)}</a
+  >`;
+}
+
 /** Text für Werte ohne Zahl: an/aus, übersetzte Aufzählung, Liste, Anzahl Zeitfenster */
 export function valueText(entry: DatapointEntry, def?: DatapointDef): string {
   const { value } = entry;

@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Übersicht: Die Quelle der Wetterdaten steht jetzt als kleines Info-Symbol direkt neben dem Wetter. Ein Klick darauf öffnet die Seite des Anbieters, z. B. Open-Meteo. Die Unterzeile wird dadurch kürzer
+- Geräte: In den Details eines Wetter-Dienstes ist die Quelle jetzt ein Link zum Anbieter. Die Adresse steht nicht mehr als eigene Zeile darunter
+
 ## 0.13.0 (20.12.2026)
 
 - Geräte: Unter „Nicht eingeordnet“ siehst du jetzt aktive Addons, für die noch kein Gerät angelegt ist, z. B. „Wetter (Open-Meteo)“. „Gerät anlegen“ öffnet „Gerät hinzufügen“ gleich mit dem passenden Gerätetyp. Bisher blieb so ein Addon ohne Hinweis wirkungslos

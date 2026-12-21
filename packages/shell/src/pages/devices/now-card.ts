@@ -21,7 +21,7 @@ import { pageStyles } from "../../styles.js";
 import { directiveText, manualText, reasonText } from "./consumer-model.js";
 import { renderControlOf } from "./device-groups.js";
 import type { Today } from "./device-model.js";
-import { datapointDef, valueTemplate } from "./device-view.js";
+import { datapointDef, entryTemplate, shownEntries } from "./device-view.js";
 import { controlOf } from "./list-model.js";
 import { canSwitchAsset, currentSession } from "../../access.js";
 
@@ -177,10 +177,10 @@ export class NowCard extends LitElement {
     if (this.entries.length === 0)
       return html`<p class="hint">${t("shell.devices.now.noValues")}</p>`;
     return html`<dl class="dl">
-      ${this.entries.map((entry) => {
+      ${shownEntries(this.entries).map((entry) => {
         const def = datapointDef(this.capabilities, entry);
         return html`<dt>${def ? t(def.label) : entry.key}</dt>
-          <dd>${valueTemplate(entry, def)}</dd>`;
+          <dd>${entryTemplate(this.entries, entry, def)}</dd>`;
       })}
     </dl>`;
   }
