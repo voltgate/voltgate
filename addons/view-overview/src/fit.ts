@@ -6,9 +6,15 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 /** Mindesthöhe einer Gerätezeile in px */
 export const ROW_HEIGHT = 54;
 /** Linie zwischen Favoriten und aktiven Geräten samt Abstand in px */
-const DIVIDER_HEIGHT = 26;
+const DIVIDER_HEIGHT = 18;
 /** Hinweis auf den Stern in px */
 const HINT_HEIGHT = 24;
+/** Kopf, Innenabstände und Rahmen der Karte in px, mit etwas Reserve fürs Runden */
+const CARD_CHROME = 76;
+/** Plätze, die die Mindesthöhe am Desktop aufnimmt: vier Geräte und „Außerdem an“ */
+const CARD_ROWS = 5;
+/** Mindesthöhe der Karte am Desktop in px; die Zeile im Raster (auch der Energiefluss) wächst mit */
+export const CARD_MIN_HEIGHT = CARD_CHROME + DIVIDER_HEIGHT + CARD_ROWS * ROW_HEIGHT;
 /** Zeilen, solange nichts gemessen ist (auch ohne Layout, etwa in Tests) */
 const DEFAULT_ROWS = 5;
 /** So viele Zeilen passen immer (Mindesthöhe der Karte) */

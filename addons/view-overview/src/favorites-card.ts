@@ -16,7 +16,7 @@ import {
   runningDevices,
   type DeviceRowData,
 } from "./favorites-model.js";
-import { NARROW_ROWS, RowFitController, rowCapacity } from "./fit.js";
+import { CARD_MIN_HEIGHT, NARROW_ROWS, RowFitController, rowCapacity } from "./fit.js";
 
 const byAsset = (row: DeviceRowData) => row.asset.id;
 
@@ -48,7 +48,7 @@ export class FavoritesCard extends DeviceRowsCard {
       /* Desktop: Die Höhe gibt die Zeile des Rasters vor, nicht der Inhalt */
       :host(:not([compact])) {
         contain: size;
-        min-height: 15rem;
+        min-height: ${CARD_MIN_HEIGHT}px;
       }
       :host(:not([compact])) voltgate-card {
         height: 100%;
@@ -56,7 +56,7 @@ export class FavoritesCard extends DeviceRowsCard {
       }
       /* Kräftiger als die Linien zwischen den Zeilen, damit die Gruppen zu erkennen sind */
       hr {
-        margin: var(--voltgate-space-3) 0;
+        margin: var(--voltgate-space-2) 0;
         border: 0;
         border-top: 2px solid var(--voltgate-color-border);
       }

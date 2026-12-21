@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Übersicht: „Favoriten & Aktiv“ zeigt am Desktop jetzt mindestens vier Geräte und darunter „Außerdem an“. Die Karte und der Energiefluss daneben sind dafür etwas höher, die Linie zwischen Favoriten und laufenden Geräten hat weniger Abstand
+
 ## 0.16.0 (21.12.2026)
 
 - Gerät hinzufügen: Benachrichtigungen (ntfy, Telegram, Webhook) werden wie Wetter oder Tarif als Dienst angelegt, ohne Funktion und ohne Raum. Bisher brach „Einordnen“ mit „Für diese Verbindung ist keine Funktion mehr frei“ ab

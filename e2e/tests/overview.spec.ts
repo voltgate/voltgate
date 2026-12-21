@@ -106,6 +106,31 @@ test("„Favoriten & Aktiv“ ist am Desktop so hoch wie der Energiefluss", asyn
   expect(await height('[data-testid="active"]')).toBe(flow);
 });
 
+test("„Favoriten & Aktiv“ zeigt am Desktop vier Geräte und darunter „Außerdem an“", async ({
+  page,
+  core,
+}) => {
+  test.skip(isMobile(), "mobil feste Zahl an Zeilen");
+  await login(page, core, "/login");
+  await plant(page, core);
+  for (const name of ["Kühlschrank", "Server", "Aquarium", "Router", "Gefriertruhe"]) {
+    const device = { type: "sim-house", name, config: {} };
+    await createAsset(page, core, device, { function: "consumer", name });
+  }
+  const starred = await page.request.put(
+    `${core.url}/api/v1/favorites/trockner`,
+    sameOrigin(core, {}),
+  );
+  expect(starred.status(), await starred.text()).toBe(200);
+  const card = page.getByTestId("active");
+  await expect(card.getByTestId("others")).toBeVisible();
+  await expect.poll(async () => (await rowsOf(page, "active")).length).toBe(4);
+  // Die letzte Zeile und „Außerdem an“ stehen ganz in der Karte
+  const box = (el: Element) => el.getBoundingClientRect().bottom;
+  const bottom = await card.evaluate(box);
+  expect(await card.locator(".note").evaluate(box)).toBeLessThanOrEqual(bottom);
+});
+
 test("„Alle Geräte“ in „Favoriten & Aktiv“ führt zur Geräteliste", async ({ page, core }) => {
   await login(page, core, "/login");
   await plant(page, core);
