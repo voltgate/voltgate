@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Handy: Die Reiter unten schweben als abgerundete Leiste mit Abstand zum Rand über der Seite, der Inhalt scheint beim Scrollen leicht durch. Der aktive Reiter ist farbig hinterlegt
+
 ## 0.16.2 (21.12.2026)
 
 - Übersicht auf dem Handy: Die Seite passt wieder auf den Bildschirm. Bisher machte eine lange Zeile „Außerdem an“ sie breiter, sodass der Browser herauszoomte oder rechts abschnitt

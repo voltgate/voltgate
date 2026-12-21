@@ -72,7 +72,7 @@ export class ToastHost extends LitElement {
     }
     @media (max-width: 899px) {
       :host {
-        bottom: calc(72px + env(safe-area-inset-bottom));
+        bottom: calc(84px + env(safe-area-inset-bottom));
       }
     }
   `;
