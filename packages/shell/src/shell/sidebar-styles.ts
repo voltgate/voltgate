@@ -188,10 +188,15 @@ export const sidebarStyles = css`
     width: 30px;
     height: 30px;
     padding: 0;
-    border: 1px solid var(--voltgate-color-border);
+    border: 0;
     border-radius: var(--voltgate-radius-control);
-    background: var(--voltgate-color-surface);
+    background: transparent;
     color: var(--voltgate-color-muted);
+    cursor: pointer;
+  }
+  /* Ohne Rahmen; beim Darüberfahren dunkler wie die Menüpunkte */
+  .icon-button:hover {
+    color: var(--voltgate-color-text);
   }
   a:focus-visible,
   button:focus-visible {
