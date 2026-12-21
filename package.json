@@ -2,7 +2,7 @@
   "name": "voltgate",
   "private": true,
   "type": "module",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "Energy management for PV, home battery, wallbox and smart plugs on the Raspberry Pi",
   "license": "Apache-2.0",
   "engines": {

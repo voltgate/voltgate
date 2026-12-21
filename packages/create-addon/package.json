@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/create-addon",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "private": true,
   "type": "module",
   "description": "Create a voltgate addon project from a template (device, strategy, view, locale)",

@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.16.4 (21.12.2026)
+
 - Addons: Nach dem Aktivieren zeigt die Seite eines Addons zuverlässig „Läuft“. Bisher blieb sie manchmal bis zum Neuladen auf „Startet“ stehen
 
 ## 0.16.3 (21.12.2026)
