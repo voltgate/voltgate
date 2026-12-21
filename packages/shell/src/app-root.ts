@@ -29,6 +29,7 @@ import "./pages/users/index.js";
 import "./shell/mobile-nav.js";
 import "./shell/sidebar.js";
 import "./slot-host.js";
+import "./toast.js";
 
 /** Liste und Dialog „Gerät hinzufügen“ teilen ein Element (Filter bleiben beim Öffnen erhalten) */
 const devicesPage = () => html`<voltgate-devices-page></voltgate-devices-page>`;
@@ -222,7 +223,8 @@ export class AppRoot extends LitElement {
         ${this.countsError ? html`<p class="error" role="alert">${this.countsError}</p>` : nothing}
         ${this.renderPage(resolveRoute(path), model)}
       </main>
-      <voltgate-mobile-nav .items=${tabs} path=${path}></voltgate-mobile-nav>`;
+      <voltgate-mobile-nav .items=${tabs} path=${path}></voltgate-mobile-nav>
+      <voltgate-toast-host></voltgate-toast-host>`;
   }
 
   private navModel(): NavModel {

@@ -1,9 +1,10 @@
 // Modell der Seite „Addons“ ohne DOM: Gruppen nach Kategorie, Herkunft als Etikett, Geräte je Addon,
-// Icon je Kategorie und Updates
+// Icon je Kategorie, Updates und Ergebnis von „Nach Updates suchen“
 import {
   SITE_WIDE_CAPABILITIES,
   type AddonCategory,
   type AddonInfo,
+  type CatalogInfo,
   type DeviceInfo,
   type DeviceTypeInfo,
   type MarketplaceDeviceType,
@@ -77,6 +78,17 @@ export function deviceCounts(devices: readonly Pick<DeviceInfo, "addon">[]): Map
 /** Addons mit verfügbarem Update */
 export function updatesOf(addons: readonly AddonInfo[]): AddonInfo[] {
   return addons.filter((addon) => addon.update !== null);
+}
+
+/** Ergebnis von „Nach Updates suchen“; `unchecked`: kein Update, aber ein Katalog nicht erreichbar */
+export type CheckResult = "updates" | "up-to-date" | "unchecked";
+
+export function checkResult(
+  addons: readonly AddonInfo[],
+  catalogs: readonly Pick<CatalogInfo, "state">[],
+): CheckResult {
+  if (updatesOf(addons).length > 0) return "updates";
+  return catalogs.some((catalog) => catalog.state === "error") ? "unchecked" : "up-to-date";
 }
 
 /** Id des offiziellen Katalogs (wie im Core) */

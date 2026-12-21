@@ -119,6 +119,8 @@
     "checkUpdates": "Nach Updates suchen",
     "updateOne": "1 Update verfügbar:",
     "updateMany": "{count} Updates verfügbar:",
+    "upToDate": "Alle Addons sind auf dem neuesten Stand.",
+    "upToDateUnchecked": "Kein Update gefunden, aber nicht alle Kataloge waren erreichbar. Details unter „Kataloge“.",
     "updateNow": "Aktualisieren",
     "updateBadge": "Update {version}",
     "column": {
@@ -510,6 +512,7 @@
     "available": "Verfügbar",
     "upToDate": "aktuell",
     "checkFailed": "Prüfung fehlgeschlagen: {message}",
+    "upToDateToast": "voltgate ist auf dem neuesten Stand.",
     "notes": "Release-Hinweise",
     "install": "Auf {version} aktualisieren",
     "check": "Nach Updates suchen",
@@ -527,6 +530,8 @@
   "marketplace": {
     "catalogs": "Kataloge",
     "refresh": "Kataloge neu laden",
+    "refreshed": "Kataloge neu geladen.",
+    "refreshedPartly": "Kataloge neu geladen, aber nicht alle waren erreichbar.",
     "state": {
       "ok": "Signatur gültig · {entries} Einträge",
       "error": "Abgelehnt",

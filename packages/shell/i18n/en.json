@@ -119,6 +119,8 @@
     "checkUpdates": "Check for updates",
     "updateOne": "1 update available:",
     "updateMany": "{count} updates available:",
+    "upToDate": "All addons are up to date.",
+    "upToDateUnchecked": "No update found, but not all catalogs could be reached. See “Catalogs” for details.",
     "updateNow": "Update",
     "updateBadge": "Update {version}",
     "column": {
@@ -510,6 +512,7 @@
     "available": "Available",
     "upToDate": "up to date",
     "checkFailed": "Check failed: {message}",
+    "upToDateToast": "voltgate is up to date.",
     "notes": "Release notes",
     "install": "Update to {version}",
     "check": "Check for updates",
@@ -527,6 +530,8 @@
   "marketplace": {
     "catalogs": "Catalogs",
     "refresh": "Reload catalogs",
+    "refreshed": "Catalogs reloaded.",
+    "refreshedPartly": "Catalogs reloaded, but not all could be reached.",
     "state": {
       "ok": "Signature valid · {entries} entries",
       "error": "Rejected",

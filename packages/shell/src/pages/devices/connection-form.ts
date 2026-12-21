@@ -38,6 +38,7 @@ export class ConnectionForm extends LitElement {
     schema: { state: true },
     errors: { state: true },
     busy: { state: true },
+    testing: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -70,6 +71,8 @@ export class ConnectionForm extends LitElement {
   declare schema: SettingsSchema | undefined;
   declare errors: FormErrors;
   declare busy: boolean;
+  /** Verbindungstest läuft (auch der von „Weiter“) */
+  declare testing: boolean;
   declare error: string;
 
   constructor() {
@@ -77,7 +80,7 @@ export class ConnectionForm extends LitElement {
     new StoreController(this);
     Object.assign(this, { device: undefined, assets: [], name: "", values: {}, result: undefined });
     Object.assign(this, { host: undefined, deviceOptions: [], schema: undefined, errors: {} });
-    Object.assign(this, { busy: false, error: "" });
+    Object.assign(this, { busy: false, testing: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -152,14 +155,24 @@ export class ConnectionForm extends LitElement {
         >${t(editing ? "shell.cancel" : "shell.devices.add.back")}</voltgate-button
       >
       <span>
-        <voltgate-button ?disabled=${!ready} @click=${() => void this.test()}
-          >${t("shell.devices.test")}</voltgate-button
-        >
+        ${this.renderTest(ready)}
         <voltgate-button variant="primary" type="submit" ?disabled=${!ready}
           >${t(editing ? "shell.save" : "shell.devices.add.next")}</voltgate-button
         >
       </span>
     </div>`;
+  }
+
+  /** „Verbindung testen“; während des Tests drehen sich die Pfeile statt des Verbindungs-Icons */
+  private renderTest(ready: boolean) {
+    return html`<voltgate-button
+      icon="link"
+      busy-icon="refresh"
+      ?disabled=${!ready}
+      ?busy=${this.testing}
+      @click=${() => void this.test()}
+      >${t("shell.devices.test")}</voltgate-button
+    >`;
   }
 
   /** Formularwerte, oder `undefined`, wenn das Formular Fehler zeigt */
@@ -172,6 +185,7 @@ export class ConnectionForm extends LitElement {
   private async test(): Promise<Record<string, FormValue> | undefined> {
     const config = this.formValues();
     if (!config) return undefined;
+    this.testing = true;
     await this.run(async () => {
       const body = {
         addon: this.type.addon,
@@ -181,6 +195,7 @@ export class ConnectionForm extends LitElement {
       };
       this.result = await api<DeviceTestResult>("/api/v1/devices/test", { method: "POST", body });
     });
+    this.testing = false;
     return config;
   }
 

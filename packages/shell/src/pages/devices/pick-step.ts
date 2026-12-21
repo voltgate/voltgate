@@ -42,6 +42,7 @@ export class PickStep extends LitElement {
     list: { state: true },
     open: { state: true },
     busy: { state: true },
+    scanRequested: { state: true },
     error: { state: true },
     notice: { state: true },
   };
@@ -97,6 +98,8 @@ export class PickStep extends LitElement {
   /** Aufgeklappter Hersteller (mehrere Typen) */
   declare open: string;
   declare busy: boolean;
+  /** „Suchen“ angefordert, Antwort steht noch aus */
+  declare scanRequested: boolean;
   declare error: string;
   declare notice: string;
   private unsubscribe: (() => void) | undefined;
@@ -106,6 +109,7 @@ export class PickStep extends LitElement {
     new StoreController(this);
     Object.assign(this, { types: [], addons: [], offers: [], offerErrors: [], offersError: "" });
     Object.assign(this, { list: undefined, open: "", busy: false, error: "", notice: "" });
+    this.scanRequested = false;
   }
 
   override connectedCallback(): void {
@@ -136,7 +140,12 @@ export class PickStep extends LitElement {
     return html`<section data-testid="found">
       <div class="head">
         <h3>${t("shell.discovery.title", { count })}</h3>
-        <voltgate-button size="sm" icon="refresh" ?disabled=${this.scanning()} @click=${this.scan}
+        <voltgate-button
+          size="sm"
+          icon="refresh"
+          ?disabled=${this.busy}
+          ?busy=${this.scanning()}
+          @click=${this.scan}
           >${t("shell.discovery.scan")}</voltgate-button
         >
       </div>
@@ -157,8 +166,9 @@ export class PickStep extends LitElement {
     </p>`;
   }
 
+  /** Eigene Anforderung oder eine Suche des Core (z. B. nach Installation eines Addons) */
   private scanning(): boolean {
-    return this.busy || this.list?.scanning === true;
+    return this.scanRequested || this.list?.scanning === true;
   }
 
   /** Name, „Host · Addon“ und die Details des Fundes (z. B. Modell und Firmware) */
@@ -324,10 +334,12 @@ export class PickStep extends LitElement {
     this.dispatchEvent(new CustomEvent("voltgate-pick", { detail, bubbles: true, composed: true }));
   }
 
-  private scan(): Promise<void> {
-    return this.run(async () => {
+  private async scan(): Promise<void> {
+    this.scanRequested = true;
+    await this.run(async () => {
       this.list = await api<DiscoveryList>("/api/v1/discovery/scan", { method: "POST" });
     });
+    this.scanRequested = false;
   }
 
   private ignore(id: string): Promise<void> {

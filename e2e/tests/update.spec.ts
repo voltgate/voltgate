@@ -17,28 +17,31 @@ const VERSION = (
   }
 ).version;
 
-/** Ordner mit 9.9.0/release.json(.minisig), signiert mit dem Test-Schlüssel */
-function releaseDir(): string {
+/** Ordner mit <version>/release.json(.minisig), signiert mit dem Test-Schlüssel */
+function releaseDir(version = "9.9.0"): string {
   const dir = mkdtempSync(join(tmpdir(), "voltgate-e2e-releases-"));
-  mkdirSync(join(dir, "9.9.0"));
+  mkdirSync(join(dir, version));
   const manifest = JSON.stringify({
-    version: "9.9.0",
+    version,
     api: "1.0.0-beta.9",
     publishedAt: "2026-12-14T10:00:00Z",
     notes: "- Neu: Updates aus der Oberfläche",
-    assets: [{ name: "voltgate_9.9.0_arm64.deb", arch: "arm64", sha256: "a".repeat(64), size: 1 }],
+    assets: [
+      { name: `voltgate_${version}_arm64.deb`, arch: "arm64", sha256: "a".repeat(64), size: 1 },
+    ],
   });
   const key = readFileSync(join(FIXTURES, "test-release.key"), "utf8");
-  writeFileSync(join(dir, "9.9.0/release.json"), manifest);
+  writeFileSync(join(dir, version, "release.json"), manifest);
   writeFileSync(
-    join(dir, "9.9.0/release.json.minisig"),
+    join(dir, version, "release.json.minisig"),
     signMinisign(Buffer.from(manifest), key, "e2e"),
   );
   return dir;
 }
 
-test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => {
-  const dir = releaseDir();
+/** Release-Quelle mit `version` als neuester Version und ein Core, der sie nutzt */
+async function startWithRelease(version?: string) {
+  const dir = releaseDir(version);
   const server = createReleaseServer(dir, () => undefined).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const { port } = server.address() as AddressInfo;
@@ -46,6 +49,16 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
   const core = await startCore({
     config: { releaseUrl: `http://127.0.0.1:${port}/latest`, releaseKey },
   });
+  const cleanup = async () => {
+    await core.stop();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  };
+  return { core, cleanup };
+}
+
+test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => {
+  const { core, cleanup } = await startWithRelease();
   try {
     await login(page, core, "/settings");
     const section = page.getByTestId("system-update");
@@ -61,8 +74,21 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
     await expect(section.getByText("nur im Debian-Paket")).toBeVisible();
     await expect(section.getByTestId("update-install")).toHaveCount(0);
   } finally {
-    await core.stop();
-    server.close();
-    rmSync(dir, { recursive: true, force: true });
+    await cleanup();
+  }
+});
+
+test("„Nach Updates suchen“ meldet ohne neue Version „aktuell“ als Popup", async ({ page }) => {
+  const { core, cleanup } = await startWithRelease(VERSION);
+  try {
+    await login(page, core, "/settings");
+    const section = page.getByTestId("system-update");
+    await expect(section.getByTestId("update-latest")).toHaveText("aktuell");
+    const check = section.getByRole("button", { name: "Nach Updates suchen" });
+    await check.click();
+    await expect(page.getByTestId("toast")).toHaveText("voltgate ist auf dem neuesten Stand.");
+    await expect(check).toBeEnabled();
+  } finally {
+    await cleanup();
   }
 });

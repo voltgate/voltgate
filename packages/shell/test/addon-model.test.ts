@@ -2,6 +2,7 @@ import type { AddonInfo, AddonTier, MarketplaceEntry } from "@voltgate/sdk/schem
 import { describe, expect, it } from "vitest";
 import {
   categoryIcon,
+  checkResult,
   categoryOf,
   deviceCounts,
   groupAddons,
@@ -77,6 +78,15 @@ describe("Modell der Seite Addons", () => {
     ]);
     const updates = updatesOf([addon("a", ["device"], "1.1.0"), addon("b", ["device"])]);
     expect(updates.map((a) => a.id)).toEqual(["a"]);
+  });
+
+  it("„Nach Updates suchen“: Updates, aktuell oder ungeprüft bei nicht erreichbarem Katalog", () => {
+    const ok = { state: "ok" as const };
+    const failed = { state: "error" as const };
+    const current = [addon("a", ["device"])];
+    expect(checkResult([...current, addon("b", ["device"], "2.0.0")], [failed])).toBe("updates");
+    expect(checkResult(current, [ok, { state: "unknown" }])).toBe("up-to-date");
+    expect(checkResult(current, [ok, failed])).toBe("unchecked");
   });
 });
 

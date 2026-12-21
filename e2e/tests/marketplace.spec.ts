@@ -46,6 +46,12 @@ test("Addon mit Abhängigkeit installieren, aktualisieren und auf beta wechseln"
       await expect(page.locator(`tr[data-addon=${id}]`).getByRole("switch")).toBeChecked();
     }
 
+    // Ohne neue Version: „Nach Updates suchen“ meldet das als Popup
+    const check = page.getByRole("button", { name: "Nach Updates suchen" });
+    await check.click();
+    await expect(page.getByTestId("toast")).toHaveText("Alle Addons sind auf dem neuesten Stand.");
+    await expect(check).toBeEnabled();
+
     // Neue Version im Katalog: „Nach Updates suchen“ zeigt das Update im Banner
     const next: FixtureRelease = { ...DEMO_RELEASES[1], version: "1.1.0" };
     catalog.publish([...DEMO_RELEASES, next]);
@@ -88,6 +94,11 @@ test("manipulierter Index wird abgelehnt, Katalog von Dritten mit Key hinzugefü
     const official = page.locator("[data-catalog=voltgate]");
     await expect(official.getByTestId("catalog-state")).toHaveText("Abgelehnt");
     await expect(official.getByTestId("catalog-error")).toContainText("rejected");
+    // Ausdrücklich neu geladen: Popup, hier als Warnung, weil der offizielle Katalog abgelehnt ist
+    await page.getByRole("button", { name: "Kataloge neu laden" }).click();
+    await expect(page.getByTestId("toast")).toHaveText(
+      "Kataloge neu geladen, aber nicht alle waren erreichbar.",
+    );
     await page.getByLabel("URL des Index (index.json)").fill(third.url);
     await page.getByLabel("minisign-Public-Key").fill(THIRD_PARTY_PUB);
     const add = page.getByRole("button", { name: "Hinzufügen" });

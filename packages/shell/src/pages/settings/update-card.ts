@@ -1,5 +1,6 @@
 // Karte „Update“: installierte und verfügbare Version, Release-Hinweise im Dialog, Installation über
-// den Root-Updater mit Fortschritt; nach einem Rollback ein Hinweis mit Grund
+// den Root-Updater mit Fortschritt (drehendes Icon, solange er läuft); nach einem Rollback ein Hinweis mit
+// Grund. „Nach Updates suchen“ meldet ohne Update „aktuell“ als Popup.
 import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
@@ -8,6 +9,7 @@ import { StoreController, t } from "../../store.js";
 import { cardStyles } from "../../card-styles.js";
 import { pageStyles } from "../../styles.js";
 import "../../release-notes-dialog.js";
+import { showToast } from "../../toast.js";
 
 /** Abfrage während eines Updates; der Dienst startet dabei neu, Fehler sind dann erwartbar */
 const POLL_MS = 3000;
@@ -17,6 +19,7 @@ export class UpdateCard extends LitElement {
   static override properties = {
     info: { state: true },
     busy: { state: true },
+    checking: { state: true },
     notesOpen: { state: true },
     error: { state: true },
   };
@@ -29,11 +32,21 @@ export class UpdateCard extends LitElement {
         flex-wrap: wrap;
         gap: var(--voltgate-space-2);
       }
+      .running {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .running voltgate-icon {
+        color: var(--voltgate-color-primary);
+      }
     `,
   ];
   declare info: PlatformInfo | undefined;
   /** Anforderung gesendet oder Update läuft */
   declare busy: boolean;
+  /** „Nach Updates suchen“ läuft */
+  declare checking: boolean;
   declare notesOpen: boolean;
   declare error: string;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,6 +58,7 @@ export class UpdateCard extends LitElement {
     new StoreController(this);
     this.info = undefined;
     this.busy = false;
+    this.checking = false;
     this.notesOpen = false;
     this.error = "";
   }
@@ -123,8 +137,10 @@ export class UpdateCard extends LitElement {
         ${t("shell.update.failed", params)}
       </p>`;
     }
-    return html`<p data-testid="update-state">
-      ${t(`shell.update.state.${update.state}`, params)}
+    const running = RUNNING.includes(update.state);
+    return html`<p class=${running ? "running" : ""} data-testid="update-state">
+      ${running ? html`<voltgate-icon name="refresh" size="16" spin></voltgate-icon>` : nothing}
+      <span>${t(`shell.update.state.${update.state}`, params)}</span>
     </p>`;
   }
 
@@ -146,7 +162,12 @@ export class UpdateCard extends LitElement {
   private renderActions() {
     return html`<div class="actions">
       ${this.renderInstall()}
-      <voltgate-button size="sm" ?disabled=${this.busy} @click=${() => void this.load(true)}
+      <voltgate-button
+        size="sm"
+        icon="refresh"
+        ?disabled=${this.busy}
+        ?busy=${this.checking}
+        @click=${this.check}
         >${t("shell.update.check")}</voltgate-button
       >
     </div>`;
@@ -168,6 +189,16 @@ export class UpdateCard extends LitElement {
       this.busy = false;
       this.error = errorText(err);
     }
+  };
+
+  /** Ausdrücklich gesucht: ohne Update (und ohne Fehler) die Rückmeldung „aktuell“ als Popup */
+  private readonly check = async () => {
+    this.checking = true;
+    await this.load(true);
+    this.checking = false;
+    const info = this.info;
+    if (!this.error && info && !info.updateAvailable && !info.checkError)
+      showToast(t("shell.update.upToDateToast"));
   };
 
   /** Fehlergrenze: Stand laden; während eines Updates weiter abfragen */

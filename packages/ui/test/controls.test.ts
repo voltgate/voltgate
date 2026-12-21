@@ -1,5 +1,5 @@
 import { html } from "lit";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../src/index.js";
 import { VIEW_ICON_NAMES } from "@voltgate/sdk/schema";
 import { ICON_NAMES, iconShapes, LEGACY_VIEW_ICONS } from "../src/icons.js";
@@ -440,6 +440,60 @@ describe("voltgate-button", () => {
     });
     expect(el.hasAttribute("collapse")).toBe(true);
     expect(el.shadowRoot!.querySelector("button .label slot")).not.toBeNull();
+  });
+
+  it("busy: gesperrt mit aria-busy, das Icon dreht sich bis zum Ende der Umdrehung", async () => {
+    const el = await mount<VoltgateButton>("voltgate-button", (e) => {
+      e.icon = "refresh";
+      e.busy = true;
+    });
+    const button = el.shadowRoot!.querySelector("button")!;
+    const icon = () => el.shadowRoot!.querySelector("voltgate-icon")!;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(icon().hasAttribute("spin")).toBe(true);
+    // Aktion fertig: die laufende Umdrehung endet noch, dann steht das Icon
+    el.busy = false;
+    await el.updateComplete;
+    expect(button.disabled).toBe(false);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    expect(icon().hasAttribute("spin")).toBe(true);
+    icon().dispatchEvent(new Event("animationiteration"));
+    await el.updateComplete;
+    expect(icon().hasAttribute("spin")).toBe(false);
+  });
+
+  it("busy bei reduzierter Bewegung: Icon hält sofort an", async () => {
+    const reduced = vi.spyOn(window, "matchMedia");
+    reduced.mockImplementation((query: string) => ({ matches: query.includes("reduce") }) as never);
+    try {
+      const el = await mount<VoltgateButton>("voltgate-button", (e) => {
+        e.icon = "refresh";
+        e.busy = true;
+      });
+      el.busy = false;
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector("voltgate-icon")!.hasAttribute("spin")).toBe(false);
+    } finally {
+      reduced.mockRestore();
+    }
+  });
+
+  it("busy-icon ersetzt das Icon nur während der Aktion", async () => {
+    const el = await mount<VoltgateButton>("voltgate-button", (e) => {
+      e.icon = "link";
+      e.busyIcon = "refresh";
+    });
+    const name = () => el.shadowRoot!.querySelector("voltgate-icon")!.getAttribute("name");
+    expect(name()).toBe("link");
+    el.busy = true;
+    await el.updateComplete;
+    expect(name()).toBe("refresh");
+    el.busy = false;
+    await el.updateComplete;
+    el.shadowRoot!.querySelector("voltgate-icon")!.dispatchEvent(new Event("animationiteration"));
+    await el.updateComplete;
+    expect(name()).toBe("link");
   });
 });
 

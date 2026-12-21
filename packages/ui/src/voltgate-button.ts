@@ -3,7 +3,10 @@
 // Mit `href` ein Link im Stil der Schaltfläche (Navigation, z. B. „Anmelden“ → `#/login`).
 // `collapse` mit `icon`: unter 900 px nur das Icon, der Text bleibt als Name für Screenreader.
 // `pressed` (`"true"`/`"false"`) macht sie zum Umschalter mit `aria-pressed` (z. B. „Favorit“).
-import { css, html, LitElement, nothing } from "lit";
+// `busy` während einer Aktion: gesperrt mit `aria-busy`, das Icon dreht sich und hält erst am Ende der
+// laufenden Umdrehung an (auch eine schnelle Antwort ist sichtbar); bei reduzierter Bewegung ohne Drehung.
+// `busy-icon` ersetzt dabei ein Icon, das sich nicht zum Drehen eignet (z. B. `link` → `refresh`).
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { defineElement } from "./define.js";
 import "./voltgate-icon.js";
 
@@ -20,6 +23,9 @@ export class VoltgateButton extends LitElement {
     disabled: { type: Boolean, reflect: true },
     collapse: { type: Boolean, reflect: true },
     pressed: { type: String },
+    busy: { type: Boolean, reflect: true },
+    busyIcon: { type: String, attribute: "busy-icon" },
+    spinning: { state: true },
   };
   declare variant: ButtonVariant;
   declare size: ButtonSize;
@@ -33,6 +39,11 @@ export class VoltgateButton extends LitElement {
   declare collapse: boolean;
   /** Umschalter: `"true"`/`"false"` als `aria-pressed`; leer = normale Schaltfläche */
   declare pressed: string;
+  /** Aktion läuft: Icon dreht sich, Schaltfläche gesperrt */
+  declare busy: boolean;
+  /** Icon während `busy` (leer = `icon`) */
+  declare busyIcon: string;
+  declare spinning: boolean;
 
   static override styles = css`
     :host {
@@ -82,6 +93,10 @@ export class VoltgateButton extends LitElement {
       opacity: 0.5;
       cursor: default;
     }
+    :host([busy]) button:disabled {
+      opacity: 1;
+      cursor: progress;
+    }
     button:focus-visible,
     a:focus-visible {
       outline: 3px solid var(--voltgate-color-focus-ring);
@@ -118,18 +133,46 @@ export class VoltgateButton extends LitElement {
     this.disabled = false;
     this.collapse = false;
     this.pressed = "";
+    this.busy = false;
+    this.busyIcon = "";
+    this.spinning = false;
+  }
+
+  /** Ohne Animation (kein Icon, reduzierte Bewegung) gibt es kein Ende einer Umdrehung abzuwarten */
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (!changed.has("busy")) return;
+    if (this.busy) this.spinning = true;
+    else if (!this.animates()) this.spinning = false;
   }
 
   override render() {
     const icon = this.icon
-      ? html`<voltgate-icon name=${this.icon} size="15"></voltgate-icon>`
+      ? html`<voltgate-icon
+          name=${(this.spinning && this.busyIcon) || this.icon}
+          size="15"
+          ?spin=${this.spinning}
+          @animationiteration=${this.onTurn}
+        ></voltgate-icon>`
       : nothing;
     const label = html`<span class="label"><slot></slot></span>`;
     if (this.href) return html`<a href=${this.href}>${icon}${label}</a>`;
-    const pressed = this.pressed || nothing;
-    return html`<button ?disabled=${this.disabled} aria-pressed=${pressed} @click=${this.onClick}>
+    return html`<button
+      ?disabled=${this.disabled || this.busy}
+      aria-pressed=${this.pressed || nothing}
+      aria-busy=${this.busy ? "true" : nothing}
+      @click=${this.onClick}
+    >
       ${icon}${label}
     </button>`;
+  }
+
+  /** Ende einer Umdrehung: anhalten, sobald die Aktion fertig ist */
+  private readonly onTurn = (): void => {
+    if (!this.busy) this.spinning = false;
+  };
+
+  private animates(): boolean {
+    return this.icon !== "" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
   private onClick(): void {

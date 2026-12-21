@@ -1,4 +1,6 @@
-// Strich-Icon im 24er-Raster (Farbe `currentColor`); unbekannte Namen zeichnen einen Punkt wie im Entwurf
+// Strich-Icon im 24er-Raster (Farbe `currentColor`); unbekannte Namen zeichnen einen Punkt wie im Entwurf.
+// `spin` dreht es gleichmäßig (z. B. `refresh` für „läuft“), bei reduzierter Bewegung steht es still;
+// jede volle Umdrehung meldet `animationiteration`.
 import { css, html, LitElement, svg, type SVGTemplateResult } from "lit";
 import { defineElement } from "./define.js";
 import { iconShapes, type IconShape } from "./icons.js";
@@ -25,12 +27,15 @@ export class VoltgateIcon extends LitElement {
     name: { type: String, reflect: true },
     size: { type: Number },
     stroke: { type: Number },
+    spin: { type: Boolean, reflect: true },
   };
   declare name: string;
   /** Kantenlänge in px */
   declare size: number;
   /** Strichstärke im 24er-Raster */
   declare stroke: number;
+  /** Dreht sich, solange gesetzt */
+  declare spin: boolean;
 
   static override styles = css`
     :host {
@@ -41,6 +46,19 @@ export class VoltgateIcon extends LitElement {
     svg {
       display: block;
     }
+    :host([spin]) {
+      animation: voltgate-spin 0.8s linear infinite;
+    }
+    @keyframes voltgate-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :host([spin]) {
+        animation: none;
+      }
+    }
   `;
 
   constructor() {
@@ -48,6 +66,7 @@ export class VoltgateIcon extends LitElement {
     this.name = "";
     this.size = 20;
     this.stroke = 2;
+    this.spin = false;
   }
 
   override connectedCallback(): void {

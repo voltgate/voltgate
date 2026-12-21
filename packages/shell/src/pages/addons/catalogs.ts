@@ -1,5 +1,6 @@
 // Reiter „Kataloge“: Liste mit Herkunft und Signaturstatus, neu laden, fremde Kataloge mit URL und
-// Public Key hinzufügen (nach Bestätigung „von Dritten“) und entfernen
+// Public Key hinzufügen (nach Bestätigung „von Dritten“) und entfernen. „Kataloge neu laden“ dreht das
+// Icon und meldet das Ergebnis als Popup (Warnung, wenn ein Katalog nicht erreichbar war).
 import type { CatalogInfo, CatalogList } from "@voltgate/sdk/schema";
 import type { BadgeVariant } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
@@ -8,6 +9,7 @@ import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { cardStyles } from "../../card-styles.js";
+import { showToast } from "../../toast.js";
 
 const STATE_VARIANT: Record<CatalogInfo["state"], BadgeVariant> = {
   ok: "success",
@@ -19,6 +21,7 @@ export class AddonsCatalogs extends LitElement {
   static override properties = {
     catalogs: { state: true },
     accepted: { state: true },
+    refreshing: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -42,6 +45,7 @@ export class AddonsCatalogs extends LitElement {
   ];
   declare catalogs: CatalogInfo[];
   declare accepted: boolean;
+  declare refreshing: boolean;
   declare error: string;
 
   constructor() {
@@ -49,6 +53,7 @@ export class AddonsCatalogs extends LitElement {
     new StoreController(this);
     this.catalogs = [];
     this.accepted = false;
+    this.refreshing = false;
     this.error = "";
   }
 
@@ -58,12 +63,9 @@ export class AddonsCatalogs extends LitElement {
   }
 
   override render() {
-    const refresh = () => void this.run(() => this.request("POST", "/api/v1/catalogs/refresh"));
     return html`<div class="stack">
       <voltgate-card heading=${t("shell.marketplace.catalogs")}>
-        <voltgate-button slot="actions" size="sm" icon="refresh" @click=${refresh}
-          >${t("shell.marketplace.refresh")}</voltgate-button
-        >
+        ${this.renderRefresh()}
         <div class="list" data-testid="catalogs">
           ${this.catalogs.map((catalog) => this.renderCatalog(catalog))}
         </div>
@@ -73,6 +75,17 @@ export class AddonsCatalogs extends LitElement {
         >${this.renderAddForm()}</voltgate-card
       >
     </div>`;
+  }
+
+  private renderRefresh() {
+    return html`<voltgate-button
+      slot="actions"
+      size="sm"
+      icon="refresh"
+      ?busy=${this.refreshing}
+      @click=${this.refresh}
+      >${t("shell.marketplace.refresh")}</voltgate-button
+    >`;
   }
 
   private renderCatalog(catalog: CatalogInfo) {
@@ -145,6 +158,18 @@ export class AddonsCatalogs extends LitElement {
       await this.request("GET", "/api/v1/catalogs");
     });
   }
+
+  /** Ausdrücklich neu geladen: Rückmeldung als Popup, Fehler auf der Karte */
+  private readonly refresh = async () => {
+    this.refreshing = true;
+    await this.run(async () => {
+      await this.request("POST", "/api/v1/catalogs/refresh");
+      const failed = this.catalogs.some((catalog) => catalog.state === "error");
+      if (failed) showToast(t("shell.marketplace.refreshedPartly"), "warning");
+      else showToast(t("shell.marketplace.refreshed"));
+    });
+    this.refreshing = false;
+  };
 
   private async request(method: "GET" | "POST", path: string): Promise<void> {
     this.catalogs = (await api<CatalogList>(path, { method })).catalogs;

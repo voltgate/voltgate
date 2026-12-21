@@ -1,7 +1,13 @@
 // Seite „Addons“ (#/addons, nur Admin): Kopf mit „Addon hochladen“ und „Nach Updates suchen“, Reiter
 // Installiert, Marketplace, Strategien und Kataloge (mobil als Chips) sowie die Seite je Addon.
 // Die Seite hält die Liste der Addons (Status live über WS) und die Zahl der Geräte je Addon.
-import type { AddonInfo, AddonList, AddonStatusList, DeviceList } from "@voltgate/sdk/schema";
+import type {
+  AddonInfo,
+  AddonList,
+  AddonStatusList,
+  CatalogList,
+  DeviceList,
+} from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { errorText } from "../../errors.js";
@@ -13,7 +19,8 @@ import { currentTheme, EnvController } from "../../view-context.js";
 import { subscribe } from "../../ws.js";
 import "../login.js";
 import "./addon-page.js";
-import { deviceCounts } from "./addon-model.js";
+import { showToast } from "../../toast.js";
+import { checkResult, deviceCounts } from "./addon-model.js";
 import { cardStyles } from "../../card-styles.js";
 import "./catalogs.js";
 import "./installed.js";
@@ -28,6 +35,7 @@ export class AddonsPage extends LitElement {
     counts: { state: true },
     loaded: { state: true },
     uploading: { state: true },
+    checking: { state: true },
     message: { state: true },
     error: { state: true },
   };
@@ -52,6 +60,7 @@ export class AddonsPage extends LitElement {
   declare counts: Map<string, number>;
   declare loaded: boolean;
   declare uploading: boolean;
+  declare checking: boolean;
   declare message: string;
   declare error: string;
   private readonly route = new RouteController(this);
@@ -63,6 +72,7 @@ export class AddonsPage extends LitElement {
     new StoreController(this);
     new EnvController(this);
     Object.assign(this, { addons: [], counts: new Map(), loaded: false, uploading: false });
+    this.checking = false;
     Object.assign(this, { message: "", error: "" });
     this.addEventListener("voltgate-addon-replace", (e) =>
       this.replace((e as CustomEvent<AddonInfo>).detail),
@@ -136,7 +146,8 @@ export class AddonsPage extends LitElement {
       slot="actions"
       icon="refresh"
       collapse
-      @click=${() => void this.run(() => this.checkUpdates())}
+      ?busy=${this.checking}
+      @click=${() => void this.check()}
       >${t("shell.addons.checkUpdates")}</voltgate-button
     >`;
   }
@@ -219,10 +230,24 @@ export class AddonsPage extends LitElement {
     });
   }
 
-  /** „Nach Updates suchen“: Kataloge neu laden, dann die Liste mit den Updates */
+  /** „Nach Updates suchen“ mit drehendem Icon; Fehler zeigt `run` über der Seite */
+  private async check(): Promise<void> {
+    this.checking = true;
+    await this.run(() => this.checkUpdates());
+    this.checking = false;
+  }
+
+  /**
+   * Kataloge neu laden, dann die Liste mit den Updates (Banner unter „Installiert“). Ohne Update eine
+   * Meldung als Popup, denn die Suche war ausdrücklich gewünscht; mit einem nicht erreichbaren Katalog
+   * als Warnung, weil dessen Addons ungeprüft bleiben.
+   */
   private async checkUpdates(): Promise<void> {
-    await api("/api/v1/catalogs/refresh", { method: "POST" });
+    const { catalogs } = await api<CatalogList>("/api/v1/catalogs/refresh", { method: "POST" });
     await this.load();
+    const result = checkResult(this.addons, catalogs);
+    if (result === "up-to-date") showToast(t("shell.addons.upToDate"));
+    if (result === "unchecked") showToast(t("shell.addons.upToDateUnchecked"), "warning");
   }
 
   private async load(): Promise<void> {

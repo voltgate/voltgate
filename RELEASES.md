@@ -4,6 +4,15 @@
 
 - Übersicht: In „Favoriten & Aktiv“ trennt eine deutlichere Linie deine Favoriten von den übrigen laufenden Geräten
 - Haus: Eine Etage benennst du jetzt über den Stift direkt hinter ihrem Namen um
+- Addons: Bei „Nach Updates suchen“ dreht sich das Icon, solange die Suche läuft. Gibt es kein Update, sagt dir ein kurzes Popup, dass alle Addons auf dem neuesten Stand sind, oder dass ein Katalog nicht erreichbar war
+- Einstellungen → Update: Auch hier dreht sich bei „Nach Updates suchen“ das Icon, und ein Popup meldet, wenn voltgate auf dem neuesten Stand ist. Während ein Update geladen, installiert und gestartet wird, zeigt ein drehendes Icon, dass es noch läuft
+- Addons → Kataloge: „Kataloge neu laden“ dreht das Icon und bestätigt das Neuladen mit einem Popup; war ein Katalog nicht erreichbar, steht das im Popup
+- Gerät hinzufügen: Bei „Suchen“ unter „Gefunden im Netzwerk“ dreht sich das Icon, solange die Suche läuft
+- „Verbindung testen“ hat ein Icon, das sich während des Tests dreht
+
+### Für Addon-Autoren
+
+- `@voltgate/ui`: `voltgate-button busy` dreht das Icon und sperrt die Schaltfläche, solange eine Aktion läuft; `busy-icon` zeigt dabei ein anderes Icon (z. B. `refresh` statt `link`). `voltgate-icon spin` dreht ein einzelnes Icon
 
 ## 0.14.2 (21.12.2026)
 
