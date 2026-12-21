@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.14.1 (21.12.2026)
+
 - Verlauf und Übersicht: Nach einem Neustart von voltgate, etwa nach einem Update, begann die Energie des Tages wieder bei null. Die Karte „Heute“, die Summen im Verlauf und die Kosten zeigten danach nur noch die Zeit seit dem Neustart. Jetzt zählt voltgate nach einem Neustart weiter
 - Betroffene Tage repariert voltgate beim ersten Start nach dem Update aus den Viertelstundenwerten. Die Kosten dieser Tage sind danach nur geschätzt: voltgate rechnet sie im Verhältnis zum ergänzten Netzbezug hoch
 - Übersicht: „bis …“ in der Karte „Heute“ nennt jetzt die Uhrzeit, zu der die Werte geladen wurden. Bisher stand dort die aktuelle Uhrzeit, obwohl die Karte nur alle fünf Minuten neu lädt
