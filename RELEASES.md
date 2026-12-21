@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.15.0 (21.12.2026)
+
 - Übersicht: In „Favoriten & Aktiv“ trennt eine deutlichere Linie deine Favoriten von den übrigen laufenden Geräten
 - Haus: Eine Etage benennst du jetzt über den Stift direkt hinter ihrem Namen um
 - Addons: Bei „Nach Updates suchen“ dreht sich das Icon, solange die Suche läuft. Gibt es kein Update, sagt dir ein kurzes Popup, dass alle Addons auf dem neuesten Stand sind, oder dass ein Katalog nicht erreichbar war
