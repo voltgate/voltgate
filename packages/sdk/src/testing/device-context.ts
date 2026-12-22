@@ -7,6 +7,8 @@ export interface TestDeviceContext extends DeviceContext {
   published: { capability: string; values: Record<string, unknown> }[];
   /** Alle `status`-Aufrufe in Reihenfolge */
   statuses: { state: "ok" | "error"; message?: string }[];
+  /** Alle `identity`-Aufrufe in Reihenfolge (auch Wiederholungen) */
+  identities: string[];
   /** Inhalt des KV-Speichers des Addons */
   kvData: Map<string, unknown>;
   /** Geloggte Zeilen (logfmt) */
@@ -27,12 +29,14 @@ export function createTestDeviceContext(options: TestDeviceOptions = {}): TestDe
   const { clock, logger, kvData, lines } = addon;
   const published: TestDeviceContext["published"] = [];
   const statuses: TestDeviceContext["statuses"] = [];
+  const identities: string[] = [];
   return {
     ...{ id: options.id ?? "test-device", type: options.type ?? "test", logger, clock, addon },
     provides: [...(options.provides ?? [])],
-    ...{ published, statuses, kvData, lines },
+    ...{ published, statuses, identities, kvData, lines },
     publish: (capability, values) => void published.push({ capability, values }),
     status: (state, message) => void statuses.push({ state, message }),
+    identity: (value) => void identities.push(value),
     latest: (capability) =>
       published
         .filter((entry) => entry.capability === capability)

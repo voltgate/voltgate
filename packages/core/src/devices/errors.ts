@@ -12,7 +12,9 @@ export type DeviceErrorCode =
   | "device-disabled"
   | "addon-has-devices"
   | "provides-invalid"
-  | "capability-missing";
+  | "capability-missing"
+  | "charger-busy"
+  | "device-identity-mismatch";
 
 const STATUS: Record<DeviceErrorCode, number> = {
   "device-not-found": 404,
@@ -26,6 +28,8 @@ const STATUS: Record<DeviceErrorCode, number> = {
   "addon-has-devices": 409,
   "provides-invalid": 422,
   "capability-missing": 409,
+  "charger-busy": 409,
+  "device-identity-mismatch": 409,
 };
 
 export class DeviceError extends HttpError {

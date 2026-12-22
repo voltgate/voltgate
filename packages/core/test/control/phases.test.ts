@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { choosePhases, type PhaseInput, type PhaseTimers } from "../../src/control/phases.js";
+
+const AUTO: PhaseInput = {
+  setting: "auto",
+  delay: 300,
+  switchable: true,
+  phases: 3,
+  minCurrent: 6,
+};
+const FRESH: PhaseTimers = { phasePendingSince: null, lastPhaseSwitch: null };
+/** Überschuss für 1 Phase (6 A × 230 V = 1380 W), nicht für 3 (4140 W) */
+const ONE_PHASE = 2000;
+const THREE_PHASES = 5000;
+
+describe("choosePhases", () => {
+  it("fest eingestellte Phasen gelten sofort", () => {
+    const fixed = choosePhases({ ...AUTO, setting: "1" }, THREE_PHASES, 1000, FRESH);
+    expect(fixed).toEqual({
+      phases: 1,
+      timers: { phasePendingSince: null, lastPhaseSwitch: 1000 },
+    });
+    const same = choosePhases({ ...AUTO, setting: "3" }, ONE_PHASE, 1000, FRESH);
+    expect(same.phases).toBe(3);
+  });
+
+  it("`auto` wechselt erst nach der Verzögerung", () => {
+    const first = choosePhases(AUTO, ONE_PHASE, 0, FRESH);
+    expect(first).toEqual({ phases: 3, timers: { phasePendingSince: 0, lastPhaseSwitch: null } });
+    expect(choosePhases(AUTO, ONE_PHASE, 299_000, first.timers).phases).toBe(3);
+    const switched = choosePhases(AUTO, ONE_PHASE, 300_000, first.timers);
+    expect(switched).toEqual({
+      phases: 1,
+      timers: { phasePendingSince: null, lastPhaseSwitch: 300_000 },
+    });
+  });
+
+  it("ein Rückgang des Überschusses vor Ablauf setzt die Verzögerung zurück", () => {
+    const first = choosePhases(AUTO, ONE_PHASE, 0, FRESH);
+    const back = choosePhases(AUTO, THREE_PHASES, 100_000, first.timers);
+    expect(back.timers.phasePendingSince).toBeNull();
+  });
+
+  it("höchstens ein Wechsel je Verzögerung", () => {
+    const after = { phasePendingSince: 0, lastPhaseSwitch: 200_000 };
+    const one = { ...AUTO, phases: 1 };
+    expect(choosePhases(one, THREE_PHASES, 400_000, after).phases).toBe(1);
+    expect(choosePhases(one, THREE_PHASES, 500_000, after).phases).toBe(3);
+  });
+
+  it("eine Wallbox ohne Umschaltung behält ihre Phasen", () => {
+    const fixed = { ...AUTO, switchable: false };
+    expect(choosePhases(fixed, ONE_PHASE, 1_000_000, FRESH)).toEqual({ phases: 3, timers: FRESH });
+  });
+
+  it("reicht der Überschuss für keine Phase, bleibt es", () => {
+    expect(choosePhases(AUTO, 500, 1_000_000, FRESH).phases).toBe(3);
+    const one = { ...AUTO, phases: 1 };
+    expect(choosePhases(one, 500, 1_000_000, FRESH).phases).toBe(1);
+  });
+});

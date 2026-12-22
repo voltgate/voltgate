@@ -45,7 +45,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 
 /** Gebautes Test-Addon (globalSetup) */
 export const HELLO_DIST = resolve(here, "../../../addons/hello-worker/dist");
-/** Mitgelieferte Addons für Tests: Simulator (inaktiv), gebaut von globalSetup */
+/** Mitgelieferte Addons für Tests: Simulator und `strategy-battery` (inaktiv), gebaut von globalSetup */
 export const BUNDLED_DIR = resolve(here, "../../../node_modules/.cache/voltgate-test/bundled");
 /** Gebauter Sidecar (globalSetup) */
 export const SIDECAR_DIST = resolve(here, "fixtures/sidecar/dist");

@@ -16,6 +16,10 @@ export interface DeviceRecord {
   provides: string[] | null;
   /** Modell aus dem Test; `null` = unbekannt */
   model: string | null;
+  /** Feste Kennung des Geräts; `null` = noch keine */
+  identity: string | null;
+  /** Kennung aus einem Verbindungstest (sonst vorläufig aus der ersten Meldung) */
+  identityConfirmed: boolean;
 }
 
 interface Row {
@@ -28,6 +32,8 @@ interface Row {
   created: number;
   provides: string | null;
   model: string | null;
+  identity: string | null;
+  identity_confirmed: number;
 }
 
 export class DeviceStore {
@@ -56,21 +62,37 @@ export class DeviceStore {
   insert(device: DeviceRecord): void {
     this.db
       .prepare(
-        `INSERT INTO devices (id, addon, type, name, config, enabled, created, provides, model)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO devices
+           (id, addon, type, name, config, enabled, created, provides, model, identity,
+            identity_confirmed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(...[device.id, device.addon, device.type, device.name], ...rowValues(device));
+      .run(
+        ...[device.id, device.addon, device.type, device.name],
+        ...rowValues(device),
+        ...identityValues(device),
+      );
   }
 
   update(device: DeviceRecord): void {
     this.db
       .prepare(
-        "UPDATE devices SET name = ?, config = ?, enabled = ?, provides = ?, model = ? WHERE id = ?",
+        `UPDATE devices SET name = ?, config = ?, enabled = ?, provides = ?, model = ?,
+           identity = ?, identity_confirmed = ? WHERE id = ?`,
       )
       .run(
         ...[device.name, JSON.stringify(device.config), device.enabled ? 1 : 0],
-        ...[providesText(device.provides), device.model, device.id],
+        ...[providesText(device.provides), device.model],
+        ...identityValues(device),
+        device.id,
       );
+  }
+
+  /** Kennung allein setzen (Meldung des Geräts) */
+  setIdentity(id: string, identity: string | null, confirmed: boolean): void {
+    this.db
+      .prepare("UPDATE devices SET identity = ?, identity_confirmed = ? WHERE id = ?")
+      .run(identity, confirmed ? 1 : 0, id);
   }
 
   /** Typ, Config und erkannte Capabilities mehrerer Verbindungen in einer Transaktion ändern */
@@ -116,6 +138,10 @@ function rowValues(device: DeviceRecord): [string, number, number, string | null
   return [config, ...fields, providesText(device.provides), device.model];
 }
 
+function identityValues(device: DeviceRecord): [string | null, number] {
+  return [device.identity, device.identity !== null && device.identityConfirmed ? 1 : 0];
+}
+
 export function providesText(provides: readonly string[] | null): string | null {
   return provides === null ? null : JSON.stringify(provides);
 }
@@ -142,6 +168,8 @@ function fromRow(row: Row): DeviceRecord {
     created: row.created,
     provides: parseProvides(row.provides),
     model: row.model,
+    identity: row.identity,
+    identityConfirmed: row.identity !== null && row.identity_confirmed === 1,
   };
 }
 

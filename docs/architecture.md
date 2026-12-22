@@ -73,10 +73,38 @@ Geräte und Dienste der Addons, z. B. LG ESS (HTTPS), Tibber (GraphQL, Pulse Bri
 2. `buildImage` baut das Prozessabbild aus dem abgeleiteten Anlagenbaum (siehe „Anlagenmodell“), Netz, PV, Batterie und Verbrauchern.
 3. `collectDirectives` (`control/strategies.ts`) ruft `strategy.evaluate` aller aktiven Strategien parallel mit einem schreibgeschützten Abbild auf (Timeout 2 s). Gültige Vorgaben werden pro Ziel und Gruppe (Verbraucher bzw. Speicher) nach der Reihenfolge `control.strategyOrder` arbitriert. Fällt eine Strategie aus, fehlen nur ihre Vorgaben.
 4. `allocate` verteilt den Überschuss nach Priorität, unter den Grenzen der Stromkreise und Phasen. Vorgaben (`force-on`, `force-off`, `min-power`) gelten nur im Modus Smart. Die Modi An und Aus gehen immer vor.
-5. `applySafety` prüft Netzausfall, Startphase und nicht erreichbare Geräte. Danach entscheidet `battery.ts` den Modus der Speicher, die Ziel einer Strategie sind (Vorgabe oder `normal`).
-6. `write` schaltet, außer bei dry-run und Handschaltung, und Verbraucher nur mit „Schalten erlauben“ (Speicher immer). Befehle gelten erst als ausgeführt, wenn das Gerät den neuen Zustand meldet.
+5. `applySafety` prüft Netzausfall, Startphase und nicht erreichbare Geräte. Danach entscheidet `battery.ts` den Modus der Speicher, die Ziel einer Strategie sind (Vorgabe; ohne Vorgabe bleibt der Modus 60 s, danach `normal`).
+6. `write` schaltet, außer bei dry-run und Handschaltung, und Verbraucher nur mit „Schalten erlauben“ (Speicher immer). Befehle gelten erst als ausgeführt, wenn das Gerät den neuen Zustand meldet. `dryRun` wird dafür neu gelesen: Wer den Schattenbetrieb während eines Zyklus einschaltet, bekommt aus diesem Zyklus keine Befehle mehr.
 
 Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
+
+**Schutzzeiten und Handschaltung:** Vorgaben der Strategien beachten `minRuntime` und `minOffTime` wie der Smart-Pfad (`runtimeHold`/`offTimeHold` in `allocator.ts`); nur die Modi An/Aus und der sichere Zustand gehen darüber hinweg. Bei der Handschaltung „ignorieren“ schaltet die Regelung höchstens einmal in 10 min zurück (`REVERT_INTERVAL_MS`, persistiert), danach gilt „Modus mit Ablauf“ (`core.reason.manualRevertLimit`, Warnung `manual revert limit`). Nicht erreichbare Verbraucher (Zustand ohne Qualität `good`, etwa ein Gerät im Schutzzustand mit Status `error`) schaltet sie nie zurück.
+
+**Aktualität der Eingänge (→ ADR-015):** Der Netzwert gilt nur mit Qualität `good` und höchstens 30 s alt (`GRID_MAX_AGE_MS` in `safety.ts`), auch wenn ein Gerätetyp ein größeres `staleAfter` hat; danach Banner `gridStale` und nach `holdAfterStale` der sichere Zustand. Der Speicher zählt in der Verteilung nur mit Werten `good`; ohne sie gilt bis 60 s (`LAST_POWER_MS`) der letzte Wert, wobei nur Entladung zählt (`max(power, 0)`). Danach ist der Speicher „ohne Messung“ (`batteryOf` in `cycle.ts`, `AllocInput.batteryUnmeasured`). Ein Stromkreis ist „ohne Messung“, wenn ein Zähler, aus dem seine Last entsteht, keinen Wert mit `good` hat, auch wenn noch keiner da ist (`Load`/`Headroom.unmeasured`, `Cap.unmeasured` für jeden Knoten auf dem Pfad in `circuits.ts`). Gilt einer der beiden Fälle, wird nach `unreachable` und vor Modus und Vorgabe nichts eingeschaltet (`core.reason.circuitUnmeasured` bzw. `batteryUnmeasured`): Aus bleibt aus, An bleibt an, eine Wallbox senkt ihren Strom höchstens. Auch der sichere Zustand `on` schaltet hinter einem solchen Kreis nichts ein (`unmeasuredConsumers`). Die Anzeige der Eingänge (`cycleInputs`) zeigt die Werte unabhängig von der Qualität.
+
+**Wallbox (→ ADR-015):** Ein Phasenwechsel läuft im Hintergrund als Folge von Schritten (`stepsFor` in `write.ts`): `enable false` (nur wenn freigegeben), Warten auf stromlos (jede Sekunde: Status ≠ `charging` und `meter.power@1` unter 100 W, ohne Messung nur der Status; höchstens `PHASE_IDLE_TIMEOUT_MS`, im Zeitraffer über `realFloor`), `setPhases`, dann `PHASE_SETTLE_MS` Pause. Strom und Freigabe gehören nicht dazu, sie setzt ein folgender Zyklus über die normale Verteilung. Wird die Wallbox nicht stromlos, entfallen die übrigen Schritte (Warnung `phase switch aborted`), und `ConsumerState.phaseBlockedUntil` sperrt weitere Wechsel für `PHASE_BLOCK_MS`. `DeviceManager.command` lehnt `setPhases` unter Last mit 409 `charger-busy` ab, für API und Regelung gleich. Der Ladestrom einer laufenden Wallbox steigt im Smart-Pfad und im Überschussanteil von `min-power` höchstens alle `CURRENT_RAISE_MS` (`currentRaisedAt`); senken wirkt sofort. Ausgenommen sind das Einschalten, `force-on` und der Modus An.
+
+**Rückkehr der Speicher (→ ADR-015):** Außerhalb des Schattenbetriebs setzt `write` in jedem Zyklus, auch in der Startphase, jeden Speicher mit `battery.control@1` auf `normal`, den keine aktive Strategie führt und der einen Modus ≠ `normal` mit Qualität `good` meldet (`normalizeCandidates` in `battery.ts`). Im sicheren Zustand und ohne Netzanschluss im Baum gilt das für alle Speicher (`SafetyResult.normalizeAll`). Nach einem fehlgeschlagenen oder unbestätigten Befehl folgt der nächste Versuch frühestens nach 60 s; geloggt wird nur beim Senden (`battery set to normal` mit `cause`). Beim Wechsel `dryRun` false → true geht jeder Speicher einmal auf `normal`, mit frischem Abbild; läuft für ihn noch ein Befehl, folgt das im nächsten Zyklus.
+
+**Beenden:** `stopCore` ruft nach dem HTTP-Server (`forceCloseConnections: true`, damit ein offener Browser das Schließen nicht aufhält), den Ereignisquellen, Marketplace und Discovery `ControlService.shutdown()` auf, vor Historie, Anlage und Addons. `shutdown()` hält den Takt an, wartet bis 15 s auf laufende Befehle und setzt danach außerhalb des Schattenbetriebs alle Speicher mit Modus ≠ `normal` auf `normal` (Bestätigung bis 15 s). Wallboxen und Schalter bekommen keinen Befehl. Fehler werden geloggt (`control shutdown unconfirmed`). `main.ts` beendet den Prozess spätestens nach 40 s (`SHUTDOWN_TIMEOUT_MS`), unter `TimeoutStopSec` von systemd.
+
+**Feste Schutzgrenzen** (keine Einstellungen, → ADR-015):
+
+| Konstante | Modul | Wert | Bedeutung |
+|---|---|---|---|
+| `GRID_MAX_AGE_MS` | `control/safety.ts` | 30 s | Höchstalter des Netzwerts, auch mit Qualität `good` |
+| `LAST_POWER_MS` | `control/cycle.ts` | 60 s | Ersatzwert für Leistung und Speicher ohne Wert mit `good` |
+| `BATTERY_GRACE_MS` | `control/battery.ts` | 60 s | Ein geführter Speicher ohne Vorgabe bleibt so lange im Modus |
+| `NORMALIZE_RETRY_MS` | `control/write.ts` | 60 s | Abstand zwischen zwei Versuchen, einen Speicher auf `normal` zu setzen, nach einem Fehler |
+| `HOLD_AFTER_MODE_MS` | `control/write.ts` | 2 s | Gegenläufige Entscheidungen nach Modus oder Handschaltung verworfen |
+| `REVERT_INTERVAL_MS` | `control/manual-override.ts` | 10 min | Höchstens eine Rückschaltung („ignorieren“) je Verbraucher, danach „Modus mit Ablauf“; die Zeit steht in `settings` (`control.manualReverts`) |
+| `PHASE_IDLE_TIMEOUT_MS` | `control/write.ts` | 30 s | Höchstens so lange wartet ein Phasenwechsel auf eine stromlose Wallbox |
+| `PHASE_SETTLE_MS` | `control/write.ts` | 10 s | Pause nach `setPhases`, bevor ein Zyklus die Wallbox wieder freigibt |
+| `PHASE_BLOCK_MS` | `control/write.ts` | 5 min | Sperre der Phasen nach einem abgebrochenen Wechsel |
+| `IDLE_POWER_W` | `devices/commands.ts` | 100 W | Darunter gilt eine Wallbox als stromlos |
+| `CURRENT_RAISE_MS` | `control/allocator.ts` | 30 s | Mindestabstand zwischen zwei Erhöhungen des Ladestroms |
+| `COMMAND_TIMEOUT_MS` | `devices/commands.ts` | 15 s | Bestätigung eines Befehls, auch beim Beenden |
+| `SHUTDOWN_TIMEOUT_MS` | `main.ts` | 40 s | Harte Grenze für das Herunterfahren |
 
 ## Speicher
 

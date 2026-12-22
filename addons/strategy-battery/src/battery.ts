@@ -1,5 +1,6 @@
 // Strategie `battery`: Speicher halten bzw. aus dem Netz laden; Verbraucher nach Ladestand freigeben.
-// Ohne Vorgabe setzt der Core den Speicher auf `normal`.
+// Ohne Vorgabe setzt der Core den Speicher nach 60 s auf `normal`. Netzladen mit Hysterese: Start
+// erst `REARM_SOC` unter dem Ziel, damit der Speicher nicht ständig umschaltet.
 import {
   consumerOf,
   nodeOf,
@@ -18,20 +19,65 @@ import {
 export const DIRECTIVE_TTL_MS = 60_000;
 /** Darüber zählt ein Verbraucher ohne Ladestatus als laufend */
 export const RUNNING_POWER_W = 100;
+/** Netzladen beginnt erst so viele Prozentpunkte unter dem Ziel (Hysterese) */
+export const REARM_SOC = 3;
 
 export class BatteryStrategy implements Strategy {
   /** Verbraucher mit Freigabe (Hysterese zwischen `offBelowSoc` und `onAboveSoc`) */
   private readonly released = new Set<string>();
+  /** Speicher, die gerade aus dem Netz laden (bis `targetSoc`) */
+  private readonly charging = new Set<string>();
 
   evaluate(image: StrategyImage, targets: StrategyTargetInput[], now: number): Directive[] {
     const until = now + DIRECTIVE_TTL_MS;
     return targets
       .map((target) =>
         target.type === "storage"
-          ? storageDirective(image, target, until)
+          ? this.storageDirective(image, target, until)
           : this.consumerDirective(image, target, until),
       )
       .filter((directive): directive is Directive => directive !== null);
+  }
+
+  /** `hold`, solange ein Verbraucher aus `holdWhile` läuft; sonst `charge` unter der Preisgrenze */
+  private storageDirective(
+    image: StrategyImage,
+    target: StrategyTargetInput,
+    until: number,
+  ): Directive | null {
+    const holdWhile = Array.isArray(target.config.holdWhile) ? target.config.holdWhile : [];
+    const running = holdWhile
+      .map((id) => consumerOf(image, String(id)))
+      .find((consumer) => consumer !== undefined && isRunning(image, consumer));
+    if (running) {
+      this.charging.delete(target.node);
+      const name = nodeOf(image, running.id)?.name ?? running.id;
+      const reason = { key: "strategy-battery.reason.hold", params: { consumer: name } };
+      return { target: target.node, kind: "battery-mode", value: "hold", until, reason };
+    }
+    return this.gridCharge(image, target, until);
+  }
+
+  /** Netzladen: Start unter `targetSoc − REARM_SOC`, Ende bei `targetSoc` oder ohne günstigen Preis */
+  private gridCharge(
+    image: StrategyImage,
+    target: StrategyTargetInput,
+    until: number,
+  ): Directive | null {
+    const limit = numberOf(target.config.priceLimit);
+    const goal = numberOf(target.config.targetSoc) ?? 80;
+    const price = image.tariff ? slotAt(image.tariff.slots, image.ts)?.value : undefined;
+    const soc = valueOf(image, target.node, "battery@1", "soc");
+    const cheap = limit !== null && price !== undefined && price < limit;
+    const start = this.charging.has(target.node) ? goal : goal - REARM_SOC;
+    if (!cheap || soc === null || soc >= start) {
+      this.charging.delete(target.node);
+      return null;
+    }
+    this.charging.add(target.node);
+    const params = { price: Math.round(price * 10) / 10, soc: Math.round(soc), target: goal };
+    const reason = { key: "strategy-battery.reason.gridCharge", params };
+    return { target: target.node, kind: "battery-mode", value: "charge", until, reason };
   }
 
   private consumerDirective(
@@ -62,41 +108,6 @@ export class BatteryStrategy implements Strategy {
     if (soc < off) this.released.delete(target.node);
     return this.released.has(target.node) ? off : null;
   }
-}
-
-/** `hold`, solange ein Verbraucher aus `holdWhile` läuft; sonst `charge` unter der Preisgrenze */
-function storageDirective(
-  image: StrategyImage,
-  target: StrategyTargetInput,
-  until: number,
-): Directive | null {
-  const holdWhile = Array.isArray(target.config.holdWhile) ? target.config.holdWhile : [];
-  const running = holdWhile
-    .map((id) => consumerOf(image, String(id)))
-    .find((consumer) => consumer !== undefined && isRunning(image, consumer));
-  if (running) {
-    const name = nodeOf(image, running.id)?.name ?? running.id;
-    const reason = { key: "strategy-battery.reason.hold", params: { consumer: name } };
-    return { target: target.node, kind: "battery-mode", value: "hold", until, reason };
-  }
-  return gridCharge(image, target, until);
-}
-
-function gridCharge(
-  image: StrategyImage,
-  target: StrategyTargetInput,
-  until: number,
-): Directive | null {
-  const limit = numberOf(target.config.priceLimit);
-  const goal = numberOf(target.config.targetSoc) ?? 80;
-  const price = image.tariff ? slotAt(image.tariff.slots, image.ts)?.value : undefined;
-  const soc = valueOf(image, target.node, "battery@1", "soc");
-  if (limit === null || price === undefined || price >= limit || soc === null || soc >= goal) {
-    return null;
-  }
-  const params = { price: Math.round(price * 10) / 10, soc: Math.round(soc), target: goal };
-  const reason = { key: "strategy-battery.reason.gridCharge", params };
-  return { target: target.node, kind: "battery-mode", value: "charge", until, reason };
 }
 
 /** Wallbox: Status `charging`; sonst Leistung über 100 W bzw. eingeschaltet ohne Messwert */

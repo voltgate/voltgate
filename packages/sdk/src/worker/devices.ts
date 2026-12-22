@@ -68,7 +68,10 @@ export class DeviceHost {
     config: SettingValues,
     provides: readonly string[],
   ): Promise<TestResult> {
-    const ctx = { ...this.contextOf("test", type, provides), publish: () => {}, status: () => {} };
+    const ctx = {
+      ...this.contextOf("test", type, provides),
+      ...{ publish: () => {}, status: () => {}, identity: () => {} },
+    };
     const handle = await this.typeOf(type).create(ctx, config as never);
     try {
       return handle.test ? await handle.test() : { ok: true, message: { key: "core.test.ok" } };
@@ -93,7 +96,7 @@ export class DeviceHost {
   }
 
   private contextOf(id: string, type: string, provides: readonly string[]): DeviceContext {
-    const { channel, addon } = this;
+    const { addon } = this;
     return {
       id,
       type,
@@ -102,6 +105,15 @@ export class DeviceHost {
       logger: addon.logger.child({ device: id }),
       clock: addon.clock,
       addon,
+      ...this.emitters(id),
+    };
+  }
+
+  /** Meldungen an den Core; die Kennung nur bei einer Änderung */
+  private emitters(id: string): Pick<DeviceContext, "publish" | "status" | "identity"> {
+    const { channel, addon } = this;
+    let reported: string | null = null;
+    return {
       publish: (capability, values) =>
         channel.emit("datapoints.publish", {
           device: id,
@@ -111,6 +123,11 @@ export class DeviceHost {
         }),
       status: (state, message) =>
         channel.emit("device.status", { device: id, state, message: message ?? null }),
+      identity: (value) => {
+        if (value === reported) return;
+        reported = value;
+        channel.emit("device.identity", { device: id, identity: value });
+      },
     };
   }
 }

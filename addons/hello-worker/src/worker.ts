@@ -6,6 +6,7 @@ import {
   reply,
   type AddonContext,
   type BatteryMode,
+  type DeviceContext,
   type DeviceType,
   type Directive,
   type DiscoveredDevice,
@@ -58,6 +59,9 @@ const helloSwitch: DeviceType = {
 /** Wirksame Capabilities je Gerät aus `device.configure` (Route `GET /plug/:id`) */
 const configured = new Map<string, readonly string[]>();
 
+/** Feste Kennung von `hello-plug` (Seriennummer) */
+const PLUG_IDENTITY = "HELLO-PLUG-0001";
+
 /** Was `hello-plug` im Test meldet: nach den Feldern `switch` und `meter`, Modell „Hello Plug“ */
 function plugTest(config: SettingValues): TestResult {
   const answer = config.answer;
@@ -67,18 +71,26 @@ function plugTest(config: SettingValues): TestResult {
     ...(answer === "foreign" ? ["battery@1"] : []),
   ];
   const model = answer === "long-model" ? "Hello Plug ".padEnd(81, "x") : "Hello Plug";
-  return { ok: true, message: { key: "hello-worker.test.ok" }, provides, model };
+  const message = { key: "hello-worker.test.ok" };
+  return { ok: true, message, provides, model, identity: PLUG_IDENTITY };
 }
 
-/** Gerät `hello-plug`: meldet nur, was `ctx.provides` erlaubt; Schalter und 100 W bei „an“ */
+/**
+ * Meldung von `hello-plug`: nur, was `ctx.provides` erlaubt; Schalter und 100 W bei „an“. Die
+ * Kennung geht mit jeder Meldung mit (das SDK sendet sie nur einmal)
+ */
+function reportPlug(ctx: DeviceContext, on: boolean): void {
+  ctx.identity(PLUG_IDENTITY);
+  if (ctx.provides.includes("switch@1")) ctx.publish("switch@1", { on });
+  if (ctx.provides.includes("meter.power@1"))
+    ctx.publish("meter.power@1", { power: on ? 100 : 0, energyImport: 0 });
+}
+
+/** Gerät `hello-plug` (Meldungen über `reportPlug`) */
 const helloPlug: DeviceType = {
   create(ctx, config) {
     let on = false;
-    const report = () => {
-      if (ctx.provides.includes("switch@1")) ctx.publish("switch@1", { on });
-      if (ctx.provides.includes("meter.power@1"))
-        ctx.publish("meter.power@1", { power: on ? 100 : 0, energyImport: 0 });
-    };
+    const report = () => reportPlug(ctx, on);
     return {
       start: () => {
         configured.set(ctx.id, ctx.provides);
@@ -89,7 +101,11 @@ const helloPlug: DeviceType = {
         on = args.on === true;
         report();
       },
-      test: () => plugTest(config),
+      // Im Test ist `ctx.identity` ein No-op (Prüfung im Worker-Harness)
+      test: () => {
+        report();
+        return plugTest(config);
+      },
     };
   },
 };

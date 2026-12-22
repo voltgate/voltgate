@@ -2,7 +2,8 @@
 // Gerätetyps (`voltgate-form`) und „Verbindung testen“. Beim Anlegen testet „Weiter“ die Werte und
 // meldet erst nach einem erfolgreichen Test `voltgate-connected` mit dem Entwurf (`Draft`); beim
 // Bearbeiten speichert „Speichern“ über `PUT /api/v1/devices/:id` und meldet `voltgate-saved`; nach
-// einem erfolgreichen neuen Test mit den erkannten Capabilities. Fällt dabei das Schalten weg, fragt
+// einem erfolgreichen neuen Test mit den erkannten Capabilities und der Kennung (→ ADR-009; weicht
+// sie von der gespeicherten ab, sagt es das vor dem Speichern). Fällt dabei das Schalten weg, fragt
 // es vorher nach („Schalten fällt weg“); passt eine Funktion nicht mehr, speichert es nicht.
 import { capabilityLoss, type CapabilityLoss } from "@voltgate/sdk/internal";
 import type {
@@ -143,7 +144,18 @@ export class ConnectionForm extends LitElement {
     if (!result) return nothing;
     const text = t(result.message.key, result.message.params);
     return html`<p class=${result.ok ? "success" : "error"} role="status" data-testid="test-result">
-      ${text}
+        ${text}
+      </p>
+      ${result.ok && result.identity ? this.renderIdentity(result.identity) : nothing}`;
+  }
+
+  /** Gemeldete Kennung; beim Bearbeiten mit Hinweis, wenn sie die gespeicherte ersetzt */
+  private renderIdentity(identity: string) {
+    const stored = this.device?.identity?.value;
+    const changed = stored !== undefined && stored !== identity;
+    return html`<p class="hint" data-testid="test-identity">
+      ${t("shell.devices.testResult.identity", { identity })}
+      ${changed ? html`<br />${t("shell.devices.testResult.identityChanged", { stored })}` : nothing}
     </p>`;
   }
 

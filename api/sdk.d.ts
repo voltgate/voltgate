@@ -1014,6 +1014,19 @@ export type DeviceStatus = Static<typeof DeviceStatus>;
 export declare const DetectedProvides: Type.TArray<Type.TString>;
 /** Modell im Klartext, wie es das Gerät meldet (z. B. „Shelly Plus Plug S“) */
 export declare const DeviceModel: Type.TString;
+/**
+ * Feste Kennung des Geräts (normalisierte MAC oder Seriennummer, nie Name oder IP). Der Core
+ * vergleicht sie mit der gespeicherten und schaltet bei einer Abweichung nicht (→ ADR-009)
+ */
+export declare const DeviceIdentityValue: Type.TString;
+export declare const DeviceIdentity: Type.TObject<{
+    value: Type.TString;
+    /** Aus einem Verbindungstest übernommen (sonst vorläufig, erste Meldung des Geräts) */
+    confirmed: Type.TBoolean;
+    /** Abweichende Kennung, die das Gerät gerade meldet; `null` ohne Abweichung */
+    mismatch: Type.TUnion<[Type.TString, Type.TNull]>;
+}>;
+export type DeviceIdentity = Static<typeof DeviceIdentity>;
 export declare const DeviceInfo: Type.TObject<{
     id: Type.TString;
     addon: Type.TString;
@@ -1025,6 +1038,14 @@ export declare const DeviceInfo: Type.TObject<{
     provides: Type.TArray<Type.TString>;
     /** Modell aus dem letzten Test, `null` = unbekannt */
     model: Type.TUnion<[Type.TString, Type.TNull]>;
+    /** Gespeicherte Kennung, `null` = noch keine */
+    identity: Type.TUnion<[Type.TObject<{
+        value: Type.TString;
+        /** Aus einem Verbindungstest übernommen (sonst vorläufig, erste Meldung des Geräts) */
+        confirmed: Type.TBoolean;
+        /** Abweichende Kennung, die das Gerät gerade meldet; `null` ohne Abweichung */
+        mismatch: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>, Type.TNull]>;
     status: Type.TObject<{
         state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"error">, Type.TLiteral<"disabled">, Type.TLiteral<"offline">]>;
         message: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -1043,6 +1064,14 @@ export declare const DeviceList: Type.TObject<{
         provides: Type.TArray<Type.TString>;
         /** Modell aus dem letzten Test, `null` = unbekannt */
         model: Type.TUnion<[Type.TString, Type.TNull]>;
+        /** Gespeicherte Kennung, `null` = noch keine */
+        identity: Type.TUnion<[Type.TObject<{
+            value: Type.TString;
+            /** Aus einem Verbindungstest übernommen (sonst vorläufig, erste Meldung des Geräts) */
+            confirmed: Type.TBoolean;
+            /** Abweichende Kennung, die das Gerät gerade meldet; `null` ohne Abweichung */
+            mismatch: Type.TUnion<[Type.TString, Type.TNull]>;
+        }>, Type.TNull]>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"error">, Type.TLiteral<"disabled">, Type.TLiteral<"offline">]>;
             message: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -1062,6 +1091,14 @@ export declare const DeviceDetail: Type.TObject<{
         provides: Type.TArray<Type.TString>;
         /** Modell aus dem letzten Test, `null` = unbekannt */
         model: Type.TUnion<[Type.TString, Type.TNull]>;
+        /** Gespeicherte Kennung, `null` = noch keine */
+        identity: Type.TUnion<[Type.TObject<{
+            value: Type.TString;
+            /** Aus einem Verbindungstest übernommen (sonst vorläufig, erste Meldung des Geräts) */
+            confirmed: Type.TBoolean;
+            /** Abweichende Kennung, die das Gerät gerade meldet; `null` ohne Abweichung */
+            mismatch: Type.TUnion<[Type.TString, Type.TNull]>;
+        }>, Type.TNull]>;
         status: Type.TObject<{
             state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"error">, Type.TLiteral<"disabled">, Type.TLiteral<"offline">]>;
             message: Type.TUnion<[Type.TString, Type.TNull]>;
@@ -1087,12 +1124,15 @@ export declare const DeviceCreateBody: Type.TObject<{
     /** Aus dem erfolgreichen Test; ohne gelten die `provides` des Typs */
     provides: Type.TOptional<Type.TArray<Type.TString>>;
     model: Type.TOptional<Type.TString>;
+    /** Aus dem erfolgreichen Test; gilt als bestätigt */
+    identity: Type.TOptional<Type.TString>;
 }>;
 export type DeviceCreateBody = Static<typeof DeviceCreateBody>;
 /**
- * Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“. `provides` und `model`
- * nur nach einem erfolgreichen neuen Test; fällt dabei das Schalten weg, entzieht der Core die
- * Erlaubnis, passt eine Funktion nicht mehr, kommt 409 `capability-missing`
+ * Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“. `provides`, `model` und
+ * `identity` nur nach einem erfolgreichen neuen Test; fällt dabei das Schalten weg, entzieht der Core
+ * die Erlaubnis, passt eine Funktion nicht mehr, kommt 409 `capability-missing`. Ändert sich `config`
+ * ohne `identity`, löscht der Core die gespeicherte Kennung
  */
 export declare const DeviceUpdateBody: Type.TObject<{
     name: Type.TOptional<Type.TString>;
@@ -1100,6 +1140,7 @@ export declare const DeviceUpdateBody: Type.TObject<{
     config: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
     provides: Type.TOptional<Type.TArray<Type.TString>>;
     model: Type.TOptional<Type.TString>;
+    identity: Type.TOptional<Type.TString>;
 }>;
 export type DeviceUpdateBody = Static<typeof DeviceUpdateBody>;
 export declare const DeviceConfig: Type.TObject<{
@@ -1296,6 +1337,7 @@ export declare const DeviceTestResult: Type.TObject<{
     /** Was das Gerät kann (⊆ `provides` des Typs); ohne gelten die des Typs */
     provides: Type.TOptional<Type.TArray<Type.TString>>;
     model: Type.TOptional<Type.TString>;
+    identity: Type.TOptional<Type.TString>;
 }>;
 export type DeviceTestResult = Static<typeof DeviceTestResult>;
 export declare const DeviceParams: Type.TObject<{
@@ -2767,6 +2809,7 @@ export declare const AssetsCreateBody: Type.TObject<{
         enabled: Type.TOptional<Type.TBoolean>;
         provides: Type.TOptional<Type.TArray<Type.TString>>;
         model: Type.TOptional<Type.TString>;
+        identity: Type.TOptional<Type.TString>;
     }>, Type.TObject<{
         id: Type.TString;
     }>]>;
@@ -2809,6 +2852,10 @@ export declare const BackupDevice: Type.TObject<{
     /** Beim Test erkannte Capabilities; fehlt = unbekannt */
     provides: Type.TOptional<Type.TArray<Type.TString>>;
     model: Type.TOptional<Type.TString>;
+    /** Gespeicherte Kennung des Geräts; fehlt = noch keine */
+    identity: Type.TOptional<Type.TString>;
+    /** Kennung aus einem Verbindungstest bestätigt; fehlt = vorläufig */
+    identityConfirmed: Type.TOptional<Type.TBoolean>;
 }>;
 export type BackupDevice = Static<typeof BackupDevice>;
 /** Config einer Strategie für einen Knoten (Tabelle `strategy_targets`) */
@@ -2979,6 +3026,10 @@ export declare const ConfigBackup: Type.TObject<{
         /** Beim Test erkannte Capabilities; fehlt = unbekannt */
         provides: Type.TOptional<Type.TArray<Type.TString>>;
         model: Type.TOptional<Type.TString>;
+        /** Gespeicherte Kennung des Geräts; fehlt = noch keine */
+        identity: Type.TOptional<Type.TString>;
+        /** Kennung aus einem Verbindungstest bestätigt; fehlt = vorläufig */
+        identityConfirmed: Type.TOptional<Type.TBoolean>;
     }>>;
     strategyTargets: Type.TOptional<Type.TArray<Type.TObject<{
         addon: Type.TString;
@@ -6353,6 +6404,7 @@ export declare const RPC_METHODS: {
                 details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
                 provides: Type.TOptional<Type.TArray<Type.TString>>;
                 model: Type.TOptional<Type.TString>;
+                identity: Type.TOptional<Type.TString>;
             }>;
             readonly description: "Test a config without saving it; provides = those of the type, the result names what the device can do";
         };
@@ -6491,6 +6543,13 @@ export declare const RPC_METHODS: {
                 message: Type.TUnion<[Type.TString, Type.TNull]>;
             }>;
             readonly description: "Device reachable (ok) or not (error, datapoints get quality error)";
+        };
+        readonly "device.identity": {
+            readonly params: Type.TObject<{
+                device: Type.TString;
+                identity: Type.TString;
+            }>;
+            readonly description: "Fixed identity the device reports (MAC, serial); the core compares it with the stored one";
         };
     };
     /** Ereignisse vom Core an das Addon */
@@ -8368,6 +8427,8 @@ export interface TestDeviceContext extends DeviceContext {
         state: "ok" | "error";
         message?: string;
     }[];
+    /** Alle `identity`-Aufrufe in Reihenfolge (auch Wiederholungen) */
+    identities: string[];
     /** Inhalt des KV-Speichers des Addons */
     kvData: Map<string, unknown>;
     /** Geloggte Zeilen (logfmt) */
@@ -8425,6 +8486,8 @@ export declare class HarnessDevice {
     get published(): readonly Publication[];
     /** Alle Zustände (`status`) in Reihenfolge */
     get states(): readonly DeviceState[];
+    /** Gemeldete Kennungen (`ctx.identity`) in Reihenfolge; das SDK sendet nur Änderungen */
+    get identities(): readonly string[];
     /** Letzter Zustand oder null, wenn das Gerät noch keinen gemeldet hat */
     get status(): DeviceState | null;
     /** Zusammengeführte Werte einer Capability über alle Meldungen */
@@ -8481,6 +8544,8 @@ export declare class FakeCore {
     readonly imported: ImportedHistory;
     readonly publications: Map<string, Publication[]>;
     readonly states: Map<string, DeviceState[]>;
+    /** Gemeldete Kennungen (`ctx.identity`) je Gerät */
+    readonly identities: Map<string, string[]>;
     /** Gerätetypen der konfigurierten Geräte (für `provides`) */
     readonly devices: Map<string, {
         description?: string | undefined;
@@ -9317,6 +9382,8 @@ export declare class DeviceHost {
     stopAll(): Promise<void>;
     private typeOf;
     private contextOf;
+    /** Meldungen an den Core; die Kennung nur bei einer Änderung */
+    private emitters;
 }
 
 // ── worker/events.d.ts ──
@@ -9535,6 +9602,14 @@ export interface DeviceContext {
     publish(capability: string, values: Record<string, unknown>): void;
     /** Erreichbarkeit; bei `error` gelten alle Datenpunkte des Geräts als `error` */
     status(state: "ok" | "error", message?: string): void;
+    /**
+     * Feste Kennung des Geräts, die bei jeder Verbindung gleich bleibt: normalisierte MAC oder
+     * Seriennummer, nie Name, Hostname oder IP (höchstens 80 Zeichen). Der Core vergleicht sie mit
+     * der gespeicherten; antwortet unter der Adresse ein anderes Gerät, schaltet er es nicht. Sendet
+     * nur bei einer Änderung, darf also bei jeder Abfrage aufgerufen werden. Braucht einen Core ab
+     * Plattform-API `1.0.0-beta.50`.
+     */
+    identity(value: string): void;
 }
 /** Ergebnis von „Verbindung testen“; `message` ist ein i18n-Schlüssel mit Parametern */
 export interface TestResult {
@@ -9548,6 +9623,8 @@ export interface TestResult {
     provides?: string[];
     /** Modell im Klartext, höchstens 80 Zeichen (z. B. „Shelly Plus Plug S“) */
     model?: string;
+    /** Feste Kennung wie bei `ctx.identity` (MAC oder Seriennummer); wird beim Speichern bestätigt */
+    identity?: string;
 }
 export interface DeviceHandle {
     start?(): void | Promise<void>;

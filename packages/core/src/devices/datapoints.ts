@@ -60,6 +60,8 @@ export interface DatapointOptions {
 export class DatapointStore {
   private readonly devices = new Map<string, Tracked>();
   private readonly listeners = new Set<ValuesListener>();
+  /** Gesperrte Geräte (andere Kennung): alle Werte gelten als `error`, auch nach `track` */
+  private readonly blocked = new Set<string>();
   private timer: TimerHandle | null = null;
 
   constructor(private readonly opts: DatapointOptions) {}
@@ -86,6 +88,14 @@ export class DatapointStore {
 
   untrack(id: string): void {
     this.devices.delete(id);
+  }
+
+  /** Sperre wegen einer abweichenden Kennung setzen bzw. aufheben; Qualitäten neu bewerten */
+  setBlocked(id: string, blocked: boolean): void {
+    if (blocked === this.blocked.has(id)) return;
+    if (blocked) this.blocked.add(id);
+    else this.blocked.delete(id);
+    this.refresh([id]);
   }
 
   onValues(listener: ValuesListener): () => void {
@@ -230,7 +240,8 @@ export class DatapointStore {
   }
 
   private qualityOf(tracked: Tracked, ts: number): Quality {
-    if (tracked.offline || tracked.status.state === "error") return "error";
+    if (tracked.offline || tracked.status.state === "error" || this.blocked.has(tracked.id))
+      return "error";
     return this.opts.clock.now() - ts > tracked.staleAfterMs ? "stale" : "good";
   }
 }

@@ -185,7 +185,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-009: Geräteabstraktion über versionierte Capabilities
 
-**Status:** Akzeptiert (Plan E5, ergänzt am 2026-12-18)
+**Status:** Akzeptiert (Plan E5, ergänzt am 2026-12-18 und 2026-12-22)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -195,6 +195,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Addons dürfen eigene Capabilities unter ihrem Namensraum hinzufügen (`<addon-id>.<name>@<n>`).
 - `weather@1` (ergänzt am 2026-12-18): Wetter am Standort mit `temperature`, `cloudCover`, `isDay` und einer herstellerneutralen Liste von Wetterlagen (`condition` aus `WEATHER_CONDITIONS`). Die Quelle steht in den Daten (`source`, `sourceUrl`, beide optional), damit Views Quellenangaben wie nach CC BY 4.0 erfüllen, ohne den Anbieter zu kennen. Ein unbekannter Code der Quelle lässt `condition` weg. `weather@1` gilt für die ganze Anlage (`SITE_WIDE_CAPABILITIES`); daraus entsteht ein Dienst-Gerät.
 - Erkennung beim Test (ergänzt am 2026-12-18, Plan T5): `devices[].provides` im Manifest nennt, was ein Gerät des Typs **höchstens** kann. Was eine Verbindung wirklich kann, meldet der Verbindungstest (`TestResult.provides`, Teilmenge des Typs, nicht leer; dazu `model`, höchstens 80 Zeichen). Der Core prüft das Ergebnis gegen das Manifest, speichert die Liste je Verbindung und übergibt die wirksamen Capabilities (gespeichert ∩ Typ, ohne Erkennung die des Typs) dem Worker bei `device.configure` (`ctx.provides`). Eine Meldung zur Laufzeit ändert sie nicht.
+- Kennung (ergänzt am 2026-12-22): Der Verbindungstest kann eine feste Kennung des Geräts melden (`TestResult.identity`, z. B. MAC oder Seriennummer); der Core speichert sie als bestätigt. Zur Laufzeit meldet der Worker die Kennung (`ctx.identity`). Ohne gespeicherte Kennung übernimmt der Core die erste Meldung als vorläufig, bis ein Test sie bestätigt. Weicht die gemeldete Kennung ab, gilt das Gerät als Fehler, seine Datenpunkte bekommen Qualität `error`, Befehle enden mit 409 `device-identity-mismatch`.
 
 **Konsequenzen:**
 
@@ -292,7 +293,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-014: Regelung im Core, Strategien als Addons
 
-**Status:** Akzeptiert (Plan E7)
+**Status:** Akzeptiert (Plan E7, ergänzt am 2026-12-22)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -300,6 +301,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Der Core übernimmt Zyklus (Standard 10 s), Prozessabbild, Modi Aus/Smart/An, Überschuss-Verteilung, Circuit- und Phasengrenzen, Sicherheitsverhalten, `dry-run`, Handschaltung und Entscheidungs-Log (24 h).
 - Strategien sind Funktions-Addons. Sie liefern Vorgaben (`force-on`, `force-off`, `min-power`, Batteriemodus) mit Begründung und Gültigkeit; `strategy.evaluate` läuft parallel mit Timeout 2 s auf einem schreibgeschützten Abbild. Bei Konflikten gewinnt die Reihenfolge `control.strategyOrder`.
 - Vorgaben gelten nur im Modus Smart; An und Aus gehen immer vor.
+- Schutzzeiten (ergänzt am 2026-12-22): Vorgaben beachten die Mindestlaufzeit und die Sperrzeit des Verbrauchers (`minRuntime`, `minOffTime`); nur die Modi An/Aus des Nutzers und der sichere Zustand gehen darüber hinweg.
 
 **Konsequenzen:**
 
@@ -311,7 +313,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-015: Sicherheitsverhalten der Regelung
 
-**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18)
+**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18 und 2026-12-22)
 **Datum:** 2026-12-13
 
 **Kontext:**
@@ -320,6 +322,9 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 **Entscheidung:**
 
 - Fehlende Werte: Bis 60 s nach dem letzten `good`-Netzwert gilt der letzte Zustand, danach der sichere Zustand pro Verbraucher (`off`, `on` oder `hold`, Standard `off`; Wallbox = Pause). Der Modus „An“ bleibt, die Batterie läuft normal.
+- Eingänge (ergänzt am 2026-12-22): Als guter Netzwert gilt ein Wert mit Qualität `good`, der höchstens 30 s alt ist, unabhängig von `staleAfter` des Addons; danach gilt das Halten bis `holdAfterStale` und der sichere Zustand. Leistung und Ladestand von Speichern nutzt die Regelung nur mit Qualität `good`, sonst bis 60 s den letzten Wert (nur Entladung zählt). Haben ein Stromkreis mit Grenze oder ein Speicher keine gültige Messung, schaltet die Regelung nichts ein, das davon abhängt, auch nicht im Modus „An“ oder im sicheren Zustand `on`; Laufendes bleibt an, eine Wallbox erhöht ihren Strom nicht.
+- Rückkehr der Speicher (ergänzt am 2026-12-22): Speicher mit `battery.control@1`, die keine aktive Strategie führt (Addon oder Ziel abgeschaltet, Ziel gelöscht, Addon entfernt), setzt die Regelung im laufenden Betrieb auf `normal`, bis das Gerät `normal` meldet; nach einem fehlgeschlagenen Befehl frühestens nach 60 s erneut. Das gilt auch ohne Netzanschluss im Baum und in der Startphase; ohne Netzanschluss und im sicheren Zustand gehen auch geführte Speicher auf `normal`. Ein Befehl von Hand (`setMode` über die API) hält ohne führende Strategie damit nur bis zum nächsten Zyklus. Beim Wechsel in den Schattenbetrieb geht jeder Speicher einmal auf `normal`. Ein geführter Speicher ohne Vorgabe wechselt erst nach 60 s auf `normal`. Beim geordneten Beenden des Core gehen Speicher außerhalb des Schattenbetriebs auf `normal` (Wartezeit bis 15 s); Wallboxen und Schalter bleiben, wie sie sind. Nach einem Absturz oder einem Beenden ohne Neustart gilt am Gerät der letzte Zustand. Geräte-Addons melden `battery.control@1/mode` aus dem Zustand des Geräts, nicht aus eigenem Speicher; `normal` und `hold` laden nicht aus dem Netz (Ausnahme: ein kurzer, vom Hersteller bedingter Weckvorgang, den das Addon nennt).
+- Schutz der Geräte (ergänzt am 2026-12-22): Phasenwechsel der Wallbox nur stromlos: Pause, warten bis Status ≠ `charging` und Leistung < 100 W (höchstens 30 s, sonst kein Wechsel und 5 min Sperre), umschalten, 10 s Pause; Strom und Freigabe entscheidet der nächste Zyklus. Die API lehnt `setPhases` bei laufender Ladung mit 409 `charger-busy` ab. Der Strom einer Wallbox steigt nach Überschuss höchstens alle 30 s, sinken darf er sofort. Bei „ignorieren“ schaltet die Regelung je Verbraucher höchstens einmal in 10 min zurück, danach gilt „Modus mit Ablauf“; nicht erreichbare Verbraucher schaltet sie nie zurück. Antwortet unter der Adresse einer Verbindung ein Gerät mit anderer Kennung, sendet der Core keine Befehle (→ ADR-009).
 - Handschaltung am Gerät: Standard „Modus mit Ablauf“ (bis zum Gegenzustand oder zur eingestellten Zeit, Standard Mitternacht); wählbar „bleibt“ (Standard für Wallboxen) und „ignorieren“.
 - Nach einem Neustart schaltet die Regelung erst nach 2 vollständigen Zyklen. Gegenläufige Befehle werden 2 s unterdrückt.
 - „Schalten erlauben“ (ergänzt am 2026-12-18): Die Erlaubnis gibt es nur für Verbraucher, deren Verbindung `switch@1` oder `charger@1` hat; voltgate schaltet sie nur mit Erlaubnis. Ohne Erlaubnis misst die Regelung nur (Verbraucher mit `meter.power@1`, Art `meter`) und verwirft Vorgaben von Strategien; Modus und steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`) über die API werden mit 409 `switching-not-allowed` abgewiesen, auch für API-Tokens. Neue Verbraucher starten ohne Erlaubnis, die Migration gibt sie denen, die bisher geschaltet wurden. Wer die Erlaubnis wegnimmt, setzt den Modus auf „Aus“ und beendet die Handschaltung, ohne dass ein Befehl gesendet wird. Speicher dürfen immer geschaltet werden (Batteriemodus der Strategien, Rückkehr auf `normal`); ihre Erlaubnis lässt sich nicht abschalten, damit kein Speicher in einem Modus wie `charge` stehen bleibt.
@@ -327,7 +332,7 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 
 **Konsequenzen:**
 
-- Zeitgrenzen sind global einstellbar, sicherer Zustand und Handschaltung pro Verbraucher.
+- Zeitgrenzen sind global einstellbar, sicherer Zustand und Handschaltung pro Verbraucher; feste Schutzgrenzen (Haltezeiten, Höchstalter, Abstände) stehen im Code und in `docs/architecture.md` (ergänzt am 2026-12-22).
 - Änderungen an diesem Verhalten schalten echte Geräte: immer mit Test im Simulator (→ ADR-028) und nur nach Rückfrage.
 
 ---

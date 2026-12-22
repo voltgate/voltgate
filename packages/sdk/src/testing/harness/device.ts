@@ -29,6 +29,11 @@ export class HarnessDevice {
     return this.core.states.get(this.id) ?? [];
   }
 
+  /** Gemeldete Kennungen (`ctx.identity`) in Reihenfolge; das SDK sendet nur Änderungen */
+  get identities(): readonly string[] {
+    return this.core.identities.get(this.id) ?? [];
+  }
+
   /** Letzter Zustand oder null, wenn das Gerät noch keinen gemeldet hat */
   get status(): DeviceState | null {
     return this.states.at(-1) ?? null;

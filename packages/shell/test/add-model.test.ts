@@ -155,6 +155,11 @@ describe("draftOf", () => {
     });
   });
 
+  it("übernimmt die Kennung aus dem Test in den Body", () => {
+    const result = { ...OK, identity: "SN-1234" };
+    expect(draftOf(base, PLUG, result).body).toEqual({ ...base, identity: "SN-1234" });
+  });
+
   it("fällt ohne Erkennung auf die provides des Typs zurück, der Body bleibt ohne", () => {
     const made = draftOf(base, PLUG, OK);
     expect(made.body).toEqual(base);
@@ -185,6 +190,8 @@ describe("detectedOf", () => {
       provides: ["meter.power@1"],
       model: "Pro 3EM",
     });
+    expect(detectedOf({ ...OK, identity: "SN-1234" })).toEqual({ identity: "SN-1234" });
+    expect(detectedOf({ ...FAILED, identity: "SN-1234" })).toEqual({});
   });
 });
 

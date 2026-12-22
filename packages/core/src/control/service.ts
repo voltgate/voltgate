@@ -2,11 +2,12 @@
 // Entscheidungs-Log, WS-Themen `control` (jeder Zyklus) und `consumers` (bei Änderung) sowie die
 // API-Operationen
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage, HttpError } from "@voltgate/sdk/internal";
+import { errorMessage, HttpError, realFloor } from "@voltgate/sdk/internal";
 import type {
   AppliedDirective,
   BatteryDecision,
   BatteryMode,
+  CommandBody,
   ConsumerDetail,
   ConsumerList,
   ConsumerMode,
@@ -24,12 +25,13 @@ import type {
   ShadowStatus,
 } from "@voltgate/sdk/schema";
 import type { SettingsRepo } from "../db/settings-repo.js";
+import { COMMAND_TIMEOUT_MS } from "../devices/commands.js";
 import type { DeviceManager } from "../devices/device-registry.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";
 import type { SiteService } from "../site/service.js";
 import { allocate, needOf, type AllocConsumer, type AllocResult } from "./allocator.js";
-import { batteryDecisions } from "./battery.js";
+import { batteryDecisions, normalizeCandidates, trackDirectives } from "./battery.js";
 import { limitLoads, limitNames } from "./circuits.js";
 import { applyDecision, initialState, observe, type ConsumerState } from "./consumer-state.js";
 import { consumersOf, type ControlConsumer } from "./consumers.js";
@@ -37,6 +39,7 @@ import { ControlStore } from "./control-store.js";
 import {
   allocationConsumers,
   allocationInput,
+  unmeasuredConsumers,
   cycleInputs,
   CycleTimer,
   gridNode,
@@ -52,7 +55,7 @@ import { applySafety, GridWatch, type SafetyResult } from "./safety.js";
 import { shadowStatus, trackShadow } from "./shadow.js";
 import { StartupGate } from "./startup.js";
 import type { CollectInput } from "./strategies.js";
-import { CommandWriter, HOLD_AFTER_MODE_MS } from "./write.js";
+import { CommandWriter, HOLD_AFTER_MODE_MS, PHASE_BLOCK_MS } from "./write.js";
 
 export const CONTROL_TOPIC = "control";
 export const CONSUMERS_TOPIC = "consumers";
@@ -90,6 +93,12 @@ export class ControlService {
   private directives: AppliedDirective[] = [];
   /** Entschiedener Speichermodus (im dry-run der Zustand) */
   private readonly batteryModes = new Map<string, BatteryMode>();
+  /** Zeit der letzten Vorgabe je geführtem Speicher */
+  private readonly lastDirective = new Map<string, number>();
+  /** Speicher, deren Haltezeit ohne Vorgabe schon geloggt ist */
+  private readonly keptLogged = new Set<string>();
+  /** Wechsel in den Schattenbetrieb: alle Speicher einmal auf `normal` */
+  private pendingDryRunNormalize = false;
   private summary: ControlSummary | null = null;
   private image: ProcessImage | null = null;
   private cycleNo = 0;
@@ -102,7 +111,11 @@ export class ControlService {
     this.store = new ControlStore(opts.settings);
     const execute = (device: string, body: Parameters<DeviceManager["command"]>[1]) =>
       opts.devices.command(device, body);
-    this.writer = new CommandWriter(execute, opts.logger);
+    this.writer = new CommandWriter(execute, opts.logger, {
+      clock: opts.clock,
+      values: (device, capability) => opts.devices.datapoints.values(device, capability),
+      onPhaseAbort: (consumer) => this.blockPhases(consumer),
+    });
     this.timer = new CycleTimer(opts.clock, opts.logger, () => this.runCycle());
     this.manual = this.createManual();
     opts.events.register(CONTROL_TOPIC, () => this.summary);
@@ -122,6 +135,47 @@ export class ControlService {
     this.timer.stop();
     this.unsubscribe?.();
     this.unsubscribe = null;
+  }
+
+  /**
+   * Geordnetes Beenden: Takt aus, laufende Befehle abwarten, dann außerhalb des Schattenbetriebs
+   * alle Speicher mit Modus ≠ `normal` auf `normal` (Wallboxen und Schalter bleiben, → ADR-015).
+   * Fehler werden geloggt, nicht weitergeworfen.
+   */
+  async shutdown(): Promise<void> {
+    this.stop();
+    const timeoutMs = realFloor(this.opts.clock, COMMAND_TIMEOUT_MS);
+    try {
+      await this.within(this.writer.idle(), timeoutMs);
+      if (this.store.settings().dryRun) return;
+      const nodes = this.opts.site.get().nodes;
+      const candidates = normalizeCandidates(nodes, this.freshImage(nodes));
+      this.opts.logger.info("control shutdown", { batteries: candidates.length });
+      const sent = candidates.map((node) => this.shutdownBattery(node.id, node.device));
+      if (!(await this.within(Promise.allSettled(sent), timeoutMs)))
+        this.opts.logger.warn("control shutdown unconfirmed", { error: "timeout" });
+    } catch (err) {
+      this.opts.logger.error("control shutdown failed", { error: errorMessage(err) });
+    }
+  }
+
+  private async shutdownBattery(node: string, device: string): Promise<void> {
+    try {
+      await this.opts.devices.command(device, NORMAL_MODE);
+    } catch (err) {
+      this.opts.logger.warn("control shutdown unconfirmed", { node, error: errorMessage(err) });
+    }
+  }
+
+  /** `true`, wenn `promise` innerhalb von `ms` (Uhr) endet */
+  private within(promise: Promise<unknown>, ms: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = this.opts.clock.setTimeout(() => resolve(false), ms);
+      void promise.finally(() => {
+        timer.cancel();
+        resolve(true);
+      });
+    });
   }
 
   /** Nach jedem Zyklus (z. B. Historie); Fehler eines Listeners stören die Regelung nicht */
@@ -147,6 +201,7 @@ export class ControlService {
   saveSettings(input: unknown): ControlSettings {
     const before = this.store.settings();
     const saved = this.store.saveSettings(input);
+    if (saved.dryRun && !before.dryRun) this.pendingDryRunNormalize = true;
     trackShadow(this.store, this.opts.clock.now());
     this.opts.logger.info("control settings changed", { ...saved });
     if (saved.cycleInterval !== before.cycleInterval) this.start();
@@ -227,8 +282,12 @@ export class ControlService {
     this.observeAll(cycle);
     const directives = await this.collectDirectives(cycle);
     const result = this.decide(cycle, directives);
-    const batteries = result.active ? this.decideBatteries(cycle, directives) : [];
-    this.apply(cycle, result, batteries);
+    const targeted = this.targetedStorages(cycle, directives);
+    const batteries =
+      result.active && !result.normalizeAll
+        ? this.decideBatteries(cycle, directives, targeted)
+        : [];
+    this.apply(cycle, result, { batteries, targeted });
     this.record(cycle, result, { directives, batteries });
     this.notifyCycle();
   }
@@ -261,17 +320,23 @@ export class ControlService {
     });
   }
 
-  private decideBatteries(cycle: CycleState, directives: AppliedDirective[]): BatteryDecision[] {
+  /** Speicher mit aktiver Strategie; pflegt die Zeit der letzten Vorgabe */
+  private targetedStorages(cycle: CycleState, directives: AppliedDirective[]): Set<string> {
     const targeted = this.opts.strategies?.storageTargets(cycle.nodes) ?? new Set<string>();
+    trackDirectives(this.lastDirective, targeted, directives, cycle.image.ts);
+    return targeted;
+  }
+
+  private decideBatteries(
+    cycle: CycleState,
+    directives: AppliedDirective[],
+    targeted: ReadonlySet<string>,
+  ): BatteryDecision[] {
     const { nodes, image } = cycle;
-    const dryRun = cycle.settings.dryRun;
     return batteryDecisions({
-      nodes,
-      image,
-      directives,
-      targeted,
-      virtual: this.batteryModes,
-      dryRun,
+      ...{ nodes, image, directives, targeted },
+      ...{ virtual: this.batteryModes, lastDirective: this.lastDirective },
+      dryRun: cycle.settings.dryRun,
     });
   }
 
@@ -301,7 +366,14 @@ export class ControlService {
     const settings = this.store.settings();
     const image = buildImage(nodes, this.read, this.opts.clock.now());
     this.image = image;
-    return { nodes, consumers: consumersOf(nodes, this.store), settings, image };
+    const mismatched = new Set(
+      nodes.flatMap((node) =>
+        node.device !== undefined && this.opts.devices.isMismatched(node.device)
+          ? [node.device]
+          : [],
+      ),
+    );
+    return { nodes, consumers: consumersOf(nodes, this.store), settings, image, mismatched };
   }
 
   private readonly read = (device: string, capability: string) =>
@@ -329,6 +401,7 @@ export class ControlService {
     return applySafety({
       result: value === null ? null : this.allocate(cycle, consumers, value),
       ...{ consumers, grid, gridName: this.gridName(cycle), started },
+      unmeasured: unmeasuredConsumers(cycle),
       holdAfterStaleMs: cycle.settings.holdAfterStale * 1000,
     });
   }
@@ -336,7 +409,8 @@ export class ControlService {
   private allocate(cycle: CycleState, consumers: AllocConsumer[], grid: number): AllocResult {
     const result = allocate(allocationInput(cycle, consumers, grid));
     const isOn = (id: string) => this.states.get(id)?.on ?? false;
-    return { ...result, decisions: this.manual.revert(result.decisions, isOn) };
+    const reachable = (id: string) => consumers.some((c) => c.id === id && c.reachable);
+    return { ...result, decisions: this.manual.revert(result.decisions, isOn, reachable) };
   }
 
   /** Name des Netzzählers (Gerät, sonst Knoten); `null` ohne Netzanschluss */
@@ -347,19 +421,55 @@ export class ControlService {
     return device?.name ?? node.name;
   }
 
-  /** Zeiten übernehmen; im dry-run gilt die Entscheidung als Zustand, sonst gehen Befehle raus */
-  private apply(cycle: CycleState, result: SafetyResult, batteries: BatteryDecision[]): void {
+  /**
+   * Zeiten übernehmen; im dry-run gilt die Entscheidung als Zustand, sonst gehen Befehle raus.
+   * `dryRun` wird neu gelesen: Wer während des Zyklus umschaltet, bekommt keine Befehle mehr.
+   */
+  private apply(cycle: CycleState, result: SafetyResult, storages: CycleStorages): void {
     this.last.clear();
     for (const decision of result.decisions) this.applyOne(cycle, decision, result);
     for (const violation of result.violations) {
       this.opts.logger.warn("circuit limit exceeded", { ...violation, mode: "on" });
     }
-    this.applyBatteries(batteries, cycle.settings.dryRun);
+    this.applyBatteries(storages.batteries, cycle.settings.dryRun);
     this.logPause(result.pause);
-    if (cycle.settings.dryRun) return;
+    if (this.store.settings().dryRun) {
+      this.normalizeForDryRun(cycle.nodes);
+      return;
+    }
+    this.pendingDryRunNormalize = false;
     this.writer.write(result.decisions, cycle.consumers, cycle.image);
-    this.writer.writeBatteries(batteries, cycle.nodes);
-    if (result.safe) this.writer.normalizeBatteries(cycle.nodes, cycle.image);
+    this.writer.writeBatteries(storages.batteries, cycle.nodes);
+    this.normalizeBatteries(cycle, result, storages.targeted);
+  }
+
+  /** Nicht geführte Speicher auf `normal`; im sicheren Zustand und ohne Netzanschluss alle */
+  private normalizeBatteries(
+    cycle: CycleState,
+    result: SafetyResult,
+    targeted: ReadonlySet<string>,
+  ): void {
+    if (result.normalizeAll) {
+      const cause = result.safe ? "safe" : "noGrid";
+      this.writer.normalizeBatteries(cycle.nodes, cycle.image, { cause });
+      return;
+    }
+    const untargeted = cycle.nodes.filter((n) => n.type === "storage" && !targeted.has(n.id));
+    const only = new Set(untargeted.map((node) => node.id));
+    this.writer.normalizeBatteries(cycle.nodes, cycle.image, { only, cause: "untargeted" });
+  }
+
+  /** Nach dem Wechsel in den Schattenbetrieb einmal alle Speicher auf `normal` (frisches Abbild) */
+  private normalizeForDryRun(nodes: readonly SiteNode[]): void {
+    if (!this.pendingDryRunNormalize) return;
+    const image = this.freshImage(nodes);
+    const options = { cause: "dryRun", force: true };
+    const waiting = this.writer.normalizeBatteries(nodes, image, options);
+    this.pendingDryRunNormalize = waiting.length > 0;
+  }
+
+  private freshImage(nodes: readonly SiteNode[]): ProcessImage {
+    return buildImage(nodes, this.read, this.opts.clock.now());
   }
 
   /** Wechsel des Speichermodus loggen und merken */
@@ -367,15 +477,38 @@ export class ControlService {
     for (const { storage, mode, changed, reason } of batteries) {
       if (changed)
         this.opts.logger.info("battery mode", { storage, mode, reason: reason.key, dryRun });
+      this.logKept(storage, mode, reason);
       this.batteryModes.set(storage, mode);
     }
+  }
+
+  /** Haltezeit ohne Vorgabe einmal je Beginn loggen */
+  private logKept(storage: string, mode: BatteryMode, reason: Reason): void {
+    if (reason.key !== "core.reason.batteryDirectiveMissing") {
+      this.keptLogged.delete(storage);
+      return;
+    }
+    if (this.keptLogged.has(storage)) return;
+    this.keptLogged.add(storage);
+    this.opts.logger.info("battery mode kept", { storage, mode, ...reason.params });
+  }
+
+  /** Abgebrochener Phasenwechsel: Phasen der Wallbox für `PHASE_BLOCK_MS` sperren */
+  private blockPhases(consumer: string): void {
+    const state = this.states.get(consumer);
+    if (!state) return;
+    const phaseBlockedUntil = this.opts.clock.now() + PHASE_BLOCK_MS;
+    this.states.set(consumer, { ...state, phaseBlockedUntil });
   }
 
   private applyOne(cycle: CycleState, decision: Decision, result: SafetyResult): void {
     const id = decision.consumer;
     const state = this.states.get(id);
     if (!state) return;
-    const timed = { ...state, ...result.timers.get(id) };
+    // Eine Sperre, die während des Zyklus entstand, geht vor die Zeiten aus der Verteilung
+    const timers = result.timers.get(id);
+    const blocked = Math.max(state.phaseBlockedUntil ?? 0, timers?.phaseBlockedUntil ?? 0);
+    const timed = { ...state, ...timers, phaseBlockedUntil: blocked || null };
     const switched = decision.changed && (decision.action === "on") !== state.on;
     if (switched) this.logSwitch(cycle, decision, state, result.available ?? 0);
     const dryRun = cycle.settings.dryRun;
@@ -493,6 +626,17 @@ export class ControlService {
     };
   }
 }
+
+interface CycleStorages {
+  batteries: BatteryDecision[];
+  targeted: ReadonlySet<string>;
+}
+
+const NORMAL_MODE: CommandBody = {
+  capability: "battery.control@1",
+  name: "setMode",
+  args: { mode: "normal" },
+};
 
 function consumerNotFound(id: string): HttpError {
   return new HttpError(404, "consumer-not-found", `Consumer ${id} not found`, { id });

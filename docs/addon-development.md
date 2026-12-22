@@ -52,6 +52,8 @@ Eine Capability ist ein versionierter Vertrag aus Datenpunkten und Befehlen, z. 
 
 Jeder Datenpunkt hat eine Qualität: `good`, `stale` (seit `staleAfter` Sekunden keine Meldung) oder `error` (das Gerät hat `ctx.status("error", …)` gemeldet). Melde Fehler deshalb über den Status und nicht über erfundene Werte.
 
+Die Regelung entscheidet nur mit Werten `good`. Ein Netzzähler muss mindestens alle 30 s melden: Ein älterer Netzwert gilt auch mit `good` als veraltet, die Regelung pausiert und geht nach `holdAfterStale` in den sicheren Zustand. Der Batteriewert (`battery@1` `power` und `soc`) zählt in den Überschuss; fehlt er länger als 60 s, wird nichts eingeschaltet, ebenso hinter einem Stromkreis, dessen Zähler keinen guten Wert hat.
+
 Leistungen werden immer in W gemeldet. Am Netz bedeutet positiv Bezug, an der Batterie positiv Entladen, Erzeuger und Verbraucher melden Werte ≥ 0. Details in [capabilities.md](capabilities.md#vorzeichen).
 
 ### Geräte, Anlagenbaum und Regelzyklus
@@ -131,7 +133,9 @@ Eine Strategie verändert nichts direkt. Sie liefert in jedem Zyklus Vorgaben (`
 | `min-power`    | Wallbox mit mindestens `value` W laden                         |
 | `battery-mode` | Speicher mit `battery.control@1` in den Modus `value` schalten |
 
-Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18n-Schlüssel mit Parametern. Die Begründung sieht der Nutzer am Verbraucher. Vorgaben gelten nur im Modus „Smart“; „An“ und „Aus“ des Nutzers gehen immer vor. Liefern mehrere Strategien Vorgaben für denselben Knoten, entscheidet die Reihenfolge, die der Nutzer festlegt.
+Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18n-Schlüssel mit Parametern. Die Begründung sieht der Nutzer am Verbraucher. Vorgaben gelten nur im Modus „Smart“; „An“ und „Aus“ des Nutzers gehen immer vor. Vorgaben beachten die Mindestlaufzeit und die Sperrzeit des Verbrauchers (`minRuntime`, `minOffTime`): `force-off` schaltet einen laufenden Verbraucher erst nach der Mindestlaufzeit aus, `force-on` und `min-power` schalten erst nach der Sperrzeit ein (Begründung `core.reason.minRuntime` bzw. `core.reason.minOffTime`). Nur die Modi An/Aus des Nutzers und der sichere Zustand gehen darüber hinweg (→ ADR-014). Liefern mehrere Strategien Vorgaben für denselben Knoten, entscheidet die Reihenfolge, die der Nutzer festlegt.
+
+Speicher: Fehlt für einen Speicher, den deine Strategie führt, die Vorgabe `battery-mode`, bleibt er noch 60 s in seinem Modus und geht dann auf `normal`. Ein kurzer Aussetzer schaltet ihn also nicht um. Speicher, die keine aktive Strategie führt (Addon oder Ziel abgeschaltet), setzt der Core in jedem Zyklus auf `normal`. Damit ein Speicher nicht ständig zwischen zwei Modi wechselt, braucht deine Strategie selbst eine Hysterese (wie `strategy-battery`: Netzladen beginnt erst 3 % unter dem Ziel).
 
 ### Slots
 
@@ -373,27 +377,28 @@ Anfragen des Addons an den Core (`ctx.*`):
 
 Anfragen des Core an das Addon (von `defineAddon` beantwortet):
 
-| Name                | Parameter                                             | Ergebnis                                           | Bedeutung                                                                                                                                |
-| ------------------- | ----------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `http.request`      | `method`, `route`, `path`, `params`, `query`, `body?` | `status`, `body?`                                  | Anfrage an eine Route aus `routes`                                                                                                       |
-| `stop`              | –                                                     | –                                                  | Geordnet beenden, bevor der Worker endet                                                                                                 |
-| `device.configure`  | `id`, `type`, `config`, `provides`                    | –                                                  | Gerät anlegen bzw. neu anlegen und starten (auch nach einem Neustart); `provides` = was die Verbindung kann (`ctx.provides`)             |
-| `device.remove`     | `id`                                                  | –                                                  | Gerät stoppen und vergessen (gelöscht oder deaktiviert)                                                                                  |
-| `device.command`    | `id`, `capability`, `name`, `args`                    | –                                                  | Befehl ausführen; der Core wartet auf den gemeldeten Zustand                                                                             |
-| `device.test`       | `type`, `config`, `provides`                          | `ok`, `message`, `details?`, `provides?`, `model?` | Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann |
-| `discover.identify` | `name`, `type`, `host`, `addresses`, `port`, `txt`    | `device`                                           | mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben                                                        |
-| `discover.scan`     | –                                                     | `devices`                                          | Selbst im Netz suchen                                                                                                                    |
-| `strategy.evaluate` | `strategy`, `image`, `targets`, `now`                 | `directives`                                       | Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s                                                                           |
+| Name                | Parameter                                             | Ergebnis                                                        | Bedeutung                                                                                                                                                                       |
+| ------------------- | ----------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `http.request`      | `method`, `route`, `path`, `params`, `query`, `body?` | `status`, `body?`                                               | Anfrage an eine Route aus `routes`                                                                                                                                              |
+| `stop`              | –                                                     | –                                                               | Geordnet beenden, bevor der Worker endet                                                                                                                                        |
+| `device.configure`  | `id`, `type`, `config`, `provides`                    | –                                                               | Gerät anlegen bzw. neu anlegen und starten (auch nach einem Neustart); `provides` = was die Verbindung kann (`ctx.provides`)                                                    |
+| `device.remove`     | `id`                                                  | –                                                               | Gerät stoppen und vergessen (gelöscht oder deaktiviert)                                                                                                                         |
+| `device.command`    | `id`, `capability`, `name`, `args`                    | –                                                               | Befehl ausführen; der Core wartet auf den gemeldeten Zustand                                                                                                                    |
+| `device.test`       | `type`, `config`, `provides`                          | `ok`, `message`, `details?`, `provides?`, `model?`, `identity?` | Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann, und in `identity` seine feste Kennung |
+| `discover.identify` | `name`, `type`, `host`, `addresses`, `port`, `txt`    | `device`                                                        | mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben                                                                                               |
+| `discover.scan`     | –                                                     | `devices`                                                       | Selbst im Netz suchen                                                                                                                                                           |
+| `strategy.evaluate` | `strategy`, `image`, `targets`, `now`                 | `directives`                                                    | Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s                                                                                                                  |
 
 Ereignisse vom Addon an den Core:
 
-| Name                 | Parameter                              | Bedeutung                                                                     |
-| -------------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
-| `ready`              | `routes`                               | Addon gestartet, Routen gemeldet                                              |
-| `log`                | `level`, `msg`, `fields?`              | Logzeile (`ctx.logger`), im Core mit `addon=<id>`                             |
-| `fatal`              | `message`                              | Start gescheitert; das Addon endet                                            |
-| `datapoints.publish` | `device`, `capability`, `values`, `ts` | Neue Werte einer Capability mit Zeitpunkt der Messung (`device.publish`)      |
-| `device.status`      | `device`, `state`, `message`           | Gerät erreichbar (`ok`) oder nicht (`error`, Werte bekommen Qualität `error`) |
+| Name                 | Parameter                              | Bedeutung                                                                                                                                 |
+| -------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`              | `routes`                               | Addon gestartet, Routen gemeldet                                                                                                          |
+| `log`                | `level`, `msg`, `fields?`              | Logzeile (`ctx.logger`), im Core mit `addon=<id>`                                                                                         |
+| `fatal`              | `message`                              | Start gescheitert; das Addon endet                                                                                                        |
+| `datapoints.publish` | `device`, `capability`, `values`, `ts` | Neue Werte einer Capability mit Zeitpunkt der Messung (`device.publish`)                                                                  |
+| `device.status`      | `device`, `state`, `message`           | Gerät erreichbar (`ok`) oder nicht (`error`, Werte bekommen Qualität `error`)                                                             |
+| `device.identity`    | `device`, `identity`                   | Feste Kennung des Geräts (`ctx.identity`, nur bei einer Änderung); weicht sie von der gespeicherten ab, sperrt der Core Werte und Befehle |
 
 Ereignisse vom Core an das Addon:
 
@@ -507,6 +512,17 @@ discover: {
   },
 },
 ```
+
+### Kennung des Geräts
+
+Melde eine feste Kennung des Geräts, damit voltgate merkt, wenn unter der Adresse einer Verbindung ein anderes Gerät antwortet (etwa nach einer neu vergebenen IP). Gut sind die MAC-Adresse in einer festen Schreibweise (z. B. Kleinbuchstaben ohne Trenner) oder die Seriennummer, höchstens 80 Zeichen. Nicht geeignet sind Name, Hostname oder IP: Die ändern sich, ohne dass das Gerät wechselt.
+
+- Im Verbindungstest liefert `test()` sie als `identity` im `TestResult`. Speichert der Nutzer danach, gilt sie als bestätigt.
+- Im Betrieb meldest du sie mit `ctx.identity(value)`, am besten bei jeder erfolgreichen Abfrage. Das SDK schickt sie nur bei einer Änderung an den Core. Im Verbindungstest und in `createTestDeviceContext` (Feld `identities`) ist der Aufruf ohne Wirkung; im Worker-Harness steht sie unter `device.identities`.
+- Hat die Verbindung noch keine Kennung (angelegt vor der Plattform-API `1.0.0-beta.50` oder mit einem Addon ohne Kennung), übernimmt der Core die erste Meldung vorläufig; die Karte „Verbindung“ bietet dann „Verbindung testen“ zum Bestätigen an.
+- Weicht die gemeldete Kennung von der gespeicherten ab, gelten die Werte der Verbindung als `error`, die Regelung schaltet sie nicht, und Befehle enden mit 409 `device-identity-mismatch`. Das hebt erst eine wieder passende Meldung auf oder ein neuer Verbindungstest, den der Nutzer speichert. Ein späteres `ctx.status("ok")` genügt nicht.
+
+Ändert der Nutzer die Config ohne neuen Test, löscht der Core die Kennung; die nächste Meldung wird wieder vorläufig übernommen.
 
 ## Tutorial: Strategie (`strategy`)
 

@@ -372,7 +372,8 @@ async function stopCore(ctx: CoreContext, app: App): Promise<void> {
     ctx.eventSources.stop();
     ctx.marketplace.stop();
     ctx.discovery.stop();
-    ctx.control.stop();
+    // Vor den Addons: Speicher gehen noch über ihre Worker auf `normal` (→ ADR-015)
+    await ctx.control.shutdown();
     ctx.history.stop();
     ctx.site.stop();
     await ctx.addons.stop();

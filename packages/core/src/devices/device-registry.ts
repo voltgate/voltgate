@@ -22,7 +22,7 @@ import { applySettingsInput, maskSettings, revealSettings } from "../addons/sett
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
-import type { CommandService, ExternalChange } from "./commands.js";
+import { IDLE_POWER_W, type CommandService, type ExternalChange } from "./commands.js";
 import type { DatapointStore } from "./datapoints.js";
 import type { DeviceRecord, DeviceStore } from "./device-store.js";
 import {
@@ -36,6 +36,7 @@ import {
 } from "./device-types.js";
 import { DeviceError } from "./errors.js";
 import { normalizeMac } from "./discovery.js";
+import { DeviceIdentities } from "./identity.js";
 import { migrateReplacedTypes } from "./type-migration.js";
 
 /** Wartezeit auf das Ergebnis von „Verbindung testen“ */
@@ -67,6 +68,8 @@ export interface PreparedUpdate {
   /** Wirksame Capabilities vor und nach der Änderung */
   before: readonly string[];
   after: readonly string[];
+  /** Kennung aus einem neuen Test bestätigt oder gelöscht: eine Abweichung ist aufgehoben */
+  identityReset: boolean;
 }
 
 /** Prüfung vor einem Befehl; wirft, um ihn abzuweisen (z. B. ohne „Schalten erlauben“) */
@@ -76,8 +79,10 @@ export class DeviceManager {
   private guard: CommandGuard = () => undefined;
   private readonly createdListeners = new Set<(device: string) => void>();
   private readonly changedListeners = new Set<(device: string) => void>();
+  private readonly identities: DeviceIdentities;
 
   constructor(private readonly opts: DeviceManagerOptions) {
+    this.identities = new DeviceIdentities(opts);
     opts.addons.host.listen({
       ready: (addon) => void this.configureAll(addon),
       status: (addon, status) => opts.datapoints.setOffline(addon, status?.state !== "running"),
@@ -133,6 +138,11 @@ export class DeviceManager {
 
   list(): DeviceInfo[] {
     return this.opts.store.list().map((device) => this.toInfo(device));
+  }
+
+  /** Meldet die Verbindung eine andere Kennung als die gespeicherte (für die Begründung der Regelung) */
+  isMismatched(id: string): boolean {
+    return this.identities.isMismatched(id);
   }
 
   info(id: string): DeviceInfo {
@@ -206,6 +216,7 @@ export class DeviceManager {
       ...{ id: this.opts.store.uniqueId(body.name), addon: body.addon, type: body.type },
       ...{ name: body.name, config, enabled: body.enabled ?? true, created: this.opts.clock.now() },
       ...{ provides: body.provides ?? null, model: body.model ?? null },
+      ...{ identity: body.identity ?? null, identityConfirmed: body.identity !== undefined },
     };
     return { record, provides: effectiveProvides(record, resolved.def) };
   }
@@ -230,7 +241,7 @@ export class DeviceManager {
   }
 
   /**
-   * Config, erkannte Capabilities und Modell prüfen; speichert nichts. Geändert wird über
+   * Config, erkannte Capabilities, Modell und Kennung prüfen; speichert nichts. Geändert wird über
    * `AssetService.updateDevice`, das dazwischen die Geräte der Verbindung anpasst.
    */
   prepareUpdate(id: string, body: DeviceUpdateBody): PreparedUpdate {
@@ -247,15 +258,22 @@ export class DeviceManager {
         provides: body.provides ?? previous.provides,
       },
       model: body.model ?? previous.model,
+      ...identityUpdate(previous, body.identity, config),
     };
     const [before, after] = [effectiveProvides(previous, def), effectiveProvides(next, def)];
-    return { previous, next, before, after };
+    const identityReset = body.identity !== undefined || next.identity !== previous.identity;
+    return { previous, next, before, after, identityReset };
   }
 
-  /** Speichern, im Worker neu konfigurieren bzw. entfernen, Listener benachrichtigen */
-  async commitUpdate({ previous, next, before, after }: PreparedUpdate): Promise<DeviceInfo> {
+  /**
+   * Speichern, im Worker neu konfigurieren bzw. entfernen, Listener benachrichtigen. Nach dem neuen
+   * Konfigurieren meldet der Worker die Kennung erneut; passt sie nicht, gilt die Sperre wieder.
+   */
+  async commitUpdate(prepared: PreparedUpdate): Promise<DeviceInfo> {
+    const { previous, next, before, after } = prepared;
     if (next.enabled && !previous.enabled) await this.opts.addons.ensureRunning(next.addon);
     this.opts.store.update(next);
+    if (prepared.identityReset) this.identities.clear(next.id);
     this.opts.commands.forget(next.id);
     if (next.enabled) await this.configure(next);
     else await this.unconfigure(next);
@@ -273,6 +291,7 @@ export class DeviceManager {
     const device = this.opts.store.get(id);
     await this.unconfigure(device);
     this.opts.commands.forget(id);
+    this.identities.clear(id);
     this.opts.store.delete(id);
     this.opts.logger.info("device removed", { device: id });
   }
@@ -320,8 +339,26 @@ export class DeviceManager {
       throw new DeviceError("device-disabled", `Device ${id} is disabled`, { id });
     const { def } = this.resolve(device);
     this.guard(id, body.capability);
+    this.identities.assertMatches(device);
+    if (body.capability === "charger.phases@1" && body.name === "setPhases") this.assertIdle(id);
     const target = { id, addon: device.addon, provides: effectiveProvides(device, def) };
     return this.opts.commands.execute(target, body.capability, body.name, body.args);
+  }
+
+  /** Phasen nur stromlos umschalten: lädt die Wallbox oder fließt noch Strom, 409 `charger-busy` */
+  private assertIdle(id: string): void {
+    const status = this.opts.datapoints.values(id, "charger@1").status;
+    const power = this.opts.datapoints.values(id, "meter.power@1").power;
+    const flowing = typeof power === "number" && power >= IDLE_POWER_W;
+    if (status !== "charging" && !flowing) return;
+    throw new DeviceError(
+      "charger-busy",
+      `Charger ${id} is busy, pause it before switching phases`,
+      {
+        id,
+        ...{ status: typeof status === "string" ? status : null, power: flowing ? power : null },
+      },
+    );
   }
 
   /**
@@ -386,7 +423,16 @@ export class DeviceManager {
       this.opts.datapoints.publish(addon, payload);
     else if (event === "device.status" && Value.Check(EVENTS["device.status"].params, payload))
       this.opts.datapoints.setStatus(addon, payload);
+    else if (event === "device.identity" && Value.Check(EVENTS["device.identity"].params, payload))
+      this.reportIdentity(addon, payload.device, payload.identity);
     else this.opts.logger.warn("addon event invalid", { addon, event });
+  }
+
+  /** Nur für Geräte des meldenden Addons */
+  private reportIdentity(addon: string, id: string, identity: string): void {
+    const device = this.opts.store.find(id);
+    if (device?.addon === addon) this.identities.report(device, identity);
+    else this.opts.logger.warn("device identity of unknown device", { addon, device: id });
   }
 
   private assertNoDevices(addon: string): void {
@@ -419,6 +465,7 @@ export class DeviceManager {
       ...{ enabled: device.enabled, created: device.created },
       provides: resolved ? effectiveProvides(device, resolved.def) : [],
       model: device.model,
+      identity: this.identities.infoOf(device),
       status: resolved
         ? this.statusOf(device)
         : { state: "error", message: "core.device.typeMissing" },
@@ -427,10 +474,27 @@ export class DeviceManager {
 
   private statusOf(device: DeviceRecord): DeviceStatus {
     if (!device.enabled) return { state: "disabled", message: null };
+    if (this.identities.isMismatched(device.id))
+      return { state: "error", message: "core.device.identityMismatch" };
     if (!this.opts.addons.host.isRunning(device.addon)) {
       const error = this.opts.addons.host.status(device.addon)?.error ?? null;
       return { state: "offline", message: error };
     }
     return this.opts.datapoints.statusOf(device.id) ?? { state: "ok", message: null };
   }
+}
+
+/**
+ * Kennung nach einer Änderung: aus dem neuen Test bestätigt; ändert sich die Config ohne Test, ist
+ * die alte Kennung nicht mehr belegt und wird gelöscht; sonst bleibt sie
+ */
+function identityUpdate(
+  previous: DeviceRecord,
+  identity: string | undefined,
+  config: DeviceRecord["config"],
+): Pick<DeviceRecord, "identity" | "identityConfirmed"> {
+  if (identity !== undefined) return { identity, identityConfirmed: true };
+  if (JSON.stringify(config) !== JSON.stringify(previous.config))
+    return { identity: null, identityConfirmed: false };
+  return { identity: previous.identity, identityConfirmed: previous.identityConfirmed };
 }

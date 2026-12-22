@@ -139,7 +139,7 @@ export const DESCRIPTIONS = {
     "addon.device.remove": "Gerät stoppen und vergessen (gelöscht oder deaktiviert)",
     "addon.device.command": "Befehl ausführen; der Core wartet auf den gemeldeten Zustand",
     "addon.device.test":
-      "Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann",
+      "Konfiguration testen, ohne sie zu speichern; `provides` = die des Typs, das Ergebnis nennt in `provides` und `model`, was das Gerät kann, und in `identity` seine feste Kennung",
     "addon.discover.identify":
       "mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben",
     "addon.discover.scan": "Selbst im Netz suchen",
@@ -151,6 +151,8 @@ export const DESCRIPTIONS = {
       "Neue Werte einer Capability mit Zeitpunkt der Messung (`device.publish`)",
     "coreEvents.device.status":
       "Gerät erreichbar (`ok`) oder nicht (`error`, Werte bekommen Qualität `error`)",
+    "coreEvents.device.identity":
+      "Feste Kennung des Geräts (`ctx.identity`, nur bei einer Änderung); weicht sie von der gespeicherten ab, sperrt der Core Werte und Befehle",
     "addonEvents.init": "Erste Nachricht nach dem Start: ID, Version, `dataDir`, Settings, Uhr",
     "addonEvents.settings.changed": "Settings wurden gespeichert",
     "addonEvents.upload.received": "Datei liegt unter `dataDir/uploads`",

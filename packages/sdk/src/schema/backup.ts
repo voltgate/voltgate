@@ -2,7 +2,7 @@
 import Type, { type Static } from "typebox";
 import { Login, Scope, UserName, UserRole } from "./api/auth.js";
 import { DashboardLayoutPatch } from "./api/dashboard.js";
-import { DetectedProvides, DeviceModel } from "./api/devices.js";
+import { DetectedProvides, DeviceIdentityValue, DeviceModel } from "./api/devices.js";
 import { Asset } from "./asset.js";
 import { Circuit, Floor, GridLimits, Room } from "./house.js";
 import { SiteNode } from "./site.js";
@@ -36,6 +36,10 @@ export const BackupDevice = Type.Object({
   /** Beim Test erkannte Capabilities; fehlt = unbekannt */
   provides: Type.Optional(DetectedProvides),
   model: Type.Optional(DeviceModel),
+  /** Gespeicherte Kennung des Geräts; fehlt = noch keine */
+  identity: Type.Optional(DeviceIdentityValue),
+  /** Kennung aus einem Verbindungstest bestätigt; fehlt = vorläufig */
+  identityConfirmed: Type.Optional(Type.Boolean()),
 });
 export type BackupDevice = Static<typeof BackupDevice>;
 

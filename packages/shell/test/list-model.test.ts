@@ -66,6 +66,7 @@ const device = (
     created: 0,
     provides: [],
     model: null,
+    identity: null,
   },
   status: { state, message: null },
 });

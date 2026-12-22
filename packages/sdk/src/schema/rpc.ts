@@ -1,7 +1,7 @@
 // RPC zwischen Core und Addon (Worker über MessagePort, Sidecar über stdio als JSON-Zeilen)
 import Type, { type Static, type TSchema } from "typebox";
 import { Scope } from "./api/auth.js";
-import { DeviceConfigure, DeviceId, DeviceTestResult } from "./api/devices.js";
+import { DeviceConfigure, DeviceId, DeviceIdentityValue, DeviceTestResult } from "./api/devices.js";
 import { CapabilityId } from "./capabilities.js";
 import { Reason } from "./control.js";
 import { IdentifyResult, MdnsService, ScanResult } from "./discovery.js";
@@ -258,6 +258,11 @@ export const RPC_METHODS = {
         message: Type.Union([Type.String({ maxLength: 500 }), Type.Null()]),
       }),
       description: "Device reachable (ok) or not (error, datapoints get quality error)",
+    },
+    "device.identity": {
+      params: Type.Object({ device: DeviceId, identity: DeviceIdentityValue }),
+      description:
+        "Fixed identity the device reports (MAC, serial); the core compares it with the stored one",
     },
   },
   /** Ereignisse vom Core an das Addon */

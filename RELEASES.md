@@ -2,6 +2,23 @@
 
 ## Unveröffentlicht
 
+- Speicher: Die Hausbatterie kehrt zuverlässig in den Normalbetrieb zurück, wenn du eine Strategie abschaltest, der Schattenbetrieb beginnt, der Netzanschluss im Haus fehlt oder voltgate beendet wird (etwa für ein Update). Bisher konnte sie im Netzladen oder im Halten stehen bleiben
+- Neustart und Update: voltgate beendet sich auch bei offenem Browser sofort geordnet. Bisher wartete es bis zu 10 Sekunden und brach dann ab, ohne Geräte und Addons sauber zu stoppen
+- Speicher: Kurze Aussetzer einer Strategie schalten die Batterie nicht mehr ständig um. Fehlt eine Vorgabe, bleibt der Modus noch eine Minute
+- Strategien halten die Mindestlaufzeit und die Sperrzeit eines Geräts ein. Eine Wärmepumpe startet also nicht kurz nach dem Ausschalten wieder, nur weil der Strompreis gerade günstig ist
+- Handschaltung „ignorieren“: voltgate schaltet ein Gerät höchstens einmal in 10 Minuten zurück. Schaltest du es in dieser Zeit erneut, bleibt es bis zur eingestellten Uhrzeit so. Ein Gerät, das einen Fehler meldet (etwa eine Schutzabschaltung), schaltet voltgate gar nicht zurück
+- Speicher steuern: Das Netzladen beginnt erst wieder, wenn der Ladestand 3 % unter dem Ziel liegt, und lädt dann bis zum Ziel
+- Regelung: voltgate arbeitet nicht mehr mit eingefrorenen Messwerten. Ist der Wert des Netzzählers älter als 30 Sekunden, pausiert die Regelung. Fällt der Zähler eines Stromkreises oder der Speicher aus, schaltet voltgate nichts mehr ein, bis wieder Messwerte kommen; Laufendes bleibt an
+- Wallbox: Die Phasen werden nur noch umgeschaltet, wenn kein Strom fließt. voltgate pausiert das Laden dafür, wartet bis zu 30 Sekunden und lädt nach einer kurzen Pause weiter. Wird die Wallbox nicht stromlos, bleibt es für 5 Minuten bei den bisherigen Phasen
+- Wallbox: Der Ladestrom steigt höchstens alle 30 Sekunden, damit Auto und Wallbox nicht ständig nachregeln. Weniger Überschuss senkt ihn weiterhin sofort
+- Geräte: voltgate merkt sich die feste Kennung eines Geräts (etwa Seriennummer oder MAC-Adresse). Antwortet unter der Adresse einer Verbindung plötzlich ein anderes Gerät, etwa weil der Router die IP neu vergeben hat, schaltet voltgate es nicht und zeigt in der Karte „Verbindung“ beide Kennungen. Prüfe dann die Adresse und teste die Verbindung neu; Speichern übernimmt die neue Kennung. Bei bestehenden Verbindungen übernimmt voltgate die erste gemeldete Kennung vorläufig, „Verbindung testen“ bestätigt sie
+
+### Für Addon-Autoren
+
+- API: `setPhases` an `charger.phases@1` endet mit 409 `charger-busy`, solange die Wallbox lädt oder ihr Zähler mindestens 100 W meldet. Pausiere sie vorher
+- Netzzähler müssen mindestens alle 30 Sekunden einen Wert melden. Ein älterer Netzwert pausiert die Regelung, auch wenn der Gerätetyp ein größeres `staleAfter` hat
+- Plattform-API `1.0.0-beta.50`: Geräte melden ihre feste Kennung (MAC normalisiert oder Seriennummer, nie Name oder IP) im Verbindungstest als `TestResult.identity` und im Betrieb über `ctx.identity(value)`; das SDK sendet sie nur bei einer Änderung. Weicht sie von der gespeicherten ab, gelten die Werte als `error` und Befehle enden mit 409 `device-identity-mismatch`. Addons, die `ctx.identity` nutzen, brauchen `engines.voltgate` ab `1.0.0-beta.50`. `DeviceInfo` (Antwort von `GET /api/v1/devices`) hat dafür das Pflichtfeld `identity` (`null` ohne Kennung); eigene Testdaten vom Typ `DeviceInfo` brauchen es ebenfalls
+
 ## 0.16.4 (21.12.2026)
 
 - Addons: Nach dem Aktivieren zeigt die Seite eines Addons zuverlässig „Läuft“. Bisher blieb sie manchmal bis zum Neuladen auf „Startet“ stehen

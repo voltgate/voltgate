@@ -46,20 +46,26 @@ function createHandle(
 ): DeviceHandle {
   const configured = (config.fault ?? "none") as Fault;
   const fault = () => sim.faults.get(ctx.id) ?? configured;
-  const report = reporter(ctx, device.members, fault);
+  const report = reporter(ctx, device.members, fault, () => sim.identityOf(ctx.type));
   return {
-    start: () => sim.attach(device.members, report),
+    start: () => {
+      sim.types.set(ctx.id, ctx.type);
+      sim.attach(device.members, report);
+    },
     stop: () => sim.detach(device.members),
     command: (capability, name, args) => runCommand(sim, device, fault(), [capability, name, args]),
-    test: () => testResult(ctx, fault()),
+    test: () => testResult(ctx, fault(), sim.identityOf(ctx.type)),
   };
 }
 
-/** Test: Zeitüberschreitung im Fehlermodus, sonst die Capabilities des Typs und Modell „Simulator“ */
-function testResult(ctx: DeviceContext, fault: Fault): TestResult {
+/**
+ * Test: Zeitüberschreitung im Fehlermodus, sonst die Capabilities des Typs, Modell „Simulator“ und
+ * die Kennung, die gerade unter der „Adresse“ antwortet
+ */
+function testResult(ctx: DeviceContext, fault: Fault, identity: string): TestResult {
   if (fault === "timeout") return { ok: false, message: { key: "simulator.test.timeout" } };
   const message = { key: "simulator.test.ok" };
-  return { ok: true, message, provides: [...ctx.provides], model: "Simulator" };
+  return { ok: true, message, provides: [...ctx.provides], model: "Simulator", identity };
 }
 
 /** Befehl ausführen und sofort neu berechnen, damit die Bestätigung schnell kommt */
@@ -75,8 +81,13 @@ function runCommand(
   sim.refresh();
 }
 
-/** Meldet Werte und Status; `stale` meldet nichts, `timeout` nur den Fehler */
-function reporter(ctx: DeviceContext, members: readonly Member[], fault: () => Fault): () => void {
+/** Meldet Werte, Kennung und Status; `stale` meldet nichts, `timeout` nur den Fehler */
+function reporter(
+  ctx: DeviceContext,
+  members: readonly Member[],
+  fault: () => Fault,
+  identity: () => string,
+): () => void {
   let reported: "ok" | "error" | null = null;
   return () => {
     const current = fault();
@@ -85,7 +96,9 @@ function reporter(ctx: DeviceContext, members: readonly Member[], fault: () => F
     if (state !== reported)
       ctx.status(state, state === "error" ? "simulator.error.timeout" : undefined);
     reported = state;
-    if (state === "ok") for (const member of members) PUBLISH[member.kind](ctx, member as never);
+    if (state !== "ok") return;
+    ctx.identity(identity());
+    for (const member of members) PUBLISH[member.kind](ctx, member as never);
   };
 }
 

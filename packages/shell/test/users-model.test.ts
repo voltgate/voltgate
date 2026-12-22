@@ -86,6 +86,7 @@ const device = (id: string, provides: string[]): DeviceInfo => ({
     created: 0,
     provides,
     model: null,
+    identity: null,
   },
   status: { state: "ok", message: null },
 });

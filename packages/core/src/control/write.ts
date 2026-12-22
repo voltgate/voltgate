@@ -1,7 +1,13 @@
 // Schreiben: Befehle nur bei Änderung und nicht, solange für den Verbraucher noch einer läuft.
 // Die Befehle laufen im Hintergrund (Bestätigung bis 15 s), der Zyklus wartet nicht darauf.
 // Nach einem gesetzten Modus oder einer Handschaltung werden gegenläufige Entscheidungen 2 s lang
-// verworfen (Vorbild `HOLD_AFTER_MODE_MS`).
+// verworfen (Vorbild `HOLD_AFTER_MODE_MS`). Speicher gehen über `normalizeBatteries` auf `normal`;
+// nach einem Fehler folgt der nächste Versuch frühestens nach `NORMALIZE_RETRY_MS`.
+// Phasenwechsel der Wallbox nur stromlos: pausieren, warten bis kein Strom mehr fließt (höchstens
+// `PHASE_IDLE_TIMEOUT_MS`, sonst Abbruch), umschalten, `PHASE_SETTLE_MS` warten. Strom und Freigabe
+// setzt erst ein folgender Zyklus.
+import type { Clock } from "@voltgate/sdk";
+import { realFloor } from "@voltgate/sdk/internal";
 import type {
   BatteryDecision,
   BatteryMode,
@@ -9,7 +15,9 @@ import type {
   Decision,
   SiteNode,
 } from "@voltgate/sdk/schema";
+import { IDLE_POWER_W } from "../devices/commands.js";
 import type { CoreLogger } from "../logger.js";
+import { normalizeCandidates } from "./battery.js";
 import type { ControlConsumer } from "./consumers.js";
 import { readingOf, type ProcessImage } from "./process-image.js";
 
@@ -17,16 +25,53 @@ export type ExecuteCommand = (device: string, body: CommandBody) => Promise<unkn
 
 /** Sperre gegenläufiger Entscheidungen nach Modus oder Handschaltung */
 export const HOLD_AFTER_MODE_MS = 2000;
+/** Abstand zwischen zwei Versuchen, einen Speicher auf `normal` zu setzen, nach einem Fehler */
+export const NORMALIZE_RETRY_MS = 60_000;
+/** So lange wartet ein Phasenwechsel höchstens, bis die Wallbox stromlos ist */
+export const PHASE_IDLE_TIMEOUT_MS = 30_000;
+/** Pause nach `setPhases`, bevor ein Zyklus die Wallbox wieder freigibt */
+export const PHASE_SETTLE_MS = 10_000;
+/** Nach einem abgebrochenen Phasenwechsel bleiben die Phasen so lange gesperrt */
+export const PHASE_BLOCK_MS = 5 * 60_000;
+/** Abstand der Prüfungen beim Warten auf stromlos */
+const IDLE_POLL_MS = 1000;
 
 type Action = Decision["action"];
 
+/** Schritt eines Ablaufs: Befehl, Warten auf eine stromlose Wallbox oder feste Pause */
+export type Step =
+  { command: CommandBody } | { waitIdle: { timeoutMs: number } } | { delay: { ms: number } };
+
+/** Werte einer Capability eines Geräts (unabhängig von der Qualität) */
+export type ReadValues = (device: string, capability: string) => Record<string, unknown>;
+
+export interface WriterDeps {
+  clock: Clock;
+  values: ReadValues;
+  /** Die Wallbox wurde nicht stromlos; der Phasenwechsel ist abgebrochen */
+  onPhaseAbort: (consumer: string) => void;
+}
+
+export interface NormalizeOptions {
+  /** Nur diese Speicher (ohne Angabe alle) */
+  only?: ReadonlySet<string>;
+  /** Anlass fürs Log (`untargeted`, `safe`, `noGrid`, `dryRun`) */
+  cause: string;
+  /** Ohne Wartezeit nach einem Fehler (einmaliger Wechsel in den Schattenbetrieb) */
+  force?: boolean;
+}
+
 export class CommandWriter {
   private readonly pending = new Set<string>();
+  private readonly running = new Set<Promise<void>>();
   private readonly holds = new Map<string, { action: Action; until: number }>();
+  /** Zeit des letzten fehlgeschlagenen Versuchs je Speicher */
+  private readonly normalizeFailed = new Map<string, number>();
 
   constructor(
     private readonly execute: ExecuteCommand,
     private readonly logger: CoreLogger,
+    private readonly deps: WriterDeps,
   ) {}
 
   /** Bis `until` keine Entscheidung gegen `action` für den Verbraucher */
@@ -45,9 +90,9 @@ export class CommandWriter {
       const consumer = consumers.find((each) => each.node.id === decision.consumer);
       const device = consumer?.node.device;
       if (!consumer || !device || !this.writable(decision, image.ts)) continue;
-      const commands = commandsFor(decision, consumer, image);
-      if (commands.length === 0) continue;
-      this.dispatch(consumer.node.id, device, commands);
+      const steps = stepsFor(decision, consumer, image);
+      if (steps.length === 0) continue;
+      this.dispatch(consumer.node.id, device, steps);
       started++;
     }
     return started;
@@ -58,24 +103,55 @@ export class CommandWriter {
     for (const decision of decisions) {
       const device = nodes.find((node) => node.id === decision.storage)?.device;
       if (!decision.changed || !device || this.pending.has(decision.storage)) continue;
-      this.dispatch(decision.storage, device, [setMode(decision.mode)]);
+      this.dispatch(decision.storage, device, [{ command: setMode(decision.mode) }]);
     }
   }
 
-  /** Sicherer Zustand: Speicher mit `battery.control@1` zurück auf `normal` */
-  normalizeBatteries(nodes: readonly SiteNode[], image: ProcessImage): void {
-    for (const node of nodes) {
-      const mode = readingOf(image, node.id, "battery.control@1", "mode")?.value;
-      if (node.type !== "storage" || !node.device || mode === undefined || mode === "normal")
-        continue;
-      if (this.pending.has(node.id)) continue;
-      this.logger.warn("battery set to normal", { node: node.id, from: JSON.stringify(mode) });
-      this.dispatch(node.id, node.device, [setMode("normal")]);
+  /**
+   * Speicher mit `battery.control@1` und gemeldetem Modus ≠ `normal` zurück auf `normal`; liefert
+   * die Speicher, die wegen eines offenen Befehls warten
+   */
+  normalizeBatteries(
+    nodes: readonly SiteNode[],
+    image: ProcessImage,
+    options: NormalizeOptions,
+  ): string[] {
+    const waiting: string[] = [];
+    for (const node of normalizeCandidates(nodes, image, options.only)) {
+      if (this.pending.has(node.id)) waiting.push(node.id);
+      else if (options.force || this.retryDue(node.id, image.ts))
+        this.normalize(node, image, options);
     }
+    return waiting;
   }
 
   isPending(consumer: string): boolean {
     return this.pending.has(consumer);
+  }
+
+  /** Wartet, bis alle laufenden Abläufe fertig sind */
+  async idle(): Promise<void> {
+    await Promise.allSettled([...this.running]);
+  }
+
+  private retryDue(storage: string, now: number): boolean {
+    const failed = this.normalizeFailed.get(storage);
+    return failed === undefined || now - failed >= NORMALIZE_RETRY_MS;
+  }
+
+  private normalize(
+    node: SiteNode & { device: string },
+    image: ProcessImage,
+    options: NormalizeOptions,
+  ) {
+    const from = readingOf(image, node.id, "battery.control@1", "mode")?.value;
+    this.logger.warn("battery set to normal", {
+      ...{ node: node.id, from: JSON.stringify(from), cause: options.cause },
+    });
+    this.normalizeFailed.set(node.id, image.ts);
+    this.dispatch(node.id, node.device, [{ command: setMode("normal") }], () =>
+      this.normalizeFailed.delete(node.id),
+    );
   }
 
   private writable(decision: Decision, now: number): boolean {
@@ -91,30 +167,67 @@ export class CommandWriter {
   }
 
   /** Fehlergrenze der Befehle: Warnung ins Log, der nächste Zyklus entscheidet neu */
-  private dispatch(consumer: string, device: string, commands: CommandBody[]): void {
+  private dispatch(consumer: string, device: string, steps: Step[], onSuccess?: () => void): void {
     this.pending.add(consumer);
-    void this.run(device, commands)
+    const flow = this.run(consumer, device, steps)
+      .then(onSuccess)
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.warn("command failed", { consumer, device, error: message });
       })
-      .finally(() => this.pending.delete(consumer));
+      .finally(() => {
+        this.pending.delete(consumer);
+        this.running.delete(flow);
+      });
+    this.running.add(flow);
   }
 
-  private async run(device: string, commands: CommandBody[]): Promise<void> {
-    for (const command of commands) await this.execute(device, command);
+  /** Schritte nacheinander; wird die Wallbox nicht stromlos, entfallen die übrigen */
+  private async run(consumer: string, device: string, steps: Step[]): Promise<void> {
+    for (const step of steps) {
+      if ("command" in step) await this.execute(device, step.command);
+      else if ("delay" in step) await this.sleep(step.delay.ms);
+      else if (!(await this.waitIdle(device, step.waitIdle.timeoutMs))) {
+        this.logger.warn("phase switch aborted", { consumer, device, reason: "not idle" });
+        this.deps.onPhaseAbort(consumer);
+        return;
+      }
+    }
+  }
+
+  /** Prüft jede Sekunde, ob die Wallbox stromlos ist; `false` nach Ablauf der Zeit */
+  private async waitIdle(device: string, timeoutMs: number): Promise<boolean> {
+    const { clock } = this.deps;
+    const deadline = clock.now() + realFloor(clock, timeoutMs);
+    while (!this.isIdle(device)) {
+      if (clock.now() >= deadline) return false;
+      await this.sleep(IDLE_POLL_MS);
+    }
+    return true;
+  }
+
+  /** Stromlos: Status ≠ `charging` und Leistung unter `IDLE_POWER_W` (ohne Messung nur der Status) */
+  private isIdle(device: string): boolean {
+    const status = this.deps.values(device, "charger@1").status;
+    const power = this.deps.values(device, "meter.power@1").power;
+    return status !== "charging" && (typeof power !== "number" || power < IDLE_POWER_W);
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => this.deps.clock.setTimeout(resolve, ms));
   }
 }
 
-/** Befehle für eine Entscheidung */
-export function commandsFor(
+/** Schritte für eine Entscheidung */
+export function stepsFor(
   decision: Decision,
   consumer: ControlConsumer,
   image: ProcessImage,
-): CommandBody[] {
+): Step[] {
   const on = decision.action === "on";
-  if (consumer.kind === "switch") return [{ capability: "switch@1", name: "set", args: { on } }];
-  return consumer.kind === "charger" ? chargerCommands(decision, consumer, image) : [];
+  if (consumer.kind === "switch")
+    return [{ command: { capability: "switch@1", name: "set", args: { on } } }];
+  return consumer.kind === "charger" ? chargerSteps(decision, consumer, image) : [];
 }
 
 const enable = (enabled: boolean): CommandBody => ({
@@ -124,24 +237,37 @@ const enable = (enabled: boolean): CommandBody => ({
 });
 
 /**
- * Wallbox: bei einem Phasenwechsel erst pausieren, dann `setPhases` (mit Bestätigung); danach der
- * Strom und die Freigabe
+ * Wallbox: Ein Phasenwechsel pausiert (falls freigegeben), wartet auf stromlos, schaltet um und
+ * wartet `PHASE_SETTLE_MS`; Strom und Freigabe folgen im nächsten Zyklus. Sonst Strom und Freigabe.
  */
-function chargerCommands(decision: Decision, consumer: ControlConsumer, image: ProcessImage) {
+function chargerSteps(decision: Decision, consumer: ControlConsumer, image: ProcessImage): Step[] {
   const read = (capability: string, key: string) =>
     readingOf(image, consumer.node.id, capability, key)?.value;
-  const on = decision.action === "on";
   const enabled = read("charger@1", "enabled") === true;
-  const { phases, value } = decision;
-  const switching = phases !== undefined && read("charger.phases@1", "phases") !== phases;
-  const paused = switching && enabled;
-  const commands: CommandBody[] = paused ? [enable(false)] : [];
-  if (switching) commands.push(setPhases(phases));
-  if (on && value !== undefined && read("charger@1", "current") !== value) {
-    commands.push({ capability: "charger@1", name: "setCurrent", args: { current: value } });
+  const { phases } = decision;
+  if (phases !== undefined && read("charger.phases@1", "phases") !== phases) {
+    return phaseSteps(phases, enabled);
   }
-  if (on ? paused || !enabled : enabled && !paused) commands.push(enable(on));
-  return commands;
+  const on = decision.action === "on";
+  const commands: CommandBody[] = [];
+  if (on && decision.value !== undefined && read("charger@1", "current") !== decision.value) {
+    commands.push({
+      capability: "charger@1",
+      name: "setCurrent",
+      args: { current: decision.value },
+    });
+  }
+  if (on !== enabled) commands.push(enable(on));
+  return commands.map((command) => ({ command }));
+}
+
+function phaseSteps(phases: number, enabled: boolean): Step[] {
+  return [
+    ...(enabled ? [{ command: enable(false) }] : []),
+    { waitIdle: { timeoutMs: PHASE_IDLE_TIMEOUT_MS } },
+    { command: setPhases(phases) },
+    { delay: { ms: PHASE_SETTLE_MS } },
+  ];
 }
 
 const setMode = (mode: BatteryMode): CommandBody => ({

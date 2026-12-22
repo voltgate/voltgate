@@ -18,7 +18,14 @@ import type {
   ChargerInput,
   ConsumerTimers,
 } from "./allocator.js";
-import { consumerLoad, headroomsOf, limitPath, type Load } from "./circuits.js";
+import {
+  capOf,
+  consumerLoad,
+  headroomsOf,
+  limitPath,
+  type Headrooms,
+  type Load,
+} from "./circuits.js";
 import type { ConsumerState, DeviceObservation } from "./consumer-state.js";
 import type { ControlConsumer } from "./consumers.js";
 import { numberOf, readingOf, type ProcessImage, type Reading } from "./process-image.js";
@@ -31,6 +38,8 @@ export interface CycleState {
   consumers: readonly ControlConsumer[];
   settings: ControlSettings;
   image: ProcessImage;
+  /** Verbindungen mit abweichender Kennung (→ ADR-009); ihre Werte sind `error` */
+  mismatched?: ReadonlySet<string>;
 }
 
 /** Datenpunkt des Zustands: Schalter `on`, Wallbox `enabled` */
@@ -92,20 +101,36 @@ export function allocationInput(
   consumers: readonly AllocConsumer[],
   grid: number,
 ): AllocInput {
+  const batteries = batteriesOf(cycle);
+  const measured = batteries.filter(
+    (battery): battery is BatteryInput => !("unmeasured" in battery),
+  );
+  return {
+    ...{ now: cycle.image.ts, grid, reserve: cycle.settings.reserve, consumers },
+    batteries: measured,
+    batteryUnmeasured: measured.length < batteries.length,
+    headrooms: cycleHeadrooms(cycle),
+  };
+}
+
+/** Spielraum der Grenzen; die Last der geregelten Verbraucher zählt als frei */
+function cycleHeadrooms(cycle: CycleState): Headrooms {
   const reclaimed = new Map<string, Load>();
   for (const consumer of cycle.consumers.filter((c) => c.kind !== "meter")) {
     reclaimed.set(consumer.node.id, consumerLoad(consumer.node, cycle.image));
   }
-  const headrooms = headroomsOf(cycle.nodes, cycle.image, reclaimed);
-  const { reserve } = cycle.settings;
-  return {
-    now: cycle.image.ts,
-    grid,
-    batteries: batteriesOf(cycle),
-    reserve,
-    consumers,
-    headrooms,
-  };
+  return headroomsOf(cycle.nodes, cycle.image, reclaimed);
+}
+
+/** Verbraucher hinter einem Kreis ohne Messung → Name des Kreises (für den sicheren Zustand) */
+export function unmeasuredConsumers(cycle: CycleState): Map<string, string> {
+  const headrooms = cycleHeadrooms(cycle);
+  const result = new Map<string, string>();
+  for (const consumer of cycle.consumers.filter((c) => c.kind !== "meter")) {
+    const node = capOf(limitPath(cycle.nodes, consumer.node.id), headrooms).unmeasured;
+    if (node !== null) result.set(consumer.node.id, headrooms.get(node)?.name ?? node);
+  }
+  return result;
 }
 
 function allocConsumer(
@@ -120,6 +145,7 @@ function allocConsumer(
     ...{ learnedPower: state.learnedPower, timers: timersOf(state) },
     ...{ power: powerOf(consumer, cycle.image), reachable: isReachable(consumer, cycle.image) },
     ...{ path: limitPath(cycle.nodes, id), manual: consumer.manual !== null },
+    ...(cycle.mismatched?.has(consumer.node.device) ? { identityMismatch: true } : {}),
   };
   if (consumer.kind === "switch") return { ...base, kind: "switch" };
   return { ...base, kind: "charger", charger: chargerInput(cycle.image, id) };
@@ -127,8 +153,11 @@ function allocConsumer(
 
 function timersOf(state: ConsumerState): ConsumerTimers {
   const { since, lastOff, pendingOnSince, pendingOffSince } = state;
-  const { phasePendingSince, lastPhaseSwitch } = state;
-  return { since, lastOff, pendingOnSince, pendingOffSince, phasePendingSince, lastPhaseSwitch };
+  const { phasePendingSince, lastPhaseSwitch, currentRaisedAt, phaseBlockedUntil } = state;
+  return {
+    ...{ since, lastOff, pendingOnSince, pendingOffSince, phasePendingSince, lastPhaseSwitch },
+    ...{ currentRaisedAt, phaseBlockedUntil },
+  };
 }
 
 /** Werte der Wallbox; ohne Angabe 6–16 A und 3 Phasen */
@@ -160,27 +189,69 @@ function gridPower(cycle: CycleState): number | null {
   return grid ? numberOf(cycle.image, grid.id, "meter.power@1", "power") : null;
 }
 
-function batteriesOf(cycle: CycleState): BatteryInput[] {
-  return cycle.nodes
-    .filter((node) => node.type === "storage")
+/** Speicher ohne gültige Messung (weder `good` noch ein Ersatzwert bis `LAST_POWER_MS`) */
+export interface UnmeasuredBattery {
+  unmeasured: true;
+}
+
+function storageNodes(cycle: CycleState): SiteNode[] {
+  return cycle.nodes.filter((node) => node.type === "storage");
+}
+
+function batteriesOf(cycle: CycleState): (BatteryInput | UnmeasuredBattery)[] {
+  return storageNodes(cycle)
     .map((node) => batteryOf(node, cycle.image))
     .filter((battery) => battery !== null);
 }
 
-function batteryOf(node: SiteNode, image: ProcessImage): BatteryInput | null {
+/**
+ * Speicher für die Verteilung: Werte mit `good`; sonst bis `LAST_POWER_MS` der letzte Wert, dabei
+ * zählt nur Entladung (`max(power, 0)`), danach „ohne Messung“. Ohne `battery@1` am Knoten `null`.
+ */
+export function batteryOf(
+  node: SiteNode,
+  image: ProcessImage,
+): BatteryInput | UnmeasuredBattery | null {
+  if (node.capability !== "battery@1") return null;
+  const power = batteryValue(image, node.id, "power");
+  const soc = batteryValue(image, node.id, "soc");
+  if (power === null || soc === null) return { unmeasured: true };
+  const value = power.good ? power.value : Math.max(power.value, 0);
+  return { power: value, soc: soc.value, priorityUntilSoc: priorityOf(node) };
+}
+
+/** Wert mit `good` oder Ersatzwert bis `LAST_POWER_MS`; sonst `null` */
+function batteryValue(
+  image: ProcessImage,
+  id: string,
+  key: string,
+): { value: number; good: boolean } | null {
+  const reading = readingOf(image, id, "battery@1", key);
+  if (typeof reading?.value !== "number") return null;
+  if (reading.quality === "good") return { value: reading.value, good: true };
+  return image.ts - reading.ts <= LAST_POWER_MS ? { value: reading.value, good: false } : null;
+}
+
+/** Speicher für die Anzeige: Werte unabhängig von der Qualität */
+function displayBattery(node: SiteNode, image: ProcessImage): BatteryInput | null {
   const power = numberOf(image, node.id, "battery@1", "power");
   const soc = numberOf(image, node.id, "battery@1", "soc");
   if (power === null || soc === null) return null;
+  return { power, soc, priorityUntilSoc: priorityOf(node) };
+}
+
+function priorityOf(node: SiteNode): number {
   const limit = node.settings.priorityUntilSoc;
-  const priorityUntilSoc = typeof limit === "number" ? limit : PRIORITY_UNTIL_SOC_DEFAULT;
-  return { power, soc, priorityUntilSoc };
+  return typeof limit === "number" ? limit : PRIORITY_UNTIL_SOC_DEFAULT;
 }
 
 /** Eingangswerte für Log und WS: Netz, PV, Batterie (Summe), Reserve, verfügbarer Überschuss */
 export function cycleInputs(cycle: CycleState, available: number | null): CycleInputs {
   const producers = cycle.nodes.filter((node) => node.type === "producer");
   const pv = producers.map((node) => numberOf(cycle.image, node.id, "meter.power@1", "power"));
-  const batteries = batteriesOf(cycle);
+  const batteries = storageNodes(cycle)
+    .map((node) => displayBattery(node, cycle.image))
+    .filter((each) => each !== null);
   const battery = batteries[0]
     ? { ...batteries[0], power: batteries.reduce((sum, b) => sum + b.power, 0) }
     : null;

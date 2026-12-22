@@ -1,6 +1,7 @@
 // Grenzen von Stromkreisen und Netzanschluss: Spielraum pro Knoten aus der Messung des Knotens
 // bzw. der Summe der Kinder. Die Last der geregelten Verbraucher zählt als frei, weil der Allocator
-// sie neu verteilt; jede Zuteilung belegt danach alle Grenzen auf dem Pfad.
+// sie neu verteilt; jede Zuteilung belegt danach alle Grenzen auf dem Pfad. Hat ein Zähler, aus dem
+// die Last entsteht, keinen Wert mit Qualität `good`, gilt die Grenze als „ohne Messung“ (→ ADR-015).
 import { NOMINAL_VOLTAGE, type LimitLoad, type SiteNode } from "@voltgate/sdk/schema";
 import { numberOf, readingOf, type ProcessImage } from "./process-image.js";
 
@@ -8,6 +9,8 @@ import { numberOf, readingOf, type ProcessImage } from "./process-image.js";
 export interface Load {
   w: number;
   a: number;
+  /** Ein Zähler, aus dem die Last entsteht, hat keinen Wert mit Qualität `good` */
+  unmeasured?: boolean;
 }
 
 /** Freier Spielraum; `Infinity` ohne Grenze */
@@ -15,16 +18,22 @@ export interface Headroom {
   name: string;
   w: number;
   a: number;
+  /** Last des Knotens ohne gültige Messung */
+  unmeasured?: boolean;
 }
 
 export type Headrooms = Map<string, Headroom>;
 
 /** Kleinster Spielraum auf dem Pfad und der Knoten, der ihn setzt */
-export interface Cap extends Load {
+export interface Cap {
+  w: number;
+  a: number;
   node: string | null;
+  /** Erster Knoten auf dem Pfad ohne gültige Messung, unabhängig vom engsten */
+  unmeasured: string | null;
 }
 
-export const NO_CAP: Cap = { w: Infinity, a: Infinity, node: null };
+export const NO_CAP: Cap = { w: Infinity, a: Infinity, node: null, unmeasured: null };
 
 interface Limit {
   maxPower: number | null;
@@ -79,20 +88,25 @@ export function headroomsOf(
       name: node.name,
       w: limit.maxPower === null ? Infinity : limit.maxPower - load.w,
       a: limit.maxCurrent === null ? Infinity : limit.maxCurrent - load.a,
+      ...(load.unmeasured && { unmeasured: true }),
     });
   }
   for (const [id, load] of reclaimed) occupy(limitPath(nodes, id), headrooms, negate(load));
   return headrooms;
 }
 
-/** Kleinster Spielraum auf dem Pfad */
+/** Kleinster Spielraum auf dem Pfad; `unmeasured` setzt jeder Knoten ohne gültige Messung */
 export function capOf(path: readonly string[], headrooms: Headrooms): Cap {
   let cap = NO_CAP;
   for (const id of path) {
     const room = headrooms.get(id);
     if (!room) continue;
+    const unmeasured = cap.unmeasured ?? (room.unmeasured ? id : null);
     const tighter = room.w < cap.w || room.a < cap.a;
-    if (tighter) cap = { w: Math.min(cap.w, room.w), a: Math.min(cap.a, room.a), node: id };
+    const bounds = tighter
+      ? { w: Math.min(cap.w, room.w), a: Math.min(cap.a, room.a), node: id }
+      : cap;
+    cap = { ...bounds, unmeasured };
   }
   return cap;
 }
@@ -105,23 +119,41 @@ export function occupy(path: readonly string[], headrooms: Headrooms, load: Load
   }
 }
 
-/** Last eines Knotens: gemessen, sonst Summe der Kinder */
+/** Last eines Knotens: gemessen, sonst Summe der Kinder (ohne Messung, wenn ein Kind ohne ist) */
 export function loadOf(node: SiteNode, nodes: readonly SiteNode[], image: ProcessImage): Load {
   const measured = measuredLoad(node, image);
   if (measured) return measured;
   return nodes
     .filter((child) => child.parent === node.id)
     .map((child) => loadOf(child, nodes, image))
-    .reduce((sum, load) => ({ w: sum.w + load.w, a: sum.a + load.a }), { w: 0, a: 0 });
+    .reduce(addLoads, { w: 0, a: 0 });
+}
+
+function addLoads(sum: Load, load: Load): Load {
+  const unmeasured = sum.unmeasured === true || load.unmeasured === true;
+  return { w: sum.w + load.w, a: sum.a + load.a, ...(unmeasured && { unmeasured }) };
 }
 
 /**
  * Gemessene Last: Strom aus `currents` (höchste Phase), bei der Wallbox ihr Ladestrom, sonst aus der
- * Leistung geschätzt (Netzanschluss auf 3 Phasen verteilt, alles andere ungünstig auf einer Phase)
+ * Leistung geschätzt (Netzanschluss auf 3 Phasen verteilt, alles andere ungünstig auf einer Phase).
+ * Ein Zähler ohne Wert mit Qualität `good` macht die Last „ohne Messung“.
  */
 function measuredLoad(node: SiteNode, image: ProcessImage): Load | null {
-  const w = numberOf(image, node.id, "meter.power@1", "power");
-  if (w === null) return chargerLoad(node, image);
+  const reading = readingOf(image, node.id, "meter.power@1", "power");
+  const w = typeof reading?.value === "number" ? reading.value : null;
+  if (w === null) return missingMeter(node, chargerLoad(node, image));
+  const load = powerLoad(node, image, w);
+  return reading?.quality === "good" ? load : { ...load, unmeasured: true };
+}
+
+/** Knoten mit Zähler, aber ohne Wert: „ohne Messung“; sonst die Wallbox bzw. `null` */
+function missingMeter(node: SiteNode, charger: Load | null): Load | null {
+  const meter = node.device !== undefined && node.capability === "meter.power@1";
+  return meter ? { ...(charger ?? { w: 0, a: 0 }), unmeasured: true } : charger;
+}
+
+function powerLoad(node: SiteNode, image: ProcessImage, w: number): Load {
   const currents = readingOf(image, node.id, "meter.power@1", "currents")?.value;
   if (Array.isArray(currents) && currents.length > 0) {
     return { w, a: Math.max(...currents.map((value) => Number(value) || 0)) };
@@ -171,9 +203,10 @@ function currentsOf(node: SiteNode, image: ProcessImage): number[] | null {
   return currents.map((value) => Number(value) || 0);
 }
 
-/** Aktuelle Last eines geregelten Verbrauchers (für `reclaimed`) */
+/** Aktuelle Last eines geregelten Verbrauchers (für `reclaimed`); ohne gültige Messung 0 */
 export function consumerLoad(node: SiteNode, image: ProcessImage): Load {
-  return measuredLoad(node, image) ?? { w: 0, a: 0 };
+  const load = measuredLoad(node, image);
+  return !load || load.unmeasured ? { w: 0, a: 0 } : load;
 }
 
 function negate(load: Load): Load {

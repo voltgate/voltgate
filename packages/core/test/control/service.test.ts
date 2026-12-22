@@ -75,6 +75,7 @@ function setup() {
     command,
     list: () => [{ id: "zaehler", name: "Zähler" }],
     onExternalChange: () => () => undefined,
+    isMismatched: () => false,
   };
   const logger = createLogger({
     level: "info",

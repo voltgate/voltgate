@@ -1,5 +1,11 @@
-import type { AppliedDirective, DatapointEntry, Site, SiteNode } from "@voltgate/sdk/schema";
-import { FakeClock } from "@voltgate/sdk/testing";
+import type {
+  AppliedDirective,
+  DatapointEntry,
+  Quality,
+  Site,
+  SiteNode,
+} from "@voltgate/sdk/schema";
+import { FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { describe, expect, it, vi } from "vitest";
 import { ControlService, type DirectiveSource } from "../../src/control/service.js";
 import { openDatabase } from "../../src/db/database.js";
@@ -39,9 +45,15 @@ function setup() {
   const clock = new FakeClock();
   const db = openDatabase(":memory:");
   migrate(db, VOLTGATE_MIGRATIONS);
-  const state = { heater: false, mode: "normal" };
+  const state = {
+    heater: false,
+    mode: "normal",
+    modeQuality: "good" as Quality,
+    control: true,
+  };
   const entry = (device: string, capability: string, key: string, value: unknown) => ({
-    ...{ device, capability, key, value, ts: clock.now(), quality: "good" as const },
+    ...{ device, capability, key, value, ts: clock.now() },
+    quality: key === "mode" ? state.modeQuality : ("good" as const),
   });
   const entries = ({ device, capability }: { device?: string; capability?: string }) => {
     const all: DatapointEntry[] = [
@@ -50,7 +62,7 @@ function setup() {
       entry("heizstab", "meter.power@1", "power", state.heater ? 2000 : 0),
       entry("ess", "battery@1", "soc", 60),
       entry("ess", "battery@1", "power", 0),
-      entry("ess", "battery.control@1", "mode", state.mode),
+      ...(state.control ? [entry("ess", "battery.control@1", "mode", state.mode)] : []),
     ];
     return all.filter((e) => e.device === device && e.capability === capability);
   };
@@ -60,10 +72,12 @@ function setup() {
     command,
     list: () => [{ id: "zaehler", name: "Zähler" }],
     onExternalChange: () => () => undefined,
+    isMismatched: () => false,
   };
   const directives: AppliedDirective[] = [];
   const collect = vi.fn(async (): Promise<AppliedDirective[]> => directives);
-  const strategies: DirectiveSource = { collect, storageTargets: () => new Set(["speicher"]) };
+  const targets = new Set(["speicher"]);
+  const strategies: DirectiveSource = { collect, storageTargets: () => new Set(targets) };
   const site: Site = { nodes: NODES };
   const service = new ControlService({
     ...{
@@ -82,7 +96,7 @@ function setup() {
     await cycle();
     await cycle();
   };
-  return { service, directives, command, state, cycle, warmUp, collect };
+  return { service, directives, command, state, cycle, warmUp, collect, targets, site, clock };
 }
 
 describe("ControlService mit Strategien", () => {
@@ -126,6 +140,14 @@ describe("ControlService mit Strategien", () => {
     ]);
     directives.length = 0;
     await cycle();
+    // Ohne Vorgabe bleibt der Modus 60 s
+    expect(service.decisions({})[0]?.batteries).toEqual([
+      {
+        ...{ storage: "speicher", mode: "hold", changed: false },
+        reason: { key: "core.reason.batteryDirectiveMissing", params: { seconds: 10 } },
+      },
+    ]);
+    for (let i = 0; i < 5; i++) await cycle();
     expect(service.decisions({})[0]?.batteries).toEqual([
       {
         storage: "speicher",
@@ -162,5 +184,139 @@ describe("ControlService mit Strategien", () => {
     expect(service.decisions({})[0]?.decisions[0]).toMatchObject({
       reason: { key: "core.reason.waitingSurplus" },
     });
+  });
+});
+
+describe("ControlService: Rückkehr der Speicher auf normal", () => {
+  const setModeNormal = [
+    "ess",
+    { capability: "battery.control@1", name: "setMode", args: { mode: "normal" } },
+  ];
+
+  async function live(mode = "charge") {
+    const ctx = setup();
+    ctx.service.saveSettings({ dryRun: false });
+    ctx.state.mode = mode;
+    return ctx;
+  }
+
+  it("setzt einen nicht geführten Speicher auf normal, auch in der Startphase", async () => {
+    const { command, cycle, targets } = await live();
+    targets.clear();
+    await cycle();
+    expect(command.mock.calls).toEqual([setModeNormal]);
+  });
+
+  it("setzt ohne Netzanschluss im Baum auch geführte Speicher auf normal", async () => {
+    const { command, cycle, site } = await live();
+    site.nodes = NODES.filter((n) => n.type !== "grid").map((n) => ({ ...n, parent: null }));
+    await cycle();
+    expect(command.mock.calls).toEqual([setModeNormal]);
+  });
+
+  it("geht beim Wechsel in den Schattenbetrieb genau einmal auf normal", async () => {
+    const { service, command, warmUp, cycle } = await live("hold");
+    await warmUp();
+    command.mockClear();
+    service.saveSettings({ dryRun: true });
+    await cycle();
+    await cycle();
+    expect(command.mock.calls).toEqual([setModeNormal]);
+  });
+
+  it("sendet nichts aus einem Zyklus, in dem der Schattenbetrieb beginnt", async () => {
+    const { service, command, warmUp, cycle, collect, directives } = await live("normal");
+    await warmUp();
+    directives.push(directive({ target: "speicher", kind: "battery-mode", value: "charge" }));
+    collect.mockImplementationOnce(async () => {
+      service.saveSettings({ dryRun: true });
+      return directives;
+    });
+    await cycle();
+    await cycle();
+    // Kein `setMode charge`; der Speicher meldete `normal`, also auch kein Zurücksetzen
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("schickt Speichern ohne battery.control@1 keinen Befehl", async () => {
+    const { command, cycle, targets, state } = await live();
+    targets.clear();
+    state.control = false;
+    await cycle();
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("ein Zyklus ohne Vorgabe sendet nichts, erst nach 60 s geht der Speicher auf normal", async () => {
+    const { command, warmUp, cycle, directives, state } = await live("normal");
+    await warmUp();
+    directives.push(directive({ target: "speicher", kind: "battery-mode", value: "charge" }));
+    await cycle();
+    state.mode = "charge";
+    directives.length = 0;
+    command.mockClear();
+    // Zyklen nach 10–50 s ohne Vorgabe: der Modus bleibt
+    for (let i = 0; i < 5; i++) await cycle();
+    expect(command).not.toHaveBeenCalled();
+    await cycle();
+    expect(command.mock.calls).toEqual([setModeNormal]);
+  });
+
+  it("schickt nichts bei einem Modus mit Qualität error", async () => {
+    const { command, cycle, targets, state } = await live();
+    targets.clear();
+    state.modeQuality = "error";
+    await cycle();
+    expect(command).not.toHaveBeenCalled();
+  });
+});
+
+describe("ControlService.shutdown", () => {
+  const setMode = (mode: string) => [
+    "ess",
+    { capability: "battery.control@1", name: "setMode", args: { mode } },
+  ];
+
+  it("wartet auf laufende Befehle, dann setMode normal; Verbraucher bekommen nichts", async () => {
+    const { service, command, warmUp, cycle, directives, state } = setup();
+    service.saveSettings({ dryRun: false });
+    await warmUp();
+    let finish = () => undefined as void;
+    command.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ confirmed: true, ms: 1 }))),
+    );
+    directives.push(directive({ target: "speicher", kind: "battery-mode", value: "charge" }));
+    await cycle();
+    expect(command.mock.calls).toEqual([setMode("charge")]);
+    state.mode = "charge";
+    const done = service.shutdown();
+    await flushPromises();
+    expect(command).toHaveBeenCalledTimes(1);
+    finish();
+    await done;
+    expect(command.mock.calls).toEqual([setMode("charge"), setMode("normal")]);
+  });
+
+  it("sendet im Schattenbetrieb nichts", async () => {
+    const { service, command, state } = setup();
+    state.mode = "charge";
+    await service.shutdown();
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("ein Speicher ohne Bestätigung verzögert höchstens um den Timeout", async () => {
+    const { service, command, state, clock } = setup();
+    service.saveSettings({ dryRun: false });
+    state.mode = "hold";
+    command.mockImplementationOnce(() => new Promise(() => undefined));
+    let finished = false;
+    const done = service.shutdown().then(() => (finished = true));
+    await flushPromises();
+    expect(command.mock.calls).toEqual([setMode("normal")]);
+    clock.advance(14_999);
+    await flushPromises();
+    expect(finished).toBe(false);
+    clock.advance(1);
+    await done;
+    expect(finished).toBe(true);
   });
 });

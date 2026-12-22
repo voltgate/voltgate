@@ -56,6 +56,7 @@ async function adminCore(dataDir?: string, first = true) {
 const meterRecord = (id: string): DeviceRecord => ({
   ...{ id, addon: "hello-worker", type: "hello-meter", name: id, enabled: true, created: 1 },
   ...{ config: { host: "10.0.0.5", switch: true, answer: "normal" }, provides: null, model: "M1" },
+  ...{ identity: null, identityConfirmed: false },
 });
 
 /** Zeilen, die eine Migration nicht anfassen darf */
@@ -138,7 +139,11 @@ describe("Migration ersetzter Gerätetypen", () => {
     expect((await a.upload(zipAddon(HELLO_DIST))).statusCode).toBe(201);
     const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
     // Backup ohne Erkennung (wie vor Version 0.10.0)
-    const device = { ...meterRecord("zaehler"), config: { host: "10.0.0.6" }, provides: undefined };
+    const device = {
+      ...meterRecord("zaehler"),
+      ...{ config: { host: "10.0.0.6" }, provides: undefined },
+      ...{ identity: undefined, identityConfirmed: undefined },
+    };
     const imported = await a.api("POST", "/api/v1/backup/config", {
       ...backup,
       devices: [...backup.devices, device],

@@ -353,6 +353,65 @@ test("Verbindung bearbeiten: neuer Test ohne Schalten entzieht nach Rückfrage d
   expect(device.provides).toEqual(["meter.power@1"]);
 });
 
+interface IdentityInfo {
+  device: { identity: { value: string; confirmed: boolean; mismatch: string | null } | null };
+}
+
+test("Kennung: vorläufig, anderes Gerät unter der Adresse, Test bestätigt die neue", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  // Mit Netzzähler regelt voltgate (Takt 2 s) und nennt in „Jetzt“ die Begründung
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  await api.put("/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+  const asset = await api.createAsset({
+    ...{ device: sim("sim-switch", "Truhe", { power: 300 }), function: "consumer" },
+    ...{ name: "Truhe", switchable: true },
+  });
+  const url = `/api/v1/devices/${asset.device}`;
+  const identity = async () => (await api.get<IdentityInfo>(url)).device.identity;
+
+  // Erste Meldung des Simulators: vorläufig, Hinweis mit „Verbindung testen“
+  await expect.poll(identity).toMatchObject({ value: "SIM-SWITCH-0001", confirmed: false });
+  await page.goto(`${core.url}/#/devices/truhe`);
+  const connection = page.getByTestId("connection");
+  await expect(connection).toContainText("SIM-SWITCH-0001 (vorläufig)");
+  await expect(connection.getByTestId("identity-provisional")).toBeVisible();
+
+  // Anderes Gerät unter der Adresse: Warnung mit beiden Kennungen, Begründung in „Jetzt“, Befehl
+  // abgewiesen
+  await api.post(`/api/v1/addons/simulator/routes/identity/${asset.device}`, {
+    identity: "SIM-OTHER-0002",
+  });
+  await expect.poll(async () => (await identity())?.mismatch).toBe("SIM-OTHER-0002");
+  await page.reload();
+  const warning = connection.getByTestId("identity-mismatch");
+  await expect(warning).toContainText("SIM-OTHER-0002 statt SIM-SWITCH-0001");
+  await expect(page.getByTestId("now")).toContainText(
+    "Anderes Gerät unter dieser Adresse – keine Befehle",
+    { timeout: 20_000 },
+  );
+  await connection.getByText("Datenpunkte und Befehle").click();
+  await connection.getByRole("button", { name: "Schalten" }).click();
+  await expect(connection.getByRole("alert")).toContainText("antwortet ein anderes Gerät");
+
+  // „Verbindung testen“ zeigt die neue Kennung; Speichern bestätigt sie und hebt die Sperre auf
+  await connection.getByRole("button", { name: "Bearbeiten" }).click();
+  const dialog = page.getByRole("dialog", { name: "Verbindung bearbeiten" });
+  await dialog.getByRole("button", { name: "Verbindung testen" }).click();
+  await expect(dialog.getByTestId("test-identity")).toContainText("Kennung: SIM-OTHER-0002");
+  await expect(dialog.getByTestId("test-identity")).toContainText("bisher SIM-SWITCH-0001");
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(identity).toEqual({ value: "SIM-OTHER-0002", confirmed: true, mismatch: null });
+  await page.reload();
+  await expect(connection).toContainText("SIM-OTHER-0002");
+  await expect(connection).not.toContainText("vorläufig");
+  await expect(connection.getByTestId("identity-mismatch")).toHaveCount(0);
+});
+
 test("Einordnen: Verbindung ohne Gerät als Verbraucher im Keller", async ({ page, core }) => {
   await login(page, core, "/login");
   const api = voltgateApi(page, core.url);

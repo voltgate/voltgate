@@ -1,6 +1,13 @@
 import type { SiteNode } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import { limitLoads } from "../../src/control/circuits.js";
+import {
+  capOf,
+  consumerLoad,
+  headroomsOf,
+  limitLoads,
+  limitPath,
+  loadOf,
+} from "../../src/control/circuits.js";
 import type { NodeReadings, ProcessImage, Reading } from "../../src/control/process-image.js";
 
 const node = (
@@ -66,5 +73,94 @@ describe("limitLoads", () => {
     const loads = limitLoads(NODES, image({}), []);
     expect(loads.map((load) => load.node)).toEqual(["netz", "garage", "keller"]);
     expect(loads.every((load) => load.w === 0 && load.a === 0 && !load.limiting)).toBe(true);
+  });
+});
+
+/** Abbild mit Qualität: `<knoten>` → Werte `<capability>/<key>` */
+function rawImage(values: Record<string, Record<string, Reading>>): ProcessImage {
+  const nodes = new Map<string, NodeReadings>();
+  for (const [id, readings] of Object.entries(values))
+    nodes.set(id, new Map(Object.entries(readings)));
+  return { ts: 100_000, nodes };
+}
+
+const good = (value: unknown): Reading => ({ value, quality: "good", ts: 100_000 });
+const stale = (value: unknown): Reading => ({ value, quality: "stale", ts: 10_000 });
+const metered = (node: SiteNode): SiteNode => ({ ...node, capability: "meter.power@1" });
+
+/** Netz (35 A) → Unterverteilung „uv“ mit Zähler (16 A) → Kreis „bad“ ohne Zähler (10 A) → Steckdose */
+const TREE = [
+  metered(node("netz", "grid", null, { maxCurrent: 35 }, "zaehler")),
+  metered(node("uv", "circuit", "netz", { maxCurrent: 16 }, "uv-zaehler")),
+  node("bad", "circuit", "uv", { maxCurrent: 10 }),
+  metered(node("heizer", "consumer", "bad", {}, "plug")),
+  node("wallbox", "consumer", "netz", {}, "wb"),
+];
+const byId = (id: string) => TREE.find((each) => each.id === id)!;
+
+describe("headroomsOf und loadOf mit Qualität", () => {
+  it("gemessener Knoten nutzt seinen Zähler, Kreis ohne Zähler die Summe der Kinder", () => {
+    const img = rawImage({
+      netz: { "meter.power@1/power": good(6900) },
+      uv: { "meter.power@1/power": good(2300) },
+      heizer: { "meter.power@1/power": good(1150) },
+    });
+    expect(loadOf(byId("uv"), TREE, img)).toEqual({ w: 2300, a: 10 });
+    expect(loadOf(byId("bad"), TREE, img)).toEqual({ w: 1150, a: 5 });
+    const rooms = headroomsOf(TREE, img, new Map());
+    expect(rooms.get("netz")).toMatchObject({ a: 25 });
+    expect(rooms.get("netz")?.unmeasured).toBeUndefined();
+    expect(capOf(limitPath(TREE, "heizer"), rooms)).toEqual({
+      ...{ w: Infinity, a: 5, node: "bad" },
+      unmeasured: null,
+    });
+  });
+
+  it("ein Kind mit Qualität `stale` macht den Kreis ohne Zähler „ohne Messung“", () => {
+    const img = rawImage({
+      netz: { "meter.power@1/power": good(6900) },
+      uv: { "meter.power@1/power": good(2300) },
+      heizer: { "meter.power@1/power": stale(1150) },
+    });
+    expect(loadOf(byId("bad"), TREE, img)).toEqual({ w: 1150, a: 5, unmeasured: true });
+    const rooms = headroomsOf(TREE, img, new Map());
+    expect(rooms.get("bad")?.unmeasured).toBe(true);
+    expect(rooms.get("uv")?.unmeasured).toBeUndefined();
+  });
+
+  it("ein Zähler ohne Wert ist „ohne Messung“", () => {
+    const img = rawImage({ netz: { "meter.power@1/power": good(0) } });
+    expect(loadOf(byId("uv"), TREE, img)).toEqual({ w: 0, a: 0, unmeasured: true });
+    expect(headroomsOf(TREE, img, new Map()).get("uv")?.unmeasured).toBe(true);
+  });
+
+  it("Wallbox ohne Leistungsmessung: Strom × Phasen, solange freigegeben", () => {
+    const img = rawImage({
+      wallbox: {
+        "charger@1/current": good(10),
+        "charger@1/enabled": good(true),
+        "charger.phases@1/phases": good(1),
+      },
+    });
+    expect(loadOf(byId("wallbox"), TREE, img)).toEqual({ w: 2300, a: 10 });
+    expect(consumerLoad(byId("wallbox"), img)).toEqual({ w: 2300, a: 10 });
+  });
+
+  it("`reclaimed` zählt einen Wert, der nicht `good` ist, als 0", () => {
+    const img = rawImage({ heizer: { "meter.power@1/power": stale(2300) } });
+    expect(consumerLoad(byId("heizer"), img)).toEqual({ w: 0, a: 0 });
+    const fresh = rawImage({ heizer: { "meter.power@1/power": good(2300) } });
+    expect(consumerLoad(byId("heizer"), fresh)).toEqual({ w: 2300, a: 10 });
+  });
+
+  it("`unmeasured` kommt von jedem Knoten auf dem Pfad, auch wenn er nicht der engste ist", () => {
+    const img = rawImage({
+      netz: { "meter.power@1/power": good(6900) },
+      uv: { "meter.power@1/power": stale(0) },
+      heizer: { "meter.power@1/power": good(0) },
+    });
+    const cap = capOf(limitPath(TREE, "heizer"), headroomsOf(TREE, img, new Map()));
+    expect(cap.node).toBe("bad");
+    expect(cap.unmeasured).toBe("uv");
   });
 });

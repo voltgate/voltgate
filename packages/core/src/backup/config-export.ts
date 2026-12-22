@@ -93,8 +93,13 @@ function strategyTargetsOf(repo: StrategyRepo): BackupStrategyTarget[] {
 }
 
 function deviceOf(device: DeviceRecord): BackupDevice {
-  const { provides, model, ...rest } = device;
-  return { ...rest, ...(provides ? { provides } : {}), ...(model !== null ? { model } : {}) };
+  const { provides, model, identity, identityConfirmed, ...rest } = device;
+  return {
+    ...rest,
+    ...(provides ? { provides } : {}),
+    ...(model !== null ? { model } : {}),
+    ...(identity !== null ? { identity, identityConfirmed } : {}),
+  };
 }
 
 /** Prüft das Backup gegen diese Installation (ohne etwas zu ändern) */
@@ -234,6 +239,8 @@ function writeDevices(
     repos.devices.insert({
       ...{ ...d, config: d.config as SettingValues },
       ...{ provides: d.provides ?? null, model: d.model ?? null },
+      // Ohne Feld (ältere Backups) noch keine Kennung; die nächste Meldung gilt vorläufig
+      ...{ identity: d.identity ?? null, identityConfirmed: d.identityConfirmed === true },
     });
 }
 

@@ -56,7 +56,8 @@
   "error": {
     "timeout": "Timeout (fault mode)",
     "manualOff": "Manual switching is not allowed for this device",
-    "fault": "Unknown fault mode (none, stale, timeout)"
+    "fault": "Unknown fault mode (none, stale, timeout)",
+    "identity": "Identity missing or longer than 80 characters"
   },
   "typeHelp": {
     "sim-ess": "Inverter with PV and battery on one connection",

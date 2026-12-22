@@ -29,6 +29,7 @@ function busOf(clock: FakeClock) {
 function device(state: DeviceInfo["status"]["state"]): DeviceInfo {
   return {
     ...{ id: "pv", addon: "shelly", type: "shelly", name: "PV-Zähler", enabled: true, created: 0 },
+    identity: null,
     ...{ provides: [], model: null, status: { state, message: state === "ok" ? null : "timeout" } },
   };
 }

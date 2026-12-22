@@ -22,6 +22,7 @@ const CONSUMERS_KEY = "control.consumers";
 const ORDER_KEY = "control.order";
 const SHADOW_KEY = "control.shadowSince";
 const SHADOW_ENDED_KEY = "control.shadowEnded";
+const REVERTS_KEY = "control.manualReverts";
 
 /** Standardmodus eines neuen Verbrauchers */
 export const DEFAULT_MODE: ConsumerMode = "smart";
@@ -88,6 +89,19 @@ export class ControlStore {
     this.updateConsumer(id, { manual });
   }
 
+  /** Zeit der letzten Rückschaltung („ignorieren“) je Verbraucher; übersteht einen Neustart */
+  revertTimes(): Map<string, number> {
+    return new Map(Object.entries(this.repo.get<Record<string, number>>(REVERTS_KEY, {})));
+  }
+
+  /** Speichert die Zeit; Einträge von Verbrauchern außerhalb von `known` entfallen */
+  setRevertTime(id: string, ts: number, known: readonly string[]): void {
+    const times = Object.fromEntries(
+      [...this.revertTimes()].filter(([each]) => each !== id && known.includes(each)),
+    );
+    this.repo.set(REVERTS_KEY, { ...times, [id]: ts });
+  }
+
   /** Regelparameter mit Defaults */
   consumerSettings(id: string): SettingValues {
     return resolveSettings(CONSUMER_SETTINGS_SCHEMA, this.consumers()[id]?.settings ?? {});
@@ -108,7 +122,7 @@ export class ControlStore {
     this.repo.set(ORDER_KEY, order);
   }
 
-  /** Modus, Parameter, Handschaltung und Priorität entfernter Verbraucher löschen */
+  /** Modus, Parameter, Handschaltung, Rückschaltung und Priorität entfernter Verbraucher löschen */
   forget(ids: readonly string[]): void {
     const all = this.consumers();
     const kept = Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id)));
@@ -116,6 +130,9 @@ export class ControlStore {
     const order = this.order();
     const rest = order.filter((id) => !ids.includes(id));
     if (rest.length !== order.length) this.setOrder(rest);
+    const reverts = [...this.revertTimes()].filter(([id]) => !ids.includes(id));
+    if (reverts.length !== this.revertTimes().size)
+      this.repo.set(REVERTS_KEY, Object.fromEntries(reverts));
   }
 
   private consumers(): Record<string, StoredConsumer> {

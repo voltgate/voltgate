@@ -25,16 +25,17 @@ async function bundle(entry: string, outfile: string, external: string[] = []): 
   await chmod(outfile, 0o755);
 }
 
-/** Baut `hello-worker` (dist) und den Simulator als mitgeliefertes Addon (inaktiv) */
+/** Baut `hello-worker` (dist), den Simulator und `strategy-battery` als mitgelieferte Addons (inaktiv) */
 async function buildAddons(): Promise<void> {
   const cli = join(root, "node_modules/.cache/voltgate-test/voltgate-addon.mjs");
   await bundle(join(root, "packages/cli/src/main.ts"), cli, ["esbuild", "fflate", "yaml"]);
   execFileSync(process.execPath, [cli, "build", join(root, "addons/hello-worker")], { cwd: root });
   const bundled = join(root, "node_modules/.cache/voltgate-test/bundled");
   await rm(bundled, { recursive: true, force: true });
-  const simulator = join(root, "addons/simulator");
-  const args = [cli, "build", simulator, "--out", join(bundled, "simulator")];
-  execFileSync(process.execPath, args, { cwd: root });
+  for (const id of ["simulator", "strategy-battery"]) {
+    const args = [cli, "build", join(root, "addons", id), "--out", join(bundled, id)];
+    execFileSync(process.execPath, args, { cwd: root });
+  }
   await writeFile(join(bundled, "bundled.json"), JSON.stringify({ enabled: [] }));
 }
 

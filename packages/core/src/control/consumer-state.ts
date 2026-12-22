@@ -31,6 +31,8 @@ export function initialState(): ConsumerState {
     pendingOffSince: null,
     phasePendingSince: null,
     lastPhaseSwitch: null,
+    currentRaisedAt: null,
+    phaseBlockedUntil: null,
     learnedPower: null,
     sessionEnergy: 0,
     lastTs: null,

@@ -69,6 +69,17 @@ describe("createWorkerHarness", () => {
     expect(harness.problems).toEqual([]);
   });
 
+  it("sammelt die Kennung des Geräts; das SDK sendet sie nur bei einer Änderung", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const plug = await harness.device("hello-plug");
+    await plug.command("switch@1", "set", { on: true });
+    await plug.command("switch@1", "set", { on: false });
+    expect(plug.identities).toEqual(["HELLO-PLUG-0001"]);
+    // Im Test meldet der Typ ebenfalls; der Test-Kontext sendet nichts (sonst ein Problem)
+    expect(await harness.test("hello-plug", {})).toMatchObject({ identity: "HELLO-PLUG-0001" });
+    expect(harness.problems).toEqual([]);
+  });
+
   it("meldet Testergebnisse außerhalb des Typs in problems", async () => {
     harness = await createWorkerHarness(HELLO);
     expect(await harness.test("hello-plug", { meter: true })).toMatchObject({
@@ -123,6 +134,13 @@ describe("createWorkerHarness", () => {
     expect(await without.location()).toEqual({ lat: null, lon: null, timezone: "Europe/Vienna" });
     const ctx = createTestDeviceContext({ location, permissions: { location: "read" } });
     expect(await ctx.addon.location()).toEqual(location);
+  });
+
+  it("createTestDeviceContext zeichnet jede Kennung auf", () => {
+    const ctx = createTestDeviceContext();
+    ctx.identity("A");
+    ctx.identity("A");
+    expect(ctx.identities).toEqual(["A", "A"]);
   });
 
   it("createTestDeviceContext setzt provides (Standard leer)", () => {

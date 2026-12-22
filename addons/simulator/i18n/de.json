@@ -56,7 +56,8 @@
   "error": {
     "timeout": "Zeitüberschreitung (Fehlermodus)",
     "manualOff": "Handschaltung ist für dieses Gerät nicht erlaubt",
-    "fault": "Unbekannter Fehlermodus (none, stale, timeout)"
+    "fault": "Unbekannter Fehlermodus (none, stale, timeout)",
+    "identity": "Kennung fehlt oder ist länger als 80 Zeichen"
   },
   "typeHelp": {
     "sim-ess": "Wechselrichter mit PV und Batterie an einer Verbindung",

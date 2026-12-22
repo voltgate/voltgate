@@ -66,9 +66,13 @@ export class ManualSwitches {
     }
   }
 
-  /** `ignore`: Entscheidungen zum Zurückschalten, bis das Gerät den Zustand meldet */
-  revert(decisions: readonly Decision[], isOn: (id: string) => boolean): Decision[] {
-    const result = applyReverts(decisions, this.reverts, isOn);
+  /** `ignore`: Entscheidungen zum Zurückschalten (nur erreichbare), bis das Gerät den Zustand meldet */
+  revert(
+    decisions: readonly Decision[],
+    isOn: (id: string) => boolean,
+    reachable: (id: string) => boolean,
+  ): Decision[] {
+    const result = applyReverts(decisions, this.reverts, isOn, reachable);
     this.reverts = result.open;
     return result.decisions;
   }
@@ -76,22 +80,28 @@ export class ManualSwitches {
   private handle(consumer: ControlConsumer, on: boolean): Reason {
     const now = this.deps.clock.now();
     const { onManual: policy, expireAt } = consumer.params;
-    const outcome = handleManual({ policy, current: consumer.manual, on, now, expireAt });
-    this.deps.writer.hold(consumer.node.id, on ? "on" : "off", now + HOLD_AFTER_MODE_MS);
-    return this.apply(consumer.node.id, outcome);
+    const id = consumer.node.id;
+    const lastRevert = this.deps.store.revertTimes().get(id) ?? null;
+    const input = { policy, current: consumer.manual, on, now, expireAt, lastRevert };
+    this.deps.writer.hold(id, on ? "on" : "off", now + HOLD_AFTER_MODE_MS);
+    return this.apply(id, handleManual(input), now);
   }
 
-  private apply(id: string, outcome: ManualOutcome): Reason {
+  private apply(id: string, outcome: ManualOutcome, now: number): Reason {
     if (outcome.kind === "revert") {
       this.reverts.set(id, outcome.action);
+      const known = this.deps.consumers().map((consumer) => consumer.node.id);
+      this.deps.store.setRevertTime(id, now, known);
       return reason("manualIgnored");
     }
     this.deps.store.setManual(id, outcome.kind === "set" ? outcome.override : null);
     if (outcome.kind === "clear") return reason("manualEnded");
     const { until } = outcome.override;
-    return until === null
-      ? reason("manualKeep")
-      : reason("manualExpire", { time: timeOfDay(until) });
+    if (until === null) return reason("manualKeep");
+    const time = timeOfDay(until);
+    if (!outcome.limited) return reason("manualExpire", { time });
+    this.deps.logger.warn("manual revert limit", { consumer: id, policy: "ignore" });
+    return reason("manualRevertLimit", { time });
   }
 
   private record(consumer: ControlConsumer, on: boolean, why: Reason, dryRun: boolean): void {

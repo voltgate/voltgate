@@ -96,6 +96,34 @@ describe("strategy-battery: Speicher", () => {
     expect(strategy.evaluate(image({ soc: 50, tariff: null }), [target], NOW)).toEqual([]);
   });
 
+  it("beginnt Netzladen erst 3 % unter dem Ziel und lädt dann bis zum Ziel", () => {
+    const strategy = new BatteryStrategy();
+    const target = storage({ priceLimit: 10, targetSoc: 80 });
+    const run = (soc: number) =>
+      strategy.evaluate(image({ soc }), [target], NOW).map((d) => d.value);
+    expect(run(79)).toEqual([]);
+    expect(run(77)).toEqual([]);
+    expect(run(76)).toEqual(["charge"]);
+    expect(run(79)).toEqual(["charge"]);
+    expect(run(80)).toEqual([]);
+    expect(run(79)).toEqual([]);
+  });
+
+  it("beendet laufendes Netzladen bei Preis über der Grenze, ohne Preis oder ohne Grenze", () => {
+    const strategy = new BatteryStrategy();
+    const target = storage({ priceLimit: 10, targetSoc: 80 });
+    const charge = () =>
+      expect(strategy.evaluate(image({ soc: 70 }), [target], NOW)).toHaveLength(1);
+    charge();
+    expect(strategy.evaluate(image({ soc: 79 }), [storage({ priceLimit: 5 })], NOW)).toEqual([]);
+    // Der Zustand ist gelöscht: Bei 79 % beginnt kein neues Netzladen
+    expect(strategy.evaluate(image({ soc: 79 }), [target], NOW)).toEqual([]);
+    charge();
+    expect(strategy.evaluate(image({ soc: 72, tariff: null }), [target], NOW)).toEqual([]);
+    charge();
+    expect(strategy.evaluate(image({ soc: 72 }), [storage({})], NOW)).toEqual([]);
+  });
+
   it("halten geht vor Netzladen", () => {
     const target = storage({ holdWhile: ["wallbox"], priceLimit: 10 });
     const result = new BatteryStrategy().evaluate(

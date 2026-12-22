@@ -1,6 +1,7 @@
 // Verteilung des PV-Überschusses nach Entscheidung 19 (Plan): reine Funktion ohne Uhr und I/O.
 // available = −grid − batteryTerm + Σ(Leistung eingeschalteter Smart-Verbraucher) − reserve.
-// Dazu die Grenzen der Stromkreise auf dem Pfad (`circuits.ts`) und die Phasen der Wallbox.
+// Dazu die Grenzen der Stromkreise auf dem Pfad (`circuits.ts`) und die Phasen der Wallbox. Der
+// Ladestrom steigt im laufenden Betrieb höchstens alle `CURRENT_RAISE_MS`, sinkt aber sofort.
 import {
   NOMINAL_VOLTAGE,
   type ConsumerMode,
@@ -11,7 +12,10 @@ import {
   type SafeState,
 } from "@voltgate/sdk/schema";
 import { capOf, NO_CAP, occupy, type Cap, type Headrooms, type Load } from "./circuits.js";
-import { choosePhases, type PhaseTimers } from "./phases.js";
+import { choosePhases, type PhaseInput, type Phases, type PhaseTimers } from "./phases.js";
+
+/** Mindestabstand zwischen zwei Erhöhungen des Ladestroms (Smart und `min-power`) */
+export const CURRENT_RAISE_MS = 30_000;
 
 export interface ConsumerParams {
   nominalPower: number | null;
@@ -50,6 +54,10 @@ export interface ConsumerTimers extends PhaseTimers {
   lastOff: number | null;
   pendingOnSince: number | null;
   pendingOffSince: number | null;
+  /** Letzte Erhöhung des Ladestroms der Wallbox */
+  currentRaisedAt: number | null;
+  /** Bis dahin keine Phasenwechsel (nach einem abgebrochenen Wechsel) */
+  phaseBlockedUntil: number | null;
 }
 
 /** Vorgabe einer Strategie für einen Verbraucher (nur im Modus Smart wirksam) */
@@ -71,6 +79,8 @@ export interface AllocConsumer {
   power: number;
   /** Zustand am Gerät aktuell; sonst keine Befehle */
   reachable: boolean;
+  /** Unter der Adresse antwortet ein anderes Gerät (Werte `error`, also nicht erreichbar) */
+  identityMismatch?: boolean;
   /** Der Modus stammt aus einer Handschaltung am Gerät */
   manual?: boolean;
   /** Knoten mit Grenze auf dem Pfad zur Wurzel */
@@ -91,6 +101,8 @@ export interface AllocInput {
   now: number;
   grid: number;
   batteries: readonly BatteryInput[];
+  /** Ein Speicher hat keine gültige Messung: nichts wird eingeschaltet */
+  batteryUnmeasured?: boolean;
   reserve: number;
   /** In Prioritätsreihenfolge */
   consumers: readonly AllocConsumer[];
@@ -128,6 +140,7 @@ interface Context {
   /** Ladeleistung der Batterie, die wegen ihres Vorrangs nicht zählt */
   withheld: number;
   batteries: readonly BatteryInput[];
+  batteryUnmeasured: boolean;
   /** Kleinster Spielraum der Grenzen auf dem Pfad des Verbrauchers */
   cap: Cap;
   /** Namen der Knoten mit Grenze (für Begründungen) */
@@ -136,8 +149,7 @@ interface Context {
 
 export function allocate(input: AllocInput): AllocResult {
   const headrooms: Headrooms = new Map(input.headrooms);
-  const names = new Map([...headrooms].map(([id, room]) => [id, room.name]));
-  const base = { now: input.now, withheld: withheldCharge(input.batteries), names };
+  const base = baseContext(input, headrooms);
   let available = baseAvailable(input) + reclaimed(input.consumers);
   const start = available;
   const result: AllocResult = {
@@ -145,12 +157,21 @@ export function allocate(input: AllocInput): AllocResult {
   };
   for (const consumer of input.consumers) {
     const cap = capOf(consumer.path, headrooms);
-    const step = decide(consumer, { ...base, available, cap, batteries: input.batteries });
+    const step = decide(consumer, { ...base, available, cap });
     available -= step.occupied;
     occupy(consumer.path, headrooms, decidedLoad(consumer, step.decision));
     collect(result, consumer, step, cap);
   }
   return { ...result, available: Math.round(start) };
+}
+
+/** Teil des Kontexts, der für alle Verbraucher eines Zyklus gleich ist */
+function baseContext(input: AllocInput, headrooms: Headrooms): Omit<Context, "available" | "cap"> {
+  return {
+    ...{ now: input.now, withheld: withheldCharge(input.batteries), batteries: input.batteries },
+    batteryUnmeasured: input.batteryUnmeasured === true,
+    names: new Map([...headrooms].map(([id, room]) => [id, room.name])),
+  };
 }
 
 function collect(result: AllocResult, consumer: AllocConsumer, step: Step, cap: Cap): void {
@@ -166,6 +187,7 @@ function collect(result: AllocResult, consumer: AllocConsumer, step: Step, cap: 
  * verhindertes Einschalten) oder eine Wallbox, deren Strom der Spielraum unter ihr Maximum drückt
  */
 function limitingNode(consumer: AllocConsumer, decision: Decision, cap: Cap): string | null {
+  if (decision.reason.key === reason("circuitUnmeasured").key) return cap.unmeasured;
   if (cap.node === null) return null;
   if (decision.reason.key === reason("circuitLimit").key) return cap.node;
   const { charger } = consumer;
@@ -214,6 +236,8 @@ function reclaimed(consumers: readonly AllocConsumer[]): number {
 
 function decide(consumer: AllocConsumer, ctx: Context): Step {
   if (!consumer.reachable) return unreachable(consumer);
+  const missing = unmeasuredReason(ctx);
+  if (missing) return unmeasured(consumer, missing, ctx);
   if (consumer.mode !== "smart") return forced(consumer, ctx);
   if (consumer.charger && !hasVehicle(consumer.charger)) return noVehicle(consumer);
   if (consumer.directive) return directed(consumer, consumer.directive, ctx);
@@ -222,26 +246,83 @@ function decide(consumer: AllocConsumer, ctx: Context): Step {
 
 /**
  * Vorgabe einer Strategie im Modus Smart: wie Modus `on` bzw. `off`, aber unter den Grenzen der
- * Stromkreise und mit der Begründung der Vorgabe. Die Leistung bleibt belegt.
+ * Stromkreise, mit Mindestlaufzeit und Sperrzeit (→ ADR-014) und mit der Begründung der Vorgabe.
+ * Die Leistung bleibt belegt.
  */
 function directed(consumer: AllocConsumer, directive: ConsumerDirective, ctx: Context): Step {
-  if (directive.kind === "force-off") return idle(consumer, "off", directive.reason);
+  if (directive.kind === "force-off") return directedOff(consumer, directive.reason, ctx);
+  const blocked = consumer.on ? null : offTimeHold(consumer, ctx.now);
+  if (blocked) return idle(consumer, "off", blocked);
   const over = forcedOverLimit(consumer, ctx);
   if (over) return idle(consumer, "off", limitText(over, ctx));
   const { charger } = consumer;
-  const timers = clearedTimers(consumer);
-  if (!charger) {
-    const occupied = consumer.power > 0 ? consumer.power : (needOf(consumer) ?? 0);
-    return {
-      decision: decisionOf(consumer, true, directive.reason, !consumer.on),
-      occupied,
-      timers,
-    };
-  }
-  const current = directedCurrent(consumer, directive, ctx);
+  if (charger) return directedCharger(consumer, charger, directive, ctx);
+  const occupied = consumer.power > 0 ? consumer.power : (needOf(consumer) ?? 0);
+  const decision = decisionOf(consumer, true, directive.reason, !consumer.on);
+  return { decision, occupied, timers: clearedTimers(consumer) };
+}
+
+/** `force-off`: ein laufender Verbraucher bleibt bis zum Ende der Mindestlaufzeit an */
+function directedOff(consumer: AllocConsumer, why: Reason, ctx: Context): Step {
+  const hold = consumer.on ? runtimeHold(consumer, ctx.now) : null;
+  if (!hold) return idle(consumer, "off", why);
+  return stayOn(consumer, needOf(consumer) ?? 0, ctx, hold, clearedTimers(consumer));
+}
+
+function directedCharger(
+  consumer: AllocConsumer,
+  charger: ChargerInput,
+  directive: ConsumerDirective,
+  ctx: Context,
+): Step {
+  const wanted = directedCurrent(consumer, directive, ctx);
+  const floor = directive.kind === "force-on" ? wanted : directiveMinimum(consumer, directive);
+  const { current, timers } = raiseLimited(consumer, wanted, floor, ctx.now);
   const changed = !consumer.on || current !== charger.current;
   const decision = decisionOf(consumer, true, directive.reason, changed, current);
   return { decision, occupied: chargerPower(current, charger), timers };
+}
+
+/**
+ * Strom einer laufenden Wallbox: Senken sofort, Erhöhen höchstens alle `CURRENT_RAISE_MS`, sonst
+ * bleibt er bei `max(charger.current, floor)`. Eine Erhöhung setzt `currentRaisedAt`.
+ */
+function raiseLimited(
+  consumer: AllocConsumer,
+  wanted: number,
+  floor: number,
+  now: number,
+): { current: number; timers: ConsumerTimers } {
+  const timers = clearedTimers(consumer);
+  const before = consumer.charger?.current ?? 0;
+  if (!consumer.on || wanted <= before) return { current: wanted, timers };
+  const last = consumer.timers.currentRaisedAt;
+  if (last === null || now - last >= CURRENT_RAISE_MS) {
+    return { current: wanted, timers: { ...timers, currentRaisedAt: now } };
+  }
+  return { current: Math.min(wanted, Math.max(before, floor)), timers };
+}
+
+/** Mindeststrom einer Vorgabe `min-power` */
+function directiveMinimum(consumer: AllocConsumer, directive: ConsumerDirective): number {
+  const phases = consumer.charger?.phases ?? 3;
+  return Math.ceil((directive.value ?? 0) / (NOMINAL_VOLTAGE * phases));
+}
+
+/** Mindestlaufzeit noch nicht erreicht: Begründung, sonst `null` */
+function runtimeHold(consumer: AllocConsumer, now: number): Reason | null {
+  const { minRuntime } = consumer.params;
+  const runFor = sinceSeconds(consumer.timers.since, now);
+  if (runFor === null || runFor >= minRuntime) return null;
+  return reason("minRuntime", { seconds: Math.ceil(minRuntime - runFor) });
+}
+
+/** Sperrzeit nach dem Ausschalten noch nicht vorbei: Begründung, sonst `null` */
+function offTimeHold(consumer: AllocConsumer, now: number): Reason | null {
+  const { minOffTime } = consumer.params;
+  const offFor = sinceSeconds(consumer.timers.lastOff, now);
+  if (offFor === null || offFor >= minOffTime) return null;
+  return reason("minOffTime", { seconds: Math.ceil(minOffTime - offFor) });
 }
 
 /** `force-on`: höchster Strom; `min-power`: mindestens die Vorgabe, bei Überschuss mehr */
@@ -251,8 +332,7 @@ function directedCurrent(
   ctx: Context,
 ): number {
   if (directive.kind === "force-on") return forcedCurrent(consumer, ctx.cap);
-  const phases = consumer.charger?.phases ?? 3;
-  const minimum = Math.ceil((directive.value ?? 0) / (NOMINAL_VOLTAGE * phases));
+  const minimum = directiveMinimum(consumer, directive);
   const upper = Math.min(maxCurrentOf(consumer), chargerCap(consumer, ctx.cap));
   return Math.min(Math.max(chargerCurrent(consumer, ctx.available, ctx.cap), minimum), upper);
 }
@@ -266,31 +346,68 @@ function smart(consumer: AllocConsumer, ctx: Context): Step {
   return consumer.on ? running(consumer, need, ctx) : waiting(consumer, need, ctx);
 }
 
-/** Wallbox: erst die Phasen wählen, dann wie jeder Smart-Verbraucher */
+/** Wallbox: erst die Phasen wählen (nicht während einer Sperre), dann wie jeder Smart-Verbraucher */
 function phased(consumer: AllocConsumer, charger: ChargerInput, ctx: Context): Step {
-  const input = {
-    ...{ setting: consumer.params.phaseSwitch, delay: consumer.params.phaseSwitchDelay },
-    ...{ switchable: charger.switchable, phases: charger.phases, minCurrent: charger.minCurrent },
-  };
-  const choice = choosePhases(input, ctx.available, ctx.now, consumer.timers);
+  const blockedUntil = consumer.timers.phaseBlockedUntil;
+  if (blockedUntil !== null && blockedUntil > ctx.now) return smart(consumer, ctx);
+  const choice = choosePhases(
+    phaseInput(consumer, charger),
+    ctx.available,
+    ctx.now,
+    consumer.timers,
+  );
   const adjusted = {
     ...consumer,
     charger: { ...charger, phases: choice.phases },
     timers: { ...consumer.timers, ...choice.timers },
   };
   const step = smart(adjusted, ctx);
-  if (choice.phases === charger.phases) return step;
-  const why = reason("phaseSwitch", { phases: choice.phases });
+  return choice.phases === charger.phases ? step : withPhases(step, choice.phases);
+}
+
+/** Entscheidung mit Phasenwechsel */
+function withPhases(step: Step, phases: Phases): Step {
+  const why = reason("phaseSwitch", { phases });
+  return { ...step, decision: { ...step.decision, phases, changed: true, reason: why } };
+}
+
+function phaseInput(consumer: AllocConsumer, charger: ChargerInput): PhaseInput {
   return {
-    ...step,
-    decision: { ...step.decision, phases: choice.phases, changed: true, reason: why },
+    ...{ setting: consumer.params.phaseSwitch, delay: consumer.params.phaseSwitchDelay },
+    ...{ switchable: charger.switchable, phases: charger.phases, minCurrent: charger.minCurrent },
   };
 }
 
 /** Zustand am Gerät unbekannt: keine Befehle; seine Leistung bleibt belegt */
 function unreachable(consumer: AllocConsumer): Step {
-  const decision = decisionOf(consumer, consumer.on, reason("unreachable"), false);
+  const decision = decisionOf(consumer, consumer.on, unreachableReason(consumer), false);
   const occupied = consumer.mode === "smart" && consumer.on ? consumer.power : 0;
+  return { decision, occupied, timers: clearedTimers(consumer) };
+}
+
+/** Messung eines Kreises auf dem Pfad bzw. eines Speichers fehlt: Begründung, sonst `null` */
+function unmeasuredReason(ctx: Context): Reason | null {
+  const node = ctx.cap.unmeasured;
+  if (node !== null) return reason("circuitUnmeasured", { circuit: ctx.names.get(node) ?? node });
+  return ctx.batteryUnmeasured ? reason("batteryUnmeasured") : null;
+}
+
+/**
+ * Ohne Messung wird nichts eingeschaltet (auch nicht im Modus `on` oder per Vorgabe): Aus bleibt aus,
+ * An bleibt an, eine Wallbox erhöht ihren Strom nicht. Die Leistung eines Smart-Verbrauchers bleibt
+ * belegt.
+ */
+function unmeasured(consumer: AllocConsumer, why: Reason, ctx: Context): Step {
+  if (!consumer.on) return idle(consumer, "off", why);
+  const smart = consumer.mode === "smart";
+  const { charger } = consumer;
+  if (!charger) return { ...idle(consumer, "on", why), occupied: smart ? consumer.power : 0 };
+  const wanted = smart
+    ? chargerCurrent(consumer, ctx.available, ctx.cap)
+    : forcedCurrent(consumer, ctx.cap);
+  const current = Math.min(wanted, charger.current);
+  const decision = decisionOf(consumer, true, why, current !== charger.current, current);
+  const occupied = smart ? chargerPower(current, charger) : 0;
   return { decision, occupied, timers: clearedTimers(consumer) };
 }
 
@@ -380,11 +497,9 @@ function waiting(consumer: AllocConsumer, need: number, ctx: Context): Step {
       timers: { ...timers, pendingOnSince: null },
     };
   }
-  const offFor = sinceSeconds(consumer.timers.lastOff, ctx.now);
-  if (offFor !== null && offFor < consumer.params.minOffTime) {
-    const why = reason("minOffTime", { seconds: Math.ceil(consumer.params.minOffTime - offFor) });
-    return { decision: decisionOf(consumer, false, why, false), occupied: 0, timers };
-  }
+  const blocked = offTimeHold(consumer, ctx.now);
+  if (blocked)
+    return { decision: decisionOf(consumer, false, blocked, false), occupied: 0, timers };
   return pendingOn(consumer, need, ctx, timers);
 }
 
@@ -447,11 +562,9 @@ function pendingOff(
 
 /** Grund, (noch) nicht auszuschalten, oder `null` */
 function holdReason(consumer: AllocConsumer, now: number, timers: ConsumerTimers): Reason | null {
-  const { minRuntime, offDelay } = consumer.params;
-  const runFor = sinceSeconds(consumer.timers.since, now);
-  if (runFor !== null && runFor < minRuntime) {
-    return reason("minRuntime", { seconds: Math.ceil(minRuntime - runFor) });
-  }
+  const runtime = runtimeHold(consumer, now);
+  if (runtime) return runtime;
+  const { offDelay } = consumer.params;
   const waited = sinceSeconds(timers.pendingOffSince, now) ?? 0;
   return waited < offDelay ? reason("offDelay", { seconds: Math.ceil(offDelay - waited) }) : null;
 }
@@ -478,9 +591,12 @@ function stayOn(
     const occupied = consumer.power > 0 ? consumer.power : need;
     return { decision: decisionOf(consumer, true, why, false), occupied, timers };
   }
-  const current = chargerCurrent(consumer, ctx.available, ctx.cap);
+  const wanted = chargerCurrent(consumer, ctx.available, ctx.cap);
+  const raised = raiseLimited(consumer, wanted, charger.minCurrent, ctx.now);
+  const current = raised.current;
+  const next = { ...timers, currentRaisedAt: raised.timers.currentRaisedAt };
   const decision = decisionOf(consumer, true, why, current !== charger.current, current);
-  return { decision, occupied: chargerPower(current, charger), timers };
+  return { decision, occupied: chargerPower(current, charger), timers: next };
 }
 
 /**
@@ -559,6 +675,11 @@ export function decisionOf(
   };
   if (value !== undefined) decision.value = value;
   return decision;
+}
+
+/** „nicht erreichbar“ bzw. „anderes Gerät unter dieser Adresse“ */
+export function unreachableReason(consumer: AllocConsumer): Reason {
+  return reason(consumer.identityMismatch ? "identityMismatch" : "unreachable");
 }
 
 export function reason(key: string, params?: Reason["params"]): Reason {

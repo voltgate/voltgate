@@ -58,6 +58,8 @@ export class FakeCore {
   readonly imported = new ImportedHistory();
   readonly publications = new Map<string, Publication[]>();
   readonly states = new Map<string, DeviceState[]>();
+  /** Gemeldete Kennungen (`ctx.identity`) je Gerät */
+  readonly identities = new Map<string, string[]>();
   /** Gerätetypen der konfigurierten Geräte (für `provides`) */
   readonly devices = new Map<string, DeviceTypeDef>();
   patterns: string[] = [];
@@ -142,6 +144,10 @@ export class FakeCore {
       "datapoints.publish": (input: { device: string } & Publication) => this.publish(input),
       "device.status": ({ device, ...state }: { device: string } & DeviceState) =>
         void listOf(this.states, device).push(state),
+      "device.identity": ({ device, identity }: { device: string; identity: string }) => {
+        if (!this.devices.has(device)) this.problems.push(`identity for unknown device ${device}`);
+        else listOf(this.identities, device).push(identity);
+      },
     };
   }
 

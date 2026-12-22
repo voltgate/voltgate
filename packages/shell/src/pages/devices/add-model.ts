@@ -33,19 +33,29 @@ export interface Draft {
   host?: string;
 }
 
+/** Felder des Bodys aus einem Testergebnis: erkannte Capabilities, Modell und Kennung, nur genannte */
+type Detected = Pick<DeviceCreateBody, "provides" | "model" | "identity">;
+
+function detectedFields({ provides, model, identity }: DeviceTestResult): Detected {
+  return {
+    ...(provides ? { provides } : {}),
+    ...(model ? { model } : {}),
+    ...(identity ? { identity } : {}),
+  };
+}
+
 /**
- * Entwurf aus einem erfolgreichen Test: `provides` und `model` aus dem Ergebnis (ohne `provides`
- * die des Typs); der Body trägt beide nur, wenn das Ergebnis sie nennt
+ * Entwurf aus einem erfolgreichen Test: `provides`, `model` und `identity` aus dem Ergebnis (ohne
+ * `provides` die des Typs); der Body trägt sie nur, wenn das Ergebnis sie nennt
  */
 export function draftOf(
-  base: Omit<DeviceCreateBody, "provides" | "model">,
+  base: Omit<DeviceCreateBody, keyof Detected>,
   type: DeviceTypeInfo,
   result: DeviceTestResult,
   host?: string,
 ): Draft {
-  const { provides, model } = result;
-  const body = { ...base, ...(provides ? { provides } : {}), ...(model ? { model } : {}) };
-  return { body, provides: provides ?? type.provides, model, result, host };
+  const body = { ...base, ...detectedFields(result) };
+  return { body, provides: result.provides ?? type.provides, model: result.model, result, host };
 }
 
 /** „schalten und messen“ aus Core-Capabilities; fremde entfallen, ohne Wörter leer */
@@ -70,14 +80,10 @@ export function detectedLine(
   return list ? translate("shell.devices.detectedLine", { list }) : "";
 }
 
-/** Erkannte Capabilities und Modell aus einem erfolgreichen Test, für den Body von PUT */
-export function detectedOf(result: DeviceTestResult | undefined): {
-  provides?: string[];
-  model?: string;
-} {
+/** Erkannte Capabilities, Modell und Kennung aus einem erfolgreichen Test, für den Body von PUT */
+export function detectedOf(result: DeviceTestResult | undefined): Detected {
   if (nextAction(result) === "test" || !result) return {};
-  const { provides, model } = result;
-  return { ...(provides ? { provides } : {}), ...(model ? { model } : {}) };
+  return detectedFields(result);
 }
 
 export interface AddState {

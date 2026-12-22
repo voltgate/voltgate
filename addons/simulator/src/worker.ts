@@ -94,6 +94,21 @@ export default defineAddon({
         return { id, fault };
       },
     },
+    // Szenario-Schritt: Unter der „Adresse“ (im Simulator der Gerätetyp) antwortet ein anderes Gerät
+    "POST /identity/:id": {
+      scope: "control",
+      handler: (request) => {
+        const id = request.params.id ?? "";
+        const type = current().types.get(id);
+        const identity = body(request).identity;
+        if (!type) throw new HttpError(404, "not-found", `No device ${id}`);
+        if (typeof identity !== "string" || identity.length === 0 || identity.length > 80)
+          throw new HttpError(422, "identity-invalid", "simulator.error.identity");
+        current().identities.set(type, identity);
+        current().refresh();
+        return { id, type, identity };
+      },
+    },
     "GET /balance": { scope: "read", handler: () => current().plant.balance },
   },
 });

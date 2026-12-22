@@ -52,11 +52,35 @@ describe("migrate", () => {
       `INSERT INTO devices (id, addon, type, name, config, enabled, created)
        VALUES ('plug', 'shelly', 'shelly', 'Plug', '{"host":"1.2.3.4"}', 1, 42)`,
     ).run();
-    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([9, 10]);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([9, 10, 11]);
     expect(db.prepare("SELECT * FROM devices").all()).toEqual([
       {
         ...{ id: "plug", addon: "shelly", type: "shelly", name: "Plug" },
         ...{ config: '{"host":"1.2.3.4"}', enabled: 1, created: 42, provides: null, model: null },
+        ...{ identity: null, identity_confirmed: 0 },
+      },
+    ]);
+  });
+
+  it("Migration 011: bestehende Verbindungen behalten alles und haben noch keine Kennung", () => {
+    const db = openDatabase(":memory:");
+    migrate(
+      db,
+      VOLTGATE_MIGRATIONS.filter((m) => m.version <= 10),
+    );
+    db.prepare(
+      "INSERT INTO addons (id, version, installed_at, source, tier) VALUES (?, ?, ?, ?, ?)",
+    ).run("shelly", "1.0.0", 1, "catalog", "official");
+    db.prepare(
+      `INSERT INTO devices (id, addon, type, name, config, enabled, created, provides, model)
+       VALUES ('plug', 'shelly', 'shelly', 'Plug', '{"host":"1.2.3.4"}', 1, 42, '["switch@1"]', 'S')`,
+    ).run();
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([11]);
+    expect(db.prepare("SELECT * FROM devices").all()).toEqual([
+      {
+        ...{ id: "plug", addon: "shelly", type: "shelly", name: "Plug" },
+        ...{ config: '{"host":"1.2.3.4"}', enabled: 1, created: 42 },
+        ...{ provides: '["switch@1"]', model: "S", identity: null, identity_confirmed: 0 },
       },
     ]);
   });
@@ -224,7 +248,7 @@ describe("migrate", () => {
     db.prepare("INSERT INTO settings (key, value) VALUES ('dashboard.order', ?)").run(
       JSON.stringify(["tibber/tibber-card", "forecast-solar/forecast-card"]),
     );
-    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([10]);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([10, 11]);
     const rows = db.prepare("SELECT user_id, layout FROM user_dashboard ORDER BY user_id").all();
     const cards = ["lead", "tibber/tibber-card", "forecast-solar/forecast-card"];
     expect(rows.map((row) => [row.user_id, JSON.parse(String(row.layout))])).toEqual([
@@ -268,7 +292,7 @@ describe("migrate", () => {
 
     it("macht User 1 zum Admin „Admin“ (`admin`), behält Sitzung und Token", () => {
       const db = schema7();
-      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8, 9, 10]);
+      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8, 9, 10, 11]);
       expect(db.prepare("SELECT * FROM users").all()).toEqual([
         {
           ...{ id: 1, password_hash: "scrypt$x", created: 5, login: "admin", name: "Admin" },

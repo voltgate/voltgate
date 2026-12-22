@@ -177,6 +177,10 @@
     },
     "name": "Name",
     "test": "Test connection",
+    "testResult": {
+      "identity": "Identity: {identity}",
+      "identityChanged": "Stored so far: {stored}. Saving adopts the new identity."
+    },
     "on": "On",
     "off": "Off",
     "slots": "{count} time slots",
@@ -363,7 +367,12 @@
       "editTitle": "Edit connection",
       "open": "This connection can carry another device: {fn}.",
       "unused": "This connection provides readings no device uses yet.",
-      "addOpen": "Add device"
+      "addOpen": "Add device",
+      "identity": "Identity",
+      "identityProvisional": "{identity} (provisional)",
+      "identityConfirmHint": "The device reported this identity itself. Test the connection to confirm it.",
+      "identityTest": "Test connection",
+      "identityMismatch": "A different device answers at this address (identity {reported} instead of {expected}). voltgate does not switch it. Check the address and test the connection again."
     },
     "form": {
       "verified": "Connection checked",

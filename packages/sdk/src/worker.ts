@@ -173,6 +173,14 @@ export interface DeviceContext {
   publish(capability: string, values: Record<string, unknown>): void;
   /** Erreichbarkeit; bei `error` gelten alle Datenpunkte des Geräts als `error` */
   status(state: "ok" | "error", message?: string): void;
+  /**
+   * Feste Kennung des Geräts, die bei jeder Verbindung gleich bleibt: normalisierte MAC oder
+   * Seriennummer, nie Name, Hostname oder IP (höchstens 80 Zeichen). Der Core vergleicht sie mit
+   * der gespeicherten; antwortet unter der Adresse ein anderes Gerät, schaltet er es nicht. Sendet
+   * nur bei einer Änderung, darf also bei jeder Abfrage aufgerufen werden. Braucht einen Core ab
+   * Plattform-API `1.0.0-beta.50`.
+   */
+  identity(value: string): void;
 }
 
 /** Ergebnis von „Verbindung testen“; `message` ist ein i18n-Schlüssel mit Parametern */
@@ -184,6 +192,8 @@ export interface TestResult {
   provides?: string[];
   /** Modell im Klartext, höchstens 80 Zeichen (z. B. „Shelly Plus Plug S“) */
   model?: string;
+  /** Feste Kennung wie bei `ctx.identity` (MAC oder Seriennummer); wird beim Speichern bestätigt */
+  identity?: string;
 }
 
 export interface DeviceHandle {

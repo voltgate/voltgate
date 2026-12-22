@@ -74,6 +74,9 @@ function createFastify(ctx: CoreContext): App {
     exposeHeadRoutes: false,
     bodyLimit: BODY_LIMIT,
     trustProxy: false,
+    // Beim Herunterfahren alle Verbindungen schließen, auch mit laufender Anfrage: Sonst hängt
+    // `app.close()` an einem offenen Browser, und die Regelung erreicht `shutdown()` nicht
+    forceCloseConnections: true,
     https: ctx.config.https ? readHttps(ctx.config.https) : null,
   })
     .setValidatorCompiler(TypeBoxValidatorCompiler)

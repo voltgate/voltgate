@@ -91,7 +91,9 @@
     "geocode-disabled": "Address search is not set up. Enter latitude and longitude by hand.",
     "geocode-failed": "Address search is not reachable right now. Enter latitude and longitude by hand.",
     "provides-invalid": "The device reports a capability its type does not know.",
-    "capability-missing": "{assets} no longer fit what the device can do. Change their function first."
+    "capability-missing": "{assets} no longer fit what the device can do. Change their function first.",
+    "charger-busy": "The charger is charging. Pause it and wait until no current flows before you switch the phases.",
+    "device-identity-mismatch": "A different device answers at the address of this connection. voltgate does not switch it."
   },
   "scope": {
     "read": "Read",
@@ -228,7 +230,8 @@
       "disabled": "Disabled",
       "offline": "Offline"
     },
-    "typeMissing": "The device type is no longer available."
+    "typeMissing": "The device type is no longer available.",
+    "identityMismatch": "Different device at this address"
   },
   "test": {
     "ok": "Connection successful.",
@@ -252,7 +255,10 @@
     "complete": "Charging complete",
     "noGrid": "No value from the grid connection – control is waiting",
     "unreachable": "Device unreachable – no commands",
+    "identityMismatch": "Different device at this address – no commands",
     "circuitLimit": "Limited by {circuit}",
+    "circuitUnmeasured": "Measurement of {circuit} missing – nothing is switched on",
+    "batteryUnmeasured": "Battery measurement missing – nothing is switched on",
     "phaseSwitch": "Switching to {phases} phase(s)",
     "gridStale": "Control paused: no data from {device} for {age} s",
     "safeState": "Safe state: grid value missing for {age} s",
@@ -262,8 +268,10 @@
     "manualKeep": "Switched manually, kept until the next change",
     "manualEnded": "Manual switching ended",
     "manualIgnored": "Manual switching is reverted",
+    "manualRevertLimit": "Switched at the device again – voltgate does not switch back again, mode until {time}",
     "manualDryRun": "Switched manually (shadow mode: logged only)",
-    "batteryNormal": "No directive: storage in normal mode"
+    "batteryNormal": "No directive: storage in normal mode",
+    "batteryDirectiveMissing": "Directive missing for {seconds} s – the mode is kept for a moment"
   },
   "control": {
     "field": {

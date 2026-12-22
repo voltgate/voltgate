@@ -1,5 +1,6 @@
-// Karte „Verbindung“ im Gerätedetail: Addon, Typ, Host (Admin), Version, Zustand, Schalter „aktiv“
-// (Admin), aufklappbar „Datenpunkte und Befehle“ (Befehle ab `control`, steuernde nur mit Erlaubnis),
+// Karte „Verbindung“ im Gerätedetail: Addon, Typ, Host (Admin), Version, Kennung (→ ADR-009) mit
+// Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, Zustand, Schalter „aktiv“ (Admin), aufklappbar
+// „Datenpunkte und Befehle“ (Befehle ab `control`, steuernde nur mit Erlaubnis),
 // „Auch an dieser Verbindung“, bei einer unvollständig eingeordneten Verbindung der Hinweis „kann
 // noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot `device.detail`, „+ Weiteres Gerät dieser
 // Verbindung“, „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“.
@@ -124,7 +125,8 @@ export class ConnectionCard extends LitElement {
   override render() {
     return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="connection">
       ${this.admin() && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
-      ${this.renderState()} ${this.renderDatapoints()} ${this.renderSiblings()} ${this.renderOpen()}
+      ${this.renderIdentityNote()} ${this.renderState()} ${this.renderDatapoints()}
+      ${this.renderSiblings()} ${this.renderOpen()}
       <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
       ${this.admin() ? this.renderActions() : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -150,6 +152,8 @@ export class ConnectionCard extends LitElement {
     ];
     if (this.host) facts.push([t(`${NS}.host`), this.host]);
     if (this.addon) facts.push([t(`${NS}.version`), this.addon.version]);
+    const identity = this.identityFact();
+    if (identity) facts.push([t(`${NS}.identity`), identity]);
     return html`<dl class="dl">
       ${facts.map(
         ([label, value]) =>
@@ -157,6 +161,38 @@ export class ConnectionCard extends LitElement {
             <dd>${value}</dd>`,
       )}
     </dl>`;
+  }
+
+  /** „SN-1234“ bzw. „SN-1234 (vorläufig)“; ohne Kennung keine Zeile */
+  private identityFact(): string | null {
+    const identity = this.device.identity;
+    if (!identity) return null;
+    if (identity.confirmed) return identity.value;
+    return t(`${NS}.identityProvisional`, { identity: identity.value });
+  }
+
+  /** Warnung bei einer abweichenden Kennung, sonst für den Admin der Hinweis „vorläufig“ */
+  private renderIdentityNote() {
+    const identity = this.device.identity;
+    if (!identity) return nothing;
+    if (identity.mismatch !== null) return this.renderMismatch(identity.value, identity.mismatch);
+    if (identity.confirmed || !this.admin() || !this.type()) return nothing;
+    return html`<div class="note open" data-testid="identity-provisional">
+      <voltgate-icon name="info" size="16"></voltgate-icon>
+      <div class="text">
+        <span>${t(`${NS}.identityConfirmHint`)}</span>
+        <voltgate-button size="sm" icon="link" @click=${() => (this.dialog = "edit")}
+          >${t(`${NS}.identityTest`)}</voltgate-button
+        >
+      </div>
+    </div>`;
+  }
+
+  private renderMismatch(expected: string, reported: string) {
+    return html`<voltgate-banner variant="danger" class="row" data-testid="identity-mismatch">
+      <voltgate-icon slot="icon" name="alert" size="18"></voltgate-icon>
+      ${t(`${NS}.identityMismatch`, { expected, reported })}
+    </voltgate-banner>`;
   }
 
   private renderState() {

@@ -142,6 +142,7 @@ describe("Geräte-API mit Simulator", () => {
       message: { key: "simulator.test.ok" },
       provides: ["meter.power@1"],
       model: "Simulator",
+      identity: "SIM-PV-0001",
     });
     const failing = await api("POST", "/api/v1/devices/test", {
       addon: "simulator",
@@ -494,3 +495,62 @@ async function headersOf(api: Api): Promise<Record<string, string>> {
   const headers = response.raw.req.headers as Record<string, string>;
   return { cookie: headers.cookie ?? "", origin: headers.origin ?? "", host: headers.host ?? "" };
 }
+
+describe("Phasenwechsel der Wallbox über die API", () => {
+  const command = (name: string, args: object) => ({
+    capability: name === "setPhases" ? "charger.phases@1" : "charger@1",
+    name,
+    args,
+  });
+
+  it("schaltet die Phasen nur stromlos um (409 `charger-busy`)", async () => {
+    const { core: c, api } = await adminCore();
+    await createDevice(api, "sim-charger", "Wallbox", { connected: true });
+    await allowSwitching(api, "wallbox");
+    const status = async () => (await value(api, "wallbox", "charger@1", "status"))?.value;
+    const enable = await api("POST", "/api/v1/devices/wallbox/commands", {
+      ...command("enable", { enabled: true }),
+    });
+    expect(enable.statusCode, enable.body).toBe(200);
+    await waitFor(async () => (await status()) === "charging");
+    const phases = () =>
+      api("POST", "/api/v1/devices/wallbox/commands", command("setPhases", { phases: 1 }));
+    const busy = await phases();
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json()).toMatchObject({ code: "charger-busy", details: { status: "charging" } });
+
+    await api("POST", "/api/v1/devices/wallbox/commands", command("enable", { enabled: false }));
+    await waitFor(async () => (await status()) !== "charging");
+    // Pausiert, aber der Zähler meldet noch Strom
+    const publish = (power: number) =>
+      c.ctx.devices.datapoints.publish("simulator", {
+        ...{ device: "wallbox", capability: "meter.power@1" },
+        ...{ values: { power }, ts: c.ctx.clock.now() },
+      });
+    publish(500);
+    const flowing = await phases();
+    expect(flowing.statusCode).toBe(409);
+    expect(flowing.json()).toMatchObject({ code: "charger-busy", details: { power: 500 } });
+    publish(0);
+    const idle = await phases();
+    expect(idle.statusCode, idle.body).toBe(200);
+    expect((await value(api, "wallbox", "charger.phases@1", "phases"))?.value).toBe(1);
+  });
+
+  it("ohne Freigabe zum Schalten: 403", async () => {
+    const { core: c, api } = await adminCore();
+    await createDevice(api, "sim-charger", "Wallbox", { connected: true });
+    await allowSwitching(api, "wallbox");
+    const { cookie } = userSession(c);
+    const response = await c.app.inject({
+      method: "POST",
+      url: "/api/v1/devices/wallbox/commands",
+      headers: {
+        cookie: `voltgate_session=${cookie}`,
+        ...{ origin: "http://localhost:80", host: "localhost:80" },
+      },
+      payload: command("setPhases", { phases: 1 }),
+    });
+    expect(response.statusCode).toBe(403);
+  });
+});

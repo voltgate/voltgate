@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.49"
+    "version": "1.0.0-beta.50"
   },
   "components": {
     "securitySchemes": {
@@ -18102,6 +18102,7 @@
                           "created",
                           "provides",
                           "model",
+                          "identity",
                           "status"
                         ],
                         "properties": {
@@ -18140,6 +18141,45 @@
                                 "minLength": 1,
                                 "maxLength": 80,
                                 "description": "Model as reported by the device, plain text"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "identity": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "value",
+                                  "confirmed",
+                                  "mismatch"
+                                ],
+                                "properties": {
+                                  "value": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                                  },
+                                  "confirmed": {
+                                    "type": "boolean"
+                                  },
+                                  "mismatch": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                }
                               },
                               {
                                 "type": "null"
@@ -18445,6 +18485,12 @@
                     "minLength": 1,
                     "maxLength": 80,
                     "description": "Model as reported by the device, plain text"
+                  },
+                  "identity": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
                   }
                 },
                 "additionalProperties": false
@@ -18477,6 +18523,7 @@
                     "created",
                     "provides",
                     "model",
+                    "identity",
                     "status"
                   ],
                   "properties": {
@@ -18515,6 +18562,45 @@
                           "minLength": 1,
                           "maxLength": 80,
                           "description": "Model as reported by the device, plain text"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "identity": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "confirmed",
+                            "mismatch"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                            },
+                            "confirmed": {
+                              "type": "boolean"
+                            },
+                            "mismatch": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -18813,6 +18899,7 @@
                         "created",
                         "provides",
                         "model",
+                        "identity",
                         "status"
                       ],
                       "properties": {
@@ -18851,6 +18938,45 @@
                               "minLength": 1,
                               "maxLength": 80,
                               "description": "Model as reported by the device, plain text"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "identity": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "value",
+                                "confirmed",
+                                "mismatch"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                                },
+                                "confirmed": {
+                                  "type": "boolean"
+                                },
+                                "mismatch": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 80,
+                                      "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
                             },
                             {
                               "type": "null"
@@ -19253,6 +19379,12 @@
                     "minLength": 1,
                     "maxLength": 80,
                     "description": "Model as reported by the device, plain text"
+                  },
+                  "identity": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
                   }
                 },
                 "additionalProperties": false
@@ -19296,6 +19428,7 @@
                     "created",
                     "provides",
                     "model",
+                    "identity",
                     "status"
                   ],
                   "properties": {
@@ -19334,6 +19467,45 @@
                           "minLength": 1,
                           "maxLength": 80,
                           "description": "Model as reported by the device, plain text"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "identity": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "confirmed",
+                            "mismatch"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                            },
+                            "confirmed": {
+                              "type": "boolean"
+                            },
+                            "mismatch": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -21309,6 +21481,12 @@
                       "minLength": 1,
                       "maxLength": 80,
                       "description": "Model as reported by the device, plain text"
+                    },
+                    "identity": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
                     }
                   }
                 }
@@ -22404,6 +22582,12 @@
                             "minLength": 1,
                             "maxLength": 80,
                             "description": "Model as reported by the device, plain text"
+                          },
+                          "identity": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
                           }
                         },
                         "additionalProperties": false
@@ -41649,6 +41833,15 @@
                             "minLength": 1,
                             "maxLength": 80,
                             "description": "Model as reported by the device, plain text"
+                          },
+                          "identity": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                          },
+                          "identityConfirmed": {
+                            "type": "boolean"
                           }
                         }
                       },
@@ -42569,6 +42762,15 @@
                           "minLength": 1,
                           "maxLength": 80,
                           "description": "Model as reported by the device, plain text"
+                        },
+                        "identity": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "description": "Fixed identity the device reports (MAC, serial number); never a name or IP"
+                        },
+                        "identityConfirmed": {
+                          "type": "boolean"
                         }
                       }
                     },

@@ -25,6 +25,8 @@ Jeder Datenpunkt hat eine Qualität:
 
 Der Gerätezustand in der API ist `ok`, `error`, `offline` oder `disabled`.
 
+Die Regelung nutzt für Entscheidungen nur Werte mit `good` (→ ADR-015). Der Netzwert gilt zusätzlich nur, solange er höchstens 30 s alt ist, auch bei einem größeren `staleAfter`: Netzzähler müssen deshalb mindestens alle 30 s einen Wert melden, sonst pausiert die Regelung und geht nach `holdAfterStale` in den sicheren Zustand. Fehlt der Wert eines Zählers an einem Stromkreis oder der Wert eines Speichers, wird nichts eingeschaltet.
+
 ## Vorzeichen
 
 | Wo | Positiv | Negativ |
@@ -44,6 +46,8 @@ Damit gilt für die Anlage: Netz = Verbrauch − PV − Batterie. Anders gesagt:
 
 Ein Befehl mit `confirms` (Datenpunkt → Argument) bleibt offen, bis das Gerät den verlangten Zustand meldet. Das Ergebnis ist dann `{confirmed: true, ms}`. Kommt der Zustand nicht innerhalb von 15 s, antwortet der Core mit `command-unconfirmed` (504). Lehnt das Gerät den Befehl ab, kommt `command-failed` (502).
 
+Meldet das Gerät eine andere feste Kennung als die gespeicherte (siehe „Kennung des Geräts“ in [addon-development.md](addon-development.md)), antwortet unter der Adresse ein anderes Gerät. Dann enden alle Befehle an die Verbindung mit 409 `device-identity-mismatch` (`details: {device, expected, reported}`), und ihre Werte haben die Qualität `error`.
+
 Ändert sich ein bestätigter Datenpunkt, ohne dass ein Befehl offen ist, meldet der Core `state changed externally`. Das ist zum Beispiel der Fall, wenn jemand am Gerät von Hand schaltet.
 
 ## Core-Capabilities
@@ -56,6 +60,8 @@ Ein Befehl mit `confirms` (Datenpunkt → Argument) bleibt offen, bis das Gerät
 | `energyImport` | number | Wh | ≥ 0, Zählerstand |
 | `energyExport`? | number | Wh | ≥ 0, Zählerstand |
 | `currents`? | list of number | A | Strom pro Phase (L1, L2, L3) |
+
+Am Netz meldet der Zähler mindestens alle 30 s einen Wert (siehe [Qualität](#qualität)).
 
 ### `switch@1` – Schalter
 
@@ -82,13 +88,15 @@ Befehle:
 
 Die Ladeleistung meldet die Wallbox zusätzlich über `meter.power@1`.
 
+Ein `setCurrent` außerhalb von `minCurrent`…`maxCurrent` darf das Gerät ablehnen (Fehler des Befehls). Die Regelung erhöht den Strom einer laufenden Wallbox höchstens alle 30 s; senken wirkt sofort.
+
 ### `charger.phases@1` – Phasenumschaltung
 
 | Datenpunkt | Typ | Hinweis |
 |---|---|---|
 | `phases` | integer | `1` oder `3` |
 
-Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`.
+Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`. Der Core nimmt ihn nur an, wenn die Wallbox stromlos ist: Meldet `charger@1` den Status `charging` oder `meter.power@1` mindestens 100 W, endet er mit 409 `charger-busy`, auch über die API. Die Regelung pausiert die Wallbox dafür vorher (`enable false`), wartet bis zu 30 s auf stromlos und gibt sie erst in einem folgenden Zyklus wieder frei.
 
 ### `battery@1` – Batterie
 
@@ -98,6 +106,8 @@ Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`.
 | `power` | number | W | + Entladen, − Laden |
 | `capacity`? | number | Wh | ≥ 0, nutzbare Kapazität |
 
+Ohne `power` und `soc` mit `good` nutzt die Regelung bis 60 s den letzten Wert (nur Entladung zählt), danach schaltet sie nichts mehr ein.
+
 ### `battery.control@1` – Batteriesteuerung
 
 | Datenpunkt | Typ | Hinweis |
@@ -105,6 +115,13 @@ Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`.
 | `mode` | enum | `normal` (eigene Regelung), `hold` (nicht entladen), `charge` (aus dem Netz laden) |
 
 Befehl `setMode {mode}`, bestätigt durch `mode`.
+
+Regeln für Geräte-Addons und Verhalten der Regelung (→ ADR-015):
+
+- Das Addon meldet `mode` aus dem Zustand des Geräts, nicht aus eigenem Speicher. Ändert jemand den Speicher in der App des Herstellers, folgt der gemeldete Modus.
+- `normal` und `hold` laden nicht aus dem Netz. Nur ein kurzer, vom Hersteller bedingter Weckvorgang ist erlaubt; das Addon nennt ihn in seiner Beschreibung.
+- Die Regelung setzt jeden Speicher mit Modus ≠ `normal` (Qualität `good`) auf `normal`, den keine aktive Strategie führt; nach einem Fehler frühestens nach 60 s erneut. Ein `setMode` von Hand über die API hält ohne führende Strategie deshalb nur bis zum nächsten Zyklus.
+- Ein geführter Speicher ohne Vorgabe bleibt 60 s in seinem Modus, danach geht er auf `normal`. Im sicheren Zustand, ohne Netzanschluss im Baum, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden des Core gehen alle Speicher auf `normal`.
 
 ### `tariff.prices@1` – Strompreise
 

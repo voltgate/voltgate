@@ -91,7 +91,9 @@
     "geocode-disabled": "Die Adresssuche ist nicht eingerichtet. Trag Breite und Länge von Hand ein.",
     "geocode-failed": "Die Adresssuche ist gerade nicht erreichbar. Trag Breite und Länge von Hand ein.",
     "provides-invalid": "Das Gerät meldet eine Fähigkeit, die sein Typ nicht kennt.",
-    "capability-missing": "{assets} passen nicht mehr zu dem, was das Gerät kann. Ändere zuerst ihre Funktion."
+    "capability-missing": "{assets} passen nicht mehr zu dem, was das Gerät kann. Ändere zuerst ihre Funktion.",
+    "charger-busy": "Die Wallbox lädt gerade. Pausiere sie und warte, bis kein Strom mehr fließt, bevor du die Phasen umschaltest.",
+    "device-identity-mismatch": "Unter der Adresse dieser Verbindung antwortet ein anderes Gerät. voltgate schaltet es nicht."
   },
   "scope": {
     "read": "Lesen",
@@ -228,7 +230,8 @@
       "disabled": "Deaktiviert",
       "offline": "Offline"
     },
-    "typeMissing": "Der Gerätetyp ist nicht mehr verfügbar."
+    "typeMissing": "Der Gerätetyp ist nicht mehr verfügbar.",
+    "identityMismatch": "Anderes Gerät unter dieser Adresse"
   },
   "test": {
     "ok": "Verbindung erfolgreich.",
@@ -252,7 +255,10 @@
     "complete": "Ladung abgeschlossen",
     "noGrid": "Kein Wert vom Netzanschluss – die Regelung wartet",
     "unreachable": "Gerät nicht erreichbar – keine Befehle",
+    "identityMismatch": "Anderes Gerät unter dieser Adresse – keine Befehle",
     "circuitLimit": "Begrenzt durch {circuit}",
+    "circuitUnmeasured": "Messung von {circuit} fehlt – nichts wird eingeschaltet",
+    "batteryUnmeasured": "Messung des Speichers fehlt – nichts wird eingeschaltet",
     "phaseSwitch": "Umschalten auf {phases} Phase(n)",
     "gridStale": "Regelung pausiert: {device} seit {age} s ohne Daten",
     "safeState": "Sicherer Zustand: Netzwert fehlt seit {age} s",
@@ -262,8 +268,10 @@
     "manualKeep": "Handschaltung, bleibt bis zur nächsten Änderung",
     "manualEnded": "Handschaltung beendet",
     "manualIgnored": "Handschaltung wird zurückgeschaltet",
+    "manualRevertLimit": "Erneut am Gerät geschaltet – voltgate schaltet nicht wieder zurück, Modus bis {time}",
     "manualDryRun": "Handschaltung (Schattenbetrieb: nur protokolliert)",
-    "batteryNormal": "Keine Vorgabe: Speicher im Normalbetrieb"
+    "batteryNormal": "Keine Vorgabe: Speicher im Normalbetrieb",
+    "batteryDirectiveMissing": "Vorgabe fehlt seit {seconds} s – der Modus bleibt kurz bestehen"
   },
   "control": {
     "field": {

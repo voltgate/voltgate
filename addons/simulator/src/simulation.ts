@@ -11,12 +11,24 @@ export class Simulation {
   readonly plant = new Plant();
   /** Fehlermodus zur Laufzeit (Szenario-Schritt über die Route), vor dem der Config */
   readonly faults = new Map<string, Fault>();
+  /**
+   * Kennung je Gerätetyp, gesetzt über die Route `POST /identity/:id`: Im Simulator steht der Typ
+   * für die Adresse, unter der „ein anderes Gerät“ antworten kann; ohne Eintrag die feste Kennung
+   */
+  readonly identities = new Map<string, string>();
+  /** Gerätetyp je Gerät (für die Route) */
+  readonly types = new Map<string, string>();
   private readonly publishers = new Map<string, () => void>();
   private timer: TimerHandle | null = null;
   private last: number;
 
   constructor(private readonly clock: Clock) {
     this.last = clock.now();
+  }
+
+  /** Kennung, die ein Gerät dieses Typs meldet, z. B. `SIM-CHARGER-0001` */
+  identityOf(type: string): string {
+    return this.identities.get(type) ?? `${type.toUpperCase()}-0001`;
   }
 
   /** Wetter und Takt (Sekunden Core-Zeit, also mit Zeitraffer) */

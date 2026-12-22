@@ -10,8 +10,12 @@ import { announceReady } from "./platform/ready.js";
 import { SystemdNotifier } from "./platform/systemd.js";
 import { API_VERSION, VERSION } from "./version.js";
 
-/** Länger darf das Herunterfahren nicht dauern (systemd TimeoutStopSec ist größer) */
-const SHUTDOWN_TIMEOUT_MS = 10_000;
+/**
+ * Länger darf das Herunterfahren nicht dauern (systemd TimeoutStopSec, Standard 90 s, ist größer):
+ * laufende Befehle und Bestätigung der Speicher je bis 15 s, Stoppen der Addons mit 5 s Gnadenfrist
+ * und das letzte Schreiben der Addons
+ */
+const SHUTDOWN_TIMEOUT_MS = 40_000;
 
 export async function main(argv: string[]): Promise<void> {
   const bootLogger = createLogger();

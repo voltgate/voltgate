@@ -16,6 +16,8 @@ import type { DatapointStore, PublishInput } from "./datapoints.js";
 import { DeviceError } from "./errors.js";
 
 export const COMMAND_TIMEOUT_MS = 15_000;
+/** Darunter gilt eine Wallbox als stromlos [W] (Phasenwechsel in API und Regelung) */
+export const IDLE_POWER_W = 100;
 
 export interface CommandTarget {
   id: string;

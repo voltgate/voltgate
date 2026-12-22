@@ -177,6 +177,10 @@
     },
     "name": "Name",
     "test": "Verbindung testen",
+    "testResult": {
+      "identity": "Kennung: {identity}",
+      "identityChanged": "Gespeichert ist bisher {stored}. Speichern übernimmt die neue Kennung."
+    },
     "on": "An",
     "off": "Aus",
     "slots": "{count} Zeitfenster",
@@ -363,7 +367,12 @@
       "editTitle": "Verbindung bearbeiten",
       "open": "Diese Verbindung kann noch ein Gerät „{fn}“ tragen.",
       "unused": "Diese Verbindung liefert noch Messwerte, die kein Gerät nutzt.",
-      "addOpen": "Gerät anlegen"
+      "addOpen": "Gerät anlegen",
+      "identity": "Kennung",
+      "identityProvisional": "{identity} (vorläufig)",
+      "identityConfirmHint": "Diese Kennung hat das Gerät selbst gemeldet. Teste die Verbindung, um sie zu bestätigen.",
+      "identityTest": "Verbindung testen",
+      "identityMismatch": "Unter dieser Adresse antwortet ein anderes Gerät (Kennung {reported} statt {expected}). voltgate schaltet es nicht. Prüfe die Adresse und teste die Verbindung neu."
     },
     "form": {
       "verified": "Verbindung geprüft",

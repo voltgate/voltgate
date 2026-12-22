@@ -59,6 +59,25 @@ export const DeviceModel = Type.String({
   description: "Model as reported by the device, plain text",
 });
 
+/**
+ * Feste Kennung des Geräts (normalisierte MAC oder Seriennummer, nie Name oder IP). Der Core
+ * vergleicht sie mit der gespeicherten und schaltet bei einer Abweichung nicht (→ ADR-009)
+ */
+export const DeviceIdentityValue = Type.String({
+  minLength: 1,
+  maxLength: 80,
+  description: "Fixed identity the device reports (MAC, serial number); never a name or IP",
+});
+
+export const DeviceIdentity = Type.Object({
+  value: DeviceIdentityValue,
+  /** Aus einem Verbindungstest übernommen (sonst vorläufig, erste Meldung des Geräts) */
+  confirmed: Type.Boolean(),
+  /** Abweichende Kennung, die das Gerät gerade meldet; `null` ohne Abweichung */
+  mismatch: Type.Union([DeviceIdentityValue, Type.Null()]),
+});
+export type DeviceIdentity = Static<typeof DeviceIdentity>;
+
 export const DeviceInfo = Type.Object({
   id: DeviceId,
   addon: AddonId,
@@ -70,6 +89,8 @@ export const DeviceInfo = Type.Object({
   provides: Type.Array(CapabilityId),
   /** Modell aus dem letzten Test, `null` = unbekannt */
   model: Type.Union([DeviceModel, Type.Null()]),
+  /** Gespeicherte Kennung, `null` = noch keine */
+  identity: Type.Union([DeviceIdentity, Type.Null()]),
   status: DeviceStatus,
 });
 export type DeviceInfo = Static<typeof DeviceInfo>;
@@ -95,15 +116,18 @@ export const DeviceCreateBody = Type.Object(
     /** Aus dem erfolgreichen Test; ohne gelten die `provides` des Typs */
     provides: Type.Optional(DetectedProvides),
     model: Type.Optional(DeviceModel),
+    /** Aus dem erfolgreichen Test; gilt als bestätigt */
+    identity: Type.Optional(DeviceIdentityValue),
   },
   { additionalProperties: false },
 );
 export type DeviceCreateBody = Static<typeof DeviceCreateBody>;
 
 /**
- * Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“. `provides` und `model`
- * nur nach einem erfolgreichen neuen Test; fällt dabei das Schalten weg, entzieht der Core die
- * Erlaubnis, passt eine Funktion nicht mehr, kommt 409 `capability-missing`
+ * Teilmenge; bei Secrets in `config` heißt `{"set": true}` „unverändert“. `provides`, `model` und
+ * `identity` nur nach einem erfolgreichen neuen Test; fällt dabei das Schalten weg, entzieht der Core
+ * die Erlaubnis, passt eine Funktion nicht mehr, kommt 409 `capability-missing`. Ändert sich `config`
+ * ohne `identity`, löscht der Core die gespeicherte Kennung
  */
 export const DeviceUpdateBody = Type.Object(
   {
@@ -112,6 +136,7 @@ export const DeviceUpdateBody = Type.Object(
     config: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     provides: Type.Optional(DetectedProvides),
     model: Type.Optional(DeviceModel),
+    identity: Type.Optional(DeviceIdentityValue),
   },
   { additionalProperties: false },
 );
@@ -147,6 +172,7 @@ export const DeviceTestResult = Type.Object({
   /** Was das Gerät kann (⊆ `provides` des Typs); ohne gelten die des Typs */
   provides: Type.Optional(DetectedProvides),
   model: Type.Optional(DeviceModel),
+  identity: Type.Optional(DeviceIdentityValue),
 });
 export type DeviceTestResult = Static<typeof DeviceTestResult>;
 

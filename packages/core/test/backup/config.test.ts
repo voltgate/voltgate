@@ -1,4 +1,4 @@
-import type { ConfigBackup, SiteNode } from "@voltgate/sdk/schema";
+import type { ConfigBackup, DeviceInfo, SiteNode } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BUNDLED_DIR,
@@ -65,8 +65,11 @@ async function configureHouse(api: Api) {
     ["pv", "sim-pv", "producer"],
     ["uv", "sim-house", "measurement"],
   ]) {
-    // Der Messpunkt trägt erkannte Capabilities und Modell (Roundtrip im Backup)
-    const detected = name === "uv" ? { provides: ["meter.power@1"], model: "Simulator" } : {};
+    // Der Messpunkt trägt erkannte Capabilities, Modell und Kennung (Roundtrip im Backup)
+    const detected =
+      name === "uv"
+        ? { provides: ["meter.power@1"], model: "Simulator", identity: "SIM-HOUSE-0001" }
+        : {};
     const device = { addon: "simulator", type, name, config: {}, ...detected };
     const res = await api("POST", "/api/v1/assets", {
       device,
@@ -150,6 +153,8 @@ describe("Backup der Konfiguration", () => {
     expect(backup.devices.find((device) => device.id === "uv")).toMatchObject({
       provides: ["meter.power@1"],
       model: "Simulator",
+      identity: "SIM-HOUSE-0001",
+      identityConfirmed: true,
     });
     expect(backup.devices.find((device) => device.id === "pv")).not.toHaveProperty("provides");
     // Ende des Schattenbetriebs liegt über das Präfix `control.` im Export
@@ -171,6 +176,28 @@ describe("Backup der Konfiguration", () => {
     expect(await b.login("admin", "geheim123")).toBe(200);
     const again = (await b.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
     expect(withoutCreated(again)).toEqual(withoutCreated(backup));
+    const uv = (await b.api("GET", "/api/v1/devices/uv")).json<{ device: DeviceInfo }>();
+    expect(uv.device.identity).toEqual({
+      value: "SIM-HOUSE-0001",
+      confirmed: true,
+      mismatch: null,
+    });
+  });
+
+  it("Import ohne Kennung: Verbindung bleibt ohne Kennung", async () => {
+    const a = await adminCore();
+    await configureHouse(a.api);
+    const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const devices = backup.devices.map(({ identity: _i, identityConfirmed: _c, ...rest }) => rest);
+    const b = await adminCore(a.core.ctx.config.dataDir);
+    const imported = await b.api("POST", "/api/v1/backup/config", { ...backup, devices });
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(await b.login("admin", "geheim123")).toBe(200);
+    // Bis zum Neustart kennt der Simulator die Verbindungen nicht und meldet keine Kennung
+    for (const id of ["netz", "pv", "uv"]) {
+      const info = (await b.api("GET", `/api/v1/devices/${id}`)).json<{ device: DeviceInfo }>();
+      expect(info.device.identity, id).toBeNull();
+    }
   });
 
   it("Version 1: Umwandlung wie die Migration, über eine Anlage mit Kreis-Zähler", async () => {
