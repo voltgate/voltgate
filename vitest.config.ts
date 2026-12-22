@@ -17,6 +17,13 @@ export default defineConfig({
   resolve,
   ssr,
   test: {
+    // `npm run coverage`: Bericht ohne Prozentziel (→ ADR-028)
+    coverage: {
+      provider: "v8",
+      include: ["packages/*/src/**", "addons/*/src/**"],
+      reporter: ["text-summary", "html"],
+      reportsDirectory: "coverage",
+    },
     projects: [
       nodeProject("sdk", "packages/sdk"),
       nodeProject("core", "packages/core", ["test/global-setup.ts"]),

@@ -7,6 +7,7 @@ secret.key
 *.tsbuildinfo
 test-results/
 playwright-report/
+coverage/
 e2e/.data/
 .DS_Store
 packages/cli/runtime/

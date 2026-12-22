@@ -5,6 +5,7 @@ package-lock.json
 dev/data/
 test-results/
 playwright-report/
+coverage/
 e2e/.data/
 # Signierte Test-Dateien (minisign): Formatierung würde die Signatur brechen
 packaging/test/fixtures/

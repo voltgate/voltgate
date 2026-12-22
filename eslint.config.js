@@ -39,6 +39,7 @@ export default tseslint.config(
       "e2e/.data/**",
       "test-results/**",
       "playwright-report/**",
+      "coverage/**",
       "scripts/**/*.d.mts",
       "e2e/**/*.d.mts",
     ],
