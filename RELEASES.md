@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.18.0 (22.12.2026)
+
 - Seitenleiste: Ein Klick auf dein Haus oben in der Leiste führt zur Übersicht
 - Übersicht: Die Karten der unteren Zeile (etwa „Heute“, „PV-Prognose“ und „Strompreis“) passen nach dem Ein- und Ausklappen der Seitenleiste wieder in ihre Spalten. Bisher behielten sie die größere Breite und ragten über den Rand
 - „Favoriten & Aktiv“: Favoriten tragen einen kleinen Stern am Geräte-Symbol
