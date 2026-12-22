@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- Seitenleiste: Ein Klick auf dein Haus oben in der Leiste führt zur Übersicht
+- Übersicht: Die Karten der unteren Zeile (etwa „Heute“, „PV-Prognose“ und „Strompreis“) passen nach dem Ein- und Ausklappen der Seitenleiste wieder in ihre Spalten. Bisher behielten sie die größere Breite und ragten über den Rand
+- „Favoriten & Aktiv“: Favoriten tragen einen kleinen Stern am Geräte-Symbol
+- Modus eines Verbrauchers: In „Favoriten & Aktiv“, in der Geräteliste und im Gerätedetail schaltest du ihn über zwei runde Knöpfe wie bei evcc: ⏻ für „An“ und ☀ für „Smart“. Ein Klick auf den gefüllten Knopf schaltet auf „Aus“. Auf dem Telefon stehen die Knöpfe direkt in der Karte statt hinter einer Pille
+
+### Für Addon-Autoren
+
+- `@voltgate/ui`: neues Element `voltgate-mode-buttons` (Modus als runde Symbol-Knöpfe, Klick auf den gefüllten Knopf wählt `off-value`) mit `consumerModeButtons(label)` für die Knöpfe ⏻ und ☀ eines Verbrauchers, und Attribut `favorite` an `voltgate-device-row` (Stern am Icon)
+
 ## 0.17.0 (22.12.2026)
 
 - Speicher: Die Hausbatterie kehrt zuverlässig in den Normalbetrieb zurück, wenn du eine Strategie abschaltest, der Schattenbetrieb beginnt, der Netzanschluss im Haus fehlt oder voltgate beendet wird (etwa für ein Update). Bisher konnte sie im Netzladen oder im Halten stehen bleiben

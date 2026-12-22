@@ -266,7 +266,7 @@ describe("Übersicht", () => {
   it("Aktiv: Moduswechsel ruft die API; passt alles, steht der Zähler als Zeile", async () => {
     const view = await render();
     const modeSwitch = await view.waitFor(() =>
-      deep<HTMLElement>(view.root, "voltgate-mode-switch"),
+      deep<HTMLElement>(view.root, "voltgate-mode-buttons"),
     );
     deep<HTMLButtonElement>(modeSwitch.shadowRoot!, "button[data-value=on]")!.click();
     await view.waitFor(() => view.ctx.calls.some((call) => call.init?.method === "PUT"));
@@ -277,6 +277,20 @@ describe("Übersicht", () => {
     });
     expect(rowsOf(deep(view.root, '[data-testid="active"]'))).toEqual(["wb", "haus"]);
     expect(deep(view.root, '[data-testid="others"]')).toBeNull();
+  });
+
+  it("Aktiv: Knöpfe ⏻ und ☀ wie bei evcc, der gefüllte schaltet aus", async () => {
+    const view = await render();
+    const buttons = await view.waitFor(() => deep<HTMLElement>(view.root, "voltgate-mode-buttons"));
+    const button = (mode: string) =>
+      deep<HTMLButtonElement>(buttons.shadowRoot!, `button[data-value=${mode}]`)!;
+    expect(button("on").getAttribute("aria-label")).toBe("core.control.mode.on");
+    expect(button("on").getAttribute("aria-pressed")).toBe("false");
+    expect(button("smart").getAttribute("aria-pressed")).toBe("true");
+    button("smart").click();
+    await view.waitFor(() => view.ctx.calls.some((call) => call.init?.method === "PUT"));
+    const put = view.ctx.calls.find((call) => call.init?.method === "PUT");
+    expect(put?.init).toEqual({ method: "PUT", body: { mode: "off" } });
   });
 
   it("„Alle Geräte“ führt zur Geräteliste", async () => {
@@ -319,7 +333,7 @@ describe("Übersicht", () => {
     });
     const locked = await view.waitFor(() => deep(view.root, '[data-testid="locked"]'));
     expect(text(locked)).toBe("core.control.mode.smart");
-    expect(deep(view.root, "voltgate-mode-switch")).toBeNull();
+    expect(deep(view.root, "voltgate-mode-buttons")).toBeNull();
   });
 
   it("Heute: Autarkie und Tageswerte aus der Energie-Antwort", async () => {
@@ -442,9 +456,13 @@ describe("Übersicht je Rolle", () => {
     const divider = card?.querySelector('[data-testid="active-divider"]');
     expect(divider?.previousElementSibling?.getAttribute("data-asset")).toBe("wb");
     expect(divider?.nextElementSibling?.getAttribute("data-asset")).toBe("haus");
-    expect(deep(view.root, "voltgate-mode-switch")).not.toBeNull();
+    expect(deep(view.root, "voltgate-mode-buttons")).not.toBeNull();
     expect(deep(view.root, '[data-testid="others"]')).toBeNull();
     expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
+    // Stern am Icon nur bei den Favoriten
+    const favorite = (id: string) =>
+      card?.querySelector(`voltgate-device-row[data-asset=${id}]`)?.hasAttribute("favorite");
+    expect([favorite("pv"), favorite("wb"), favorite("haus")]).toEqual([true, true, false]);
   });
 
   it("Zeile: Begründung und Raum im Status, Steuerung vor der Leistung, ohne Modus leer", async () => {
@@ -456,7 +474,7 @@ describe("Übersicht je Rolle", () => {
     const [wallbox, house] = [...(card?.querySelectorAll("voltgate-device-row") ?? [])];
     expect(wallbox?.getAttribute("status")).toBe("core.reason.surplus · Garage");
     expect(wallbox?.getAttribute("power")).toBe("3,7 kW");
-    expect(wallbox?.querySelector(".control voltgate-mode-switch")).not.toBeNull();
+    expect(wallbox?.querySelector(".control voltgate-mode-buttons")).not.toBeNull();
     // Hauslast misst nur: Platz der Steuerung bleibt leer, kein Schloss
     expect(house?.querySelector(".control")?.children).toHaveLength(0);
   });
@@ -519,10 +537,10 @@ describe("Übersicht je Rolle", () => {
     const rows = [...(card?.querySelectorAll("voltgate-device-row") ?? [])];
     expect(rows[0]?.getAttribute("data-sort-group")).toBe("devices");
     expect(rows[1]?.getAttribute("data-sort-group")).toBeNull();
-    expect(rows[1]?.querySelector("voltgate-mode-switch")).not.toBeNull();
+    expect(rows[1]?.querySelector("voltgate-mode-buttons")).not.toBeNull();
     // Hauslast hat keinen Modus: weder Schalter noch Schloss
     expect(rows[2]?.querySelector('[data-testid="locked"]')).toBeNull();
-    expect(rows[2]?.querySelector("voltgate-mode-switch")).toBeNull();
+    expect(rows[2]?.querySelector("voltgate-mode-buttons")).toBeNull();
     expect(card?.querySelector('[data-testid="favorites-hint"]')).toBeNull();
     expect(deep(view.root, '[data-testid="others"]')).toBeNull();
     expect(view.query("voltgate-page-header")?.getAttribute("heading")).toBe("Übersicht");
@@ -539,7 +557,7 @@ describe("Übersicht je Rolle", () => {
       "Mit dem Stern bei einem Gerät legst du es hier oben ab.",
     );
     expect(rowsOf(card)).toEqual(["wb", "haus"]);
-    expect(card?.querySelector("voltgate-mode-switch")).not.toBeNull();
+    expect(card?.querySelector("voltgate-mode-buttons")).not.toBeNull();
     expect(card?.querySelector('[data-testid="active-divider"]')).not.toBeNull();
     document.body.replaceChildren();
     const quiet: SiteLive = { ...LIVE, nodes: LIVE.nodes.map((node) => ({ ...node, power: 0 })) };

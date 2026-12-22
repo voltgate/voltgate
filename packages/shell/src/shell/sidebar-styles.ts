@@ -73,6 +73,11 @@ export const sidebarStyles = css`
     border-radius: var(--voltgate-radius-control);
     font-size: var(--voltgate-font-size-meta);
     color: var(--voltgate-color-muted);
+    text-decoration: none;
+  }
+  .house:hover {
+    border-color: var(--voltgate-color-checkbox-border);
+    background: var(--voltgate-color-surface-sunken);
   }
   .house .name {
     flex: 1;

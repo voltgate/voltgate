@@ -1,5 +1,6 @@
 // Übersicht mit dem Simulator: Kennzahlen, Energiefluss mit vier Knoten und Fokus auf „Verbrauch“, Moduswechsel in „Favoriten &
-// Aktiv“, mobil die Modus-Pille als Sheet, „Alle Geräte“, Anordnen per Drag-and-Drop je Benutzer;
+// Aktiv“ über die Knöpfe ⏻ und ☀, „Alle Geräte“, Anordnen per Drag-and-Drop je Benutzer; nach dem Ein- und
+// Ausklappen der Seitenleiste passen die Karten wieder in ihre Zellen;
 // Favoriten mit dem Stern in Liste und Detail, anonym nur lesen, für Admin und User dieselbe Karte:
 // Favoriten bzw. geregelte Verbraucher oben, laufende unter der Linie, am Desktop so hoch wie der
 // Energiefluss; Wetter aus `sim-weather` in der Unterzeile
@@ -81,17 +82,13 @@ test("Moduswechsel in „Favoriten & Aktiv“ ändert den Verbraucher", async ({
   await plant(page, core);
   const row = page.locator("voltgate-device-row[data-consumer=trockner]");
   await expect(row).toBeVisible();
-  if (isMobile()) {
-    // Mobil: Pille öffnet die Auswahl als Sheet
-    await row.getByRole("button", { name: /^Modus von Trockner/ }).click();
-    const sheet = page.getByRole("dialog", { name: "Modus von Trockner" });
-    await expect(sheet.getByRole("radiogroup")).toBeVisible();
-    await sheet.getByRole("radio", { name: "An" }).click();
-    await expect(sheet).toHaveCount(0);
-  } else {
-    await row.getByRole("radio", { name: "An" }).click();
-  }
+  // Knöpfe wie bei evcc: ⏻ schaltet an, ein zweiter Klick auf den gefüllten Knopf aus
+  const power = row.getByRole("button", { name: "An", exact: true });
+  await power.click();
   await expect.poll(() => mode(page, core)).toBe("on");
+  await expect(power).toHaveAttribute("aria-pressed", "true");
+  await power.click();
+  await expect.poll(() => mode(page, core)).toBe("off");
 });
 
 test("„Favoriten & Aktiv“ ist am Desktop so hoch wie der Energiefluss", async ({ page, core }) => {
@@ -202,6 +199,30 @@ async function dragBefore(
   await expect(page.getByTestId("drop-line")).toHaveCount(0);
 }
 
+test("Seitenleiste: Haus-Chip führt zur Übersicht, nach Ein- und Ausklappen passen die Karten", async ({
+  page,
+  core,
+}) => {
+  test.skip(isMobile(), "Seitenleiste nur am Desktop");
+  await login(page, core, "/login");
+  await installHello(page, core);
+  await page.goto(`${core.url}/#/devices`);
+  await page.getByTestId("house-chip").click();
+  await expect(page).toHaveURL(/#\/overview$/);
+  const cell = page.locator('[data-sort-key="hello-worker/hello-worker-card"]');
+  const card = page.locator("hello-worker-card voltgate-card");
+  await expect(card).toBeVisible();
+  const width = async (locator: typeof card) =>
+    Math.round((await locator.boundingBox())?.width ?? 0);
+  const before = await width(cell);
+  await page.getByRole("button", { name: "Leiste einklappen" }).click();
+  await expect.poll(() => width(card)).toBeGreaterThan(before);
+  await page.getByRole("button", { name: "Leiste ausklappen" }).click();
+  // Die Leiste der Karte folgt ihrer Breite in Pixeln; sie darf die Karte nicht breit halten
+  await expect.poll(() => width(cell)).toBe(before);
+  await expect.poll(() => width(card)).toBe(before);
+});
+
 test("Anordnen: Kennzahlen, Karten und Favoriten per Drag-and-Drop, je Benutzer dauerhaft", async ({
   page,
   core,
@@ -308,7 +329,11 @@ test("Favoriten: Stern in Liste und Detail, anonym nur lesen, Jonas mit eigenen 
   await expect(page.getByTestId("active").getByTestId("favorites-hint")).toHaveCount(0);
   const house = page.locator("voltgate-device-row[data-asset=hauslast]");
   await expect(house.getByTestId("locked")).toHaveCount(0);
-  await expect(house.getByRole("radio")).toHaveCount(0);
+  await expect(house.locator("voltgate-mode-buttons")).toHaveCount(0);
+  // Favoriten tragen den Stern am Icon, die laufende Hauslast nicht
+  const dryerRow = page.locator("voltgate-device-row[data-asset=trockner]");
+  await expect(dryerRow.getByRole("img", { name: "Favorit" })).toBeVisible();
+  await expect(house.getByRole("img", { name: "Favorit" })).toHaveCount(0);
 
   // Ohne Anmeldung: Favoriten des Admins, Modus mit Schloss, Pille „Nur lesen“
   const anon = await browser.newContext();
@@ -318,7 +343,7 @@ test("Favoriten: Stern in Liste und Detail, anonym nur lesen, Jonas mit eigenen 
   await expect.poll(() => rowsOf(reader, "active")).toEqual(["dach", "trockner", "hauslast"]);
   const dryer = reader.locator("voltgate-device-row[data-asset=trockner]");
   await expect(dryer.getByTestId("locked")).toBeVisible();
-  await expect(dryer.getByRole("radio")).toHaveCount(0);
+  await expect(dryer.locator("voltgate-mode-buttons")).toHaveCount(0);
   await anon.close();
 
   // Jonas darf den Trockner schalten; ohne Favoriten oben wie beim Admin die geregelten Verbraucher

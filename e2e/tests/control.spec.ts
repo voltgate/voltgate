@@ -107,10 +107,13 @@ test("Regelung: Modus-Umschalter im Gerätedetail und Entscheidungs-Log", async 
   await page.goto(`${core.url}/#/devices/pumpe`);
   const pump = page.getByTestId("now");
   await expect(pump.getByTestId("reason")).toContainText("Wartet auf Überschuss");
-  await pump.getByRole("radio", { name: "An" }).click();
+  // Knöpfe wie in der Übersicht: ⏻ schaltet an, ein zweiter Klick auf den gefüllten aus
+  const power = pump.getByRole("button", { name: "An", exact: true });
+  await power.click();
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 10_000 }).toBe(true);
   await expect(pump.getByTestId("reason")).toHaveText("Modus „An“");
-  await pump.getByRole("radio", { name: "Aus" }).click();
+  await expect(power).toHaveAttribute("aria-pressed", "true");
+  await power.click();
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 10_000 }).toBe(false);
 
   await page.goto(`${core.url}/#/settings/decisions`);

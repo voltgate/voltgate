@@ -39,10 +39,10 @@ describe("consumer-model", () => {
     const reason = { key: "core.reason.onDelay", params: { seconds: 30 } };
     expect(reasonText(status("a", { reason }), t)).toBe('core.reason.onDelay:{"seconds":30}');
     expect(reasonText(status("a"), t)).toBe("–");
-    expect(modeOptions(t).map((o) => o.label)).toEqual([
-      "core.control.mode.off",
-      "core.control.mode.smart",
-      "core.control.mode.on",
+    // Knöpfe ⏻ und ☀ wie in der Übersicht; „Aus“ ist kein eigener Knopf
+    expect(modeOptions(t)).toEqual([
+      { value: "on", icon: "power", label: "core.control.mode.on" },
+      { value: "smart", icon: "sun", label: "core.control.mode.smart" },
     ]);
   });
 

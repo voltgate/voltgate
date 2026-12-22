@@ -128,7 +128,11 @@ export class FavoritesCard extends DeviceRowsCard {
     const fitted = fitRows(top, active, this.capacity(hint));
     const divider = fitted.top.length > 0 && fitted.active.length > 0;
     const row = (each: DeviceRowData, sortable: boolean) =>
-      this.renderRow(each, { status: this.rowStatus(each), sortable });
+      this.renderRow(each, {
+        status: this.rowStatus(each),
+        sortable,
+        favorite: this.favorites.includes(each.asset.id),
+      });
     return html`${hint ? this.renderHint() : nothing}
     ${top.length + active.length === 0 && !hint ? this.renderEmpty() : nothing}
     ${fitted.top.map((each) => row(each, pinned))}

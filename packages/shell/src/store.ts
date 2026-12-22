@@ -32,6 +32,7 @@ class ShellStore extends EventTarget {
       oneDay: t("shell.dayAxis.oneDay"),
       twoDays: t("shell.dayAxis.twoDays"),
       period: t("shell.dayAxis.period"),
+      favorite: t("shell.devices.favorite.label"),
     });
     this.changed();
   }

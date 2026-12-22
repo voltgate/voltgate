@@ -41,6 +41,13 @@ export { iconParts, VoltgateIcon } from "./voltgate-icon.js";
 export { VoltgateIconPicker, type IconOption } from "./voltgate-icon-picker.js";
 export { VoltgateKpi, type KpiVariant } from "./voltgate-kpi.js";
 export { VoltgateChart, chartConfig, type ChartInput, type ChartSeries } from "./voltgate-chart.js";
+export {
+  CONSUMER_MODE_BUTTONS,
+  consumerModeButtons,
+  VoltgateModeButtons,
+  type ConsumerModeButton,
+  type IconModeOption,
+} from "./voltgate-mode-buttons.js";
 export { VoltgateModeSwitch, type ModeOption } from "./voltgate-mode-switch.js";
 export { VoltgatePageHeader } from "./voltgate-page-header.js";
 export { PHASE_WARN, VoltgatePhaseBars } from "./voltgate-phase-bars.js";

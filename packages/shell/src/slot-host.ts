@@ -43,9 +43,14 @@ export class VoltgateSlot extends LitElement {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--voltgate-layout-gap);
     }
-    /* Die Karte füllt ihre Zelle; gleich hoch wird sie mit voltgate-card fill */
+    /*
+     * Die Karte füllt ihre Zelle; gleich hoch wird sie mit voltgate-card fill. Die Spalte darf unter
+     * die Mindestbreite des Inhalts schrumpfen: Diagramme mit fester Pixelbreite hielten die Karte
+     * sonst nach dem Ausklappen der Seitenleiste auf der früheren, größeren Breite.
+     */
     .grid > div {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       min-width: 0;
     }
     @media (max-width: 899px) {

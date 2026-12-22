@@ -100,14 +100,21 @@ export class VoltgateSidebar extends LitElement {
     </button>`;
   }
 
+  /** Haus-Chip: führt immer zur Übersicht; der Name unterscheidet ihn vom Menüpunkt „Haus“ */
   private renderHouse() {
-    return html`<div class="house">
+    const name = store.info?.houseName ?? t("shell.house.chip");
+    const label = [t("shell.house.overview", { name })];
+    if (this.shadowMode) label.push(t("shell.house.shadow"));
+    return html`<a
+      class="house"
+      href="#/overview"
+      aria-label=${label.join(". ")}
+      data-testid="house-chip"
+    >
       <voltgate-icon name="home" size="16"></voltgate-icon>
-      <span class="name" data-testid="house-name"
-        >${store.info?.houseName ?? t("shell.house.chip")}</span
-      >
+      <span class="name" data-testid="house-name">${name}</span>
       ${this.shadowMode ? this.renderShadowMark() : nothing}
-    </div>`;
+    </a>`;
   }
 
   /** Symbol statt Text: voltgate beobachtet nur und schaltet nicht */

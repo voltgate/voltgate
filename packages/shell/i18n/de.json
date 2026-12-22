@@ -603,6 +603,7 @@
   },
   "house": {
     "chip": "Haus",
+    "overview": "{name} – Übersicht",
     "shadow": "Schattenbetrieb: voltgate entscheidet nur und schaltet nichts",
     "title": "Haus",
     "subtitle": "Standort, Etagen, Räume und Elektrik an einer Stelle",

@@ -1,10 +1,12 @@
 // Zeile eines Geräts oder Verbrauchers („.a-li“): Icon in der Farbe der Funktion, Name, Status,
 // die Steuerung im Slot `control` und ganz rechts die Leistung (tabellarisch). Zeilen untereinander
-// trennt eine Linie in `divider`.
+// trennt eine Linie in `divider`. Favoriten (`favorite`) tragen oben rechts am Icon einen kleinen Stern.
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
+import { uiTexts } from "./texts.js";
 import { toneColor } from "./tone.js";
 import "./voltgate-icon.js";
+import "./voltgate-star.js";
 
 export type DeviceFunction =
   "grid" | "producer" | "storage" | "consumer" | "measurement" | "service";
@@ -26,6 +28,7 @@ export class VoltgateDeviceRow extends LitElement {
     name: { type: String },
     status: { type: String },
     power: { type: String },
+    favorite: { type: Boolean, reflect: true },
   };
   declare fn: DeviceFunction;
   /** Name eines Icons aus `voltgate-icon` */
@@ -35,6 +38,8 @@ export class VoltgateDeviceRow extends LitElement {
   declare status: string;
   /** Leistung als fertiger Text, z. B. „3,7 kW“ */
   declare power: string;
+  /** Favorit der Sitzung: Stern am Icon */
+  declare favorite: boolean;
 
   static override styles = css`
     :host {
@@ -48,6 +53,7 @@ export class VoltgateDeviceRow extends LitElement {
       border-top: 0;
     }
     .icon {
+      position: relative;
       display: flex;
       flex: none;
       align-items: center;
@@ -57,6 +63,16 @@ export class VoltgateDeviceRow extends LitElement {
       border-radius: var(--voltgate-radius-control);
       background: color-mix(in srgb, var(--tone) 10%, transparent);
       color: var(--tone);
+    }
+    /* Stern auf einem Kreis in der Kartenfarbe, damit er sich vom getönten Icon abhebt */
+    .favorite {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      display: flex;
+      padding: 1px;
+      border-radius: var(--voltgate-radius-full);
+      background: var(--voltgate-color-surface);
     }
     .text {
       display: flex;
@@ -91,19 +107,28 @@ export class VoltgateDeviceRow extends LitElement {
     this.name = "";
     this.status = "";
     this.power = "";
+    this.favorite = false;
   }
 
   override render() {
     const tone = toneColor(FUNCTION_TONES[this.fn] ?? "consumer");
     return html`<span class="icon" style="--tone: ${tone}"
-        ><voltgate-icon name=${this.icon} size="17"></voltgate-icon
-      ></span>
+        ><voltgate-icon name=${this.icon} size="17"></voltgate-icon>${this.renderFavorite()}</span
+      >
       <span class="text">
         <span class="name">${this.name}</span>
         ${this.status ? html`<span class="status">${this.status}</span>` : nothing}
       </span>
       <slot name="control"></slot>
       ${this.power ? html`<span class="power">${this.power}</span>` : nothing}`;
+  }
+
+  private renderFavorite() {
+    if (!this.favorite) return nothing;
+    const label = uiTexts().favorite;
+    return html`<span class="favorite" role="img" aria-label=${label} title=${label}
+      ><voltgate-star static pressed size="11"></voltgate-star
+    ></span>`;
   }
 }
 

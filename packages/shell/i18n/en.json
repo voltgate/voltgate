@@ -603,6 +603,7 @@
   },
   "house": {
     "chip": "House",
+    "overview": "{name} – overview",
     "shadow": "Shadow mode: voltgate only decides and switches nothing",
     "title": "House",
     "subtitle": "Location, floors, rooms and wiring in one place",

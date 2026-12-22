@@ -21,6 +21,8 @@ export interface UiTexts {
   oneDay: string;
   twoDays: string;
   period: string;
+  /** Stern am Icon von `voltgate-device-row` */
+  favorite: string;
 }
 
 const texts: UiTexts = {
@@ -37,6 +39,7 @@ const texts: UiTexts = {
   oneDay: "1 day",
   twoDays: "2 days",
   period: "Period",
+  favorite: "Favorite",
 };
 
 export function uiTexts(): Readonly<UiTexts> {

@@ -372,20 +372,14 @@ export class DeviceGroups extends LitElement {
   }
 }
 
-function renderModeSwitch(
-  mode: ConsumerMode,
-  compact: boolean,
-  onMode: (mode: ConsumerMode) => void,
-  name: string,
-) {
-  return html`<voltgate-mode-switch
-    size="sm"
-    ?compact=${compact}
+/** Modus als Knöpfe ⏻ und ☀ wie in der Übersicht; ein Klick auf den gefüllten schaltet aus */
+function renderModeButtons(mode: ConsumerMode, onMode: (mode: ConsumerMode) => void, name: string) {
+  return html`<voltgate-mode-buttons
     label=${t("shell.devices.modeOf", { name })}
     .options=${modeOptions(t)}
-    .value=${mode}
+    .value=${live(mode)}
     @voltgate-change=${(e: CustomEvent<{ value: ConsumerMode }>) => onMode(e.detail.value)}
-  ></voltgate-mode-switch>`;
+  ></voltgate-mode-buttons>`;
 }
 
 function strategyText(name: string | null): string {
@@ -403,7 +397,7 @@ export function renderControlOf(
 ) {
   switch (control.kind) {
     case "switch":
-      return renderModeSwitch(control.mode, compact, onMode, name);
+      return renderModeButtons(control.mode, onMode, name);
     case "mode":
       return lockText(t(`core.control.mode.${control.mode}`));
     case "measure":

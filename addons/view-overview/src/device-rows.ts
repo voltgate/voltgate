@@ -1,22 +1,17 @@
-// Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon und Status, davor rechts die Steuerung in einer
-// Spalte fester Breite, ganz rechts die Leistung. Geregelte Verbraucher mit Modus-Schalter nach
-// `ctx.canSwitch`, sonst Modus mit Schloss; Geräte ohne Modus ohne Steuerung. Fehler beim Schalten
-// erscheinen über der Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen.
+// Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon und Status, davor rechts die Steuerung,
+// ganz rechts die Leistung. Geregelte Verbraucher mit den Modus-Knöpfen ⏻ (An) und ☀ (Smart) wie bei
+// evcc nach `ctx.canSwitch` (der gefüllte Knopf schaltet aus), sonst Modus mit Schloss; Geräte ohne
+// Modus ohne Steuerung. Favoriten tragen einen Stern am Icon. Fehler beim Schalten erscheinen über der
+// Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen.
 import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
-import type { ModeOption } from "@voltgate/ui";
+import { consumerModeButtons } from "@voltgate/ui";
 import { css, html, LitElement, nothing, type CSSResultGroup } from "lit";
 import { live as current } from "lit/directives/live.js";
 import type { DeviceRowData } from "./favorites-model.js";
 import { ROW_HEIGHT } from "./fit.js";
 import { percentText, powerText } from "./format.js";
 
-const MODES: readonly ConsumerMode[] = ["off", "smart", "on"];
-const TONES: Record<ConsumerMode, ModeOption["tone"]> = {
-  off: "neutral",
-  smart: "info",
-  on: "success",
-};
 const ICONS: Record<Asset["function"], string> = {
   grid: "grid",
   producer: "sun",
@@ -26,10 +21,11 @@ const ICONS: Record<Asset["function"], string> = {
   service: "tag",
 };
 
-/** Abweichungen einer Zeile: Status, ziehbar beim Anordnen */
+/** Abweichungen einer Zeile: Status, ziehbar beim Anordnen, Favorit */
 export interface RowOptions {
   status?: string;
   sortable?: boolean;
+  favorite?: boolean;
 }
 
 /** Icon der Zeile: eigenes Icon des Geräts, sonst nach Funktion; Wallboxen mit Auto */
@@ -50,13 +46,14 @@ export const ROW_STYLES = css`
     box-sizing: border-box;
     min-height: ${ROW_HEIGHT}px;
   }
-  /* Schalter untereinander, auch wenn eine Zeile keinen hat */
+  /* Schalter rechtsbündig untereinander, auch wenn eine Zeile keinen hat */
   .control {
     display: flex;
-    width: 8.5rem;
+    justify-content: flex-end;
+    min-width: 4.5rem;
   }
   :host([compact]) .control {
-    width: auto;
+    min-width: 0;
   }
   .lock {
     display: inline-flex;
@@ -102,7 +99,7 @@ export class DeviceRowsCard extends LitElement {
   };
   static override styles: CSSResultGroup = ROW_STYLES;
   declare ctx: ViewContext;
-  /** Schmale Ansicht: Modus als Pille */
+  /** Schmale Ansicht (Telefon): Zeilen ohne Spalte für die Steuerung */
   declare compact: boolean;
   /** Zeilen oben lassen sich ziehen */
   declare arranging: boolean;
@@ -120,7 +117,7 @@ export class DeviceRowsCard extends LitElement {
    * rechts; `sortable` = Zeile der Gruppe `devices`
    */
   protected renderRow(row: DeviceRowData, options: RowOptions = {}) {
-    const { status = this.statusOf(row), sortable = false } = options;
+    const { status = this.statusOf(row), sortable = false, favorite = false } = options;
     const { asset, consumer } = row;
     return html`<voltgate-device-row
       data-asset=${asset.id}
@@ -128,6 +125,7 @@ export class DeviceRowsCard extends LitElement {
       data-sort-group=${sortable ? "devices" : nothing}
       data-sort-key=${sortable ? asset.id : nothing}
       draggable=${sortable && this.arranging ? "true" : nothing}
+      ?favorite=${favorite}
       fn=${asset.function}
       icon=${rowIcon(row)}
       name=${asset.name}
@@ -153,15 +151,13 @@ export class DeviceRowsCard extends LitElement {
     if (!isControlled(row)) return nothing;
     const { consumer } = row;
     if (!this.ctx.canSwitch(consumer.id)) return this.renderLock(consumer.mode);
-    return html`<voltgate-mode-switch
-      size="sm"
-      ?compact=${this.compact}
+    return html`<voltgate-mode-buttons
       label=${this.ctx.t("view-overview.active.mode", { name: consumer.name })}
-      .options=${this.modeOptions()}
+      .options=${consumerModeButtons((mode) => this.ctx.t(`core.control.mode.${mode}`))}
       .value=${current(consumer.mode)}
       @voltgate-change=${(e: CustomEvent<{ value: ConsumerMode }>) =>
         void this.setMode(consumer, e.detail.value)}
-    ></voltgate-mode-switch>`;
+    ></voltgate-mode-buttons>`;
   }
 
   /** Schloss mit dem Modus als Text */
@@ -175,15 +171,6 @@ export class DeviceRowsCard extends LitElement {
 
   protected renderError() {
     return this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing;
-  }
-
-  private modeOptions(): ModeOption[] {
-    const { t } = this.ctx;
-    return MODES.map((mode) => ({
-      value: mode,
-      label: t(`core.control.mode.${mode}`),
-      tone: TONES[mode],
-    }));
   }
 
   /** Fehlergrenze des Schaltens: Meldung unter der Liste; der Live-Wert setzt den Schalter zurück */

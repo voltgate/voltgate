@@ -2,7 +2,7 @@
 // Strategien, Befehlen und „Schalten erlauben“; „Gerät hinzufügen“ in drei Schritten (auch zwei
 // vorgeschlagene Geräte an einer Verbindung); Einordnen einer Verbindung, auch einer unvollständig
 // eingeordneten; Lesen ohne Anmeldung; mobil Karten je
-// Raum mit Modus-Pille und die Schritte als Vollbild-Sheet
+// Raum mit den Modus-Knöpfen ⏻ und ☀ und die Schritte als Vollbild-Sheet
 import type { Page } from "@playwright/test";
 import type { ConsumerList } from "@voltgate/sdk/schema";
 import { voltgateApi, type VoltgateApi } from "@voltgate/sdk/testing/playwright";
@@ -92,7 +92,10 @@ test("Geräteliste: Gruppen nach Raum, Filter, Suche, Modus und Reihenfolge", as
   await page.getByLabel("Gerät oder Typ suchen").fill("");
 
   // Modus direkt in der Liste
-  await table.locator("tr[data-asset=trockner]").getByRole("radio", { name: "An" }).click();
+  await table
+    .locator("tr[data-asset=trockner]")
+    .getByRole("button", { name: "An", exact: true })
+    .click();
   await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("on");
 
   // Reihenfolge: den ersten geregelten Verbraucher per Tastatur nach unten schieben
@@ -547,7 +550,7 @@ test("ohne Anmeldung: Liste und Detail ohne Admin-Aktionen und ohne Modus-Schalt
   await expect(page.getByRole("button", { name: "Gerät entfernen" })).toHaveCount(0);
 });
 
-test("mobil: Karten je Raum, Modus-Pille als Sheet, Zeile öffnet das Detail", async ({
+test("mobil: Karten je Raum, Modus über die Knöpfe in der Karte, Zeile öffnet das Detail", async ({
   page,
   core,
 }) => {
@@ -559,11 +562,10 @@ test("mobil: Karten je Raum, Modus-Pille als Sheet, Zeile öffnet das Detail", a
   const cellar = page.locator("voltgate-card[data-group=keller]");
   await expect(cellar.locator("voltgate-device-row")).toHaveCount(2);
   const dryer = cellar.locator("voltgate-device-row[data-asset=trockner]");
-  await dryer.getByRole("button", { name: /^Modus von Trockner/ }).click();
-  const sheet = page.getByRole("dialog", { name: "Modus von Trockner" });
-  await sheet.getByRole("radio", { name: "An" }).click();
-  await expect(sheet).toHaveCount(0);
+  // Der Knopf ⏻ schaltet, ohne das Detail zu öffnen
+  await dryer.getByRole("button", { name: "An", exact: true }).click();
   await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("on");
+  await expect(page).toHaveURL(/#\/devices$/);
 
   await cellar
     .locator("voltgate-device-row[data-asset=pumpe]")

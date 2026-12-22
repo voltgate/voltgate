@@ -18,6 +18,7 @@ import type { VoltgateSearch } from "../src/voltgate-search.js";
 import type { VoltgateIcon } from "../src/voltgate-icon.js";
 import type { VoltgateIconPicker } from "../src/voltgate-icon-picker.js";
 import type { VoltgateLockNote } from "../src/voltgate-lock-note.js";
+import { consumerModeButtons, type VoltgateModeButtons } from "../src/voltgate-mode-buttons.js";
 import type { VoltgateModeSwitch } from "../src/voltgate-mode-switch.js";
 import type { VoltgateOptionTiles } from "../src/voltgate-option-tiles.js";
 import type { VoltgatePageHeader } from "../src/voltgate-page-header.js";
@@ -41,6 +42,61 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
   await el.updateComplete;
   return el;
 }
+
+describe("voltgate-mode-buttons", () => {
+  async function buttons(value: string, disabled = false) {
+    const el = await mount<VoltgateModeButtons>("voltgate-mode-buttons", (e) => {
+      e.options = [
+        { value: "on", label: "An", icon: "power" },
+        { value: "smart", label: "Smart", icon: "sun" },
+      ];
+      Object.assign(e, { value, label: "Modus", disabled });
+    });
+    const changes: string[] = [];
+    el.addEventListener("voltgate-change", (e) =>
+      changes.push((e as CustomEvent<{ value: string }>).detail.value),
+    );
+    const button = (v: string) =>
+      el.shadowRoot!.querySelector<HTMLButtonElement>(`button[data-value=${v}]`)!;
+    return { el, changes, button };
+  }
+
+  it("Gruppe mit Namen, Knöpfe mit Symbol und aria-pressed; ohne gefüllten Knopf aus", async () => {
+    const { el, button } = await buttons("off");
+    expect(el.shadowRoot!.querySelector("[role=group]")!.getAttribute("aria-label")).toBe("Modus");
+    expect(button("on").getAttribute("aria-label")).toBe("An");
+    expect(button("on").getAttribute("title")).toBe("An");
+    expect(button("on").querySelector("voltgate-icon")!.getAttribute("name")).toBe("power");
+    expect(button("on").getAttribute("aria-pressed")).toBe("false");
+    expect(button("smart").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("Klick wählt den Modus, ein Klick auf den gefüllten schaltet aus", async () => {
+    const { el, changes, button } = await buttons("smart");
+    button("on").click();
+    await el.updateComplete;
+    expect(button("on").getAttribute("aria-pressed")).toBe("true");
+    expect(button("smart").getAttribute("aria-pressed")).toBe("false");
+    button("on").click();
+    await el.updateComplete;
+    expect(el.value).toBe("off");
+    expect(changes).toEqual(["on", "off"]);
+  });
+
+  it("consumerModeButtons: ⏻ für An und ☀ für Smart, Aus ohne eigenen Knopf", () => {
+    expect(consumerModeButtons((mode) => `mode.${mode}`)).toEqual([
+      { value: "on", icon: "power", label: "mode.on" },
+      { value: "smart", icon: "sun", label: "mode.smart" },
+    ]);
+  });
+
+  it("disabled: Knöpfe gesperrt, kein Ereignis", async () => {
+    const { changes, button } = await buttons("on", true);
+    expect(button("smart").disabled).toBe(true);
+    button("smart").click();
+    expect(changes).toEqual([]);
+  });
+});
 
 describe("voltgate-mode-switch", () => {
   const options = ["off", "smart", "on"].map((value) => ({ value, label: value.toUpperCase() }));
@@ -185,6 +241,18 @@ describe("voltgate-device-row", () => {
     const slot = root.querySelector<HTMLSlotElement>("slot[name=control]")!;
     expect(slot.assignedElements()).toHaveLength(1);
     expect(slot.nextElementSibling?.className).toBe("power");
+    expect(root.querySelector(".favorite")).toBeNull();
+  });
+
+  it("Favorit: kleiner gefüllter Stern am Icon mit Namen", async () => {
+    const el = await mount<VoltgateDeviceRow>("voltgate-device-row", (e) => {
+      Object.assign(e, { name: "Trockner", favorite: true });
+    });
+    const mark = el.shadowRoot!.querySelector(".icon .favorite")!;
+    expect(mark.getAttribute("role")).toBe("img");
+    expect(mark.getAttribute("aria-label")).toBe("Favorite");
+    expect(mark.querySelector("voltgate-star")!.hasAttribute("pressed")).toBe(true);
+    expect(el.hasAttribute("favorite")).toBe(true);
   });
 });
 

@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 import type { ConsumerList, UserList } from "@voltgate/sdk/schema";
 import { voltgateApi, type VoltgateApi } from "@voltgate/sdk/testing/playwright";
 import { expect, test } from "../helpers/fixtures.js";
-import { isMobile, login, navLink, sameOrigin, userContext } from "../helpers/session.js";
+import { login, navLink, sameOrigin, userContext } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
 const sim = (type: string, name: string, config = {}) => ({ type, name, config });
@@ -55,19 +55,11 @@ async function grantWorkshop(page: Page, core: StartedCore, id: number) {
   await expect(card.getByRole("status")).toHaveText("Gespeichert.");
 }
 
-/** Modus der Steckdose in der Liste auf „An“ (Tabelle bzw. mobil über das Sheet der Pille) */
+/** Modus der Steckdose in der Liste auf „An“ (Knopf ⏻ in Tabelle bzw. Karte); die Wallbox ohne Knöpfe */
 async function switchInList(page: Page) {
-  if (isMobile()) {
-    await page.getByRole("button", { name: /^Modus von Steckdose/ }).click();
-    const sheet = page.getByRole("dialog", { name: "Modus von Steckdose" });
-    await sheet.getByRole("radio", { name: "An" }).click();
-    await expect(sheet).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Modus von Wallbox/ })).toHaveCount(0);
-    return;
-  }
-  const table = page.getByTestId("device-table");
-  await table.locator("tr[data-asset=steckdose]").getByRole("radio", { name: "An" }).click();
-  await expect(table.locator("tr[data-asset=wallbox]").getByRole("radio")).toHaveCount(0);
+  const modes = (name: string) => page.getByRole("group", { name: `Modus von ${name}` });
+  await modes("Steckdose").getByRole("button", { name: "An", exact: true }).click();
+  await expect(modes("Wallbox")).toHaveCount(0);
 }
 
 test("Freigaben: ganzer Raum, Schalten und Strategie-Ziel als User, „Wer darf schalten“", async ({
@@ -97,7 +89,8 @@ test("Freigaben: ganzer Raum, Schalten und Strategie-Ziel als User, „Wer darf 
   await switchInList(jonas.page);
   await expect.poll(() => mode(admin, "steckdose")).toBe("on");
   await jonas.page.goto(`${core.url}/#/devices/steckdose`);
-  await jonas.page.getByTestId("now").getByRole("radio", { name: "Aus" }).click();
+  // Der gefüllte Knopf ⏻ schaltet aus
+  await jonas.page.getByTestId("now").getByRole("button", { name: "An", exact: true }).click();
   await expect.poll(() => mode(admin, "steckdose")).toBe("off");
   const denied = await jonas.page.request.put(
     `${core.url}/api/v1/consumers/wallbox/mode`,
@@ -116,7 +109,7 @@ test("Freigaben: ganzer Raum, Schalten und Strategie-Ziel als User, „Wer darf 
   );
   expect(saved.enabled).toBe(true);
   await jonas.page.goto(`${core.url}/#/devices/wallbox`);
-  await expect(jonas.page.getByTestId("now").getByRole("radio")).toHaveCount(0);
+  await expect(jonas.page.getByTestId("now").locator("voltgate-mode-buttons")).toHaveCount(0);
   const locked = jonas.page.getByTestId("strategies").locator("voltgate-strategy-target");
   await expect(locked.getByTestId("readonly")).toBeVisible();
   await expect(locked.getByRole("button", { name: "Speichern" })).toHaveCount(0);

@@ -55,6 +55,15 @@ describe("voltgate-sidebar", () => {
     expect(events).toEqual([{ collapsed: true }]);
   });
 
+  it("Haus-Chip führt zur Übersicht", async () => {
+    const sidebar = await mount({ path: "/devices" });
+    const chip = root(sidebar).querySelector<HTMLAnchorElement>("a.house")!;
+    expect(chip.getAttribute("href")).toBe("#/overview");
+    expect(chip.getAttribute("aria-label")).toBe(
+      t("shell.house.overview", { name: t("shell.house.chip") }),
+    );
+  });
+
   it("eingeklappt: ein Klick auf das Logo klappt aus", async () => {
     const sidebar = await mount({ collapsed: true });
     const events = capture(sidebar, "voltgate-sidebar-collapse");
@@ -98,6 +107,9 @@ describe("voltgate-sidebar", () => {
     topics.handlers.get("control")!({ dryRun: true });
     await sidebar.updateComplete;
     expect(mark()!.getAttribute("aria-label")).toBe(t("shell.house.shadow"));
+    // Der Name des Chips ersetzt den des Symbols: er nennt den Schattenbetrieb mit
+    const chip = root(sidebar).querySelector("a.house")!;
+    expect(chip.getAttribute("aria-label")).toContain(t("shell.house.shadow"));
     topics.handlers.get("control")!({ dryRun: false });
     await sidebar.updateComplete;
     expect(mark()).toBeNull();

@@ -46,7 +46,9 @@ test("Mein Konto: Sprache wechselt die Oberfläche, Farben Automatisch/Hell/Dunk
   const appearance = page.getByTestId("appearance");
   await appearance.getByRole("radio", { name: "English" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("My account");
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: "Overview", exact: true }),
+  ).toBeVisible();
   await appearance.getByRole("radio", { name: "Deutsch" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mein Konto");
 

@@ -4,31 +4,18 @@ import {
   CONSUMER_SETTINGS_SCHEMA,
   defaultManualPolicy,
   type ConsumerKind,
-  type ConsumerMode,
   type ConsumerStatus,
   type SettingsSchema,
   type SettingValues,
 } from "@voltgate/sdk/schema";
-import type { ModeOption } from "@voltgate/ui";
+import { consumerModeButtons, type IconModeOption } from "@voltgate/ui";
 import type { Translate } from "../../i18n.js";
 
 const NS = "shell.devices.consumer";
 
-export const MODES: readonly ConsumerMode[] = ["off", "smart", "on"];
-
-/** Tönung je Modus wie in der Übersicht */
-const TONES: Record<ConsumerMode, ModeOption["tone"]> = {
-  off: "neutral",
-  smart: "info",
-  on: "success",
-};
-
-export function modeOptions(t: Translate): ModeOption[] {
-  return MODES.map((mode) => ({
-    value: mode,
-    label: t(`core.control.mode.${mode}`),
-    tone: TONES[mode],
-  }));
+/** Knöpfe ⏻ (An) und ☀ (Smart) wie in der Übersicht; ohne gefüllten Knopf ist der Verbraucher aus */
+export function modeOptions(t: Translate): IconModeOption[] {
+  return consumerModeButtons((mode) => t(`core.control.mode.${mode}`));
 }
 
 /** Begründung der letzten Entscheidung oder „–“ */
