@@ -154,6 +154,28 @@ describe("strategy-battery: Verbraucher nach Ladestand", () => {
     expect(run(85)).toEqual([]);
   });
 
+  it("hält mindestens 5 % Abstand, auch wenn offBelowSoc ≥ onAboveSoc", () => {
+    const strategy = new BatteryStrategy();
+    const target = heater({ onAboveSoc: 80, offBelowSoc: 80 });
+    const run = (soc: number) => strategy.evaluate(image({ soc }), [target], NOW);
+    expect(run(79)).toEqual([]);
+    expect(run(80)[0]?.reason.params).toEqual({ soc: 80, off: 75 });
+    expect(run(79)).toHaveLength(1);
+    expect(run(80)).toHaveLength(1);
+    expect(run(75)).toHaveLength(1);
+    expect(run(74)).toEqual([]);
+  });
+
+  it("onAboveSoc unter 5 %: Schwelle 0", () => {
+    const strategy = new BatteryStrategy();
+    const target = heater({ onAboveSoc: 3, offBelowSoc: 50 });
+    expect(strategy.evaluate(image({ soc: 3 }), [target], NOW)[0]?.reason.params).toEqual({
+      soc: 3,
+      off: 0,
+    });
+    expect(strategy.evaluate(image({ soc: 0 }), [target], NOW)).toHaveLength(1);
+  });
+
   it("ohne Ladestand gibt es keine Freigabe", () => {
     const strategy = new BatteryStrategy();
     expect(strategy.evaluate(image({ soc: 95 }), [heater()], NOW)).toHaveLength(1);

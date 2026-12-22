@@ -49,7 +49,13 @@ export class StrategyPlanActions extends LitElement {
     if (!this.target?.enabled || !config) return t("strategy-plan.summary.off");
     const energy = this.number(typeof config.energyKwh === "number" ? config.energyKwh : 0);
     const head = t("strategy-plan.summary.plan", { energy, deadline: String(config.deadline) });
-    return [head, this.state()].filter(Boolean).join(" · ");
+    return [head, this.state(), this.estimated()].filter(Boolean).join(" · ");
+  }
+
+  /** Hinweis, solange der Plan läuft und die geladene Energie (teils) geschätzt ist, auch erledigt */
+  private estimated(): string {
+    const plan = this.plan;
+    return plan?.active && plan.estimated ? this.ctx.t("strategy-plan.summary.estimated") : "";
   }
 
   /** Zweiter Teil: Erwartung, Fortschritt oder warum nichts geplant ist */

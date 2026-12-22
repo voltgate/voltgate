@@ -114,12 +114,12 @@ export class DeviceHost {
     const { channel, addon } = this;
     let reported: string | null = null;
     return {
-      publish: (capability, values) =>
+      publish: (capability, values, options) =>
         channel.emit("datapoints.publish", {
           device: id,
           capability,
           values,
-          ts: addon.clock.now(),
+          ts: options?.ts ?? addon.clock.now(),
         }),
       status: (state, message) =>
         channel.emit("device.status", { device: id, state, message: message ?? null }),

@@ -18,7 +18,7 @@
     "priceLimit": "Unter diesem Strompreis wird aus dem Netz geladen. Leer = aus",
     "targetSoc": "Bis zu diesem Ladestand wird aus dem Netz geladen",
     "onAboveSoc": "Ab diesem Ladestand darf der Verbraucher aus dem Speicher laufen",
-    "offBelowSoc": "Unter diesem Ladestand endet die Freigabe",
+    "offBelowSoc": "Unter diesem Ladestand endet die Freigabe; mindestens 5 % unter „Einschalten ab Ladestand“",
     "storage": "Leer = Mittelwert aller Speicher"
   },
   "reason": {

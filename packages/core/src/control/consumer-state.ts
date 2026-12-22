@@ -1,6 +1,7 @@
 // Zustand pro Verbraucher über die Zyklen: an/aus mit Zeiten, gelernte Leistung, Energie der Sitzung
 import type { Decision } from "@voltgate/sdk/schema";
 import type { ConsumerTimers } from "./allocator.js";
+import type { ConsumerTimes } from "./control-store.js";
 
 export interface ConsumerState extends ConsumerTimers {
   on: boolean;
@@ -37,6 +38,29 @@ export function initialState(): ConsumerState {
     sessionEnergy: 0,
     lastTs: null,
   };
+}
+
+/**
+ * Anfangszustand nach dem Start: mit gespeichertem Eintrag dessen Zustand und Zeiten (jede höchstens
+ * `now`, falls die Uhr nach dem Neustart früher steht), sonst „aus seit dem Start“. Meldet das Gerät
+ * einen anderen Zustand, gilt der Wechsel ab dieser Meldung (`observe`).
+ */
+export function restoredState(stored: ConsumerTimes | undefined, now: number): ConsumerState {
+  if (!stored) return { ...initialState(), lastOff: now };
+  const capped = (ts: number | null) => (ts === null ? null : Math.min(ts, now));
+  return {
+    ...initialState(),
+    on: stored.on,
+    since: capped(stored.since),
+    lastOff: capped(stored.lastOff),
+    lastPhaseSwitch: capped(stored.lastPhaseSwitch),
+  };
+}
+
+/** Teil des Zustands, der einen Neustart übersteht */
+export function timesOf(state: ConsumerState): ConsumerTimes {
+  const { on, since, lastOff, lastPhaseSwitch } = state;
+  return { on, since, lastOff, lastPhaseSwitch };
 }
 
 /**

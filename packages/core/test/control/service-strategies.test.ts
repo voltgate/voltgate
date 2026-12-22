@@ -8,6 +8,7 @@ import type {
 import { FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { describe, expect, it, vi } from "vitest";
 import { ControlService, type DirectiveSource } from "../../src/control/service.js";
+import type { CollectInput } from "../../src/control/strategies.js";
 import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../../src/db/migrations/voltgate/index.js";
@@ -55,6 +56,8 @@ function setup() {
     ...{ device, capability, key, value, ts: clock.now() },
     quality: key === "mode" ? state.modeQuality : ("good" as const),
   });
+  /** Weitere Datenpunkte (z. B. Wallboxen) */
+  const extra: DatapointEntry[] = [];
   const entries = ({ device, capability }: { device?: string; capability?: string }) => {
     const all: DatapointEntry[] = [
       entry("zaehler", "meter.power@1", "power", 500),
@@ -63,6 +66,7 @@ function setup() {
       entry("ess", "battery@1", "soc", 60),
       entry("ess", "battery@1", "power", 0),
       ...(state.control ? [entry("ess", "battery.control@1", "mode", state.mode)] : []),
+      ...extra,
     ];
     return all.filter((e) => e.device === device && e.capability === capability);
   };
@@ -88,15 +92,19 @@ function setup() {
     logger: createLogger({ level: "info", now: () => clock.now(), sink: { out() {}, err() {} } }),
   });
   service.saveConsumerSettings("heizstab", { nominalPower: 2000, onDelay: 0 });
-  const cycle = async () => {
+  const cycle = async (ms = 10_000) => {
     await service.runCycle();
-    clock.advance(10_000);
+    clock.advance(ms);
   };
+  /** Startphase (2 Zyklen) und Sperrzeit seit dem Start (60 s) */
   const warmUp = async () => {
-    await cycle();
-    await cycle();
+    await cycle(30_000);
+    await cycle(30_000);
   };
-  return { service, directives, command, state, cycle, warmUp, collect, targets, site, clock };
+  return {
+    ...{ service, directives, command, state, cycle, warmUp, collect, targets, site, clock },
+    extra,
+  };
 }
 
 describe("ControlService mit Strategien", () => {
@@ -184,6 +192,41 @@ describe("ControlService mit Strategien", () => {
     expect(service.decisions({})[0]?.decisions[0]).toMatchObject({
       reason: { key: "core.reason.waitingSurplus" },
     });
+  });
+});
+
+describe("ControlService: Grenzen der Wallbox im Abbild der Strategien", () => {
+  /** Wallbox `id` am Gerät `device`; `phases` nur mit `charger.phases@1` */
+  function wallbox(ctx: ReturnType<typeof setup>, id: string, phases?: number, quality = "good") {
+    ctx.site.nodes = [...ctx.site.nodes, node(id, "consumer", id, "charger@1")];
+    const values = {
+      enabled: false,
+      status: "connected",
+      current: 6,
+      minCurrent: 6,
+      maxCurrent: 16,
+    };
+    const point = (capability: string, key: string, value: unknown) =>
+      ({ device: id, capability, key, value, ts: ctx.clock.now(), quality }) as DatapointEntry;
+    for (const [key, value] of Object.entries(values))
+      ctx.extra.push(point("charger@1", key, value));
+    if (phases !== undefined) ctx.extra.push(point("charger.phases@1", "phases", phases));
+  }
+
+  it("liefert Phasen und Leistungen, mit denen die Regelung rechnet", async () => {
+    const ctx = setup();
+    wallbox(ctx, "garage");
+    wallbox(ctx, "carport", 1);
+    wallbox(ctx, "hof", 3, "stale");
+    ctx.service.saveConsumerSettings("garage", { maxPower: 6900 });
+    await ctx.cycle();
+    const [input] = ctx.collect.mock.calls[0] as unknown as [CollectInput];
+    const chargerOf = (id: string) => input.consumers.find((c) => c.id === id)?.charger;
+    // Ohne charger.phases@1 3 Phasen; maxPower 6900 W begrenzt auf 10 A
+    expect(chargerOf("garage")).toEqual({ phases: 3, minPower: 4140, maxPower: 6900 });
+    expect(chargerOf("carport")).toEqual({ phases: 1, minPower: 1380, maxPower: 3680 });
+    expect(chargerOf("hof")).toBeNull();
+    expect(chargerOf("heizstab")).toBeNull();
   });
 });
 

@@ -3,8 +3,8 @@ import type { DeviceContext } from "../worker.js";
 import { createTestAddonContext, type TestAddonOptions } from "./addon-context.js";
 
 export interface TestDeviceContext extends DeviceContext {
-  /** Alle `publish`-Aufrufe in Reihenfolge */
-  published: { capability: string; values: Record<string, unknown> }[];
+  /** Alle `publish`-Aufrufe in Reihenfolge; `ts` = Zeitpunkt der Messung bzw. die Uhr */
+  published: { capability: string; values: Record<string, unknown>; ts: number }[];
   /** Alle `status`-Aufrufe in Reihenfolge */
   statuses: { state: "ok" | "error"; message?: string }[];
   /** Alle `identity`-Aufrufe in Reihenfolge (auch Wiederholungen) */
@@ -34,7 +34,8 @@ export function createTestDeviceContext(options: TestDeviceOptions = {}): TestDe
     ...{ id: options.id ?? "test-device", type: options.type ?? "test", logger, clock, addon },
     provides: [...(options.provides ?? [])],
     ...{ published, statuses, identities, kvData, lines },
-    publish: (capability, values) => void published.push({ capability, values }),
+    publish: (capability, values, options) =>
+      void published.push({ capability, values, ts: options?.ts ?? clock.now() }),
     status: (state, message) => void statuses.push({ state, message }),
     identity: (value) => void identities.push(value),
     latest: (capability) =>

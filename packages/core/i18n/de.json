@@ -284,7 +284,9 @@
       "onDelay": "Einschalten nach",
       "offDelay": "Ausschalten nach",
       "minRuntime": "Mindestlaufzeit",
+      "minRuntimeHelp": "Wie lange das Gerät nach dem Einschalten mindestens läuft. voltgate hält mindestens 60 s ein, auch bei 0.",
       "minOffTime": "Wiedereinschaltverzögerung",
+      "minOffTimeHelp": "Wie lange das Gerät nach dem Ausschalten mindestens aus bleibt. voltgate hält mindestens 60 s ein, auch bei 0.",
       "minPower": "Mindestleistung",
       "minPowerHelp": "Wallbox: Freigabe erst ab dieser Leistung",
       "maxPower": "Höchstleistung",
@@ -303,6 +305,7 @@
       "phaseSwitch": "Phasen",
       "phaseSwitchHelp": "Wallbox: automatisch nach Überschuss oder fest",
       "phaseSwitchDelay": "Phasenwechsel nach",
+      "phaseSwitchDelayHelp": "Wie lange der Überschuss für eine andere Phasenzahl anhalten muss, bevor die Wallbox umschaltet. voltgate wartet mindestens 60 s, auch bei 0.",
       "holdAfterStale": "Letzte Entscheidung halten",
       "holdAfterStaleHelp": "So lange nach dem letzten guten Netzwert bleibt alles, danach gilt der sichere Zustand"
     },

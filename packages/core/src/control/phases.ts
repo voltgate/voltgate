@@ -1,6 +1,7 @@
 // Phasenumschaltung der Wallbox (`charger.phases@1`): 3 → 1, wenn der Überschuss nur für eine Phase
 // reicht, 1 → 3 umgekehrt, jeweils erst nach `phaseSwitchDelay` und höchstens ein Wechsel pro
-// Verzögerung. Fest eingestellte Phasen gelten sofort. Reine Funktion.
+// Verzögerung. Fest eingestellte Phasen gelten sofort. Reine Funktion. Die Verzögerung ist hier schon
+// mindestens `MIN_SWITCH_INTERVAL_MS` (60 s): `phaseInput` im Allokator setzt die Untergrenze.
 import { NOMINAL_VOLTAGE, type PhaseSwitch } from "@voltgate/sdk/schema";
 
 export type Phases = 1 | 3;

@@ -52,3 +52,40 @@ describe("strategyImage: PV-Prognose", () => {
     expect(imageWith([]).forecast).toBeNull();
   });
 });
+
+describe("strategyImage: Tarif", () => {
+  const price = (device: string, value: number, quality = "good"): DatapointEntry[] =>
+    [
+      {
+        ...{ device, capability: "tariff.prices@1", key: "slots", ts: 0 },
+        value: [{ start: 0, end: H, price: value }],
+        quality,
+      } as DatapointEntry,
+      { device, capability: "tariff.prices@1", key: "currency", value: "EUR", ts: 0, quality },
+    ] as DatapointEntry[];
+
+  const tariffOf = (entries: DatapointEntry[]) =>
+    strategyImage({
+      nodes: [],
+      image: { ts: 0, nodes: new Map() },
+      consumers: [],
+      siteWide: (capability) => (capability === "tariff.prices@1" ? entries : []),
+      timezone: "Europe/Berlin",
+      dryRun: false,
+    }).tariff;
+
+  it("nimmt das erste Gerät ohne Fehler", () => {
+    const tariff = tariffOf([...price("gestoert", 1, "error"), ...price("tibber", 25)]);
+    expect(tariff).toEqual({ slots: [{ start: 0, end: H, value: 25 }], currency: "EUR" });
+  });
+
+  it("nur Geräte mit Fehler: kein Tarif", () => {
+    expect(tariffOf(price("gestoert", 1, "error"))).toBeNull();
+  });
+
+  it("ein älterer Abruf (stale) gilt weiter", () => {
+    expect(tariffOf(price("tibber", 30, "stale"))?.slots).toEqual([
+      { start: 0, end: H, value: 30 },
+    ]);
+  });
+});

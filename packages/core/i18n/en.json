@@ -284,7 +284,9 @@
       "onDelay": "Switch on after",
       "offDelay": "Switch off after",
       "minRuntime": "Minimum runtime",
+      "minRuntimeHelp": "How long the device runs at least after switching on. voltgate keeps at least 60 s, even at 0.",
       "minOffTime": "Restart delay",
+      "minOffTimeHelp": "How long the device stays off at least after switching off. voltgate keeps at least 60 s, even at 0.",
       "minPower": "Minimum power",
       "minPowerHelp": "Charger: enable only from this power",
       "maxPower": "Maximum power",
@@ -303,6 +305,7 @@
       "phaseSwitch": "Phases",
       "phaseSwitchHelp": "Charger: automatic by surplus or fixed",
       "phaseSwitchDelay": "Switch phases after",
+      "phaseSwitchDelayHelp": "How long the surplus must call for a different number of phases before the charger switches. voltgate waits at least 60 s, even at 0.",
       "holdAfterStale": "Hold last decision",
       "holdAfterStaleHelp": "Everything stays this long after the last good grid value, then the safe state applies"
     },

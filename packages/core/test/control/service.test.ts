@@ -62,10 +62,14 @@ class Datapoints {
   };
 }
 
-function setup() {
-  const clock = new FakeClock();
+function freshDb() {
   const db = openDatabase(":memory:");
   migrate(db, VOLTGATE_MIGRATIONS);
+  return db;
+}
+
+/** `db` und `clock` für einen Neustart auf derselben Datenbank */
+function setup(db = freshDb(), clock = new FakeClock()) {
   const settings = new SettingsRepo(db);
   const datapoints = new Datapoints(clock);
   const command = vi.fn(() => Promise.resolve({ confirmed: true, ms: 10 }));
@@ -93,9 +97,12 @@ function setup() {
   });
   service.saveConsumerSettings("trockner", { nominalPower: 1000, onDelay: 0 });
   service.saveConsumerSettings("pumpe", { nominalPower: 1000, onDelay: 0 });
-  /** Startphase: 2 Zyklen mit gutem Netzwert, in denen nichts geschaltet wird */
+  /**
+   * Startphase: 2 Zyklen mit gutem Netzwert, in denen nichts geschaltet wird; danach ist auch die
+   * Sperrzeit seit dem Start (60 s, Verbraucher ohne gespeicherte Zeiten) vorbei
+   */
   const warmUp = async () => {
-    for (let i = 0; i < 2; i++) await cycle();
+    for (let i = 0; i < 2; i++) await cycle(30_000);
   };
   const cycle = async (ms = 10_000) => {
     await service.runCycle();
@@ -110,7 +117,7 @@ function setup() {
     };
     service["manual"].onChange(change);
   };
-  return { clock, service, datapoints, command, events, warmUp, cycle, manual };
+  return { clock, service, datapoints, command, events, warmUp, cycle, manual, db, settings };
 }
 
 describe("ControlService", () => {
@@ -244,8 +251,8 @@ describe("ControlService", () => {
   it("schaltet in den ersten 2 Zyklen nach dem Start nicht", async () => {
     const { service, command, cycle } = setup();
     service.saveSettings({ dryRun: false });
-    await cycle();
-    await cycle();
+    await cycle(30_000);
+    await cycle(30_000);
     expect(command).not.toHaveBeenCalled();
     expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.startup");
     await cycle();
@@ -373,5 +380,71 @@ describe("ControlService: Handschaltung", () => {
     expect(service.consumers().consumers[0]?.manual).toBeNull();
     expect(service.decisions({})[0]?.decisions[0]?.reason.key).toBe("core.reason.manualDryRun");
     expect(command).not.toHaveBeenCalled();
+  });
+});
+
+describe("ControlService: Schutzzeiten über einen Neustart", () => {
+  const offCommand = expect.objectContaining({ args: { on: false } });
+  const onCommand = expect.objectContaining({ args: { on: true } });
+
+  const params = { nominalPower: 1000, onDelay: 0, offDelay: 0, minOffTime: 600 };
+
+  /** Trockner läuft beim Start und wird nach der Mindestlaufzeit (60 s) mangels Überschuss aus */
+  async function switchedOff() {
+    const first = setup();
+    first.service.saveSettings({ dryRun: false });
+    first.service.saveConsumerSettings("trockner", params);
+    first.datapoints.switches.set("steckdose", true);
+    first.datapoints.grid = () => 500;
+    await first.warmUp();
+    await first.cycle();
+    expect(first.command).toHaveBeenCalledWith("steckdose", offCommand);
+    first.datapoints.switches.set("steckdose", false);
+    await first.cycle();
+    first.service.stop();
+    return { first, offAt: first.clock.now() - 10_000 };
+  }
+
+  it("hält die Sperrzeit nach einem Neustart ein", async () => {
+    const { first, offAt } = await switchedOff();
+    expect(first.service.store.consumerTimes().get("trockner")).toMatchObject({
+      on: false,
+      lastOff: offAt,
+    });
+    const second = setup(first.db, new FakeClock(first.clock.now() + 5000));
+    second.service.saveConsumerSettings("trockner", params); // setup setzt die Parameter zurück
+    second.datapoints.grid = () => -2000;
+    await second.warmUp();
+    while (second.clock.now() < offAt + 600_000) {
+      await second.cycle();
+      expect(second.command).not.toHaveBeenCalledWith("steckdose", onCommand);
+    }
+    await second.cycle();
+    expect(second.command).toHaveBeenCalledWith("steckdose", onCommand);
+  });
+
+  it("ohne gespeicherten Eintrag gilt die Startzeit", async () => {
+    const { service, command, datapoints, cycle, clock } = setup();
+    const start = clock.now();
+    service.saveSettings({ dryRun: false });
+    datapoints.grid = () => -2000;
+    await cycle(25_000);
+    await cycle(25_000);
+    await cycle(); // 50 s nach dem Start: Sperrzeit seit dem Start
+    expect(command).not.toHaveBeenCalled();
+    expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.minOffTime");
+    expect(service.store.consumerTimes().get("trockner")).toMatchObject({ lastOff: start });
+    await cycle(); // 60 s
+    expect(command).toHaveBeenCalledWith("steckdose", onCommand);
+  });
+
+  it("ein Zyklus ohne Wechsel schreibt control.consumerTimes nicht", async () => {
+    const { settings, datapoints, warmUp, cycle } = setup();
+    datapoints.grid = () => 0; // kein Überschuss: nichts schaltet
+    await warmUp();
+    const set = vi.spyOn(settings, "set");
+    await cycle();
+    await cycle();
+    expect(set.mock.calls.filter(([key]) => key === "control.consumerTimes")).toEqual([]);
   });
 });

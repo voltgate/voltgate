@@ -104,6 +104,22 @@ describe("Datenpunkte", () => {
     store.stop();
   });
 
+  it("Zeitpunkt der Messung: altert ab ts, Zukunft gilt als jetzt, Älteres überschreibt nicht", () => {
+    const { store, clock } = setup();
+    store.start();
+    const publish = (power: number, ts: number) =>
+      store.publish("sim", { device: "plug", capability: "meter.power@1", values: { power }, ts });
+    publish(5, clock.now() - 25_000);
+    expect(store.entries()[0]).toMatchObject({ value: 5, quality: "good" });
+    clock.advance(6_000); // 31 s nach der Messung
+    expect(store.entries()[0]?.quality).toBe("stale");
+    publish(7, clock.now() + 60_000);
+    expect(store.entries()[0]).toMatchObject({ value: 7, ts: clock.now(), quality: "good" });
+    publish(9, clock.now() - 1_000);
+    expect(store.entries()[0]?.value).toBe(7);
+    store.stop();
+  });
+
   it("setzt error bei Fehlerstatus des Geräts und wenn das Addon nicht läuft", () => {
     const { store, clock } = setup();
     store.publish("sim", {

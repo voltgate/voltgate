@@ -91,6 +91,24 @@ describe("strategy-tariff: Preisgrenze", () => {
     );
     expect(result).toEqual([expect.objectContaining({ kind: "min-power", value: 6 * 230 * 3 })]);
   });
+
+  it("nimmt die Mindestleistung der Regelung aus ImageConsumer.charger", async () => {
+    const tariff = day(JAN10, { 3: 10 });
+    const now = JAN10 + 3 * HOUR;
+    const charger = { phases: 1, minPower: 2000, maxPower: 3680 };
+    const img = testStrategyImage({
+      ts: now,
+      timezone: TZ,
+      tariff,
+      consumers: [{ id: "heizstab", kind: "charger", power: 0, charger }],
+    });
+    const result = await new TariffStrategy().evaluate(
+      img,
+      [target("heizstab", { priceLimit: 15 })],
+      now,
+    );
+    expect(result).toEqual([expect.objectContaining({ kind: "min-power", value: 2000 })]);
+  });
 });
 
 describe("strategy-tariff: Sollzeiten", () => {

@@ -1,6 +1,8 @@
 // Prozessabbild für Strategien (`StrategyImage`): Knoten mit Werten, Verbraucher, Tarif und
-// PV-Prognose. Der Tarif kommt vom ersten Gerät mit der Capability, die Prognose ist die Summe aller
-// Geräte mit `forecast.pv@1` (z. B. mehrere Dachflächen).
+// PV-Prognose. Der Tarif kommt vom ersten Gerät mit der Capability ohne Qualität `error` (ein
+// älterer Abruf mit `stale` bleibt für seine Slots richtig, → ADR-015 „im Zweifel nicht aus dem Netz
+// laden“), die Prognose ist die Summe aller Geräte mit `forecast.pv@1` ohne `error` (z. B. mehrere
+// Dachflächen).
 import { sumSlots } from "@voltgate/sdk/internal";
 import type {
   DatapointEntry,
@@ -70,10 +72,11 @@ function forecastOf(entries: DatapointEntry[]): StrategyImage["forecast"] {
   };
 }
 
-/** Erstes Gerät mit Slots, ohne Fehler bevorzugt */
+/** Erstes Gerät mit Slots ohne Qualität `error` */
 function slotsEntry(entries: DatapointEntry[]): DatapointEntry | undefined {
-  const withSlots = entries.filter((entry) => entry.key === "slots" && Array.isArray(entry.value));
-  return withSlots.find((entry) => entry.quality !== "error") ?? withSlots[0];
+  return entries.find(
+    (entry) => entry.key === "slots" && Array.isArray(entry.value) && entry.quality !== "error",
+  );
 }
 
 /** `[{start, end, <key>}]` → `[{start, end, value}]`, aufsteigend; ungültige Einträge fallen weg */

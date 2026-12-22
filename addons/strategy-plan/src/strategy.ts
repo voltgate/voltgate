@@ -32,6 +32,14 @@ export interface PlanStatus extends ChargePlan {
   deliveredWh: number;
   /** Ladeleistung [W]; `null`, wenn sie unbekannt ist (dann plant das Addon nicht) */
   powerW: number | null;
+  /** Geladene Energie im Planfenster (teils) ohne Messwert geschätzt */
+  estimated: boolean;
+}
+
+/** Leistung zum Zählen der geladenen Energie und ob sie geschätzt ist */
+interface Delivered {
+  power: number;
+  estimated: boolean;
 }
 
 const NO_PLAN: ChargePlan = { pvWh: 0, gridWh: 0, slots: [] };
@@ -76,8 +84,9 @@ export class PlanStrategy implements Strategy {
       this.statuses.delete(consumer.id);
       return null;
     }
-    const state = await this.track(image, consumer, config, deadline, now, ctx);
-    const status = this.statusOf(image, consumer, config, state, now);
+    const powerW = config.power ?? powerOf(image, consumer);
+    const state = await this.track({ image, consumer, config, now, ctx, powerW }, deadline);
+    const status = this.statusOf(image, consumer, config, state, now, powerW);
     this.statuses.set(consumer.id, status);
     return directiveFor(consumer, status, now);
   }
@@ -90,23 +99,19 @@ export class PlanStrategy implements Strategy {
     return state?.once === onceKey(config) ? state.deadline : nextOnce(now, config.deadline, tz);
   }
 
-  /** Zählt die Energie im aktiven Fenster; eine abgelaufene Deadline wird einmal ausgewertet */
-  private async track(
-    image: StrategyImage,
-    consumer: ImageConsumer,
-    config: PlanConfig,
-    deadline: number,
-    now: number,
-    ctx: AddonContext,
-  ): Promise<PlanState> {
+  /**
+   * Zählt die Energie im aktiven Fenster (ohne Messwert geschätzt, siehe `deliveredPower`); eine
+   * abgelaufene Deadline wird einmal ausgewertet
+   */
+  private async track(at: TrackInput, deadline: number): Promise<PlanState> {
+    const { consumer, config, now } = at;
     const previous = this.store.get(consumer.id);
-    if (previous && !previous.closed && now >= previous.deadline) {
-      await close(previous, { image, consumer, config, now, ctx });
-    }
+    if (previous && !previous.closed && now >= previous.deadline) await close(previous, at);
     const once = isRepeating(config) ? null : onceKey(config);
     const same = previous?.deadline === deadline && previous.once === once;
-    const state = same ? previous : { deadline, wh: 0, last: now, once, closed: false };
-    if (!state.closed && isActive(now, deadline)) integrate(state, now, consumer.power ?? 0);
+    const fresh = { deadline, wh: 0, last: now, once, closed: false, estimated: false };
+    const state = same ? previous : fresh;
+    if (!state.closed && isActive(now, deadline)) count(state, now, deliveredPower(at));
     else state.last = now;
     this.store.set(consumer.id, state);
     return state;
@@ -118,14 +123,14 @@ export class PlanStrategy implements Strategy {
     config: PlanConfig,
     state: PlanState,
     now: number,
+    powerW: number | null,
   ): PlanStatus {
-    const powerW = config.power ?? powerOf(image, consumer);
     const active = !state.closed && isActive(now, state.deadline);
     const missingWh = config.energyWh - state.wh;
     const plan =
       active && powerW !== null ? this.plan(image, state, missingWh, powerW, now) : NO_PLAN;
     const base = { node: consumer.id, timezone: image.timezone, deadline: state.deadline };
-    const flags = { active, closed: state.closed };
+    const flags = { active, closed: state.closed, estimated: state.estimated === true };
     const energy = { energyWh: config.energyWh, deliveredWh: Math.round(state.wh), powerW };
     return { ...base, ...flags, ...energy, ...plan };
   }
@@ -144,6 +149,34 @@ export class PlanStrategy implements Strategy {
       house: (ts) => this.house.powerAt(ts),
     });
   }
+}
+
+/** Eingaben eines Zyklus für einen Verbraucher */
+interface TrackInput {
+  image: StrategyImage;
+  consumer: ImageConsumer;
+  config: PlanConfig;
+  now: number;
+  ctx: AddonContext;
+  /** Ladeleistung aus der Config bzw. dem Abbild (`powerOf`) */
+  powerW: number | null;
+}
+
+/**
+ * Gemessene Leistung; ohne Messwert die Ladeleistung, solange der Verbraucher laut Regelung an ist
+ * (im Schattenbetrieb der virtuelle Zustand). Eine Schätzung liegt eher zu hoch, der Plan endet also
+ * eher früher und lädt weniger aus dem Netz.
+ */
+function deliveredPower({ consumer, powerW }: TrackInput): Delivered {
+  if (consumer.power !== null) return { power: consumer.power, estimated: false };
+  if (consumer.on !== true) return { power: 0, estimated: false };
+  return { power: powerW ?? 0, estimated: true };
+}
+
+/** Energie zählen; eine Schätzung markiert den Stand bis zum Ende des Planfensters */
+function count(state: PlanState, now: number, delivered: Delivered, until = now): void {
+  integrate(state, now, delivered.power, until);
+  if (delivered.estimated) state.estimated = true;
 }
 
 /** Wallbox: Höchstleistung; Schalter: gemessene Leistung, solange er läuft */
@@ -165,17 +198,8 @@ function directiveFor(consumer: ImageConsumer, status: PlanStatus, now: number):
 }
 
 /** Deadline vorbei: restliche Energie bis dahin zählen, bei Rückstand `plan.missed` */
-async function close(
-  state: PlanState,
-  at: {
-    image: StrategyImage;
-    consumer: ImageConsumer;
-    config: PlanConfig;
-    now: number;
-    ctx: AddonContext;
-  },
-): Promise<void> {
-  integrate(state, at.now, at.consumer.power ?? 0, state.deadline);
+async function close(state: PlanState, at: TrackInput): Promise<void> {
+  count(state, at.now, deliveredPower(at), state.deadline);
   state.closed = true;
   if (state.wh < at.config.energyWh)
     await missed(at.ctx, at.image, at.consumer.id, state, at.config);

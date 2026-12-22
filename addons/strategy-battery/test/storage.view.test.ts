@@ -73,6 +73,22 @@ describe("strategy-battery: Views", () => {
     expect(await summary(el)).toBe('strategy-battery.summary.soc {"on":85,"off":40}');
   });
 
+  it("Verbraucher: zeigt die wirksame Ausschaltschwelle (mindestens 5 % Abstand)", async () => {
+    for (const [config, text] of [
+      [{ onAboveSoc: 80, offBelowSoc: 80 }, '{"on":80,"off":75}'],
+      [{ onAboveSoc: 90, offBelowSoc: 60 }, '{"on":90,"off":60}'],
+    ] as const) {
+      const el = document.createElement("strategy-battery-consumer") as HTMLElement & {
+        ctx: ViewContext;
+        consumer: unknown;
+      };
+      el.ctx = context((path) => (path === "/api/v1/site" ? SITE : target("consumer", config)));
+      el.consumer = { id: "wallbox", kind: "charger" };
+      expect(await summary(el)).toBe(`strategy-battery.summary.soc ${text}`);
+      el.remove();
+    }
+  });
+
   it("Speicher nur lesend ohne Freigabe, mit Freigabe bearbeitbar", async () => {
     const assets = [{ id: "speicher", function: "storage" as const, switchable: true }];
     const api = (path: string) => (path === "/api/v1/site" ? SITE : target("storage", {}));

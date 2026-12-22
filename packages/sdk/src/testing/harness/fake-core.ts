@@ -151,8 +151,12 @@ export class FakeCore {
     };
   }
 
-  /** Prüft wie der Core: bekanntes Gerät, Capability aus `provides`, gültige Werte */
-  private publish({ device, ...publication }: { device: string } & Publication): void {
+  /**
+   * Prüft wie der Core: bekanntes Gerät, Capability aus `provides`, gültige Werte; ein Zeitstempel
+   * aus der Zukunft gilt als jetzt
+   */
+  private publish({ device, ...input }: { device: string } & Publication): void {
+    const publication = { ...input, ts: Math.min(input.ts, this.opts.clock.now()) };
     const type = this.devices.get(device);
     const where = `${device} ${publication.capability}`;
     if (!type) return void this.problems.push(`publish for unknown device ${device}`);

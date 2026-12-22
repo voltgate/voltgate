@@ -25,6 +25,17 @@ export const ImageNode = Type.Object({
 });
 export type ImageNode = Static<typeof ImageNode>;
 
+/**
+ * Wirksame Grenzen einer Wallbox, mit denen die Regelung rechnet: aktuelle Phasen, Mindest- und
+ * Höchstleistung in W (inklusive `minPower`/`maxPower` des Verbrauchers)
+ */
+export const ImageCharger = Type.Object({
+  phases: Type.Integer({ minimum: 1, maximum: 3 }),
+  minPower: Type.Number({ minimum: 0 }),
+  maxPower: Type.Number({ minimum: 0 }),
+});
+export type ImageCharger = Static<typeof ImageCharger>;
+
 /** Zustand eines geregelten Verbrauchers zu Zyklusbeginn */
 export const ImageConsumer = Type.Object({
   id: NodeId,
@@ -36,6 +47,8 @@ export const ImageConsumer = Type.Object({
   }),
   power: Type.Union([Type.Number(), Type.Null()]),
   reachable: Type.Boolean(),
+  /** Fehlt bei Cores vor `1.0.0-beta.51`; `null` für andere Verbraucher und nicht erreichbare Wallboxen */
+  charger: Type.Optional(Type.Union([ImageCharger, Type.Null()])),
 });
 export type ImageConsumer = Static<typeof ImageConsumer>;
 

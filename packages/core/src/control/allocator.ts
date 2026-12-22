@@ -2,10 +2,16 @@
 // available = −grid − batteryTerm + Σ(Leistung eingeschalteter Smart-Verbraucher) − reserve.
 // Dazu die Grenzen der Stromkreise auf dem Pfad (`circuits.ts`) und die Phasen der Wallbox. Der
 // Ladestrom steigt im laufenden Betrieb höchstens alle `CURRENT_RAISE_MS`, sinkt aber sofort.
+// Schutzgrenze (→ ADR-015): Mindestlaufzeit, Sperrzeit und die Verzögerung automatischer
+// Phasenwechsel wirken für Entscheidungen der Regelung (Smart und Vorgaben) mindestens
+// `MIN_SWITCH_INTERVAL_MS`, auch bei kleineren Einstellungen. Modi An/Aus, Stromkreisgrenzen und
+// fest eingestellte Phasen gehen darüber hinweg, ebenso der sichere Zustand und Rückschaltungen bei
+// „ignorieren“ (beide nach `allocate`).
 import {
   NOMINAL_VOLTAGE,
   type ConsumerMode,
   type Decision,
+  type ImageCharger,
   type ManualPolicy,
   type PhaseSwitch,
   type Reason,
@@ -16,6 +22,10 @@ import { choosePhases, type PhaseInput, type Phases, type PhaseTimers } from "./
 
 /** Mindestabstand zwischen zwei Erhöhungen des Ladestroms (Smart und `min-power`) */
 export const CURRENT_RAISE_MS = 30_000;
+
+/** Untergrenze für Mindestlaufzeit, Sperrzeit und Verzögerung automatischer Phasenwechsel */
+export const MIN_SWITCH_INTERVAL_MS = 60_000;
+const MIN_SWITCH_INTERVAL_S = MIN_SWITCH_INTERVAL_MS / 1000;
 
 export interface ConsumerParams {
   nominalPower: number | null;
@@ -311,7 +321,7 @@ function directiveMinimum(consumer: AllocConsumer, directive: ConsumerDirective)
 
 /** Mindestlaufzeit noch nicht erreicht: Begründung, sonst `null` */
 function runtimeHold(consumer: AllocConsumer, now: number): Reason | null {
-  const { minRuntime } = consumer.params;
+  const minRuntime = Math.max(consumer.params.minRuntime, MIN_SWITCH_INTERVAL_S);
   const runFor = sinceSeconds(consumer.timers.since, now);
   if (runFor === null || runFor >= minRuntime) return null;
   return reason("minRuntime", { seconds: Math.ceil(minRuntime - runFor) });
@@ -319,7 +329,7 @@ function runtimeHold(consumer: AllocConsumer, now: number): Reason | null {
 
 /** Sperrzeit nach dem Ausschalten noch nicht vorbei: Begründung, sonst `null` */
 function offTimeHold(consumer: AllocConsumer, now: number): Reason | null {
-  const { minOffTime } = consumer.params;
+  const minOffTime = Math.max(consumer.params.minOffTime, MIN_SWITCH_INTERVAL_S);
   const offFor = sinceSeconds(consumer.timers.lastOff, now);
   if (offFor === null || offFor >= minOffTime) return null;
   return reason("minOffTime", { seconds: Math.ceil(minOffTime - offFor) });
@@ -371,9 +381,11 @@ function withPhases(step: Step, phases: Phases): Step {
   return { ...step, decision: { ...step.decision, phases, changed: true, reason: why } };
 }
 
+/** Verzögerung mindestens `MIN_SWITCH_INTERVAL_MS` (wirkt nur im Modus `auto`) */
 function phaseInput(consumer: AllocConsumer, charger: ChargerInput): PhaseInput {
+  const delay = Math.max(consumer.params.phaseSwitchDelay, MIN_SWITCH_INTERVAL_S);
   return {
-    ...{ setting: consumer.params.phaseSwitch, delay: consumer.params.phaseSwitchDelay },
+    ...{ setting: consumer.params.phaseSwitch, delay },
     ...{ switchable: charger.switchable, phases: charger.phases, minCurrent: charger.minCurrent },
   };
 }
@@ -619,6 +631,20 @@ function maxCurrentOf(consumer: AllocConsumer): number {
   const byPower =
     maxPower === null ? Infinity : Math.floor(maxPower / (NOMINAL_VOLTAGE * charger.phases));
   return Math.max(charger.minCurrent, Math.min(charger.maxCurrent, byPower));
+}
+
+/**
+ * Wirksame Grenzen einer Wallbox für das Abbild der Strategien: aktuelle Phasen, Mindestleistung wie
+ * `needOf`, Höchstleistung aus `maxCurrentOf` (also mit `minPower`/`maxPower`); sonst `null`
+ */
+export function chargerBounds(consumer: AllocConsumer): ImageCharger | null {
+  const { charger } = consumer;
+  if (!charger) return null;
+  return {
+    phases: charger.phases,
+    minPower: needOf(consumer) ?? 0,
+    maxPower: chargerPower(maxCurrentOf(consumer), charger),
+  };
 }
 
 function chargerPower(current: number, charger: ChargerInput): number {

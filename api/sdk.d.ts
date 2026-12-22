@@ -3622,6 +3622,8 @@ export declare const CONTROL_SETTINGS_SCHEMA: SettingsSchema;
 export declare const PRIORITY_UNTIL_SOC_DEFAULT = 50;
 /** Nennspannung für die Umrechnung von Strom in Leistung */
 export declare const NOMINAL_VOLTAGE = 230;
+/** Wallbox ohne `charger.phases@1`: Core und Strategien rechnen mit 3 Phasen */
+export declare const DEFAULT_CHARGER_PHASES = 3;
 
 // ── schema/control.d.ts ──
 import Type, { type Static } from "typebox";
@@ -6470,6 +6472,11 @@ export declare const RPC_METHODS: {
                         on: Type.TUnion<[Type.TBoolean, Type.TNull]>;
                         power: Type.TUnion<[Type.TNumber, Type.TNull]>;
                         reachable: Type.TBoolean;
+                        charger: Type.TOptional<Type.TUnion<[Type.TObject<{
+                            phases: Type.TInteger;
+                            minPower: Type.TNumber;
+                            maxPower: Type.TNumber;
+                        }>, Type.TNull]>>;
                     }>>;
                     tariff: Type.TUnion<[Type.TObject<{
                         slots: Type.TArray<Type.TObject<{
@@ -7260,6 +7267,16 @@ export declare const ImageNode: Type.TObject<{
     }>>;
 }>;
 export type ImageNode = Static<typeof ImageNode>;
+/**
+ * Wirksame Grenzen einer Wallbox, mit denen die Regelung rechnet: aktuelle Phasen, Mindest- und
+ * Höchstleistung in W (inklusive `minPower`/`maxPower` des Verbrauchers)
+ */
+export declare const ImageCharger: Type.TObject<{
+    phases: Type.TInteger;
+    minPower: Type.TNumber;
+    maxPower: Type.TNumber;
+}>;
+export type ImageCharger = Static<typeof ImageCharger>;
 /** Zustand eines geregelten Verbrauchers zu Zyklusbeginn */
 export declare const ImageConsumer: Type.TObject<{
     id: Type.TString;
@@ -7269,6 +7286,12 @@ export declare const ImageConsumer: Type.TObject<{
     on: Type.TUnion<[Type.TBoolean, Type.TNull]>;
     power: Type.TUnion<[Type.TNumber, Type.TNull]>;
     reachable: Type.TBoolean;
+    /** Fehlt bei Cores vor `1.0.0-beta.51`; `null` für andere Verbraucher und nicht erreichbare Wallboxen */
+    charger: Type.TOptional<Type.TUnion<[Type.TObject<{
+        phases: Type.TInteger;
+        minPower: Type.TNumber;
+        maxPower: Type.TNumber;
+    }>, Type.TNull]>>;
 }>;
 export type ImageConsumer = Static<typeof ImageConsumer>;
 /** Slot einer Zeitreihe (`tariff.prices@1`: `price` in ct/kWh, `forecast.pv@1`: `power` in W) */
@@ -7306,6 +7329,12 @@ export declare const StrategyImage: Type.TObject<{
         on: Type.TUnion<[Type.TBoolean, Type.TNull]>;
         power: Type.TUnion<[Type.TNumber, Type.TNull]>;
         reachable: Type.TBoolean;
+        /** Fehlt bei Cores vor `1.0.0-beta.51`; `null` für andere Verbraucher und nicht erreichbare Wallboxen */
+        charger: Type.TOptional<Type.TUnion<[Type.TObject<{
+            phases: Type.TInteger;
+            minPower: Type.TNumber;
+            maxPower: Type.TNumber;
+        }>, Type.TNull]>>;
     }>>;
     tariff: Type.TUnion<[Type.TObject<{
         slots: Type.TArray<Type.TObject<{
@@ -7358,6 +7387,12 @@ export declare const StrategyEvaluate: Type.TObject<{
             on: Type.TUnion<[Type.TBoolean, Type.TNull]>;
             power: Type.TUnion<[Type.TNumber, Type.TNull]>;
             reachable: Type.TBoolean;
+            /** Fehlt bei Cores vor `1.0.0-beta.51`; `null` für andere Verbraucher und nicht erreichbare Wallboxen */
+            charger: Type.TOptional<Type.TUnion<[Type.TObject<{
+                phases: Type.TInteger;
+                minPower: Type.TNumber;
+                maxPower: Type.TNumber;
+            }>, Type.TNull]>>;
         }>>;
         tariff: Type.TUnion<[Type.TObject<{
             slots: Type.TArray<Type.TObject<{
@@ -8417,10 +8452,11 @@ export declare function emptySeries(query: AddonHistoryQuery): HistorySeries;
 import type { DeviceContext } from "../worker.js";
 import { type TestAddonOptions } from "./addon-context.js";
 export interface TestDeviceContext extends DeviceContext {
-    /** Alle `publish`-Aufrufe in Reihenfolge */
+    /** Alle `publish`-Aufrufe in Reihenfolge; `ts` = Zeitpunkt der Messung bzw. die Uhr */
     published: {
         capability: string;
         values: Record<string, unknown>;
+        ts: number;
     }[];
     /** Alle `status`-Aufrufe in Reihenfolge */
     statuses: {
@@ -8739,7 +8775,10 @@ export declare class FakeCore {
     private importHistory;
     private event;
     private eventHandlers;
-    /** Prüft wie der Core: bekanntes Gerät, Capability aus `provides`, gültige Werte */
+    /**
+     * Prüft wie der Core: bekanntes Gerät, Capability aus `provides`, gültige Werte; ein Zeitstempel
+     * aus der Zukunft gilt als jetzt
+     */
     private publish;
 }
 
@@ -9415,9 +9454,17 @@ export declare function readingOf(image: StrategyImage, node: string, capability
 export declare function valueOf(image: StrategyImage, node: string, capability: string, key: string): number | null;
 /** Slot, der `ts` enthält */
 export declare function slotAt(slots: readonly ImageSlot[], ts: number): ImageSlot | undefined;
-/** Mindestleistung einer Wallbox [W]: `minCurrent` × 230 V × Phasen (ohne `charger.phases@1` 1) */
+/**
+ * Mindestleistung einer Wallbox [W], mit der die Regelung rechnet (`ImageConsumer.charger`, inklusive
+ * `minPower` des Verbrauchers). Ältere Cores ohne das Feld: `minCurrent` × 230 V × Phasen (ohne
+ * `charger.phases@1` 3) aus Werten mit Qualität `good`. `null`, wenn die Wallbox nicht erreichbar ist.
+ */
 export declare function chargerMinPower(image: StrategyImage, node: string): number | null;
-/** Höchstleistung einer Wallbox [W]: `maxCurrent` × 230 V × Phasen (ohne `charger.phases@1` 1) */
+/**
+ * Höchstleistung einer Wallbox [W], mit der die Regelung rechnet (`ImageConsumer.charger`, begrenzt
+ * durch `maxPower` des Verbrauchers). Ältere Cores ohne das Feld: `maxCurrent` × 230 V × Phasen (ohne
+ * `charger.phases@1` 3) aus Werten mit Qualität `good`. `null`, wenn die Wallbox nicht erreichbar ist.
+ */
 export declare function chargerMaxPower(image: StrategyImage, node: string): number | null;
 
 // ── worker/planning.d.ts ──
@@ -9502,7 +9549,7 @@ export type { CoreEventName, VoltgateEvent } from "./schema/events.js";
 export type { AddonHistoryQuery, HistoryImport, HistoryImportResult, HistorySeries, ImportDay, ImportQuarter, ImportSession, SeriesPoint, } from "./schema/history.js";
 export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
 export type { Location } from "./schema/system-settings.js";
-export type { ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage, StrategyTargetInput, } from "./schema/strategy.js";
+export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage, StrategyTargetInput, } from "./schema/strategy.js";
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
 export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt, valueOf, } from "./worker/image.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
@@ -9585,7 +9632,18 @@ export interface RouteDef {
 }
 /** Schlüssel `"<METHODE> <pfad>"`, z. B. `"GET /items/:id"` */
 export type RouteTable = Record<`${RouteMethod} /${string}`, RouteDef>;
-/** Zugang eines Geräts zum Core; `publish` meldet Werte mit der aktuellen Zeit */
+/** Optionen einer Meldung über `publish` */
+export interface PublishOptions {
+    /**
+     * Zeitpunkt der Messung (ms); ohne Angabe jetzt. Ein Zeitpunkt in der Zukunft gilt als jetzt; eine
+     * ältere Meldung überschreibt keinen neueren Wert.
+     */
+    ts?: number;
+}
+/**
+ * Zugang eines Geräts zum Core; `publish` meldet Werte mit der aktuellen Zeit bzw. dem Zeitpunkt
+ * der Messung (`options.ts`)
+ */
 export interface DeviceContext {
     id: string;
     type: string;
@@ -9598,8 +9656,11 @@ export interface DeviceContext {
     logger: Logger;
     clock: Clock;
     addon: AddonContext;
-    /** Neue Werte einer Capability (alle oder einige Datenpunkte) */
-    publish(capability: string, values: Record<string, unknown>): void;
+    /**
+     * Neue Werte einer Capability (alle oder einige Datenpunkte). Mit `options.ts` zählen Alterung
+     * (`staleAfter`) und Höchstalter der Regelung ab dem Zeitpunkt der Messung.
+     */
+    publish(capability: string, values: Record<string, unknown>, options?: PublishOptions): void;
     /** Erreichbarkeit; bei `error` gelten alle Datenpunkte des Geräts als `error` */
     status(state: "ok" | "error", message?: string): void;
     /**

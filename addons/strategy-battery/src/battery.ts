@@ -14,6 +14,7 @@ import {
   type StrategyImage,
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
+import { effectiveOff } from "./thresholds.js";
 
 /** Vorgaben gelten eine Minute; jeder Zyklus erneuert sie */
 export const DIRECTIVE_TTL_MS = 60_000;
@@ -100,10 +101,13 @@ export class BatteryStrategy implements Strategy {
     return { target: target.node, kind: "force-on", until, reason };
   }
 
-  /** Hysterese: frei ab `onAboveSoc`, bis unter `offBelowSoc`; liefert die Ausschaltschwelle oder `null` */
+  /**
+   * Hysterese: frei ab `onAboveSoc`, bis unter `offBelowSoc` (höchstens `onAboveSoc − 5`, siehe
+   * `effectiveOff`); liefert die Ausschaltschwelle oder `null`
+   */
   private latch(target: StrategyTargetInput, soc: number): number | null {
     const on = numberOf(target.config.onAboveSoc) ?? 90;
-    const off = Math.min(numberOf(target.config.offBelowSoc) ?? 60, on);
+    const off = effectiveOff(on, numberOf(target.config.offBelowSoc) ?? 60);
     if (soc >= on) this.released.add(target.node);
     if (soc < off) this.released.delete(target.node);
     return this.released.has(target.node) ? off : null;

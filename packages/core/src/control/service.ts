@@ -30,12 +30,24 @@ import type { DeviceManager } from "../devices/device-registry.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";
 import type { SiteService } from "../site/service.js";
-import { allocate, needOf, type AllocConsumer, type AllocResult } from "./allocator.js";
+import {
+  allocate,
+  chargerBounds,
+  needOf,
+  type AllocConsumer,
+  type AllocResult,
+} from "./allocator.js";
 import { batteryDecisions, normalizeCandidates, trackDirectives } from "./battery.js";
 import { limitLoads, limitNames } from "./circuits.js";
-import { applyDecision, initialState, observe, type ConsumerState } from "./consumer-state.js";
+import {
+  applyDecision,
+  observe,
+  restoredState,
+  timesOf,
+  type ConsumerState,
+} from "./consumer-state.js";
 import { consumersOf, type ControlConsumer } from "./consumers.js";
-import { ControlStore } from "./control-store.js";
+import { ControlStore, type ConsumerTimes } from "./control-store.js";
 import {
   allocationConsumers,
   allocationInput,
@@ -88,6 +100,8 @@ export class ControlService {
   private readonly gridWatch = new GridWatch();
   private readonly startup = new StartupGate();
   private states = new Map<string, ConsumerState>();
+  /** Zuletzt gespeicherte bzw. beim Start geladene Schutzzeiten (Vergleichsstand) */
+  private savedTimes: Map<string, ConsumerTimes> | null = null;
   private readonly last = new Map<string, Decision>();
   /** Wirksame Vorgaben des letzten Zyklus */
   private directives: AppliedDirective[] = [];
@@ -289,7 +303,25 @@ export class ControlService {
         : [];
     this.apply(cycle, result, { batteries, targeted });
     this.record(cycle, result, { directives, batteries });
+    this.persistTimes(cycle);
     this.notifyCycle();
+  }
+
+  /** Schutzzeiten der schaltbaren Verbraucher speichern, nur bei einer Änderung */
+  private persistTimes(cycle: CycleState): void {
+    const current = new Map<string, ConsumerTimes>();
+    for (const consumer of cycle.consumers) {
+      const state = this.states.get(consumer.node.id);
+      if (consumer.kind !== "meter" && state) current.set(consumer.node.id, timesOf(state));
+    }
+    if (timesKey(current) === timesKey(this.loadedTimes())) return;
+    this.store.setConsumerTimes(current, [...current.keys()]);
+    this.savedTimes = current;
+  }
+
+  private loadedTimes(): Map<string, ConsumerTimes> {
+    this.savedTimes ??= this.store.consumerTimes();
+    return this.savedTimes;
   }
 
   /** Fehlergrenze der Strategien: ein Fehler kostet nur die Vorgaben dieses Zyklus */
@@ -306,16 +338,22 @@ export class ControlService {
     }
   }
 
-  /** Zustand der geregelten Verbraucher für das Abbild der Strategien */
+  /**
+   * Zustand der geregelten Verbraucher für das Abbild der Strategien; erreichbare Wallboxen mit den
+   * Grenzen, mit denen die Verteilung rechnet (`chargerBounds`)
+   */
   private imageConsumers(cycle: CycleState): ImageConsumer[] {
+    const alloc = new Map(allocationConsumers(cycle, this.states).map((c) => [c.id, c]));
     return cycle.consumers.map((consumer) => {
       const { id } = consumer.node;
-      const observation = observationOf(consumer, cycle.image);
+      const reachable = isReachable(consumer, cycle.image);
+      const bounds = reachable ? alloc.get(id) : undefined;
       return {
         ...{ id, kind: consumer.kind, priority: consumer.priority, mode: consumer.mode },
         on: consumer.kind === "meter" ? null : (this.states.get(id)?.on ?? null),
-        power: observation.power,
-        reachable: isReachable(consumer, cycle.image),
+        power: observationOf(consumer, cycle.image).power,
+        reachable,
+        charger: bounds ? chargerBounds(bounds) : null,
       };
     });
   }
@@ -383,10 +421,12 @@ export class ControlService {
   private observeAll(cycle: CycleState): void {
     const next = new Map<string, ConsumerState>();
     const follow = !cycle.settings.dryRun;
+    const stored = this.loadedTimes();
     for (const consumer of cycle.consumers) {
-      const previous = this.states.get(consumer.node.id) ?? initialState();
+      const { id } = consumer.node;
+      const previous = this.states.get(id) ?? restoredState(stored.get(id), cycle.image.ts);
       const observation = observationOf(consumer, cycle.image);
-      next.set(consumer.node.id, observe(previous, observation, cycle.image.ts, follow));
+      next.set(id, observe(previous, observation, cycle.image.ts, follow));
     }
     this.states = next;
   }
@@ -637,6 +677,11 @@ const NORMAL_MODE: CommandBody = {
   name: "setMode",
   args: { mode: "normal" },
 };
+
+/** Vergleichsschlüssel unabhängig von der Reihenfolge */
+function timesKey(times: ReadonlyMap<string, ConsumerTimes>): string {
+  return JSON.stringify([...times].sort(([a], [b]) => a.localeCompare(b)));
+}
 
 function consumerNotFound(id: string): HttpError {
   return new HttpError(404, "consumer-not-found", `Consumer ${id} not found`, { id });

@@ -39,6 +39,7 @@
     "done": "Ziel erreicht",
     "progress": "Geladen {delivered} von {energy} kWh",
     "noPower": "Ladeleistung unbekannt – bitte angeben",
-    "closed": "Deadline vorbei"
+    "closed": "Deadline vorbei",
+    "estimated": "Geladene Energie geschätzt (ohne Messung)"
   }
 }

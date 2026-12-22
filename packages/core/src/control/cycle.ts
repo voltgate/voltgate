@@ -3,6 +3,7 @@
 // Taktgeber mit Überlappungsschutz.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
 import {
+  DEFAULT_CHARGER_PHASES,
   PRIORITY_UNTIL_SOC_DEFAULT,
   type AppliedDirective,
   type ControlSettings,
@@ -160,7 +161,7 @@ function timersOf(state: ConsumerState): ConsumerTimers {
   };
 }
 
-/** Werte der Wallbox; ohne Angabe 6–16 A und 3 Phasen */
+/** Werte der Wallbox; ohne Angabe 6–16 A und 3 Phasen (`DEFAULT_CHARGER_PHASES`) */
 export function chargerInput(image: ProcessImage, id: string): ChargerInput {
   const read = (key: string) => numberOf(image, id, "charger@1", key);
   const status = readingOf(image, id, "charger@1", "status")?.value;
@@ -169,7 +170,7 @@ export function chargerInput(image: ProcessImage, id: string): ChargerInput {
     current: read("current") ?? 0,
     minCurrent: read("minCurrent") ?? 6,
     maxCurrent: read("maxCurrent") ?? 16,
-    phases: numberOf(image, id, "charger.phases@1", "phases") ?? 3,
+    phases: numberOf(image, id, "charger.phases@1", "phases") ?? DEFAULT_CHARGER_PHASES,
     switchable: readingOf(image, id, "charger.phases@1", "phases") !== undefined,
   };
 }

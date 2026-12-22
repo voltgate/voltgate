@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.50"
+    "version": "1.0.0-beta.51"
   },
   "core": {
     "kv.get": {
@@ -1307,6 +1307,36 @@
                     },
                     "reachable": {
                       "type": "boolean"
+                    },
+                    "charger": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "phases",
+                            "minPower",
+                            "maxPower"
+                          ],
+                          "properties": {
+                            "phases": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 3
+                            },
+                            "minPower": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "maxPower": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }

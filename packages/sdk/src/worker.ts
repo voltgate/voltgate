@@ -39,6 +39,7 @@ export type {
 export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
 export type { Location } from "./schema/system-settings.js";
 export type {
+  ImageCharger,
   ImageConsumer,
   ImageNode,
   ImageReading,
@@ -156,7 +157,19 @@ export interface RouteDef {
 /** Schlüssel `"<METHODE> <pfad>"`, z. B. `"GET /items/:id"` */
 export type RouteTable = Record<`${RouteMethod} /${string}`, RouteDef>;
 
-/** Zugang eines Geräts zum Core; `publish` meldet Werte mit der aktuellen Zeit */
+/** Optionen einer Meldung über `publish` */
+export interface PublishOptions {
+  /**
+   * Zeitpunkt der Messung (ms); ohne Angabe jetzt. Ein Zeitpunkt in der Zukunft gilt als jetzt; eine
+   * ältere Meldung überschreibt keinen neueren Wert.
+   */
+  ts?: number;
+}
+
+/**
+ * Zugang eines Geräts zum Core; `publish` meldet Werte mit der aktuellen Zeit bzw. dem Zeitpunkt
+ * der Messung (`options.ts`)
+ */
 export interface DeviceContext {
   id: string;
   type: string;
@@ -169,8 +182,11 @@ export interface DeviceContext {
   logger: Logger;
   clock: Clock;
   addon: AddonContext;
-  /** Neue Werte einer Capability (alle oder einige Datenpunkte) */
-  publish(capability: string, values: Record<string, unknown>): void;
+  /**
+   * Neue Werte einer Capability (alle oder einige Datenpunkte). Mit `options.ts` zählen Alterung
+   * (`staleAfter`) und Höchstalter der Regelung ab dem Zeitpunkt der Messung.
+   */
+  publish(capability: string, values: Record<string, unknown>, options?: PublishOptions): void;
   /** Erreichbarkeit; bei `error` gelten alle Datenpunkte des Geräts als `error` */
   status(state: "ok" | "error", message?: string): void;
   /**

@@ -215,6 +215,82 @@ describe("strategy-plan: Ladeplan", () => {
   });
 });
 
+describe("strategy-plan: Verbraucher ohne Messwert", () => {
+  interface SwitchScene {
+    now: number;
+    on: boolean;
+    power?: number | null;
+  }
+
+  const boiler = (config: Record<string, unknown> = {}): StrategyTargetInput => ({
+    node: "boiler",
+    type: "consumer",
+    config: { deadline: "07:00", energyKwh: 2, power: 2000, ...config },
+  });
+
+  function setupSwitch(ctx = createTestAddonContext({ clock: new FakeClock(SAT) })) {
+    const strategy = new PlanStrategy();
+    const run = ({ now, on, power = null }: SwitchScene) => {
+      const consumers = [{ id: "boiler", kind: "switch" as const, on, power }];
+      const img = testStrategyImage({ ts: now, timezone: TZ, consumers });
+      return strategy.evaluate(img, [boiler()], now, ctx);
+    };
+    /** Zyklen alle 5 min von `from` bis `to` (inklusive) */
+    const runEvery = async (from: number, to: number, scene: Omit<SwitchScene, "now">) => {
+      for (let now = from; now <= to; now += 5 * MIN) await run({ ...scene, now });
+    };
+    return { ctx, strategy, run, runEvery };
+  }
+
+  it("zählt die eingetragene Leistung, solange er an ist; der Plan endet", async () => {
+    const { strategy, run, runEvery } = setupSwitch();
+    await runEvery(at(0, 5), at(0, 6), { on: true });
+    expect(strategy.status("boiler")).toMatchObject({ deliveredWh: 2000, estimated: true });
+    expect(await run({ now: at(0, 6, 5), on: true })).toEqual([]);
+  });
+
+  it("aus: 0 Wh, nicht geschätzt", async () => {
+    const { strategy, runEvery } = setupSwitch();
+    await runEvery(at(0, 5), at(0, 6), { on: false });
+    expect(strategy.status("boiler")).toMatchObject({ deliveredWh: 0, estimated: false });
+  });
+
+  it("mit Messwert wie bisher; kommt der Messwert im Fenster zurück, bleibt die Schätzung", async () => {
+    const measured = setupSwitch();
+    await measured.runEvery(at(0, 5), at(0, 5, 30), { on: true, power: 1000 });
+    expect(measured.strategy.status("boiler")).toMatchObject({
+      deliveredWh: 500,
+      estimated: false,
+    });
+    await measured.run({ now: at(0, 5, 35), on: true });
+    await measured.run({ now: at(0, 5, 40), on: true, power: 1000 });
+    expect(measured.strategy.status("boiler")?.estimated).toBe(true);
+  });
+
+  it("die Schätzung übersteht einen Neustart (KV)", async () => {
+    const first = setupSwitch();
+    await first.strategy.store.load(first.ctx.kv);
+    await first.runEvery(at(0, 5), at(0, 5, 10), { on: true });
+    await first.strategy.store.flush();
+    const second = setupSwitch(first.ctx);
+    await second.strategy.store.load(first.ctx.kv);
+    await second.run({ now: at(0, 5, 15), on: true, power: 1000 });
+    expect(second.strategy.status("boiler")).toMatchObject({ estimated: true });
+  });
+});
+
+describe("strategy-plan: Grenzen der Wallbox aus dem Abbild", () => {
+  it("plant mit charger.maxPower", async () => {
+    const ctx = createTestAddonContext({ clock: new FakeClock(SAT) });
+    const strategy = new PlanStrategy();
+    const charger = { phases: 3, minPower: 4140, maxPower: 11_000 };
+    const consumers = [{ id: "wallbox", kind: "charger" as const, power: 0, charger }];
+    const img = testStrategyImage({ ts: at(0, 1), timezone: TZ, consumers });
+    await strategy.evaluate(img, [target({ energyKwh: 10 })], at(0, 1), ctx);
+    expect(strategy.status("wallbox")?.powerW).toBe(11_000);
+  });
+});
+
 describe("strategy-plan: Hausprofil", () => {
   it("mittelt je Viertelstunde des Tages", () => {
     const point = (ts: number, avg: number | null) => ({

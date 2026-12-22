@@ -114,6 +114,20 @@ describe("ManualSwitches: ignorieren", () => {
     expect(second.store.revertTimes()).toEqual(new Map([["plug", first.clock.now()]]));
   });
 
+  it("schaltet auch innerhalb der Mindestlaufzeit (60 s) zurück", () => {
+    const { manual, change } = setup();
+    change(true);
+    // Das Gerät läuft erst seit der Handschaltung: die Verteilung hält es wegen der Mindestlaufzeit
+    const held: Decision[] = [
+      { ...smartOff[0], action: "on", reason: { key: "core.reason.minRuntime" } },
+    ];
+    expect(manual.revert(held, always, always)[0]).toMatchObject({
+      action: "off",
+      changed: true,
+      reason: { key: "core.reason.manualIgnored" },
+    });
+  });
+
   it("schaltet einen nicht erreichbaren Verbraucher nicht zurück", () => {
     const { manual, change } = setup();
     change(true);

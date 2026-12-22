@@ -16,6 +16,11 @@ export interface PlanState {
   once: string | null;
   /** Deadline vorbei und ausgewertet (`plan.missed` höchstens einmal) */
   closed: boolean;
+  /**
+   * In diesem Planfenster wurde ohne Messwert mit der eingetragenen Leistung geschätzt; ältere
+   * Stände ohne Feld gelten als `false`
+   */
+  estimated?: boolean;
 }
 
 export class PlanStore {

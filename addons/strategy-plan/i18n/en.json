@@ -39,6 +39,7 @@
     "done": "Target reached",
     "progress": "Delivered {delivered} of {energy} kWh",
     "noPower": "Charging power unknown – please set it",
-    "closed": "Deadline passed"
+    "closed": "Deadline passed",
+    "estimated": "Energy delivered estimated (no meter)"
   }
 }

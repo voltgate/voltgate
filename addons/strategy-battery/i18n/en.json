@@ -18,7 +18,7 @@
     "priceLimit": "Below this price the battery charges from the grid. Empty = off",
     "targetSoc": "Grid charging stops at this state of charge",
     "onAboveSoc": "From this state of charge the consumer may run from the battery",
-    "offBelowSoc": "Below this state of charge the release ends",
+    "offBelowSoc": "Below this state of charge the release ends; at least 5 % below “Switch on from state of charge”",
     "storage": "Empty = average of all batteries"
   },
   "reason": {

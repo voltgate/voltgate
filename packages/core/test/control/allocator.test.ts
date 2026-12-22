@@ -159,7 +159,7 @@ describe("allocate", () => {
   it("schaltet erst nach offDelay aus", () => {
     const plant = new Plant([plug("trockner", 1800)]);
     plant.surplus = 2000;
-    plant.run(8);
+    plant.run(14); // an seit 60 s: Mindestlaufzeit (mindestens 60 s) vorbei
     expect(plant.get("trockner").on).toBe(true);
     plant.surplus = 1000;
     expect(reasonOf(plant.cycle(), "trockner")).toBe("core.reason.offDelay");
@@ -488,6 +488,135 @@ describe("allocate mit Vorgaben der Strategien", () => {
       action: "off",
       reason: { key: "core.reason.noVehicle" },
     });
+  });
+});
+
+describe("allocate: Schutzgrenze 60 s (MIN_SWITCH_INTERVAL_MS)", () => {
+  const cheap = { key: "strategy-tariff.reason.cheapSlot", params: { price: 12 } };
+  const fast = { onDelay: 0, offDelay: 0, minRuntime: 0, minOffTime: 0 };
+
+  /** Laufender Verbraucher, seit `seconds` an */
+  function runningFor(plant: Plant, consumer: AllocConsumer, seconds: number) {
+    Object.assign(consumer, { on: true, power: consumer.params.nominalPower ?? 0 });
+    consumer.timers = { ...TIMERS, since: plant.clock.now() - seconds * 1000 };
+  }
+
+  it("minRuntime 0: ein laufender Verbraucher bleibt bis 59 s an, ab 60 s darf er aus", () => {
+    const pump = plug("pumpe", 500, fast);
+    const plant = new Plant([pump]);
+    runningFor(plant, pump, 49);
+    expect(plant.cycle().decisions[0]).toMatchObject({
+      action: "on",
+      reason: { key: "core.reason.minRuntime", params: { seconds: 11 } },
+    });
+    expect(plant.cycle().decisions[0]?.action).toBe("on"); // 59 s gelaufen
+    plant.clock.advance(1000);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", changed: true });
+  });
+
+  it("force-off mit minRuntime 0 wartet ebenso bis 60 s", () => {
+    const heater = plug("heizstab", 2000, fast);
+    const plant = new Plant([heater]);
+    runningFor(plant, heater, 59);
+    heater.directive = { kind: "force-off", reason: cheap };
+    expect(plant.cycle().decisions[0]).toMatchObject({
+      action: "on",
+      reason: { key: "core.reason.minRuntime", params: { seconds: 1 } },
+    });
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", reason: cheap });
+  });
+
+  it("minOffTime 0: ein ausgeschalteter Verbraucher bleibt bis 59 s aus", () => {
+    const pump = plug("pumpe", 500, fast);
+    const plant = new Plant([pump]);
+    plant.surplus = 1000;
+    pump.timers = { ...TIMERS, lastOff: plant.clock.now() - 49_000 };
+    expect(plant.cycle().decisions[0]).toMatchObject({
+      action: "off",
+      reason: { key: "core.reason.minOffTime", params: { seconds: 11 } },
+    });
+    expect(plant.cycle().decisions[0]?.action).toBe("off"); // 59 s
+    plant.clock.advance(1000);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", changed: true });
+  });
+
+  it("force-on und min-power mit minOffTime 0 warten ebenso bis 60 s", () => {
+    const heater = plug("heizstab", 2000, fast);
+    const box = wallbox(fast);
+    const plant = new Plant([heater, box]);
+    const lastOff = plant.clock.now() - 59_000;
+    heater.timers = { ...TIMERS, lastOff };
+    box.timers = { ...TIMERS, lastOff };
+    heater.directive = { kind: "force-on", reason: cheap };
+    box.directive = { kind: "min-power", value: 4140, reason: cheap };
+    const held = plant.cycle();
+    expect(held.decisions.map((d) => [d.action, d.reason.key])).toEqual([
+      ["off", "core.reason.minOffTime"],
+      ["off", "core.reason.minOffTime"],
+    ]);
+    const released = plant.cycle();
+    expect(released.decisions.map((d) => [d.action, d.reason.key])).toEqual([
+      ["on", cheap.key],
+      ["on", cheap.key],
+    ]);
+  });
+
+  it("ein größerer eingestellter Wert gilt unverändert", () => {
+    const pump = plug("pumpe", 500, { ...fast, minOffTime: 300 });
+    const plant = new Plant([pump]);
+    plant.surplus = 1000;
+    pump.timers = { ...TIMERS, lastOff: plant.clock.now() - 100_000 };
+    expect(plant.cycle().decisions[0]?.reason).toEqual({
+      key: "core.reason.minOffTime",
+      params: { seconds: 200 },
+    });
+  });
+
+  it("Modus An/Aus und Stromkreisgrenze wirken sofort", () => {
+    const off = { ...plug("eins", 1000, fast), mode: "off" as const };
+    const on = { ...plug("zwei", 1000, fast), mode: "on" as const };
+    const limited = { ...plug("drei", 4000, fast), path: ["kreis"] };
+    const plant = new Plant([off, on, limited]);
+    plant.surplus = 10_000;
+    plant.headrooms = new Map([["kreis", { name: "Keller", w: Infinity, a: 10 }]]);
+    runningFor(plant, off, 5);
+    runningFor(plant, limited, 5);
+    on.timers = { ...TIMERS, lastOff: plant.clock.now() - 5000 };
+    const result = plant.cycle();
+    expect(result.decisions.map((d) => [d.action, d.changed, d.reason.key])).toEqual([
+      ["off", true, "core.reason.modeOff"],
+      ["on", true, "core.reason.modeOn"],
+      ["off", true, "core.reason.circuitLimit"],
+    ]);
+  });
+
+  it("phaseSwitchDelay 0: Wechsel frühestens 60 s nach Beginn des Bedarfs", () => {
+    const box = wallbox({ ...fast, phaseSwitchDelay: 0 }, { switchable: true });
+    const plant = new Plant([box]);
+    plant.surplus = 3000; // reicht nur für eine Phase
+    plant.run(6); // 0 … 50 s
+    expect(box.charger?.phases).toBe(3);
+    plant.cycle(); // 60 s
+    expect(box.charger?.phases).toBe(1);
+  });
+
+  it("phaseSwitchDelay 0: Wechsel frühestens 60 s nach dem vorigen", () => {
+    const box = wallbox({ ...fast, phaseSwitchDelay: 0 }, { switchable: true });
+    const plant = new Plant([box]);
+    const now = plant.clock.now();
+    box.timers = { ...TIMERS, phasePendingSince: now - 120_000, lastPhaseSwitch: now - 30_000 };
+    plant.surplus = 3000;
+    plant.run(3); // 30 … 50 s nach dem vorigen Wechsel
+    expect(box.charger?.phases).toBe(3);
+    plant.cycle();
+    expect(box.charger?.phases).toBe(1);
+  });
+
+  it("fest eingestellte Phasen gelten sofort", () => {
+    const box = wallbox({ ...fast, phaseSwitch: "1" }, { switchable: true });
+    const plant = new Plant([box]);
+    box.timers = { ...TIMERS, lastPhaseSwitch: plant.clock.now() - 5000 };
+    expect(plant.cycle().decisions[0]?.phases).toBe(1);
   });
 });
 

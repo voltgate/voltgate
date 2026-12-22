@@ -19,6 +19,7 @@ const TARGET: StrategyTarget = {
 const PLAN: PlanStatus = {
   ...{ node: "wallbox", timezone: "Europe/Berlin", deadline: SLOT + 5 * 3_600_000 },
   ...{ active: true, closed: false, energyWh: 20_000, deliveredWh: 0, powerW: 11_040 },
+  estimated: false,
   ...{ pvWh: 12_000, gridWh: 8000, slots: [{ start: SLOT, end: SLOT + 900_000, price: 10 }] },
 };
 
@@ -81,6 +82,22 @@ describe("strategy-plan: Slot consumer.actions", () => {
     document.body.replaceChildren();
     const waiting = await mount({ ...PLAN, active: false });
     await vi.waitFor(() => expect(summary(waiting)).toContain("waiting"));
+  });
+
+  it("nennt die Schätzung ohne Messung nur bei estimated, auch wenn das Ziel erreicht ist", async () => {
+    const estimated = await mount({ ...PLAN, estimated: true });
+    await vi.waitFor(() => expect(summary(estimated)).toContain("expected"));
+    expect(summary(estimated)).toMatch(
+      /gridFrom \{"time":"02:15"\} · strategy-plan\.summary\.estimated$/,
+    );
+    document.body.replaceChildren();
+    const done = await mount({ ...PLAN, estimated: true, deliveredWh: 20_000 });
+    await vi.waitFor(() => expect(summary(done)).toContain("done"));
+    expect(summary(done)).toContain("strategy-plan.summary.done · strategy-plan.summary.estimated");
+    document.body.replaceChildren();
+    const measured = await mount({ ...PLAN, deliveredWh: 20_000 });
+    await vi.waitFor(() => expect(summary(measured)).toContain("done"));
+    expect(summary(measured)).not.toContain("estimated");
   });
 
   it("Formular nur lesend ohne Freigabe; der Admin auch ohne „Schalten erlauben“", async () => {

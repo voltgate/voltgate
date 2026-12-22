@@ -23,6 +23,15 @@ const ORDER_KEY = "control.order";
 const SHADOW_KEY = "control.shadowSince";
 const SHADOW_ENDED_KEY = "control.shadowEnded";
 const REVERTS_KEY = "control.manualReverts";
+const TIMES_KEY = "control.consumerTimes";
+
+/** Zustand und Zeitpunkte der letzten Wechsel eines Verbrauchers [ms]; übersteht einen Neustart */
+export interface ConsumerTimes {
+  on: boolean;
+  since: number | null;
+  lastOff: number | null;
+  lastPhaseSwitch: number | null;
+}
 
 /** Standardmodus eines neuen Verbrauchers */
 export const DEFAULT_MODE: ConsumerMode = "smart";
@@ -102,6 +111,17 @@ export class ControlStore {
     this.repo.set(REVERTS_KEY, { ...times, [id]: ts });
   }
 
+  /** Gespeicherte Schutzzeiten je Verbraucher (Mindestlaufzeit, Sperrzeit, Phasenwechsel) */
+  consumerTimes(): Map<string, ConsumerTimes> {
+    return new Map(Object.entries(this.repo.get<Record<string, ConsumerTimes>>(TIMES_KEY, {})));
+  }
+
+  /** Ersetzt alle Einträge; Verbraucher außerhalb von `known` entfallen */
+  setConsumerTimes(times: ReadonlyMap<string, ConsumerTimes>, known: readonly string[]): void {
+    const kept = [...times].filter(([id]) => known.includes(id));
+    this.repo.set(TIMES_KEY, Object.fromEntries(kept));
+  }
+
   /** Regelparameter mit Defaults */
   consumerSettings(id: string): SettingValues {
     return resolveSettings(CONSUMER_SETTINGS_SCHEMA, this.consumers()[id]?.settings ?? {});
@@ -122,17 +142,24 @@ export class ControlStore {
     this.repo.set(ORDER_KEY, order);
   }
 
-  /** Modus, Parameter, Handschaltung, Rückschaltung und Priorität entfernter Verbraucher löschen */
+  /**
+   * Modus, Parameter, Handschaltung, Rückschaltung, Schutzzeiten und Priorität entfernter
+   * Verbraucher löschen
+   */
   forget(ids: readonly string[]): void {
-    const all = this.consumers();
-    const kept = Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id)));
-    if (Object.keys(kept).length !== Object.keys(all).length) this.repo.set(CONSUMERS_KEY, kept);
+    this.forgetIn(CONSUMERS_KEY, ids);
+    this.forgetIn(REVERTS_KEY, ids);
+    this.forgetIn(TIMES_KEY, ids);
     const order = this.order();
     const rest = order.filter((id) => !ids.includes(id));
     if (rest.length !== order.length) this.setOrder(rest);
-    const reverts = [...this.revertTimes()].filter(([id]) => !ids.includes(id));
-    if (reverts.length !== this.revertTimes().size)
-      this.repo.set(REVERTS_KEY, Object.fromEntries(reverts));
+  }
+
+  /** Einträge der `ids` aus einem Objekt in `settings` entfernen (nur bei Änderung schreiben) */
+  private forgetIn(key: string, ids: readonly string[]): void {
+    const all = this.repo.get<Record<string, unknown>>(key, {});
+    const kept = Object.entries(all).filter(([id]) => !ids.includes(id));
+    if (kept.length !== Object.keys(all).length) this.repo.set(key, Object.fromEntries(kept));
   }
 
   private consumers(): Record<string, StoredConsumer> {

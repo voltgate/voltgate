@@ -1,5 +1,9 @@
 // Sicherheitsverhalten der Regelung mit dem Simulator (→ ADR-015, ADR-028): echter Core, echte
 // Worker, Uhr im Zeitraffer. Jede Änderung am Sicherheitsverhalten bekommt hier einen Fall.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Clock } from "@voltgate/sdk";
 import type { CommandBody, DatapointEntry } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClock } from "../../src/clock.js";
@@ -15,12 +19,8 @@ afterEach(async () => {
 /** Sommermittag; Zeitraffer 30: Takt 2 s = 67 ms, `holdAfterStale` 60 s = 2 s echt */
 const NOON = Date.UTC(2026, 5, 21, 10);
 
-async function scaledCore() {
-  core = await startTestCore(
-    { bundledAddonsDir: BUNDLED_DIR },
-    {},
-    { clock: createClock(30, NOON) },
-  );
+async function scaledCore(clock: Clock = createClock(30, NOON), dataDir?: string) {
+  core = await startTestCore({ bundledAddonsDir: BUNDLED_DIR }, {}, { clock, dataDir });
   const headers = {
     cookie: `voltgate_session=${await setupAdmin(core)}`,
     ...{ origin: "http://localhost:80", host: "localhost:80" },
@@ -304,4 +304,48 @@ describe("Sicherheit mit dem Simulator: Phasenwechsel der Wallbox", () => {
     expect(sent.slice(switched + 1).map((each) => each.name)).toContain("enable");
     expect(sent.at(-1)?.args).toEqual({ enabled: true });
   }, 30_000);
+});
+
+describe("Sicherheit mit dem Simulator: Schutzzeiten über einen Neustart", () => {
+  it("die Sperrzeit einer Steckdose gilt auch nach einem Neustart des Core", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "voltgate-restart-"));
+    const firstClock = createClock(30, NOON);
+    const { core: first, api } = await scaledCore(firstClock, dataDir);
+    await asset(api, sim("sim-grid", "Netz"), "grid");
+    await asset(api, sim("sim-pv", "PV", { kwp: 20 }), "producer");
+    const plug = await asset(api, sim("sim-switch", "Plug", { power: 1000 }), "consumer", true);
+    const settings = { nominalPower: 1000, onDelay: 0 };
+    await api("PUT", "/api/v1/consumers/plug", { settings });
+    await api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+    const isOn = (c: TestCore) => c.ctx.devices.datapoints.values(plug, "switch@1").on;
+    await waitFor(() => isOn(first) === true, 8000);
+    // Sperrzeit erst jetzt, sonst gälte sie schon ab dem Start; ausschalten über den Modus, dann
+    // zurück auf Smart: die Sperrzeit hält die Steckdose aus
+    await api("PUT", "/api/v1/consumers/plug", { settings: { ...settings, minOffTime: 300 } });
+    await api("PUT", "/api/v1/consumers/plug/mode", { mode: "off" });
+    const stored = () => first.ctx.control.store.consumerTimes().get("plug");
+    await waitFor(() => isOn(first) === false && stored()?.on === false, 8000);
+    await api("PUT", "/api/v1/consumers/plug/mode", { mode: "smart" });
+    const offAt = stored()?.lastOff ?? 0;
+    await first.stop();
+    core = undefined;
+
+    // Neustart 150 s nach dem Ende: ohne gespeicherte Zeiten käme die Steckdose erst 300 s nach
+    // dem Start, mit ihnen 300 s nach dem Ausschalten
+    const restart = firstClock.now() + 150_000;
+    const secondClock = createClock(30, restart);
+    const second = await startTestCore(
+      { bundledAddonsDir: BUNDLED_DIR },
+      {},
+      { clock: secondClock, dataDir },
+    );
+    core = second;
+    await waitFor(() => isOn(second) === true, 20_000);
+    expect(secondClock.now()).toBeGreaterThanOrEqual(offAt + 300_000);
+    expect(secondClock.now()).toBeLessThan(restart + 300_000);
+    const reasons = second.ctx.control
+      .decisions({ consumer: "plug" })
+      .map((entry) => entry.decisions[0]?.reason.key);
+    expect(reasons).toContain("core.reason.minOffTime");
+  }, 40_000);
 });

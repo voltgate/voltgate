@@ -54,6 +54,8 @@ Jeder Datenpunkt hat eine Qualität: `good`, `stale` (seit `staleAfter` Sekunden
 
 Die Regelung entscheidet nur mit Werten `good`. Ein Netzzähler muss mindestens alle 30 s melden: Ein älterer Netzwert gilt auch mit `good` als veraltet, die Regelung pausiert und geht nach `holdAfterStale` in den sicheren Zustand. Der Batteriewert (`battery@1` `power` und `soc`) zählt in den Überschuss; fehlt er länger als 60 s, wird nichts eingeschaltet, ebenso hinter einem Stromkreis, dessen Zähler keinen guten Wert hat.
 
+Liefert ein Gerät seine Messung mit eigenem Zeitstempel (etwa eine Cloud-API, die Werte verspätet weitergibt), melde ihn mit `ctx.publish(capability, values, { ts })` (ms). Dann zählen `staleAfter` und das Höchstalter von 30 s für den Netzwert ab dem Zeitpunkt der Messung, nicht ab dem Eingang. Ein Zeitpunkt in der Zukunft gilt als jetzt, eine ältere Meldung überschreibt keinen neueren Wert. Ohne `ts` gilt die Uhr des Core. Das SDK wird in den Worker gebündelt; `ts` verarbeiten auch ältere Cores.
+
 Leistungen werden immer in W gemeldet. Am Netz bedeutet positiv Bezug, an der Batterie positiv Entladen, Erzeuger und Verbraucher melden Werte ≥ 0. Details in [capabilities.md](capabilities.md#vorzeichen).
 
 ### Geräte, Anlagenbaum und Regelzyklus
@@ -133,7 +135,7 @@ Eine Strategie verändert nichts direkt. Sie liefert in jedem Zyklus Vorgaben (`
 | `min-power`    | Wallbox mit mindestens `value` W laden                         |
 | `battery-mode` | Speicher mit `battery.control@1` in den Modus `value` schalten |
 
-Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18n-Schlüssel mit Parametern. Die Begründung sieht der Nutzer am Verbraucher. Vorgaben gelten nur im Modus „Smart“; „An“ und „Aus“ des Nutzers gehen immer vor. Vorgaben beachten die Mindestlaufzeit und die Sperrzeit des Verbrauchers (`minRuntime`, `minOffTime`): `force-off` schaltet einen laufenden Verbraucher erst nach der Mindestlaufzeit aus, `force-on` und `min-power` schalten erst nach der Sperrzeit ein (Begründung `core.reason.minRuntime` bzw. `core.reason.minOffTime`). Nur die Modi An/Aus des Nutzers und der sichere Zustand gehen darüber hinweg (→ ADR-014). Liefern mehrere Strategien Vorgaben für denselben Knoten, entscheidet die Reihenfolge, die der Nutzer festlegt.
+Jede Vorgabe gilt bis `until` (ms) und braucht eine Begründung `reason` als i18n-Schlüssel mit Parametern. Die Begründung sieht der Nutzer am Verbraucher. Vorgaben gelten nur im Modus „Smart“; „An“ und „Aus“ des Nutzers gehen immer vor. Vorgaben beachten die Mindestlaufzeit und die Sperrzeit des Verbrauchers (`minRuntime`, `minOffTime`, beide mindestens 60 s, auch nach einem Neustart des Core): `force-off` schaltet einen laufenden Verbraucher erst nach der Mindestlaufzeit aus, `force-on` und `min-power` schalten erst nach der Sperrzeit ein (Begründung `core.reason.minRuntime` bzw. `core.reason.minOffTime`). Nur die Modi An/Aus des Nutzers und der sichere Zustand gehen darüber hinweg (→ ADR-014). Liefern mehrere Strategien Vorgaben für denselben Knoten, entscheidet die Reihenfolge, die der Nutzer festlegt.
 
 Speicher: Fehlt für einen Speicher, den deine Strategie führt, die Vorgabe `battery-mode`, bleibt er noch 60 s in seinem Modus und geht dann auf `normal`. Ein kurzer Aussetzer schaltet ihn also nicht um. Speicher, die keine aktive Strategie führt (Addon oder Ziel abgeschaltet), setzt der Core in jedem Zyklus auf `normal`. Damit ein Speicher nicht ständig zwischen zwei Modi wechselt, braucht deine Strategie selbst eine Hysterese (wie `strategy-battery`: Netzladen beginnt erst 3 % unter dem Ziel).
 
@@ -349,7 +351,7 @@ Der Kontext `ctx` (`AddonContext`) bietet:
 | `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                    |
 | `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)            |
 
-Ein Gerätetyp bekommt in `create(ctx, config)` einen `DeviceContext` mit `provides` (was die Verbindung kann, siehe [Gerät hinzufügen](#gerät-hinzufügen)), `publish(capability, values)` und `status("ok" | "error", message?)` und liefert ein Objekt mit `start`, `stop`, `command(capability, name, args)` und `test()` (Ergebnis mit `ok`, `message` und optional `provides` und `model`). Für abgefragte Geräte gibt es `polledDevice` bzw. `startPolling`, für Strategien die Lesehilfen aus `@voltgate/sdk/worker` (`quarters`, `cheapestSlots`, Funktionen fürs Abbild und für Ortszeiten).
+Ein Gerätetyp bekommt in `create(ctx, config)` einen `DeviceContext` mit `provides` (was die Verbindung kann, siehe [Gerät hinzufügen](#gerät-hinzufügen)), `publish(capability, values, { ts }?)` (`ts` = Zeitpunkt der Messung, siehe [Qualität und Vorzeichen](#qualität-und-vorzeichen)) und `status("ok" | "error", message?)` und liefert ein Objekt mit `start`, `stop`, `command(capability, name, args)` und `test()` (Ergebnis mit `ok`, `message` und optional `provides` und `model`). Für abgefragte Geräte gibt es `polledDevice` bzw. `startPolling`, für Strategien die Lesehilfen aus `@voltgate/sdk/worker` (`quarters`, `cheapestSlots`, Funktionen fürs Abbild und für Ortszeiten).
 
 Routen sind unter `/api/v1/addons/<id>/routes/<pfad>` erreichbar und brauchen einen Scope (`public`, `read`, `control`, `admin`). Ein Fehler als `HttpError` wird zur Antwort `{code, message, details}`.
 
@@ -534,6 +536,8 @@ Ziel: Ein Verbraucher läuft jeden Tag zwischen zwei Uhrzeiten, z. B. ein Boiler
 4. Halte `evaluate` schnell und ohne Netzwerkzugriff: Daten von außen holst du vorher (Timer in `start`) und legst sie im KV ab.
 5. `test/window.test.ts` prüft mit `testStrategyImage` und dem Harness Uhrzeiten über Mitternacht und die Config.
 6. In `npm run dev` aktivierst du das Addon, öffnest einen Verbraucher (z. B. „steckdose“) und schaltest die Strategie im Abschnitt „Strategien“ ein. Die Begründung erscheint am Verbraucher.
+
+Verbraucher im Abbild (`image.consumers`, `ImageConsumer`) tragen Art, Priorität, Modus, Zustand der Regelung (`on`), gemessene Leistung (`power`, `null` ohne Messwert) und Erreichbarkeit. Für erreichbare Wallboxen steht in `charger` (`ImageCharger`), womit die Regelung rechnet: aktuelle Phasen, `minPower` und `maxPower` in W, inklusive der Einstellungen „Mindestleistung“ und „Höchstleistung“ des Verbrauchers; für andere Verbraucher und nicht erreichbare Wallboxen `null`. Lies die Werte über `chargerMinPower(image, node)` und `chargerMaxPower(image, node)`. Ältere Cores (vor Plattform-API `1.0.0-beta.51`) liefern das Feld nicht; dann rechnen die Hilfen aus `minCurrent`/`maxCurrent` mit 230 V und den Phasen aus `charger.phases@1`, ohne Angabe mit 3 Phasen (`DEFAULT_CHARGER_PHASES`), und nur mit Werten in Qualität `good`. Tarif (`image.tariff`) und Prognose kommen nie von einem Gerät mit Qualität `error`.
 
 ## Tutorial: Ansicht (`view`)
 

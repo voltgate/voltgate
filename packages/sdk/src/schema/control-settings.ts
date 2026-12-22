@@ -23,7 +23,7 @@ function select(
   };
 }
 
-function seconds(key: string, fallback: number, max: number, group: string) {
+function seconds(key: string, fallback: number, max: number, group: string, help?: string) {
   return {
     type: "duration",
     key,
@@ -32,6 +32,7 @@ function seconds(key: string, fallback: number, max: number, group: string) {
     min: 0,
     max,
     group,
+    ...(help === undefined ? {} : { help }),
   } as const;
 }
 
@@ -80,8 +81,9 @@ export const CONSUMER_SETTINGS_SCHEMA: SettingsSchema = {
     }),
     seconds("onDelay", 60, 3600, "timing"),
     seconds("offDelay", 180, 3600, "timing"),
-    seconds("minRuntime", 0, 86_400, "timing"),
-    seconds("minOffTime", 0, 86_400, "timing"),
+    // Die Regelung hält mindestens 60 s ein, auch bei 0 (`MIN_SWITCH_INTERVAL_MS`, → ADR-015)
+    seconds("minRuntime", 0, 86_400, "timing", label("minRuntimeHelp")),
+    seconds("minOffTime", 0, 86_400, "timing", label("minOffTimeHelp")),
     select("safeState", SAFE_STATES, "safety", "off"),
     select("onManual", MANUAL_POLICIES, "safety"),
     {
@@ -90,7 +92,7 @@ export const CONSUMER_SETTINGS_SCHEMA: SettingsSchema = {
       visibleIf: { field: "onManual", in: ["expire"] },
     },
     select("phaseSwitch", PHASE_SWITCH, "phases", "auto"),
-    seconds("phaseSwitchDelay", 300, 3600, "phases"),
+    seconds("phaseSwitchDelay", 300, 3600, "phases", label("phaseSwitchDelayHelp")),
     watts("minPower", { max: 50_000, advanced: true, help: label("minPowerHelp") }),
     watts("maxPower", { min: 1, max: 50_000, advanced: true, help: label("maxPowerHelp") }),
   ],
@@ -135,3 +137,6 @@ export const PRIORITY_UNTIL_SOC_DEFAULT = 50;
 
 /** Nennspannung für die Umrechnung von Strom in Leistung */
 export const NOMINAL_VOLTAGE = 230;
+
+/** Wallbox ohne `charger.phases@1`: Core und Strategien rechnen mit 3 Phasen */
+export const DEFAULT_CHARGER_PHASES = 3;
