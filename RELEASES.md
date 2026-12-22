@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.17.0 (22.12.2026)
+
 - Speicher: Die Hausbatterie kehrt zuverlässig in den Normalbetrieb zurück, wenn du eine Strategie abschaltest, der Schattenbetrieb beginnt, der Netzanschluss im Haus fehlt oder voltgate beendet wird (etwa für ein Update). Bisher konnte sie im Netzladen oder im Halten stehen bleiben
 - Neustart und Update: voltgate beendet sich auch bei offenem Browser sofort geordnet. Bisher wartete es bis zu 10 Sekunden und brach dann ab, ohne Geräte und Addons sauber zu stoppen
 - Speicher: Kurze Aussetzer einer Strategie schalten die Batterie nicht mehr ständig um. Fehlt eine Vorgabe, bleibt der Modus noch eine Minute

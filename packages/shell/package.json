@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/shell",
-  "version": "0.16.4",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "description": "voltgate web shell (Lit)",
