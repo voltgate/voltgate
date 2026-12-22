@@ -49,6 +49,16 @@ export const cardStyles = css`
   .li:first-child {
     border-top: 0;
   }
+  /* Zeile als Link: wie eine normale Zeile, nicht blau und unterstrichen */
+  a.li {
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--voltgate-radius-control);
+  }
+  a.li:focus-visible {
+    outline: 3px solid var(--voltgate-color-focus-ring);
+    outline-offset: -3px;
+  }
   .li .t {
     flex: 1;
   }

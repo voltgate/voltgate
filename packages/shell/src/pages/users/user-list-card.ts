@@ -17,19 +17,10 @@ export class UserListCard extends LitElement {
   static override styles = [
     cardStyles,
     css`
-      a.li {
-        color: inherit;
-        text-decoration: none;
-        border-radius: var(--voltgate-radius-control);
-      }
       a.li[aria-current="page"] {
         margin: 0 -8px;
         padding-inline: 8px;
         background: var(--voltgate-color-tint-primary);
-      }
-      a.li:focus-visible {
-        outline: 3px solid var(--voltgate-color-focus-ring);
-        outline-offset: -3px;
       }
     `,
   ];

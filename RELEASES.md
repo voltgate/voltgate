@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Haus → Standort: Die Addons in „Wer nutzt den Standort?“ erscheinen wieder als normale Zeilen statt blau und unterstrichen
+
 ## 0.18.0 (22.12.2026)
 
 - Seitenleiste: Ein Klick auf dein Haus oben in der Leiste führt zur Übersicht
