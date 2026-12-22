@@ -333,13 +333,17 @@ test("Popup zeigt die Zeitleiste der Strategie Strompreis und den nächsten Lauf
   await login(page, core, "/login");
   await plant(page, core);
   const api = voltgateApi(page, core.url);
+  // sim-tariff legt die Stundenpreise in Europe/Berlin; die Anlage sonst in der Zeitzone des Systems
+  await api.put("/api/v1/settings/system", { timezone: "Europe/Berlin" });
   await api.put("/api/v1/addons/strategy-tariff/enabled", { enabled: true, confirm: true });
   const prices = Array.from({ length: 24 }, (_, hour) => (hour === 23 ? 5 : 30));
   await createDevice(page, core, "sim-tariff", "Tarif", { prices });
   await api.put("/api/v1/strategies/strategy-tariff/tariff/targets/trockner", {
     ...{ enabled: true, config: { priceLimit: 10 } },
   });
+  // Gleiche Route lädt die Systeminfo nicht neu: neu laden, damit die View Europe/Berlin kennt
   await page.goto(`${core.url}/#/overview`);
+  await page.reload();
   const dialog = await openOutlook(page, "trockner", "Trockner");
   const section = dialog.locator(
     "[data-testid=outlook-strategy][data-key='strategy-tariff/tariff']",
