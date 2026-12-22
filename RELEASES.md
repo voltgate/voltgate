@@ -13,6 +13,7 @@
 
 ### Für Addon-Autoren
 
+- Seitenleiste: Der Haus-Chip oben ist ein zweiter Link auf `#/overview` mit dem zugänglichen Namen „Haus – Übersicht“ (mit dem Namen deines Hauses statt „Haus“, sobald er eingetragen ist). Playwright-Tests, die den Menüpunkt mit `getByRole("navigation").getByRole("link", { name: "Übersicht" })` suchen, finden deshalb zwei Links und brechen mit „strict mode violation“ ab. Such den Menüpunkt mit `{ name: "Übersicht", exact: true }`
 - `@voltgate/ui`: neues Element `voltgate-mode-buttons` (Modus als runde Symbol-Knöpfe, Klick auf den gefüllten Knopf wählt `off-value`) mit `consumerModeButtons(label)` für die Knöpfe ⏻ und ☀ eines Verbrauchers, und Attribut `favorite` an `voltgate-device-row` (Stern am Icon)
 - `@voltgate/ui`: `voltgate-device-row` mit `name-action` zeigt den Namen als Knopf, der im Ruhezustand wie Text aussieht und `voltgate-name-click` meldet (`bubbles`, `composed`); `name-label` setzt seinen zugänglichen Namen
 - Plattform-API `1.0.0-beta.53`: neue Route `GET /api/v1/assets/:id/outlook` (Scope `read`, Schema `AssetOutlook`) mit Erlaubnis, Begründung, Einschaltschwelle, Speichermodus und den Strategien eines Verbrauchers bzw. Speichers samt geplanter Zeiten; 422 `outlook-unsupported` für andere Funktionen
