@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.18.1 (22.12.2026)
+
 - Haus → Standort: Die Addons in „Wer nutzt den Standort?“ erscheinen wieder als normale Zeilen statt blau und unterstrichen
 
 ## 0.18.0 (22.12.2026)
