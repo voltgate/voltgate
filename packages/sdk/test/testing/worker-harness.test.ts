@@ -9,6 +9,7 @@ import {
 } from "../../src/testing/index.js";
 
 const HELLO = resolve(import.meta.dirname, "../../../../addons/hello-worker");
+const OUTLOOK = resolve(import.meta.dirname, "../fixtures/outlook-worker.ts");
 let harness: WorkerHarness | undefined;
 
 afterEach(async () => {
@@ -109,6 +110,27 @@ describe("createWorkerHarness", () => {
       ["speicher", "battery-mode"],
     ]);
     expect(() => harness?.strategy("unknown")).toThrow(/no strategy unknown/);
+  });
+
+  it("strategy.outlook: ohne Methode unknown-method, sonst Slots, null als leerer Ausblick", async () => {
+    harness = await createWorkerHarness(HELLO);
+    const image = testStrategyImage({ ts: 0 });
+    await expect(harness.strategy("hello").outlook(image, { node: "pumpe" })).rejects.toMatchObject(
+      { code: "unknown-method" },
+    );
+    await harness.stop();
+    harness = await createWorkerHarness(HELLO, { module: OUTLOOK });
+    const now = harness.clock.now();
+    const hello = harness.strategy("hello");
+    expect(await hello.outlook(image, { node: "pumpe" })).toEqual({
+      slots: [{ start: now + 3_600_000, end: now + 7_200_000, kind: "force-on" }],
+      note: { key: "hello-worker.strategy.reason" },
+    });
+    const storage = { node: "speicher", type: "storage" as const };
+    expect(await hello.outlook(image, storage)).toEqual({ slots: [], note: null });
+    expect(harness.problems).toEqual([]);
+    await hello.outlook(image, { node: "pumpe", config: { stall: true } });
+    expect(harness.problems).toEqual([expect.stringMatching(/^hello outlook: .*kind/)]);
   });
 
   it("stellt abonnierte Ereignisse zu und meldet Settings-Änderungen", async () => {

@@ -721,3 +721,114 @@ describe("Übersicht anordnen", () => {
     await phone.waitFor(() => (phone.query('[data-testid="arrange"]') ? null : 1));
   });
 });
+
+describe("Übersicht: Popup „Verhalten im Modus Smart“", () => {
+  const OUTLOOK = {
+    ...{ asset: "wb", function: "consumer", from: NOW, to: NOW + 86_400_000 },
+    ...{ switching: "allowed", mode: "smart", manual: null, battery: null, strategies: [] },
+    reason: { key: "core.reason.waitingSurplus", params: { available: 300, need: 4140 } },
+    threshold: { watts: 4140, need: 4140, sunShare: 100, basis: "charger" },
+  };
+  const LOCKED = { ...OUTLOOK, switching: "not-allowed", threshold: null };
+  const HAUS = { ...LOCKED, asset: "haus", switching: "unsupported" };
+  const ANONYMOUS = { authenticated: false, scope: null, user: null, switchable: [] };
+
+  const rowOf = (view: Awaited<ReturnType<typeof render>>, id: string) =>
+    view.waitFor(() => deep<HTMLElement>(view.root, `voltgate-device-row[data-asset="${id}"]`));
+  const nameButton = (row: HTMLElement) =>
+    row.shadowRoot?.querySelector<HTMLButtonElement>("button.name") ?? null;
+
+  async function open(view: Awaited<ReturnType<typeof render>>, id: string) {
+    const row = await rowOf(view, id);
+    const button = await view.waitFor(() => nameButton(row));
+    button.click();
+    return view.waitFor(() => deep<HTMLElement>(view.root, '[data-testid="outlook"]'));
+  }
+
+  /** Fetter Anfang und Text des Hinweises mit Schloss */
+  const lockNote = (note: HTMLElement) => [note.getAttribute("heading"), text(note)];
+
+  const part = (view: Awaited<ReturnType<typeof render>>, id: string) =>
+    view.waitFor(() => deep<HTMLElement>(view.root, `[data-testid="${id}"]`));
+
+  it("Klick auf den Namen zeigt Begründung und Schwelle, „Einstellungen ändern“ führt zum Gerät", async () => {
+    const view = await render({ api: { "/api/v1/assets/wb/outlook": OUTLOOK } });
+    const row = await rowOf(view, "wb");
+    expect(nameButton(row)?.getAttribute("aria-label")).toBe("Wallbox: Verhalten im Modus Smart");
+    const dialog = await open(view, "wb");
+    expect(dialog.getAttribute("heading")).toBe("Wallbox");
+    expect(text(await part(view, "outlook-mode"))).toBe("core.control.mode.smart · Garage");
+    expect(text(await part(view, "outlook-reason"))).toBe("core.reason.waitingSurplus");
+    expect(text(await part(view, "outlook-threshold"))).toBe(
+      "Schaltet ein ab 4,1 kW Überschuss (Mindestleistung der Wallbox 4,1 kW × Sonnenanteil 100 %)",
+    );
+    expect(view.ctx.calls.map((call) => call.path)).toContain("/api/v1/assets/wb/outlook");
+    const link = await part(view, "outlook-link");
+    expect(text(link)).toBe("Einstellungen ändern →");
+    link.click();
+    expect(view.ctx.navigated).toEqual(["/devices/wb"]);
+    // geschlossen, damit es beim Zurückkehren nicht wieder offen ist
+    await view.waitFor(() => (deep(view.root, '[data-testid="outlook"]') ? null : 1));
+  });
+
+  it("ohne Erlaubnis der Hinweis je Rolle; ohne Anmeldung „Zum Gerät“", async () => {
+    const admin = await render({ api: { "/api/v1/assets/wb/outlook": LOCKED } });
+    await open(admin, "wb");
+    expect(lockNote(await part(admin, "outlook-locked"))).toEqual([
+      "Schalten ist nicht erlaubt: voltgate misst nur.",
+      "Du findest „Schalten erlauben“ in den Einstellungen des Geräts.",
+    ]);
+    expect(deep(admin.root, '[data-testid="outlook-threshold"]')).toBeNull();
+    expect(text(await part(admin, "outlook-mode"))).toBe("Garage");
+    document.body.replaceChildren();
+    const anonymous = await render({
+      session: ANONYMOUS,
+      api: { "/api/v1/assets/wb/outlook": LOCKED },
+    });
+    await open(anonymous, "wb");
+    expect(lockNote(await part(anonymous, "outlook-locked"))).toEqual([
+      "Schalten ist nicht erlaubt: voltgate misst nur.",
+      "Nur ein Admin kann das Schalten erlauben.",
+    ]);
+    expect(text(await part(anonymous, "outlook-link"))).toBe("Zum Gerät →");
+  });
+
+  it("Hauslast ohne Schaltfunktion „misst nur“; Schließen entfernt das Popup", async () => {
+    const view = await render({ api: { "/api/v1/assets/haus/outlook": HAUS } });
+    const dialog = await open(view, "haus");
+    expect(lockNote(await part(view, "outlook-locked"))).toEqual([
+      "Dieses Gerät misst nur, voltgate kann es nicht schalten.",
+      "",
+    ]);
+    dialog.dispatchEvent(new CustomEvent("voltgate-close", { bubbles: true, composed: true }));
+    await view.waitFor(() => (deep(view.root, '[data-testid="outlook"]') ? null : 1));
+  });
+
+  it("kein Knopf für PV, beim Anordnen keiner", async () => {
+    const view = await render({ favorites: ["pv", "wb"] });
+    // Erst mit den Favoriten steht PV in der Karte
+    const pv = await rowOf(view, "pv");
+    await view.waitFor(() => nameButton(deep<HTMLElement>(view.root, '[data-asset="wb"]')!));
+    expect(nameButton(pv)).toBeNull();
+    const arrange = await view.waitFor(() => view.query<HTMLElement>('[data-testid="arrange"]'));
+    arrange.click();
+    await view.waitFor(() => (text(arrange) === "Fertig" ? 1 : null));
+    const arranged = await rowOf(view, "wb");
+    await view.waitFor(() => (nameButton(arranged) ? null : 1));
+    expect(arranged.hasAttribute("name-action")).toBe(false);
+  });
+
+  it("Fehler beim Laden erscheint im Popup", async () => {
+    const view = await render({
+      // Erst beim Laden abgelehnt (ein schon abgelehntes Promise wäre vorher unbehandelt)
+      api: {
+        "/api/v1/assets/wb/outlook": {
+          then: (_: unknown, reject: (err: Error) => void) =>
+            reject(viewApiError(422, "outlook-unsupported")),
+        },
+      },
+    });
+    await open(view, "wb");
+    expect(text(await part(view, "outlook"))).toContain("outlook-unsupported");
+  });
+});

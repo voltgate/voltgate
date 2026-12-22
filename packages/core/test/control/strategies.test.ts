@@ -1,4 +1,5 @@
 import type { Directive, SiteNode, StrategyDef } from "@voltgate/sdk/schema";
+import { RpcError } from "@voltgate/sdk/internal";
 import { FakeClock } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/db/database.js";
@@ -45,6 +46,15 @@ interface FakeAddon {
   running: boolean;
   strategies: StrategyDef[];
   answer: (params: { targets: unknown[] }) => Promise<unknown>;
+  /** Antwort auf `strategy.outlook`; fehlt sie, antwortet das Addon mit `unknown-method` */
+  outlook?: (params: OutlookParams) => Promise<unknown>;
+}
+
+interface OutlookParams {
+  strategy: string;
+  target: { node: string };
+  image: { ts: number };
+  now: number;
 }
 
 function setup(addons: FakeAddon[]) {
@@ -64,8 +74,12 @@ function setup(addons: FakeAddon[]) {
   };
   const host = {
     isRunning: (id: string) => addons.find((a) => a.id === id)?.running ?? false,
-    call: (id: string, _method: string, params: { targets: unknown[] }) =>
-      addons.find((a) => a.id === id)!.answer(params),
+    call: (id: string, method: string, params: never) => {
+      const found = addons.find((a) => a.id === id)!;
+      if (method === "strategy.evaluate") return found.answer(params);
+      if (found.outlook) return found.outlook(params);
+      return Promise.reject(new RpcError("unknown-method", `Unknown method ${method}`));
+    },
   };
   const service = new StrategyService({
     addons: { store, host } as never,
@@ -196,5 +210,115 @@ describe("StrategyService", () => {
     expect(() => readTarget(service, { ...ids, node: "fehlt" }, NODES)).toThrow(
       expect.objectContaining({ code: "node-not-found" }),
     );
+  });
+});
+
+describe("StrategyService.outlook", () => {
+  const H = 3_600_000;
+  const slot = (start: number, end: number) => ({ start, end, kind: "force-on" });
+
+  /** Zwei Strategien mit Ziel auf dem Heizstab, `eins` ohne `outlook` */
+  function outlookSetup(zwei: FakeAddon["outlook"], others: FakeAddon[] = []) {
+    const eins = addon("eins", async () => ({ directives: [] }));
+    const env = setup([
+      eins,
+      { ...addon("zwei", async () => ({ directives: [] })), outlook: zwei },
+      ...others,
+    ]);
+    for (const a of ["eins", "zwei", ...others.map((o) => o.id)])
+      env.repo.save({ addon: a, strategy: a, node: "heizstab", enabled: true, config: {} });
+    return env;
+  }
+
+  it("vor dem ersten Zyklus alle none, ohne Aufruf", async () => {
+    let calls = 0;
+    const { service } = outlookSetup(async () => (calls++, { slots: [], note: null }));
+    const result = await service.outlook(NODES, "heizstab", T0);
+    expect(result.map((s) => [s.key, s.state])).toEqual([
+      ["eins/eins", "none"],
+      ["zwei/zwei", "none"],
+    ]);
+    expect(calls).toBe(0);
+  });
+
+  it("Slots auf 24 h geschnitten und sortiert, Ziel und Abbild des letzten Zyklus, Reihenfolge", async () => {
+    const seen: OutlookParams[] = [];
+    const { service, input, logs, clock } = outlookSetup(async (params) => {
+      seen.push(params);
+      const slots = [
+        slot(T0 + 30 * H, T0 + 31 * H),
+        slot(T0 + 23 * H, T0 + 25 * H),
+        slot(T0 - H, T0 + H),
+      ];
+      return {
+        slots: [...slots, slot(T0 - 2 * H, T0 - H)],
+        note: { key: "zwei.note", params: { limit: 20 } },
+      };
+    });
+    await service.collect(input());
+    clock.advance(5000);
+    const result = await service.outlook(NODES, "heizstab", clock.now());
+    const now = T0 + 5000;
+    expect(result[1]).toEqual({
+      ...{ key: "zwei/zwei", addon: "zwei", id: "zwei", name: "zwei.name", state: "ok" },
+      slots: [slot(now, T0 + H), slot(T0 + 23 * H, now + 24 * H)],
+      note: { key: "zwei.note", params: { limit: 20 } },
+    });
+    expect(result[0]).toMatchObject({ key: "eins/eins", state: "none" });
+    expect(seen[0]).toMatchObject({
+      strategy: "zwei",
+      target: { node: "heizstab" },
+      image: { ts: T0 },
+      now,
+    });
+    expect(logs.join("")).not.toMatch(/outlook/);
+    service.setOrder(["zwei/zwei", "eins/eins"]);
+    const reordered = await service.outlook(NODES, "heizstab", now);
+    expect(reordered.map((s) => s.key)).toEqual(["zwei/zwei", "eins/eins"]);
+    expect(await service.outlook(NODES, "pumpe", now)).toEqual([]);
+  });
+
+  it("Timeout: failed, Warn-Log höchstens einmal je Minute", async () => {
+    const { service, input, clock, logs } = outlookSetup(() => new Promise(() => undefined));
+    await service.collect(input());
+    const failed = async () => {
+      const pending = service.outlook(NODES, "heizstab", clock.now());
+      await clock.advanceAsync(2000);
+      return (await pending)[1];
+    };
+    expect(await failed()).toMatchObject({ state: "failed", slots: [], note: null });
+    await failed();
+    const count = () => logs.filter((l) => l.includes('msg="strategy outlook failed"')).length;
+    expect(count()).toBe(1);
+    expect(logs.join("")).toMatch(/strategy=zwei\/zwei node=heizstab error="timed out/);
+    clock.advance(60_000);
+    await failed();
+    expect(count()).toBe(2);
+  });
+
+  it("ungültiges Ergebnis und fremder Hinweis: failed", async () => {
+    for (const answer of [
+      { slots: [{ start: 1, end: 2, kind: "boost" }], note: null },
+      { slots: [], note: { key: "eins.note" } },
+      null,
+    ]) {
+      const { service, input, logs } = outlookSetup(async () => answer);
+      await service.collect(input());
+      expect((await service.outlook(NODES, "heizstab", T0))[1]?.state).toBe("failed");
+      expect(logs.join("")).toMatch(/strategy outlook failed/);
+    }
+  });
+
+  it("Addon läuft nicht: failed ohne Aufruf", async () => {
+    let calls = 0;
+    const stopped = { ...addon("drei", async () => ({ directives: [] })), running: false };
+    const { service, input } = outlookSetup(
+      async () => (calls++, { slots: [], note: null }),
+      [{ ...stopped, outlook: async () => (calls++, { slots: [], note: null }) }],
+    );
+    await service.collect(input());
+    const result = await service.outlook(NODES, "heizstab", T0);
+    expect(result.find((s) => s.addon === "drei")?.state).toBe("failed");
+    expect(calls).toBe(1);
   });
 });

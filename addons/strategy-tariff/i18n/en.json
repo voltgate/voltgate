@@ -30,5 +30,8 @@
     "progress": "Ran {done} of {required} h",
     "next": "Next planned quarter-hour {time}",
     "done": "Target hours reached"
+  },
+  "outlook": {
+    "limit": "Runs below {limit} ct/kWh"
   }
 }

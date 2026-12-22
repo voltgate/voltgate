@@ -97,5 +97,56 @@
   "temperature": "{value} °C",
   "arrange": "Arrange",
   "arrangeDone": "Done",
-  "weatherSource": "Weather data by {source}"
+  "weatherSource": "Weather data by {source}",
+  "outlook": {
+    "nameLabel": "{name}: behaviour in mode Smart",
+    "loading": "Loading …",
+    "battery": {
+      "normal": "Normal",
+      "hold": "Hold",
+      "charge": "Grid charging"
+    },
+    "batteryNormal": "Normal operation: the storage manages itself (self-consumption).",
+    "state": {
+      "on": "On",
+      "off": "Off"
+    },
+    "fixed": "Currently fixed {mode}. In mode Smart:",
+    "manualUntil": "{state} (manual) · back to {mode} at {time}",
+    "manualKeep": "{state} (manual) · stays until the next change",
+    "surplus": "PV surplus",
+    "threshold": {
+      "nominal": "Switches on from {watts} surplus (nominal power {need} × sun share {share} %)",
+      "learned": "Switches on from {watts} surplus (learned power {need} × sun share {share} %)",
+      "charger": "Switches on from {watts} surplus (minimum power of the charger {need} × sun share {share} %)",
+      "unknown": "Switches on as soon as there is enough surplus; voltgate learns the power on the first run"
+    },
+    "noSchedule": "No schedule",
+    "unavailable": "Outlook currently unavailable",
+    "notAllowed": "Switching is not allowed: voltgate only measures.",
+    "notAllowedAdmin": "You find “Allow switching” in the settings of the device.",
+    "notAllowedUser": "Only an admin can allow switching.",
+    "unsupported": "This device only measures, voltgate cannot switch it.",
+    "link": {
+      "settings": "Change settings →",
+      "device": "Go to device →"
+    },
+    "now": "now",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "next": {
+      "run": "Next run: {day} {time} · {strategy}",
+      "runNow": "Running now · {strategy}",
+      "charge": "Next grid charging: {day} {time} · {strategy}",
+      "chargeNow": "Charging from the grid now · {strategy}"
+    },
+    "kind": {
+      "force-on": "on",
+      "force-off": "off",
+      "min-power": "minimum power",
+      "charge": "grid charging",
+      "hold": "hold",
+      "normal": "normal"
+    }
+  }
 }

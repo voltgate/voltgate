@@ -780,6 +780,27 @@ Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und di
 - Secrets bleiben im Core; Views bekommen Settings ohne Secrets (→ ADR-020).
 - Jede Abweichung von der Schichtentrennung ist ein Fehler. Die Abweichungen von Stand 0.11.0 sind seit dem 2026-12-20 behoben: Die Fachlogik der Routen `favorites.ts`, `devices.ts`, `sessions.ts`, `auth.ts` (Token widerrufen), `backup.ts` und `views.ts` liegt in Diensten (`FavoriteService`, `AssetService.updateDevice`, `AuthService`, `BackupService`, `ViewService`); das SQL von `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts` liegt in den Repositories der jeweiligen Tabellen.
 
+## ADR-037: Ausblick der Strategien
+
+**Status:** Vorgeschlagen
+**Datum:** 2026-12-22
+
+**Kontext:**
+Das Popup „Verhalten im Modus Smart“ in „Favoriten & Aktiv“ soll zeigen, wann ein Verbraucher bzw. Speicher in den nächsten 24 h voraussichtlich läuft. Nur die Strategien kennen ihre geplanten Zeiten (Sollzeiten, Ladeplan, Preisgrenze); `strategy.evaluate` liefert aber nur die Vorgabe für jetzt und läuft in jedem Regelzyklus. Mehr Arbeit im Zyklus oder eine Pflichtmethode würden die Regelung belasten bzw. installierte Addons brechen (→ ADR-005, ADR-015).
+
+**Entscheidung:**
+
+- Strategien können eine optionale Methode `Strategy.outlook(target, image, now, ctx)` anbieten (RPC `strategy.outlook`). Sie liefert `{ slots, note }`: geplante Zeiten im Format der Vorgaben (`kind` wie `Directive`, `value` bei `min-power` bzw. `battery-mode`) und einen Hinweis ohne Zeitplan.
+- Der Core ruft sie nur auf Abruf auf (`GET /api/v1/assets/:id/outlook`), nie im Regelzyklus, für die Strategien mit aktivem Ziel auf dem Gerät parallel, mit Timeout 2 s (`realFloor` wie `evaluate`), mit dem letzten Abbild des Regelzyklus, und hält das Ergebnis 30 s je Gerät vor. Die Reihenfolge folgt `control.strategyOrder`.
+- Der Core prüft die Antwort gegen `StrategyOutlook` und schneidet die Zeiten auf die nächsten 24 h. Zustände: `ok`, `none` (Strategie ohne `outlook`: RPC-Fehler `unknown-method`, auch von älteren Runtimes; kein Log) und `failed` (Timeout, Fehler, ungültige Antwort; Warnung höchstens einmal je Strategie und Minute).
+- Der Ausblick ist eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu, Modi, Grenzen und Schutzzeiten gehen vor. Den PV-Überschuss sagt der Core nicht voraus; das Popup nennt nur die Einschaltschwelle.
+
+**Konsequenzen:**
+
+- Ältere Addons ohne `outlook` bleiben gültig und erscheinen mit „Kein Zeitplan“; eine ausgefallene Strategie zeigt „Ausblick gerade nicht verfügbar“, ohne den Rest des Popups zu stören.
+- Der Regelzyklus bleibt unverändert; der Core merkt sich nur das Abbild des letzten Zyklus.
+- Strategien sind selbst dafür verantwortlich, dass ihr Ausblick zu ihren Vorgaben passt; die mitgelieferten Strategien leiten ihn aus demselben Plan ab.
+
 ---
 
 ## Template für neue ADRs

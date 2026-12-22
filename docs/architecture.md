@@ -107,6 +107,17 @@ Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
 | `COMMAND_TIMEOUT_MS` | `devices/commands.ts` | 15 s | Bestätigung eines Befehls, auch beim Beenden |
 | `SHUTDOWN_TIMEOUT_MS` | `main.ts` | 40 s | Harte Grenze für das Herunterfahren |
 
+## Ausblick
+
+`GET /api/v1/assets/:id/outlook` (Scope `read`) erklärt für das Popup in „Favoriten & Aktiv“, wie sich ein Verbraucher bzw. Speicher im Modus Smart verhält (`OutlookService` in `control/outlook.ts`, Schema `AssetOutlook`):
+
+- Erlaubnis aus `AssetService.switching`: `allowed`, `not-allowed` (Verbraucher ohne „Schalten erlauben“) bzw. `unsupported` (ohne Schalter oder Wallbox, Speicher ohne `battery.control@1`). Ohne Erlaubnis fehlen Schwelle und Strategien.
+- Verbraucher: Modus, Handschaltung und Begründung des letzten Zyklus aus `ControlService.consumers()`, die Einschaltschwelle aus `ControlService.threshold` mit derselben Formel wie die Verteilung (`outlookThreshold`/`switchOnThresholdOf` in `allocator.ts`: `needOf × sunShare`, Wallbox mit `max(minCurrent × 230 V × Phasen, minPower)`), dazu die Herkunft des Bedarfs (`charger`, `nominal`, `learned`).
+- Speicher: Modus und Begründung aus der letzten `BatteryDecision` (`ControlService.batteryDecision`), ohne führende Strategie `null` (Normalbetrieb).
+- Strategien mit aktivem Ziel auf dem Gerät in der Reihenfolge `control.strategyOrder`, je mit ihren geplanten Zeiten aus `StrategyService.outlook` (→ ADR-037): RPC `strategy.outlook` an alle parallel, nur auf Abruf und nie im Regelzyklus, mit dem Abbild des letzten Zyklus und Timeout 2 s (`realFloor`). `control/strategy-outlook.ts` prüft das Ergebnis gegen `StrategyOutlook` (Hinweis im Namensraum des Addons), schneidet die Slots auf `[jetzt, jetzt + 24 h]`, sortiert sie und legt gleichartige aneinanderstoßende zusammen. Zustände: `ok`; `none` vor dem ersten Zyklus und bei `unknown-method` (Strategie ohne `outlook` oder ältere Runtime, ohne Log); `failed` bei Timeout, Fehler, ungültigem Ergebnis oder gestopptem Addon, mit Warn-Log `strategy outlook failed` höchstens einmal je Strategie und Minute. `OutlookService` hält das Ergebnis 30 s je Gerät vor (`OUTLOOK_CACHE_MS`, über die Uhr); das Popup lädt jede Minute neu.
+
+Der Core sagt den PV-Überschuss nicht voraus: Ohne Priorität der Verbraucher und Verhalten des Speichers wäre eine Schätzung oft falsch. Die Antwort ist eine Erklärung, keine Zusage; die Regelung entscheidet jeden Zyklus neu. Andere Funktionen ergeben 422 `outlook-unsupported`.
+
 ## Speicher
 
 - `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Benutzer, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.

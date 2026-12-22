@@ -19,6 +19,7 @@ import type {
   AssetUpdateBody,
   DeviceInfo,
   DeviceUpdateBody,
+  OutlookSwitching,
 } from "@voltgate/sdk/schema";
 import { transaction, type Database } from "../db/database.js";
 import type { DeviceManager, PreparedDevice } from "../devices/device-registry.js";
@@ -214,6 +215,20 @@ export class AssetService {
     const asset = this.repo.find(id);
     if (!asset) return false;
     return grantable(asset.function, this.providesOf(asset.device) ?? []);
+  }
+
+  /**
+   * Darf voltgate das Gerät schalten? Verbraucher mit Schalter bzw. Wallbox nach „Schalten
+   * erlauben“, Speicher mit `battery.control@1`; sonst und ohne bekannte Capabilities `unsupported`
+   */
+  switching(id: string): OutlookSwitching {
+    const asset = this.record(id);
+    const provides = this.providesOf(asset.device);
+    if (provides === undefined) return "unsupported";
+    if (asset.function === "storage")
+      return provides.includes("battery.control@1") ? "allowed" : "unsupported";
+    if (!hasSwitchOption(asset.function, provides)) return "unsupported";
+    return asset.switchable ? "allowed" : "not-allowed";
   }
 
   private providesOf(device: string): readonly string[] | undefined {

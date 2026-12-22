@@ -13,6 +13,7 @@ import {
   type Decision,
   type ImageCharger,
   type ManualPolicy,
+  type OutlookThreshold,
   type PhaseSwitch,
   type Reason,
   type SafeState,
@@ -491,15 +492,46 @@ function idle(consumer: AllocConsumer, action: "on" | "off", why: Reason): Step 
 }
 
 /** Mindestleistung: Nennleistung bzw. `minCurrent × 230 V × Phasen` */
-export function needOf(consumer: AllocConsumer): number | null {
+export function needOf(consumer: NeedInput): number | null {
   const { charger, params } = consumer;
   if (charger) return Math.max(chargerPower(charger.minCurrent, charger), params.minPower ?? 0);
   return params.nominalPower ?? consumer.learnedPower;
 }
 
+/** Was Bedarf und Schwelle eines Verbrauchers bestimmt */
+export type NeedInput = Pick<AllocConsumer, "params" | "learnedPower" | "charger">;
+
+/** Anteil des Bedarfs, der als Überschuss da sein muss: `need × sunShare` */
+function shareOf(consumer: Pick<AllocConsumer, "params">, need: number): number {
+  return (need * consumer.params.sunShare) / 100;
+}
+
+/**
+ * Einschaltschwelle im Modus Smart wie in der Regelung: `needOf × sunShare`; `null` ohne bekannte
+ * Leistung (auch für den Ausblick, → `control/outlook.ts`)
+ */
+export function switchOnThresholdOf(consumer: NeedInput): number | null {
+  const need = needOf(consumer);
+  return need === null ? null : shareOf(consumer, need);
+}
+
+/** Schwelle mit Bedarf, Sonnenanteil und Herkunft des Bedarfs für den Ausblick */
+export function outlookThreshold(consumer: NeedInput): OutlookThreshold {
+  const need = needOf(consumer);
+  const watts = switchOnThresholdOf(consumer);
+  return { watts, need, sunShare: consumer.params.sunShare, basis: needBasis(consumer, need) };
+}
+
+/** Herkunft des Bedarfs: Grenzen der Wallbox, Nennleistung oder gelernte Leistung */
+function needBasis(consumer: NeedInput, need: number | null): OutlookThreshold["basis"] {
+  if (consumer.charger) return "charger";
+  if (consumer.params.nominalPower !== null) return "nominal";
+  return need === null ? null : "learned";
+}
+
 /** Aus: einschalten, wenn `available ≥ need × sunShare` für `onDelay` gilt */
 function waiting(consumer: AllocConsumer, need: number, ctx: Context): Step {
-  const threshold = (need * consumer.params.sunShare) / 100;
+  const threshold = shareOf(consumer, need);
   const timers = { ...consumer.timers, pendingOffSince: null };
   if (ctx.available < threshold) {
     const why = shortfallReason(ctx, threshold);
@@ -547,7 +579,7 @@ function switchedOn(
 
 /** An: ausschalten, wenn `available − need × sunShare < −gridTolerance` für `offDelay` gilt */
 function running(consumer: AllocConsumer, need: number, ctx: Context): Step {
-  const threshold = (need * consumer.params.sunShare) / 100;
+  const threshold = shareOf(consumer, need);
   const timers = { ...consumer.timers, pendingOnSince: null };
   if (ctx.available - threshold >= -consumer.params.gridTolerance) {
     return keepRunning(consumer, need, ctx, { ...timers, pendingOffSince: null });
@@ -567,7 +599,7 @@ function pendingOff(
 ): Step {
   const hold = holdReason(consumer, ctx.now, timers);
   if (hold) return stayOn(consumer, need, ctx, hold, timers);
-  const why = shortfallReason(ctx, (need * consumer.params.sunShare) / 100);
+  const why = shortfallReason(ctx, shareOf(consumer, need));
   const decision = decisionOf(consumer, false, why, true);
   return { decision, occupied: 0, timers: { ...timers, pendingOffSince: null } };
 }

@@ -2,15 +2,17 @@
 // ganz rechts die Leistung. Geregelte Verbraucher mit den Modus-Knöpfen ⏻ (An) und ☀ (Smart) wie bei
 // evcc nach `ctx.canSwitch` (der gefüllte Knopf schaltet aus), sonst Modus mit Schloss; Geräte ohne
 // Modus ohne Steuerung. Favoriten tragen einen Stern am Icon. Fehler beim Schalten erscheinen über der
-// Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen.
+// Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen. Der Name eines
+// Verbrauchers bzw. Speichers öffnet das Popup „Verhalten im Modus Smart“ (nicht beim Anordnen).
 import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
 import { consumerModeButtons } from "@voltgate/ui";
 import { css, html, LitElement, nothing, type CSSResultGroup } from "lit";
 import { live as current } from "lit/directives/live.js";
-import type { DeviceRowData } from "./favorites-model.js";
+import type { DeviceRowData, RowAsset } from "./favorites-model.js";
 import { ROW_HEIGHT } from "./fit.js";
 import { percentText, powerText } from "./format.js";
+import "./outlook-dialog.js";
 
 const ICONS: Record<Asset["function"], string> = {
   grid: "grid",
@@ -32,6 +34,11 @@ export interface RowOptions {
 export function rowIcon({ asset, consumer }: DeviceRowData): string {
   if (asset.icon) return asset.icon;
   return consumer?.kind === "charger" ? "car" : ICONS[asset.function];
+}
+
+/** Geräte mit Popup „Verhalten im Modus Smart“: Verbraucher und Speicher */
+export function hasOutlook(asset: Pick<Asset, "function">): boolean {
+  return asset.function === "consumer" || asset.function === "storage";
 }
 
 /** Geregelter Verbraucher (mit Modus); Zähler ohne Schalter nicht */
@@ -96,6 +103,7 @@ export class DeviceRowsCard extends LitElement {
     compact: { type: Boolean },
     arranging: { type: Boolean },
     error: { state: true },
+    outlookAsset: { state: true },
   };
   static override styles: CSSResultGroup = ROW_STYLES;
   declare ctx: ViewContext;
@@ -104,12 +112,15 @@ export class DeviceRowsCard extends LitElement {
   /** Zeilen oben lassen sich ziehen */
   declare arranging: boolean;
   declare error: string;
+  /** Gerät, dessen Popup „Verhalten im Modus Smart“ offen ist */
+  declare outlookAsset: RowAsset | null;
 
   constructor() {
     super();
     this.compact = false;
     this.arranging = false;
     this.error = "";
+    this.outlookAsset = null;
   }
 
   /**
@@ -118,14 +129,16 @@ export class DeviceRowsCard extends LitElement {
    */
   protected renderRow(row: DeviceRowData, options: RowOptions = {}) {
     const { status = this.statusOf(row), sortable = false, favorite = false } = options;
-    const { asset, consumer } = row;
+    const { asset } = row;
     return html`<voltgate-device-row
       data-asset=${asset.id}
-      data-consumer=${consumer?.id ?? nothing}
+      data-consumer=${row.consumer?.id ?? nothing}
       data-sort-group=${sortable ? "devices" : nothing}
       data-sort-key=${sortable ? asset.id : nothing}
       draggable=${sortable && this.arranging ? "true" : nothing}
       ?favorite=${favorite}
+      ?name-action=${this.nameLabel(asset) !== undefined}
+      name-label=${this.nameLabel(asset) ?? nothing}
       fn=${asset.function}
       icon=${rowIcon(row)}
       name=${asset.name}
@@ -133,6 +146,18 @@ export class DeviceRowsCard extends LitElement {
       power=${this.powerOf(row)}
       ><span slot="control" class="control">${this.renderControl(row)}</span></voltgate-device-row
     >`;
+  }
+
+  /** Name des Knopfs am Gerätenamen; ohne Popup (andere Funktion, beim Anordnen) `undefined` */
+  private nameLabel(asset: RowAsset): string | undefined {
+    if (!hasOutlook(asset) || this.arranging) return undefined;
+    return this.ctx.t("view-overview.outlook.nameLabel", { name: asset.name });
+  }
+
+  /** Klick auf einen Namen (`voltgate-name-click` einer Zeile): Popup für ihr Gerät öffnen */
+  protected openOutlook(event: Event, assets: readonly RowAsset[]): void {
+    const id = (event.target as HTMLElement).dataset.asset;
+    this.outlookAsset = assets.find((asset) => asset.id === id) ?? null;
   }
 
   /** Begründung der Regelung, beim Speicher der Ladestand */
@@ -167,6 +192,19 @@ export class DeviceRowsCard extends LitElement {
         `core.control.mode.${mode}`,
       )}</span
     >`;
+  }
+
+  /** Popup des gewählten Geräts; schließt mit `voltgate-close` */
+  protected renderOutlook(room: string | undefined) {
+    const asset = this.outlookAsset;
+    if (!asset) return nothing;
+    return html`<view-overview-outlook
+      .ctx=${this.ctx}
+      .asset=${asset}
+      room=${room ?? ""}
+      ?compact=${this.compact}
+      @voltgate-close=${() => (this.outlookAsset = null)}
+    ></view-overview-outlook>`;
   }
 
   protected renderError() {

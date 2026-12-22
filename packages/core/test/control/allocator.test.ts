@@ -2,6 +2,8 @@ import { FakeClock } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
   allocate,
+  outlookThreshold,
+  switchOnThresholdOf,
   type AllocConsumer,
   type BatteryInput,
   type ChargerInput,
@@ -831,5 +833,32 @@ describe("allocate: Rate des Ladestroms und Sperre der Phasen", () => {
     expect(plant.cycle().decisions[0]?.phases).toBeUndefined();
     expect(plant.cycle().decisions[0]?.phases).toBeUndefined();
     expect(plant.cycle().decisions[0]?.phases).toBe(1);
+  });
+});
+
+describe("switchOnThresholdOf", () => {
+  it("Schalter: Nennleistung × Sonnenanteil, sonst gelernte Leistung, ohne beides null", () => {
+    expect(switchOnThresholdOf(plug("a", 1500, { sunShare: 80 }))).toBe(1200);
+    const learned = { ...plug("b", 0, { nominalPower: null, sunShare: 50 }), learnedPower: 640 };
+    expect(switchOnThresholdOf(learned)).toBe(320);
+    expect(switchOnThresholdOf(plug("c", 0, { nominalPower: null }))).toBeNull();
+  });
+
+  it("Wallbox: max(minCurrent × 230 V × Phasen, minPower) × Sonnenanteil", () => {
+    expect(switchOnThresholdOf(wallbox({ sunShare: 50 }))).toBe(2070);
+    expect(switchOnThresholdOf(wallbox({ minPower: 5000 }))).toBe(5000);
+    expect(switchOnThresholdOf(wallbox({}, { phases: 1, minCurrent: 8 }))).toBe(1840);
+  });
+
+  it("nennt Bedarf, Sonnenanteil und Herkunft für den Ausblick", () => {
+    expect(outlookThreshold(plug("a", 1500, { sunShare: 80 }))).toEqual({
+      ...{ watts: 1200, need: 1500, sunShare: 80, basis: "nominal" },
+    });
+    const learned = { ...plug("b", 0, { nominalPower: null }), learnedPower: 640 };
+    expect(outlookThreshold(learned)).toMatchObject({ need: 640, basis: "learned" });
+    expect(outlookThreshold(plug("c", 0, { nominalPower: null }))).toEqual({
+      ...{ watts: null, need: null, sunShare: 100, basis: null },
+    });
+    expect(outlookThreshold(wallbox())).toMatchObject({ watts: 4140, basis: "charger" });
   });
 });

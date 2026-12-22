@@ -1,8 +1,9 @@
 // /api/v1/assets: Geräte an Verbindungen lesen (read), anlegen, ändern, „Schalten erlauben“ und
-// entfernen (admin)
+// entfernen (admin); Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (read)
 import {
   Asset,
   AssetList,
+  AssetOutlook,
   AssetParams,
   AssetsCreateBody,
   AssetSwitchableBody,
@@ -41,6 +42,15 @@ function readRoutes(app: App, ctx: CoreContext): void {
   const getSchema = { ...params, response: { 200: Asset, ...errors } };
   app.get("/api/v1/assets/:id", { config: READ, schema: getSchema }, async (request) =>
     ctx.assets.get(request.params.id),
+  );
+  const outlookSchema = {
+    ...params,
+    description:
+      "Behaviour in mode smart: reason, switch-on threshold, permission and the planned times of the strategies for the next 24 h; 422 for devices other than consumers and storages",
+    response: { 200: AssetOutlook, ...errors },
+  };
+  app.get("/api/v1/assets/:id/outlook", { config: READ, schema: outlookSchema }, async (request) =>
+    ctx.outlook.outlook(request.params.id),
   );
 }
 

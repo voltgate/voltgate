@@ -12,11 +12,13 @@ import { checkSettingValues, resolveSettings } from "../internal/settings.js";
 import { formatIssues, schemaIssues } from "../internal/validate.js";
 import { DeviceTestResult } from "../schema/api/devices.js";
 import { Directive } from "../schema/control.js";
+import { StrategyOutlook as StrategyOutlookSchema } from "../schema/outlook.js";
 import { CORE_CAPABILITIES } from "../schema/core-capabilities.js";
 import type { DiscoveredDevice, MdnsService } from "../schema/discovery.js";
 import type { VoltgateEvent } from "../schema/events.js";
 import type { AddonManifest, DeviceTypeDef, StrategyDef } from "../schema/manifest.js";
 import type { HttpResponse, RouteMethod } from "../schema/rpc.js";
+import type { StrategyOutlook } from "../schema/outlook.js";
 import type { SettingsSchema, SettingValues } from "../schema/settings-schema.js";
 import type { StrategyImage, StrategyTargetInput } from "../schema/strategy.js";
 import type { TestResult, UploadedFile } from "../worker.js";
@@ -52,6 +54,11 @@ export interface HarnessTarget {
 
 export interface HarnessStrategy {
   evaluate(image: StrategyImage, targets?: HarnessTarget[], now?: number): Promise<Directive[]>;
+  /**
+   * `strategy.outlook` für ein Ziel; Abweichungen vom Schema landen in `problems`. Ohne `outlook`
+   * lehnt die Runtime mit `unknown-method` ab (wie für den Core)
+   */
+  outlook(image: StrategyImage, target: HarnessTarget, now?: number): Promise<StrategyOutlook>;
 }
 
 export interface HarnessResponse {
@@ -199,6 +206,8 @@ export class WorkerHarness {
           targets.map((target) => targetInput(def, target)),
           now,
         ),
+      outlook: (image, target, now = this.clock.now()) =>
+        this.outlook(def, image, targetInput(def, target), now),
     };
   }
 
@@ -284,6 +293,19 @@ export class WorkerHarness {
     const issues = schemaIssues(DIRECTIVES, directives);
     if (issues.length > 0) this.core.problems.push(`${def.id} directives: ${formatIssues(issues)}`);
     return directives;
+  }
+
+  private async outlook(
+    def: StrategyDef,
+    image: StrategyImage,
+    target: StrategyTargetInput,
+    now: number,
+  ): Promise<StrategyOutlook> {
+    const request = { strategy: def.id, target, image, now };
+    const outlook = await this.core.channel.request<StrategyOutlook>("strategy.outlook", request);
+    const issues = schemaIssues(StrategyOutlookSchema, outlook);
+    if (issues.length > 0) this.core.problems.push(`${def.id} outlook: ${formatIssues(issues)}`);
+    return outlook;
   }
 
   private deviceType(type: string): DeviceTypeDef {

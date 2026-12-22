@@ -215,3 +215,45 @@ describe("strategy-tariff: Sollzeiten", () => {
     expect(cheapestSlots(slots, 0)).toEqual([]);
   });
 });
+
+describe("strategy-tariff: Ausblick", () => {
+  const hours = (slots: { start: number; end: number }[]) =>
+    slots.map((slot) => [(slot.start - JAN10) / HOUR, (slot.end - JAN10) / HOUR]);
+
+  it("Sollzeit-Viertelstunden und Slots unter der Preisgrenze, Hinweis zur Grenze", async () => {
+    const tariff = day(JAN10, { 12: 5, 14: 6, 20: 1, 6: 10 });
+    const strategy = new TariffStrategy();
+    const config = { dailyHours: 1, deadline: "18:00", priceLimit: 8 };
+    const now = JAN10 + 8 * HOUR;
+    await run(strategy, now, tariff, config);
+    const outlook = strategy.outlook(target("heizstab", config), image(now, tariff), now);
+    expect(outlook?.note).toEqual({ key: "strategy-tariff.outlook.limit", params: { limit: 8 } });
+    expect(outlook?.slots.every((slot) => slot.kind === "force-on")).toBe(true);
+    // Plan: 12:00–13:00 in Viertelstunden; Preisgrenze: 12, 14 und 20 Uhr (6 Uhr ist vorbei)
+    expect(hours(outlook?.slots ?? [])).toEqual([
+      [12, 12.25],
+      [12.25, 12.5],
+      [12.5, 12.75],
+      [12.75, 13],
+      [12, 13],
+      [14, 15],
+      [20, 21],
+    ]);
+  });
+
+  it("Wallbox mit Mindestleistung; ohne Preisgrenze und Sollzeit nichts geplant", async () => {
+    const tariff = day(JAN10, { 3: 10 });
+    const strategy = new TariffStrategy();
+    const charger = strategy.outlook(
+      target("heizstab", { priceLimit: 15 }),
+      image(JAN10, tariff, 0, "charger"),
+      JAN10,
+    );
+    expect(charger?.slots).toEqual([
+      { start: JAN10 + 3 * HOUR, end: JAN10 + 4 * HOUR, kind: "min-power", value: 6 * 230 * 3 },
+    ]);
+    const none = strategy.outlook(target("heizstab", {}), image(JAN10, tariff), JAN10);
+    expect(none).toEqual({ slots: [], note: null });
+    expect(strategy.outlook(target("fehlt", {}), image(JAN10, tariff), JAN10)).toBeNull();
+  });
+});

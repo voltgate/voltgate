@@ -14,6 +14,7 @@ import {
   type StrategyImage,
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
+import { batteryOutlook } from "./outlook.js";
 import { effectiveOff } from "./thresholds.js";
 
 /** Vorgaben gelten eine Minute; jeder Zyklus erneuert sie */
@@ -38,6 +39,11 @@ export class BatteryStrategy implements Strategy {
           : this.consumerDirective(image, target, until),
       )
       .filter((directive): directive is Directive => directive !== null);
+  }
+
+  /** Geplante Zeiten für das Popup der Übersicht (siehe outlook.ts) */
+  outlook(target: StrategyTargetInput, image: StrategyImage, now: number) {
+    return batteryOutlook(target, image, now);
   }
 
   /** `hold`, solange ein Verbraucher aus `holdWhile` läuft; sonst `charge` unter der Preisgrenze */

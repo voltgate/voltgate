@@ -13,6 +13,7 @@ import {
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
 import type { PlannedSlot } from "@voltgate/sdk/worker";
+import { tariffOutlook } from "./outlook.js";
 import { deadlineWindow, planSlots, type Window } from "./plan.js";
 import { RuntimeTracker } from "./runtime.js";
 
@@ -64,6 +65,12 @@ export class TariffStrategy implements Strategy {
 
   plan(node: string): RuntimePlan | null {
     return this.plans.get(node) ?? null;
+  }
+
+  /** Geplante Zeiten für das Popup der Übersicht (siehe outlook.ts) */
+  outlook(target: StrategyTargetInput, image: StrategyImage, now: number) {
+    const inputs = { config: configOf(target.config), plan: this.plan(target.node) };
+    return tariffOutlook(target, image, now, inputs);
   }
 
   private evaluateTarget(

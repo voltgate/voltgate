@@ -58,6 +58,7 @@
     "grid-exists": "There is already a grid connection.",
     "meter-invalid": "Only a free measuring point can be the meter of a circuit.",
     "asset-not-found": "The device does not exist.",
+    "outlook-unsupported": "An outlook is only available for consumers and storages.",
     "consumer-not-found": "The consumer does not exist.",
     "range-invalid": "The range is invalid or too long.",
     "backup-version": "This backup comes from a newer version and cannot be imported.",

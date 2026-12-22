@@ -1,6 +1,7 @@
 // Strategien aktiver Addons: Liste mit globaler Reihenfolge, Config pro Zielknoten und pro Zyklus
 // `strategy.evaluate` an alle laufenden Strategien parallel (Timeout 2 s). Vorgaben werden geprüft
 // und pro Ziel arbitriert; eine Strategie ohne rechtzeitige Antwort hat in diesem Zyklus keine.
+// Auf Abruf `strategy.outlook` für den Ausblick eines Geräts, mit dem Abbild des letzten Zyklus.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
 import { errorMessage, HttpError, realFloor, resolveSettings } from "@voltgate/sdk/internal";
 import type {
@@ -8,9 +9,11 @@ import type {
   DatapointEntry,
   Directive,
   ImageConsumer,
+  OutlookStrategy,
   SiteNode,
   StrategyDef,
   StrategyEvaluateResult,
+  StrategyImage,
   StrategyInfo,
   StrategyTargetInput,
   StrategyTargetType,
@@ -20,6 +23,12 @@ import type { CoreLogger } from "../logger.js";
 import { arbitrate, checkDirective, type Candidate, type StrategyRef } from "./directives.js";
 import type { ProcessImage } from "./process-image.js";
 import { strategyImage } from "./strategy-image.js";
+import {
+  checkOutlook,
+  clipSlots,
+  OUTLOOK_LOG_INTERVAL_MS,
+  OUTLOOK_SPAN_MS,
+} from "./strategy-outlook.js";
 import type { StrategyRepo } from "./strategy-repo.js";
 
 /** Antwortzeit einer Strategie pro Zyklus */
@@ -53,6 +62,10 @@ export class StrategyService {
   private readonly last = new Map<string, Directive[]>();
   /** Zuletzt geloggtes Problem je Strategie bzw. Vorgabe (nur Wechsel werden geloggt) */
   private readonly problems = new Map<string, string>();
+  /** Abbild des letzten Zyklus für `outlook`; `null` vor dem ersten Zyklus */
+  private lastImage: StrategyImage | null = null;
+  /** Zeit des letzten Warn-Logs zum Ausblick je Strategie */
+  private readonly outlookLogged = new Map<string, number>();
 
   constructor(private readonly opts: StrategyServiceOptions) {}
 
@@ -110,10 +123,25 @@ export class StrategyService {
       ...{ nodes: input.nodes, image: input.image, consumers: input.consumers },
       ...{ siteWide: this.opts.siteWide, timezone: this.opts.timezone(), dryRun: input.dryRun },
     });
+    this.lastImage = image;
     const results = await Promise.all(
       running.map((strategy) => this.evaluate(strategy, input, image)),
     );
     return arbitrate(results.flat());
+  }
+
+  /**
+   * Ausblick der Strategien mit aktivem Ziel auf `node` in Prioritätsreihenfolge, parallel; jede
+   * Strategie ist ihre eigene Fehlergrenze (`failed`), ohne `outlook` bzw. vor dem ersten Zyklus `none`
+   */
+  async outlook(nodes: readonly SiteNode[], node: string, now: number): Promise<OutlookStrategy[]> {
+    const targeted = this.active().flatMap((strategy) => {
+      const target = targetsOf(strategy, this.opts.repo, nodes).find((t) => t.node === node);
+      return target ? [{ strategy, target }] : [];
+    });
+    return Promise.all(
+      targeted.map(({ strategy, target }) => this.outlookOf(strategy, target, now)),
+    );
   }
 
   private info(strategy: ActiveStrategy, nodes: readonly SiteNode[]): StrategyInfo {
@@ -136,9 +164,10 @@ export class StrategyService {
     const key = keyOf(strategy.ref);
     const targets = targetsOf(strategy, this.opts.repo, input.nodes);
     if (targets.length === 0) return (this.last.set(key, []), []);
+    const { addon, id } = strategy.ref;
     try {
-      const params = { strategy: strategy.ref.id, image, targets, now: image.ts };
-      const result = await this.call(strategy.ref.addon, params);
+      const params = { strategy: id, image, targets, now: image.ts };
+      const result = await this.call<StrategyEvaluateResult>(addon, "strategy.evaluate", params);
       this.report(key, null);
       return this.accept(strategy, result, targets, input);
     } catch (err) {
@@ -148,16 +177,56 @@ export class StrategyService {
     }
   }
 
+  /** Ausblick einer Strategie samt Name; ohne Abbild `none`, gestopptes Addon `failed` */
+  private async outlookOf(
+    strategy: ActiveStrategy,
+    target: StrategyTargetInput,
+    now: number,
+  ): Promise<OutlookStrategy> {
+    const { ref, def } = strategy;
+    const base = { key: keyOf(ref), addon: ref.addon, id: ref.id, name: def.name };
+    const image = this.lastImage;
+    if (!image) return { ...base, ...NO_OUTLOOK, state: "none" };
+    if (!this.opts.addons.host.isRunning(ref.addon)) return { ...base, ...NO_OUTLOOK };
+    return { ...base, ...(await this.askOutlook(ref, { target, image, now })) };
+  }
+
+  /** Fehlergrenze des Ausblicks: `unknown-method` → `none` ohne Log, sonst `failed` mit Log */
+  private async askOutlook(
+    ref: StrategyRef,
+    request: { target: StrategyTargetInput; image: StrategyImage; now: number },
+  ): Promise<Pick<OutlookStrategy, "state" | "slots" | "note">> {
+    try {
+      const raw = await this.call(ref.addon, "strategy.outlook", { strategy: ref.id, ...request });
+      const checked = checkOutlook(raw, ref.addon);
+      if (!checked.ok) throw new Error(checked.problem);
+      const slots = clipSlots(checked.outlook.slots, request.now, request.now + OUTLOOK_SPAN_MS);
+      return { state: "ok", slots, note: checked.outlook.note };
+    } catch (err) {
+      if (err instanceof HttpError && err.code === "unknown-method")
+        return { ...NO_OUTLOOK, state: "none" };
+      this.outlookFailed(keyOf(ref), request.target.node, err);
+      return NO_OUTLOOK;
+    }
+  }
+
+  /** Warn-Log höchstens einmal je Strategie und Minute (das Popup lädt jede Minute neu) */
+  private outlookFailed(key: string, node: string, err: unknown): void {
+    const now = this.opts.clock.now();
+    const last = this.outlookLogged.get(key);
+    if (last !== undefined && now - last < OUTLOOK_LOG_INTERVAL_MS) return;
+    this.outlookLogged.set(key, now);
+    this.opts.logger.warn("strategy outlook failed", {
+      ...{ strategy: key, node },
+      error: errorMessage(err),
+    });
+  }
+
   /** RPC mit eigenem Timeout (mindestens 1 s echte Zeit im Zeitraffer) */
-  private async call(addon: string, params: object): Promise<StrategyEvaluateResult> {
+  private async call<T>(addon: string, method: string, params: object): Promise<T> {
     const { clock, addons } = this.opts;
     const ms = realFloor(clock, STRATEGY_TIMEOUT_MS);
-    const request = addons.host.call<StrategyEvaluateResult>(
-      addon,
-      "strategy.evaluate",
-      params,
-      ms,
-    );
+    const request = addons.host.call<T>(addon, method, params, ms);
     let timer: TimerHandle | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = clock.setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
@@ -207,6 +276,12 @@ export class StrategyService {
     this.opts.logger.warn("directive rejected", { strategy: keyOf(ref), problem });
   }
 }
+
+/** Ausblick ohne Zeitplan; Standard `failed` */
+const NO_OUTLOOK = { state: "failed", slots: [], note: null } as const satisfies Pick<
+  OutlookStrategy,
+  "state" | "slots" | "note"
+>;
 
 /** Aktive Ziele einer Strategie: Knoten existiert mit passender Art, Config mit Defaults */
 export function targetsOf(

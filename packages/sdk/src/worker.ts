@@ -16,6 +16,7 @@ import type { Location } from "./schema/system-settings.js";
 import type { RouteMethod } from "./schema/rpc.js";
 import type { SettingValue, SettingValues } from "./schema/settings-schema.js";
 import type { StrategyImage, StrategyTargetInput } from "./schema/strategy.js";
+import type { StrategyOutlook } from "./schema/outlook.js";
 import { connectToCore } from "./worker/transport.js";
 import { startRuntime } from "./worker/runtime.js";
 
@@ -37,6 +38,7 @@ export type {
   SeriesPoint,
 } from "./schema/history.js";
 export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
+export type { OutlookSlot, StrategyOutlook } from "./schema/outlook.js";
 export type { Location } from "./schema/system-settings.js";
 export type {
   ImageCharger,
@@ -247,6 +249,21 @@ export interface Strategy {
     now: number,
     ctx: AddonContext,
   ): MaybePromise<Directive[]>;
+  /**
+   * Optional (ab Plattform-API 1.0.0-beta.53): geplante Zeiten für ein aktives Ziel in den nächsten
+   * 24 h, für das Popup „Verhalten im Modus Smart“ der Übersicht. Der Core ruft sie nur auf Abruf
+   * auf (nie im Regelzyklus), mit dem Abbild des letzten Zyklus und Timeout 2 s, und hält das
+   * Ergebnis 30 s vor; Zeiten außerhalb der 24 h schneidet er ab. `slots` im Format der Vorgaben
+   * (`kind`, bei `min-power` die Leistung, bei `battery-mode` der Modus), `note` ein Hinweis ohne
+   * Zeitplan (z. B. „An ab 90 % Ladestand“). `null` = nichts geplant. Ohne die Methode zeigt das Popup
+   * „Kein Zeitplan“. Eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
+   */
+  outlook?(
+    target: StrategyTargetInput,
+    image: StrategyImage,
+    now: number,
+    ctx: AddonContext,
+  ): MaybePromise<StrategyOutlook | null>;
 }
 
 export interface AddonDefinition {

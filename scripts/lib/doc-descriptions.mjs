@@ -144,6 +144,8 @@ export const DESCRIPTIONS = {
       "mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben",
     "addon.discover.scan": "Selbst im Netz suchen",
     "addon.strategy.evaluate": "Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s",
+    "addon.strategy.outlook":
+      "Optional: geplante Zeiten eines aktiven Ziels in den nächsten 24 h für das Popup der Übersicht, auf Abruf, Timeout 2 s; ohne `Strategy.outlook` `unknown-method`",
     "coreEvents.ready": "Addon gestartet, Routen gemeldet",
     "coreEvents.log": "Logzeile (`ctx.logger`), im Core mit `addon=<id>`",
     "coreEvents.fatal": "Start gescheitert; das Addon endet",

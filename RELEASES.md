@@ -6,10 +6,15 @@
 - Übersicht: Die Karten der unteren Zeile (etwa „Heute“, „PV-Prognose“ und „Strompreis“) passen nach dem Ein- und Ausklappen der Seitenleiste wieder in ihre Spalten. Bisher behielten sie die größere Breite und ragten über den Rand
 - „Favoriten & Aktiv“: Favoriten tragen einen kleinen Stern am Geräte-Symbol
 - Modus eines Verbrauchers: In „Favoriten & Aktiv“, in der Geräteliste und im Gerätedetail schaltest du ihn über zwei runde Knöpfe wie bei evcc: ⏻ für „An“ und ☀ für „Smart“. Ein Klick auf den gefüllten Knopf schaltet auf „Aus“. Auf dem Telefon stehen die Knöpfe direkt in der Karte statt hinter einer Pille
+- „Favoriten & Aktiv“: Ein Klick auf den Namen eines Verbrauchers oder Speichers erklärt, was voltgate im Modus Smart mit ihm vorhat: warum er gerade an oder aus ist, ab wie viel PV-Überschuss er einschaltet und welche Strategien ihn steuern. Darf voltgate das Gerät nicht schalten, steht dort, wo du das ändern kannst. Unten führt ein Link zur Geräteseite. Für jede Strategie zeigt eine Zeitleiste, wann sie das Gerät in den nächsten 24 Stunden einschalten bzw. den Speicher aus dem Netz laden will, darüber steht der nächste Lauf, etwa „Nächster Lauf: heute 23:15 · Strompreis“
+- Strategien Strompreis, Ladeplan und Batterie: zeigen ihre geplanten Zeiten bzw. Regeln im neuen Popup der Übersicht („Läuft unter 12 ct/kWh“, „Voraussichtlich 6 kWh aus PV, 4 kWh aus dem Netz bis 07:00“, „Hält, solange Wallbox läuft“)
 
 ### Für Addon-Autoren
 
 - `@voltgate/ui`: neues Element `voltgate-mode-buttons` (Modus als runde Symbol-Knöpfe, Klick auf den gefüllten Knopf wählt `off-value`) mit `consumerModeButtons(label)` für die Knöpfe ⏻ und ☀ eines Verbrauchers, und Attribut `favorite` an `voltgate-device-row` (Stern am Icon)
+- `@voltgate/ui`: `voltgate-device-row` mit `name-action` zeigt den Namen als Knopf, der im Ruhezustand wie Text aussieht und `voltgate-name-click` meldet (`bubbles`, `composed`); `name-label` setzt seinen zugänglichen Namen
+- Plattform-API `1.0.0-beta.53`: neue Route `GET /api/v1/assets/:id/outlook` (Scope `read`, Schema `AssetOutlook`) mit Erlaubnis, Begründung, Einschaltschwelle, Speichermodus und den Strategien eines Verbrauchers bzw. Speichers samt geplanter Zeiten; 422 `outlook-unsupported` für andere Funktionen
+- Strategien: optionale Methode `Strategy.outlook(target, image, now, ctx)` (RPC `strategy.outlook`, Typen `StrategyOutlook` und `OutlookSlot`) liefert die geplanten Zeiten eines Ziels für die nächsten 24 h und einen Hinweis; der Core ruft sie nur für das Popup auf (Timeout 2 s, 30 s vorgehalten). Ohne die Methode zeigt das Popup „Kein Zeitplan“. Im Test: `harness.strategy(id).outlook(image, target)`
 
 ## 0.17.0 (22.12.2026)
 

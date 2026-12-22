@@ -15,6 +15,7 @@ import {
   rowOf,
   runningDevices,
   type DeviceRowData,
+  type RowAsset,
 } from "./favorites-model.js";
 import { CARD_MIN_HEIGHT, NARROW_ROWS, RowFitController, rowCapacity } from "./fit.js";
 
@@ -100,15 +101,18 @@ export class FavoritesCard extends DeviceRowsCard {
   override render() {
     const { t } = this.ctx;
     return html`<voltgate-card heading=${t("view-overview.favorites.title")} data-testid="active">
-      <voltgate-button
-        slot="actions"
-        variant="link"
-        size="sm"
-        @click=${() => this.ctx.navigate("/devices")}
-        >${t("view-overview.active.all")}</voltgate-button
-      >
-      <div class="rows">${this.renderError()} ${this.renderRows(this.cardRows())}</div>
-    </voltgate-card>`;
+        <voltgate-button
+          slot="actions"
+          variant="link"
+          size="sm"
+          @click=${() => this.ctx.navigate("/devices")}
+          >${t("view-overview.active.all")}</voltgate-button
+        >
+        <div class="rows" @voltgate-name-click=${(e: Event) => this.openOutlook(e, this.assets)}>
+          ${this.renderError()} ${this.renderRows(this.cardRows())}
+        </div>
+      </voltgate-card>
+      ${this.renderOutlook(this.roomOf(this.outlookAsset))}`;
   }
 
   /** Favoriten bzw. geregelte Verbraucher oben, darunter die übrigen laufenden Verbraucher */
@@ -148,8 +152,11 @@ export class FavoritesCard extends DeviceRowsCard {
 
   /** „Kein Fahrzeug angesteckt · Garage“: Begründung bzw. Ladestand und Raum */
   private rowStatus(row: DeviceRowData): string {
-    const room = this.rooms.find((each) => each.id === row.asset.room)?.name;
-    return [this.statusOf(row), room].filter(Boolean).join(" · ");
+    return [this.statusOf(row), this.roomOf(row.asset)].filter(Boolean).join(" · ");
+  }
+
+  private roomOf(asset: RowAsset | null): string | undefined {
+    return this.rooms.find((each) => each.id === asset?.room)?.name;
   }
 
   private renderEmpty() {

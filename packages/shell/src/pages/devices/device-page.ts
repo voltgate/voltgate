@@ -126,7 +126,7 @@ export class DevicePage extends LitElement {
         "site",
         afterSnapshot(() => void this.load()),
       ),
-      subscribe("control", (p) => this.applyControl(p as ControlSummary)),
+      subscribe("control", (p) => this.applyControl(p as ControlSummary | null)),
       subscribe("datapoints", (p) => {
         this.cache.apply((p as DatapointList).datapoints);
         this.requestUpdate();
@@ -331,7 +331,9 @@ export class DevicePage extends LitElement {
     return strategy ? t(strategy.name) : null;
   }
 
-  private applyControl(summary: ControlSummary): void {
+  /** Vor dem ersten Regelzyklus kommt `null` */
+  private applyControl(summary: ControlSummary | null): void {
+    if (!summary) return;
     this.batteries = new Map(summary.batteries.map((each) => [each.storage, each.mode]));
   }
 

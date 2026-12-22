@@ -97,5 +97,56 @@
   "temperature": "{value} °C",
   "arrange": "Anordnen",
   "arrangeDone": "Fertig",
-  "weatherSource": "Wetterdaten: {source}"
+  "weatherSource": "Wetterdaten: {source}",
+  "outlook": {
+    "nameLabel": "{name}: Verhalten im Modus Smart",
+    "loading": "Lädt …",
+    "battery": {
+      "normal": "Normal",
+      "hold": "Halten",
+      "charge": "Netzladen"
+    },
+    "batteryNormal": "Normalbetrieb: Der Speicher regelt selbst (Eigenverbrauch).",
+    "state": {
+      "on": "An",
+      "off": "Aus"
+    },
+    "fixed": "Gerade fest {mode}. Im Modus Smart gilt:",
+    "manualUntil": "{state} (Handschaltung) · zurück zu {mode} um {time}",
+    "manualKeep": "{state} (Handschaltung) · bleibt bis zur nächsten Änderung",
+    "surplus": "PV-Überschuss",
+    "threshold": {
+      "nominal": "Schaltet ein ab {watts} Überschuss (Nennleistung {need} × Sonnenanteil {share} %)",
+      "learned": "Schaltet ein ab {watts} Überschuss (gelernte Leistung {need} × Sonnenanteil {share} %)",
+      "charger": "Schaltet ein ab {watts} Überschuss (Mindestleistung der Wallbox {need} × Sonnenanteil {share} %)",
+      "unknown": "Schaltet ein, sobald genug Überschuss da ist; die Leistung lernt voltgate beim ersten Lauf"
+    },
+    "noSchedule": "Kein Zeitplan",
+    "unavailable": "Ausblick gerade nicht verfügbar",
+    "notAllowed": "Schalten ist nicht erlaubt: voltgate misst nur.",
+    "notAllowedAdmin": "Du findest „Schalten erlauben“ in den Einstellungen des Geräts.",
+    "notAllowedUser": "Nur ein Admin kann das Schalten erlauben.",
+    "unsupported": "Dieses Gerät misst nur, voltgate kann es nicht schalten.",
+    "link": {
+      "settings": "Einstellungen ändern →",
+      "device": "Zum Gerät →"
+    },
+    "now": "jetzt",
+    "today": "heute",
+    "tomorrow": "morgen",
+    "next": {
+      "run": "Nächster Lauf: {day} {time} · {strategy}",
+      "runNow": "Läuft gerade · {strategy}",
+      "charge": "Nächstes Netzladen: {day} {time} · {strategy}",
+      "chargeNow": "Lädt gerade aus dem Netz · {strategy}"
+    },
+    "kind": {
+      "force-on": "an",
+      "force-off": "aus",
+      "min-power": "Mindestleistung",
+      "charge": "Netzladen",
+      "hold": "Halten",
+      "normal": "Normal"
+    }
+  }
 }

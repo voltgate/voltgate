@@ -19,6 +19,7 @@ import type {
   DecisionEntry,
   DecisionQuery,
   ImageConsumer,
+  OutlookThreshold,
   Reason,
   SettingValues,
   SiteNode,
@@ -34,6 +35,7 @@ import {
   allocate,
   chargerBounds,
   needOf,
+  outlookThreshold,
   type AllocConsumer,
   type AllocResult,
 } from "./allocator.js";
@@ -51,6 +53,7 @@ import { ControlStore, type ConsumerTimes } from "./control-store.js";
 import {
   allocationConsumers,
   allocationInput,
+  chargerInput,
   unmeasuredConsumers,
   cycleInputs,
   CycleTimer,
@@ -243,6 +246,26 @@ export class ControlService {
   consumer(id: string): ConsumerDetail {
     const consumer = this.findStatus(id);
     return { consumer, settings: this.store.consumerSettings(id) };
+  }
+
+  /**
+   * Einschaltschwelle im Modus Smart mit derselben Formel wie die Verteilung (`outlookThreshold`):
+   * aktuelle Einstellungen, gelernte Leistung, Wallbox aus dem letzten Abbild; `null` für unbekannte
+   * und nur gemessene Verbraucher
+   */
+  threshold(id: string): OutlookThreshold | null {
+    const nodes = this.opts.site.get().nodes;
+    const consumer = consumersOf(nodes, this.store).find((each) => each.node.id === id);
+    if (!consumer || consumer.kind === "meter") return null;
+    const charger = consumer.kind === "charger" ? chargerInput(this.currentImage(), id) : undefined;
+    const learnedPower = this.states.get(id)?.learnedPower ?? null;
+    return outlookThreshold({ params: consumer.params, learnedPower, charger });
+  }
+
+  /** Modus und Begründung eines Speichers im letzten Zyklus; `null`, solange ihn keine Strategie führt */
+  batteryDecision(id: string): Pick<BatteryDecision, "mode" | "reason"> | null {
+    const found = this.summary?.batteries.find((battery) => battery.storage === id);
+    return found ? { mode: found.mode, reason: found.reason } : null;
   }
 
   /**

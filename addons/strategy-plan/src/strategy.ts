@@ -16,6 +16,7 @@ import {
 } from "@voltgate/sdk/worker";
 import { configOf, isRepeating, onceKey, type PlanConfig } from "./config.js";
 import { HouseProfile } from "./house.js";
+import { planOutlook } from "./outlook.js";
 import { planCharge, type ChargePlan } from "./planner.js";
 import { isActive, nextOnce, nextRepeat } from "./schedule.js";
 import { integrate, PlanStore, type PlanState } from "./store.js";
@@ -70,6 +71,11 @@ export class PlanStrategy implements Strategy {
 
   status(node: string): PlanStatus | null {
     return this.statuses.get(node) ?? null;
+  }
+
+  /** Geplante Netz-Zeiten für das Popup der Übersicht (siehe outlook.ts) */
+  outlook(target: StrategyTargetInput, image: StrategyImage, now: number) {
+    return planOutlook(target, image, now, this.status(target.node));
   }
 
   private async evaluateTarget(

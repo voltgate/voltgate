@@ -7,6 +7,7 @@ import { Reason } from "./control.js";
 import { IdentifyResult, MdnsService, ScanResult } from "./discovery.js";
 import { EventEmit, EventPattern, VoltgateEvent } from "./events.js";
 import { AddonHistoryQuery, HistoryImport, HistoryImportResult, HistorySeries } from "./history.js";
+import { StrategyOutlook, StrategyOutlookRequest } from "./outlook.js";
 import { SettingValues } from "./settings-schema.js";
 import { StrategyEvaluate, StrategyEvaluateResult } from "./strategy.js";
 import { Location } from "./system-settings.js";
@@ -232,6 +233,12 @@ export const RPC_METHODS = {
       params: StrategyEvaluate,
       result: StrategyEvaluateResult,
       description: "Directives of a strategy for its enabled targets (every cycle, timeout 2 s)",
+    },
+    "strategy.outlook": {
+      params: StrategyOutlookRequest,
+      result: StrategyOutlook,
+      description:
+        "Optional: planned times of a strategy for one target over the next 24 h (on request, timeout 2 s); without Strategy.outlook the runtime answers unknown-method",
     },
   },
   /** Ereignisse vom Addon an den Core */

@@ -32,5 +32,9 @@
     "hold": "Halten bei {names}",
     "charge": "Netzladen unter {limit} ct bis {target} %",
     "soc": "An ab {on} %, aus unter {off} %"
+  },
+  "outlook": {
+    "soc": "An ab {on} %, aus unter {off} % Ladestand",
+    "hold": "Hält, solange {consumer} läuft"
   }
 }

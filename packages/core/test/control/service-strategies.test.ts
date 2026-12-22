@@ -230,6 +230,36 @@ describe("ControlService: Grenzen der Wallbox im Abbild der Strategien", () => {
   });
 });
 
+describe("ControlService: Schwelle und Speichermodus für den Ausblick", () => {
+  it("Schwelle wie in der Verteilung: Nennleistung × Sonnenanteil, Wallbox aus dem Abbild", async () => {
+    const ctx = setup();
+    ctx.service.saveConsumerSettings("heizstab", { nominalPower: 2000, sunShare: 60 });
+    expect(ctx.service.threshold("heizstab")).toEqual({
+      ...{ watts: 1200, need: 2000, sunShare: 60, basis: "nominal" },
+    });
+    ctx.site.nodes = [...ctx.site.nodes, node("garage", "consumer", "garage", "charger@1")];
+    const point = (key: string, value: number) =>
+      ({ device: "garage", capability: "charger@1", key, value, ts: 0, quality: "good" }) as const;
+    ctx.extra.push(point("minCurrent", 8));
+    await ctx.cycle();
+    expect(ctx.service.threshold("garage")).toMatchObject({ watts: 5520, basis: "charger" });
+    expect(ctx.service.threshold("weg")).toBeNull();
+  });
+
+  it("Speichermodus nur, solange eine Strategie ihn führt", async () => {
+    const { service, directives, warmUp, cycle, targets } = setup();
+    expect(service.batteryDecision("speicher")).toBeNull();
+    await warmUp();
+    directives.push(directive({ target: "speicher", kind: "battery-mode", value: "hold" }));
+    await cycle();
+    expect(service.batteryDecision("speicher")).toEqual({ mode: "hold", reason });
+    targets.clear();
+    directives.length = 0;
+    await cycle();
+    expect(service.batteryDecision("speicher")).toBeNull();
+  });
+});
+
 describe("ControlService: Rückkehr der Speicher auf normal", () => {
   const setModeNormal = [
     "ess",

@@ -1,6 +1,8 @@
 // Zeile eines Geräts oder Verbrauchers („.a-li“): Icon in der Farbe der Funktion, Name, Status,
 // die Steuerung im Slot `control` und ganz rechts die Leistung (tabellarisch). Zeilen untereinander
 // trennt eine Linie in `divider`. Favoriten (`favorite`) tragen oben rechts am Icon einen kleinen Stern.
+// Mit `name-action` ist der Name ein Knopf, der im Ruhezustand wie Text aussieht (nur der Mauszeiger
+// und der Fokusrahmen per Tastatur zeigen ihn) und `voltgate-name-click` meldet.
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
 import { uiTexts } from "./texts.js";
@@ -29,6 +31,8 @@ export class VoltgateDeviceRow extends LitElement {
     status: { type: String },
     power: { type: String },
     favorite: { type: Boolean, reflect: true },
+    nameAction: { type: Boolean, attribute: "name-action" },
+    nameLabel: { type: String, attribute: "name-label" },
   };
   declare fn: DeviceFunction;
   /** Name eines Icons aus `voltgate-icon` */
@@ -40,6 +44,10 @@ export class VoltgateDeviceRow extends LitElement {
   declare power: string;
   /** Favorit der Sitzung: Stern am Icon */
   declare favorite: boolean;
+  /** Name als Knopf, der `voltgate-name-click` meldet */
+  declare nameAction: boolean;
+  /** Zugänglicher Name des Knopfs, z. B. „Trockner: Verhalten im Modus Smart“ */
+  declare nameLabel: string;
 
   static override styles = css`
     :host {
@@ -87,6 +95,27 @@ export class VoltgateDeviceRow extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    /* Knopf ohne eigenes Aussehen: gleiche Schrift wie der Name, nur so breit wie der Text */
+    button.name {
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: var(--voltgate-radius-control);
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: var(--voltgate-font-weight-bold);
+      text-align: left;
+      cursor: pointer;
+    }
+    button.name:focus {
+      outline: none;
+    }
+    button.name:focus-visible {
+      outline: 3px solid var(--voltgate-color-focus-ring);
+      outline-offset: 2px;
+    }
     .status {
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-hint);
@@ -108,6 +137,8 @@ export class VoltgateDeviceRow extends LitElement {
     this.status = "";
     this.power = "";
     this.favorite = false;
+    this.nameAction = false;
+    this.nameLabel = "";
   }
 
   override render() {
@@ -116,11 +147,29 @@ export class VoltgateDeviceRow extends LitElement {
         ><voltgate-icon name=${this.icon} size="17"></voltgate-icon>${this.renderFavorite()}</span
       >
       <span class="text">
-        <span class="name">${this.name}</span>
+        ${this.renderName()}
         ${this.status ? html`<span class="status">${this.status}</span>` : nothing}
       </span>
       <slot name="control"></slot>
       ${this.power ? html`<span class="power">${this.power}</span>` : nothing}`;
+  }
+
+  private renderName() {
+    if (!this.nameAction) return html`<span class="name">${this.name}</span>`;
+    return html`<button
+      type="button"
+      class="name"
+      aria-label=${this.nameLabel || nothing}
+      @click=${this.onName}
+    >
+      ${this.name}
+    </button>`;
+  }
+
+  /** Klick auf den Namen: eigenes Ereignis, der Klick selbst geht nicht weiter */
+  private onName(event: Event): void {
+    event.stopPropagation();
+    this.dispatchEvent(new CustomEvent("voltgate-name-click", { bubbles: true, composed: true }));
   }
 
   private renderFavorite() {

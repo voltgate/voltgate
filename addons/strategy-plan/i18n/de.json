@@ -41,5 +41,12 @@
     "noPower": "Ladeleistung unbekannt – bitte angeben",
     "closed": "Deadline vorbei",
     "estimated": "Geladene Energie geschätzt (ohne Messung)"
+  },
+  "outlook": {
+    "expected": "Voraussichtlich {pv} kWh aus PV, {grid} kWh aus dem Netz bis {deadline}",
+    "waiting": "Wartet: Der Plan beginnt 24 h vor „Fertig bis“",
+    "done": "Ziel erreicht",
+    "noPower": "Ladeleistung unbekannt – bitte in der Strategie angeben",
+    "closed": "„Fertig bis“ ist vorbei"
   }
 }

@@ -10,6 +10,7 @@ import type {
 } from "../schema/rpc.js";
 import type { MdnsService } from "../schema/discovery.js";
 import type { VoltgateEvent } from "../schema/events.js";
+import type { StrategyOutlook, StrategyOutlookRequest } from "../schema/outlook.js";
 import type { StrategyEvaluate } from "../schema/strategy.js";
 import type { SettingValues } from "../schema/settings-schema.js";
 import type { AddonDefinition, RouteReply, UploadedFile } from "../worker.js";
@@ -82,18 +83,35 @@ class AddonRuntime {
     if (method.startsWith("device.")) return this.device(method, params);
     if (method.startsWith("discover.")) return this.discover(method, params);
     if (method === "strategy.evaluate") return this.evaluate(params as StrategyEvaluate);
+    if (method === "strategy.outlook") return this.outlook(params as StrategyOutlookRequest);
     throw new RpcError("unknown-method", `Unknown method ${method}`);
   }
 
   /** Vorgaben einer Strategie; eine fehlende Strategie ist ein Fehler des Addons */
   private async evaluate(request: StrategyEvaluate): Promise<{ directives: unknown[] }> {
-    const ctx = this.parts?.ctx;
-    if (!ctx) throw new RpcError("not-ready", "Addon not started");
-    const strategy = this.definition.strategies?.[request.strategy];
-    if (!strategy)
-      throw new RpcError("unknown-strategy", `Strategy ${request.strategy} is not defined`);
+    const { strategy, ctx } = this.strategyOf(request.strategy);
     const { image, targets, now } = request;
     return { directives: await strategy.evaluate(image, targets, now, ctx) };
+  }
+
+  /**
+   * Ausblick einer Strategie; ohne `outlook` `unknown-method` wie bei einer älteren Runtime (der
+   * Core zeigt dann „Kein Zeitplan“), `null` = nichts geplant
+   */
+  private async outlook(request: StrategyOutlookRequest): Promise<StrategyOutlook> {
+    const { strategy, ctx } = this.strategyOf(request.strategy);
+    if (!strategy.outlook)
+      throw new RpcError("unknown-method", `Strategy ${request.strategy} has no outlook`);
+    const { target, image, now } = request;
+    return (await strategy.outlook(target, image, now, ctx)) ?? { slots: [], note: null };
+  }
+
+  private strategyOf(id: string) {
+    const ctx = this.parts?.ctx;
+    if (!ctx) throw new RpcError("not-ready", "Addon not started");
+    const strategy = this.definition.strategies?.[id];
+    if (!strategy) throw new RpcError("unknown-strategy", `Strategy ${id} is not defined`);
+    return { strategy, ctx };
   }
 
   /** Ohne passende Funktion erkennt das Addon nichts (`null` bzw. leere Liste) */

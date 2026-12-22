@@ -3,7 +3,8 @@
 // Ausklappen der Seitenleiste passen die Karten wieder in ihre Zellen;
 // Favoriten mit dem Stern in Liste und Detail, anonym nur lesen, für Admin und User dieselbe Karte:
 // Favoriten bzw. geregelte Verbraucher oben, laufende unter der Linie, am Desktop so hoch wie der
-// Energiefluss; Wetter aus `sim-weather` in der Unterzeile
+// Energiefluss; Wetter aus `sim-weather` in der Unterzeile; der Name eines Verbrauchers öffnet das
+// Popup „Verhalten im Modus Smart“ samt Zeitleiste der Strategie Strompreis
 import type { Page } from "@playwright/test";
 import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { addonZip } from "../helpers/addon-zip.js";
@@ -289,6 +290,76 @@ test("Anordnen: Kennzahlen, Karten und Favoriten per Drag-and-Drop, je Benutzer 
   await expect(reader.getByTestId("arrange")).toHaveCount(0);
   await anon.close();
 });
+
+test("Name in „Favoriten & Aktiv“ öffnet „Verhalten im Modus Smart“", async ({
+  page,
+  core,
+  browser,
+}) => {
+  await login(page, core, "/login");
+  await plant(page, core);
+  const dialog = await openOutlook(page, "trockner", "Trockner");
+  await expect(dialog.getByTestId("outlook-reason")).toBeVisible();
+  await expect(dialog.getByTestId("outlook-threshold")).toContainText("Schaltet ein");
+  if (isMobile()) {
+    // Vollbild-Sheet über die ganze Höhe
+    const sheet = page.locator("voltgate-dialog[data-testid=outlook] dialog");
+    const heights = await sheet.evaluate((el) => [el.getBoundingClientRect().height, innerHeight]);
+    expect(Math.round(heights[0])).toBe(heights[1]);
+  }
+  await dialog.getByRole("button", { name: "Einstellungen ändern →" }).click();
+  await expect(page).toHaveURL(/#\/devices\/trockner$/);
+
+  await page.goto(`${core.url}/#/overview`);
+  const meter = await openOutlook(page, "hauslast", "Hauslast");
+  await expect(meter.getByTestId("outlook-locked")).toHaveAttribute(
+    "heading",
+    "Dieses Gerät misst nur, voltgate kann es nicht schalten.",
+  );
+
+  // Ohne Anmeldung dasselbe Popup, unten „Zum Gerät“
+  const anon = await browser.newContext();
+  const reader = await anon.newPage();
+  await reader.goto(`${core.url}/#/overview`);
+  const read = await openOutlook(reader, "trockner", "Trockner");
+  await expect(read.getByRole("button", { name: "Zum Gerät →" })).toBeVisible();
+  await anon.close();
+});
+
+test("Popup zeigt die Zeitleiste der Strategie Strompreis und den nächsten Lauf", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  await plant(page, core);
+  const api = voltgateApi(page, core.url);
+  await api.put("/api/v1/addons/strategy-tariff/enabled", { enabled: true, confirm: true });
+  const prices = Array.from({ length: 24 }, (_, hour) => (hour === 23 ? 5 : 30));
+  await createDevice(page, core, "sim-tariff", "Tarif", { prices });
+  await api.put("/api/v1/strategies/strategy-tariff/tariff/targets/trockner", {
+    ...{ enabled: true, config: { priceLimit: 10 } },
+  });
+  await page.goto(`${core.url}/#/overview`);
+  const dialog = await openOutlook(page, "trockner", "Trockner");
+  const section = dialog.locator(
+    "[data-testid=outlook-strategy][data-key='strategy-tariff/tariff']",
+  );
+  await expect(section.getByRole("heading", { name: "Strompreis" })).toBeVisible();
+  await expect(section).toContainText("Läuft unter 10 ct/kWh");
+  await expect(section.getByRole("img", { name: "Strompreis: an 23:00–00:00" })).toBeVisible();
+  await expect(dialog.getByTestId("outlook-next")).toHaveText(
+    "Nächster Lauf: heute 23:00 · Strompreis",
+  );
+});
+
+/** Klickt auf den Namen eines Geräts in „Favoriten & Aktiv“ und liefert das Popup */
+async function openOutlook(page: Page, id: string, name: string) {
+  const row = page.locator(`voltgate-device-row[data-asset=${id}]`);
+  await row.getByRole("button", { name: `${name}: Verhalten im Modus Smart` }).click();
+  const dialog = page.getByRole("dialog", { name });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
 
 /** Zeilen einer Karte der Übersicht (`data-asset`) */
 function rowsOf(page: Page, testId: string) {

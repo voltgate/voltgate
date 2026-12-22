@@ -4673,6 +4673,7 @@ export * from "./view-icons.js";
 export * from "./control.js";
 export * from "./control-settings.js";
 export * from "./strategy.js";
+export * from "./outlook.js";
 export * from "./events.js";
 export * from "./history.js";
 export * from "./system-settings.js";
@@ -6088,6 +6089,170 @@ export declare const AddonManifest: Type.TObject<{
 }>;
 export type AddonManifest = Static<typeof AddonManifest>;
 
+// ── schema/outlook.d.ts ──
+import Type, { type Static } from "typebox";
+/** Geplante Zeit einer Strategie im Format der Vorgaben (`kind` wie `Directive`) */
+export declare const OutlookSlot: Type.TObject<{
+    start: Type.TNumber;
+    end: Type.TNumber;
+    kind: Type.TUnion<[Type.TLiteral<"force-on">, Type.TLiteral<"force-off">, Type.TLiteral<"min-power">, Type.TLiteral<"battery-mode">]>;
+    value: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>]>>;
+}>;
+export type OutlookSlot = Static<typeof OutlookSlot>;
+/** Beitrag einer Strategie zum Ausblick eines Knotens */
+export declare const StrategyOutlook: Type.TObject<{
+    slots: Type.TArray<Type.TObject<{
+        start: Type.TNumber;
+        end: Type.TNumber;
+        kind: Type.TUnion<[Type.TLiteral<"force-on">, Type.TLiteral<"force-off">, Type.TLiteral<"min-power">, Type.TLiteral<"battery-mode">]>;
+        value: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>]>>;
+    }>>;
+    note: Type.TUnion<[Type.TObject<{
+        key: Type.TString;
+        params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
+    }>, Type.TNull]>;
+}>;
+export type StrategyOutlook = Static<typeof StrategyOutlook>;
+/** Anfrage `strategy.outlook`: ein aktives Ziel der Strategie mit dem Abbild des letzten Zyklus */
+export declare const StrategyOutlookRequest: Type.TObject<{
+    strategy: Type.TString;
+    target: Type.TObject<{
+        node: Type.TString;
+        type: Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"storage">]>;
+        config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
+    }>;
+    image: Type.TObject<{
+        ts: Type.TNumber;
+        timezone: Type.TString;
+        dryRun: Type.TBoolean;
+        nodes: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
+            name: Type.TString;
+            parent: Type.TUnion<[Type.TString, Type.TNull]>;
+            capability: Type.TUnion<[Type.TString, Type.TNull]>;
+            readings: Type.TRecord<"^.*$", Type.TObject<{
+                value: Type.TUnknown;
+                quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
+                ts: Type.TNumber;
+            }>>;
+        }>>;
+        consumers: Type.TArray<Type.TObject<{
+            id: Type.TString;
+            kind: Type.TUnion<[Type.TLiteral<"switch">, Type.TLiteral<"charger">, Type.TLiteral<"meter">]>;
+            priority: Type.TInteger;
+            mode: Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"smart">, Type.TLiteral<"on">]>;
+            on: Type.TUnion<[Type.TBoolean, Type.TNull]>;
+            power: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            reachable: Type.TBoolean;
+            charger: Type.TOptional<Type.TUnion<[Type.TObject<{
+                phases: Type.TInteger;
+                minPower: Type.TNumber;
+                maxPower: Type.TNumber;
+            }>, Type.TNull]>>;
+        }>>;
+        tariff: Type.TUnion<[Type.TObject<{
+            slots: Type.TArray<Type.TObject<{
+                start: Type.TNumber;
+                end: Type.TNumber;
+                value: Type.TNumber;
+            }>>;
+            currency: Type.TUnion<[Type.TString, Type.TNull]>;
+        }>, Type.TNull]>;
+        forecast: Type.TUnion<[Type.TObject<{
+            slots: Type.TArray<Type.TObject<{
+                start: Type.TNumber;
+                end: Type.TNumber;
+                value: Type.TNumber;
+            }>>;
+            remainingToday: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        }>, Type.TNull]>;
+    }>;
+    now: Type.TNumber;
+}>;
+export type StrategyOutlookRequest = Static<typeof StrategyOutlookRequest>;
+/** Zustand einer Strategie im Ausblick */
+export declare const OutlookState: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"none">, Type.TLiteral<"failed">]>;
+export type OutlookState = Static<typeof OutlookState>;
+/** Strategie mit aktivem Ziel auf dem Knoten, in der Reihenfolge `control.strategyOrder` */
+export declare const OutlookStrategy: Type.TObject<{
+    key: Type.TString;
+    addon: Type.TString;
+    id: Type.TString;
+    name: Type.TString;
+    state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"none">, Type.TLiteral<"failed">]>;
+    slots: Type.TArray<Type.TObject<{
+        start: Type.TNumber;
+        end: Type.TNumber;
+        kind: Type.TUnion<[Type.TLiteral<"force-on">, Type.TLiteral<"force-off">, Type.TLiteral<"min-power">, Type.TLiteral<"battery-mode">]>;
+        value: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>]>>;
+    }>>;
+    note: Type.TUnion<[Type.TObject<{
+        key: Type.TString;
+        params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
+    }>, Type.TNull]>;
+}>;
+export type OutlookStrategy = Static<typeof OutlookStrategy>;
+/** Darf voltgate das Gerät schalten? */
+export declare const OutlookSwitching: Type.TUnion<[Type.TLiteral<"allowed">, Type.TLiteral<"not-allowed">, Type.TLiteral<"unsupported">]>;
+export type OutlookSwitching = Static<typeof OutlookSwitching>;
+/** Einschaltschwelle bei PV-Überschuss wie in der Regelung (`need × sunShare`) */
+export declare const OutlookThreshold: Type.TObject<{
+    watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    sunShare: Type.TNumber;
+    basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
+}>;
+export type OutlookThreshold = Static<typeof OutlookThreshold>;
+export declare const AssetOutlook: Type.TObject<{
+    asset: Type.TString;
+    function: Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"storage">]>;
+    from: Type.TNumber;
+    to: Type.TNumber;
+    switching: Type.TUnion<[Type.TLiteral<"allowed">, Type.TLiteral<"not-allowed">, Type.TLiteral<"unsupported">]>;
+    mode: Type.TUnion<[Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"smart">, Type.TLiteral<"on">]>, Type.TNull]>;
+    manual: Type.TUnion<[Type.TObject<{
+        mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
+        since: Type.TNumber;
+        until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    }>, Type.TNull]>;
+    reason: Type.TUnion<[Type.TObject<{
+        key: Type.TString;
+        params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
+    }>, Type.TNull]>;
+    threshold: Type.TUnion<[Type.TObject<{
+        watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        sunShare: Type.TNumber;
+        basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
+    }>, Type.TNull]>;
+    battery: Type.TUnion<[Type.TObject<{
+        mode: Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>;
+        reason: Type.TObject<{
+            key: Type.TString;
+            params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
+        }>;
+    }>, Type.TNull]>;
+    strategies: Type.TArray<Type.TObject<{
+        key: Type.TString;
+        addon: Type.TString;
+        id: Type.TString;
+        name: Type.TString;
+        state: Type.TUnion<[Type.TLiteral<"ok">, Type.TLiteral<"none">, Type.TLiteral<"failed">]>;
+        slots: Type.TArray<Type.TObject<{
+            start: Type.TNumber;
+            end: Type.TNumber;
+            kind: Type.TUnion<[Type.TLiteral<"force-on">, Type.TLiteral<"force-off">, Type.TLiteral<"min-power">, Type.TLiteral<"battery-mode">]>;
+            value: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>]>>;
+        }>>;
+        note: Type.TUnion<[Type.TObject<{
+            key: Type.TString;
+            params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
+        }>, Type.TNull]>;
+    }>>;
+}>;
+export type AssetOutlook = Static<typeof AssetOutlook>;
+
 // ── schema/rpc.d.ts ──
 import Type, { type Static, type TSchema } from "typebox";
 /** Größte Nachricht in beide Richtungen (JSON-Text) */
@@ -6506,6 +6671,77 @@ export declare const RPC_METHODS: {
                 directives: Type.TArray<Type.TUnknown>;
             }>;
             readonly description: "Directives of a strategy for its enabled targets (every cycle, timeout 2 s)";
+        };
+        readonly "strategy.outlook": {
+            readonly params: Type.TObject<{
+                strategy: Type.TString;
+                target: Type.TObject<{
+                    node: Type.TString;
+                    type: Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"storage">]>;
+                    config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
+                }>;
+                image: Type.TObject<{
+                    ts: Type.TNumber;
+                    timezone: Type.TString;
+                    dryRun: Type.TBoolean;
+                    nodes: Type.TArray<Type.TObject<{
+                        id: Type.TString;
+                        type: Type.TUnion<[Type.TLiteral<"grid">, Type.TLiteral<"producer">, Type.TLiteral<"storage">, Type.TLiteral<"consumer">, Type.TLiteral<"measurement">, Type.TLiteral<"circuit">]>;
+                        name: Type.TString;
+                        parent: Type.TUnion<[Type.TString, Type.TNull]>;
+                        capability: Type.TUnion<[Type.TString, Type.TNull]>;
+                        readings: Type.TRecord<"^.*$", Type.TObject<{
+                            value: Type.TUnknown;
+                            quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
+                            ts: Type.TNumber;
+                        }>>;
+                    }>>;
+                    consumers: Type.TArray<Type.TObject<{
+                        id: Type.TString;
+                        kind: Type.TUnion<[Type.TLiteral<"switch">, Type.TLiteral<"charger">, Type.TLiteral<"meter">]>;
+                        priority: Type.TInteger;
+                        mode: Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"smart">, Type.TLiteral<"on">]>;
+                        on: Type.TUnion<[Type.TBoolean, Type.TNull]>;
+                        power: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                        reachable: Type.TBoolean;
+                        charger: Type.TOptional<Type.TUnion<[Type.TObject<{
+                            phases: Type.TInteger;
+                            minPower: Type.TNumber;
+                            maxPower: Type.TNumber;
+                        }>, Type.TNull]>>;
+                    }>>;
+                    tariff: Type.TUnion<[Type.TObject<{
+                        slots: Type.TArray<Type.TObject<{
+                            start: Type.TNumber;
+                            end: Type.TNumber;
+                            value: Type.TNumber;
+                        }>>;
+                        currency: Type.TUnion<[Type.TString, Type.TNull]>;
+                    }>, Type.TNull]>;
+                    forecast: Type.TUnion<[Type.TObject<{
+                        slots: Type.TArray<Type.TObject<{
+                            start: Type.TNumber;
+                            end: Type.TNumber;
+                            value: Type.TNumber;
+                        }>>;
+                        remainingToday: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                    }>, Type.TNull]>;
+                }>;
+                now: Type.TNumber;
+            }>;
+            readonly result: Type.TObject<{
+                slots: Type.TArray<Type.TObject<{
+                    start: Type.TNumber;
+                    end: Type.TNumber;
+                    kind: Type.TUnion<[Type.TLiteral<"force-on">, Type.TLiteral<"force-off">, Type.TLiteral<"min-power">, Type.TLiteral<"battery-mode">]>;
+                    value: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>]>>;
+                }>>;
+                note: Type.TUnion<[Type.TObject<{
+                    key: Type.TString;
+                    params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
+                }>, Type.TNull]>;
+            }>;
+            readonly description: "Optional: planned times of a strategy for one target over the next 24 h (on request, timeout 2 s); without Strategy.outlook the runtime answers unknown-method";
         };
     };
     /** Ereignisse vom Addon an den Core */
@@ -9082,6 +9318,7 @@ import type { DiscoveredDevice, MdnsService } from "../schema/discovery.js";
 import type { VoltgateEvent } from "../schema/events.js";
 import type { AddonManifest } from "../schema/manifest.js";
 import type { RouteMethod } from "../schema/rpc.js";
+import type { StrategyOutlook } from "../schema/outlook.js";
 import type { SettingValues } from "../schema/settings-schema.js";
 import type { StrategyImage, StrategyTargetInput } from "../schema/strategy.js";
 import type { TestResult, UploadedFile } from "../worker.js";
@@ -9109,6 +9346,11 @@ export interface HarnessTarget {
 }
 export interface HarnessStrategy {
     evaluate(image: StrategyImage, targets?: HarnessTarget[], now?: number): Promise<Directive[]>;
+    /**
+     * `strategy.outlook` für ein Ziel; Abweichungen vom Schema landen in `problems`. Ohne `outlook`
+     * lehnt die Runtime mit `unknown-method` ab (wie für den Core)
+     */
+    outlook(image: StrategyImage, target: HarnessTarget, now?: number): Promise<StrategyOutlook>;
 }
 export interface HarnessResponse {
     status: number;
@@ -9172,6 +9414,7 @@ export declare class WorkerHarness {
     /** Stoppt Geräte und Addon (`stop`) und schließt die Verbindung */
     stop(): Promise<void>;
     private evaluate;
+    private outlook;
     private deviceType;
     private assertCommand;
 }
@@ -9539,6 +9782,7 @@ import type { Location } from "./schema/system-settings.js";
 import type { RouteMethod } from "./schema/rpc.js";
 import type { SettingValue, SettingValues } from "./schema/settings-schema.js";
 import type { StrategyImage, StrategyTargetInput } from "./schema/strategy.js";
+import type { StrategyOutlook } from "./schema/outlook.js";
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger } from "./logger.js";
 export type { SettingValue, SettingValues } from "./schema/settings-schema.js";
@@ -9548,6 +9792,7 @@ export type { BatteryMode, Directive, DirectiveKind, Reason } from "./schema/con
 export type { CoreEventName, VoltgateEvent } from "./schema/events.js";
 export type { AddonHistoryQuery, HistoryImport, HistoryImportResult, HistorySeries, ImportDay, ImportQuarter, ImportSession, SeriesPoint, } from "./schema/history.js";
 export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
+export type { OutlookSlot, StrategyOutlook } from "./schema/outlook.js";
 export type { Location } from "./schema/system-settings.js";
 export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage, StrategyTargetInput, } from "./schema/strategy.js";
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
@@ -9713,6 +9958,16 @@ export interface DiscoverDef {
  */
 export interface Strategy {
     evaluate(image: StrategyImage, targets: StrategyTargetInput[], now: number, ctx: AddonContext): MaybePromise<Directive[]>;
+    /**
+     * Optional (ab Plattform-API 1.0.0-beta.53): geplante Zeiten für ein aktives Ziel in den nächsten
+     * 24 h, für das Popup „Verhalten im Modus Smart“ der Übersicht. Der Core ruft sie nur auf Abruf
+     * auf (nie im Regelzyklus), mit dem Abbild des letzten Zyklus und Timeout 2 s, und hält das
+     * Ergebnis 30 s vor; Zeiten außerhalb der 24 h schneidet er ab. `slots` im Format der Vorgaben
+     * (`kind`, bei `min-power` die Leistung, bei `battery-mode` der Modus), `note` ein Hinweis ohne
+     * Zeitplan (z. B. „An ab 90 % Ladestand“). `null` = nichts geplant. Ohne die Methode zeigt das Popup
+     * „Kein Zeitplan“. Eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
+     */
+    outlook?(target: StrategyTargetInput, image: StrategyImage, now: number, ctx: AddonContext): MaybePromise<StrategyOutlook | null>;
 }
 export interface AddonDefinition {
     start?(ctx: AddonContext): void | Promise<void>;

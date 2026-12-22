@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.51"
+    "version": "1.0.0-beta.53"
   },
   "core": {
     "kv.get": {
@@ -1521,6 +1521,536 @@
         }
       },
       "description": "Directives of a strategy for its enabled targets (every cycle, timeout 2 s)"
+    },
+    "strategy.outlook": {
+      "params": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "target",
+          "image",
+          "now"
+        ],
+        "properties": {
+          "strategy": {
+            "type": "string"
+          },
+          "target": {
+            "type": "object",
+            "required": [
+              "node",
+              "type",
+              "config"
+            ],
+            "properties": {
+              "node": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "consumer"
+                  },
+                  {
+                    "type": "string",
+                    "const": "storage"
+                  }
+                ]
+              },
+              "config": {
+                "type": "object",
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "image": {
+            "type": "object",
+            "required": [
+              "ts",
+              "timezone",
+              "dryRun",
+              "nodes",
+              "consumers",
+              "tariff",
+              "forecast"
+            ],
+            "properties": {
+              "ts": {
+                "type": "number"
+              },
+              "timezone": {
+                "type": "string",
+                "description": "IANA time zone of the site"
+              },
+              "dryRun": {
+                "type": "boolean"
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "type",
+                    "name",
+                    "parent",
+                    "capability",
+                    "readings"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "type": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "grid"
+                        },
+                        {
+                          "type": "string",
+                          "const": "producer"
+                        },
+                        {
+                          "type": "string",
+                          "const": "storage"
+                        },
+                        {
+                          "type": "string",
+                          "const": "consumer"
+                        },
+                        {
+                          "type": "string",
+                          "const": "measurement"
+                        },
+                        {
+                          "type": "string",
+                          "const": "circuit"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "capability": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "readings": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^.*$": {
+                          "type": "object",
+                          "required": [
+                            "value",
+                            "quality",
+                            "ts"
+                          ],
+                          "properties": {
+                            "value": {},
+                            "quality": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": "good"
+                                },
+                                {
+                                  "type": "string",
+                                  "const": "stale"
+                                },
+                                {
+                                  "type": "string",
+                                  "const": "error"
+                                }
+                              ]
+                            },
+                            "ts": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "consumers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "priority",
+                    "mode",
+                    "on",
+                    "power",
+                    "reachable"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "switch"
+                        },
+                        {
+                          "type": "string",
+                          "const": "charger"
+                        },
+                        {
+                          "type": "string",
+                          "const": "meter"
+                        }
+                      ]
+                    },
+                    "priority": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "mode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "off"
+                        },
+                        {
+                          "type": "string",
+                          "const": "smart"
+                        },
+                        {
+                          "type": "string",
+                          "const": "on"
+                        }
+                      ]
+                    },
+                    "on": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Zustand der Regelung (im dry-run virtuell)"
+                    },
+                    "power": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reachable": {
+                      "type": "boolean"
+                    },
+                    "charger": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "phases",
+                            "minPower",
+                            "maxPower"
+                          ],
+                          "properties": {
+                            "phases": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 3
+                            },
+                            "minPower": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "maxPower": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "tariff": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "slots",
+                      "currency"
+                    ],
+                    "properties": {
+                      "slots": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "start",
+                            "end",
+                            "value"
+                          ],
+                          "properties": {
+                            "start": {
+                              "type": "number"
+                            },
+                            "end": {
+                              "type": "number"
+                            },
+                            "value": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      },
+                      "currency": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "forecast": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "slots",
+                      "remainingToday"
+                    ],
+                    "properties": {
+                      "slots": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "start",
+                            "end",
+                            "value"
+                          ],
+                          "properties": {
+                            "start": {
+                              "type": "number"
+                            },
+                            "end": {
+                              "type": "number"
+                            },
+                            "value": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      },
+                      "remainingToday": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "now": {
+            "type": "number"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "slots",
+          "note"
+        ],
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end",
+                "kind"
+              ],
+              "properties": {
+                "start": {
+                  "type": "number",
+                  "description": "Beginn [ms]"
+                },
+                "end": {
+                  "type": "number",
+                  "description": "Ende [ms], nach `start`"
+                },
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "force-on"
+                    },
+                    {
+                      "type": "string",
+                      "const": "force-off"
+                    },
+                    {
+                      "type": "string",
+                      "const": "min-power"
+                    },
+                    {
+                      "type": "string",
+                      "const": "battery-mode"
+                    }
+                  ]
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "normal"
+                        },
+                        {
+                          "type": "string",
+                          "const": "hold"
+                        },
+                        {
+                          "type": "string",
+                          "const": "charge"
+                        }
+                      ]
+                    }
+                  ],
+                  "description": "Mindestleistung [W] bei `min-power`, Modus bei `battery-mode`"
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 500
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "params": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hinweis ohne Zeitplan, z. B. „An ab 90 % Ladestand“"
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Optional: planned times of a strategy for one target over the next 24 h (on request, timeout 2 s); without Strategy.outlook the runtime answers unknown-method"
     }
   },
   "coreEvents": {

@@ -390,6 +390,7 @@ Anfragen des Core an das Addon (von `defineAddon` beantwortet):
 | `discover.identify` | `name`, `type`, `host`, `addresses`, `port`, `txt`    | `device`                                                        | mDNS-Treffer prüfen (`null`: kein passendes Gerät); `type` kommt kleingeschrieben                                                                                               |
 | `discover.scan`     | –                                                     | `devices`                                                       | Selbst im Netz suchen                                                                                                                                                           |
 | `strategy.evaluate` | `strategy`, `image`, `targets`, `now`                 | `directives`                                                    | Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s                                                                                                                  |
+| `strategy.outlook`  | `strategy`, `target`, `image`, `now`                  | `slots`, `note`                                                 | Optional: geplante Zeiten eines aktiven Ziels in den nächsten 24 h für das Popup der Übersicht, auf Abruf, Timeout 2 s; ohne `Strategy.outlook` `unknown-method`                |
 
 Ereignisse vom Addon an den Core:
 
@@ -537,6 +538,33 @@ Ziel: Ein Verbraucher läuft jeden Tag zwischen zwei Uhrzeiten, z. B. ein Boiler
 5. `test/window.test.ts` prüft mit `testStrategyImage` und dem Harness Uhrzeiten über Mitternacht und die Config.
 6. In `npm run dev` aktivierst du das Addon, öffnest einen Verbraucher (z. B. „steckdose“) und schaltest die Strategie im Abschnitt „Strategien“ ein. Die Begründung erscheint am Verbraucher.
 
+### Geplante Zeiten zeigen (`outlook`, optional)
+
+Klickt jemand in „Favoriten & Aktiv“ der Übersicht auf den Namen eines Verbrauchers bzw. Speichers, erklärt ein Popup das Verhalten im Modus Smart. Je Strategie mit aktivem Ziel auf dem Gerät steht dort eine Zeitleiste über die nächsten 24 h und darüber „Nächster Lauf: heute 23:15 · Strompreis“. Die Zeiten liefert deine Strategie mit der optionalen Methode `outlook` (ab Plattform-API `1.0.0-beta.53`):
+
+```ts
+const window: Strategy = {
+  evaluate(image, targets, now) {
+    /* … */
+  },
+  outlook(target, image, now) {
+    const { start, end } = nextWindow(target.config, now, image.timezone);
+    return {
+      slots: [{ start, end, kind: "force-on" }],
+      note: { key: "my-window.outlook.window", params: { from: "22:00", to: "06:00" } },
+    };
+  },
+};
+```
+
+- Aufruf nur auf Abruf, wenn das Popup offen ist (höchstens alle 30 s je Gerät), nie im Regelzyklus. `target` ist das Ziel mit seiner Config, `image` das Abbild des letzten Zyklus, `now` die aktuelle Zeit.
+- `slots` im Format der Vorgaben: `kind` `force-on`, `min-power` (mit `value` in W), `force-off` oder `battery-mode` (mit `value` `charge`, `hold` oder `normal`). Der Core schneidet auf die nächsten 24 h, sortiert und legt gleichartige, aneinanderstoßende Slots zusammen; du kannst also Viertelstunden einzeln liefern. Höchstens 500 Slots.
+- `note` ist ein Hinweis unter dem Namen der Strategie (Schlüssel im Namensraum deines Addons), z. B. „An ab 90 % Ladestand“ für eine Regel ohne Zeitplan. `null` als Rückgabe heißt: nichts geplant.
+- Fehlt `outlook`, zeigt das Popup „Kein Zeitplan“. Antwortet die Methode nicht in 2 s, wirft sie oder liefert sie etwas außerhalb des Schemas, steht dort „Ausblick gerade nicht verfügbar“, und der Core loggt höchstens einmal je Minute `strategy outlook failed`.
+- Der Ausblick ist eine Erklärung, keine Zusage: Was tatsächlich geschaltet wird, entscheidet die Regelung in jedem Zyklus neu.
+
+Im Test rufst du die Methode mit `harness.strategy("window").outlook(image, { node: "boiler" })` auf; Abweichungen vom Schema landen in `harness.problems`.
+
 Verbraucher im Abbild (`image.consumers`, `ImageConsumer`) tragen Art, Priorität, Modus, Zustand der Regelung (`on`), gemessene Leistung (`power`, `null` ohne Messwert) und Erreichbarkeit. Für erreichbare Wallboxen steht in `charger` (`ImageCharger`), womit die Regelung rechnet: aktuelle Phasen, `minPower` und `maxPower` in W, inklusive der Einstellungen „Mindestleistung“ und „Höchstleistung“ des Verbrauchers; für andere Verbraucher und nicht erreichbare Wallboxen `null`. Lies die Werte über `chargerMinPower(image, node)` und `chargerMaxPower(image, node)`. Ältere Cores (vor Plattform-API `1.0.0-beta.51`) liefern das Feld nicht; dann rechnen die Hilfen aus `minCurrent`/`maxCurrent` mit 230 V und den Phasen aus `charger.phases@1`, ohne Angabe mit 3 Phasen (`DEFAULT_CHARGER_PHASES`), und nur mit Werten in Qualität `good`. Tarif (`image.tariff`) und Prognose kommen nie von einem Gerät mit Qualität `error`.
 
 ## Tutorial: Ansicht (`view`)
@@ -572,6 +600,7 @@ expect(device.values("switch@1")).toEqual({ on: false });
 await device.command("switch@1", "set", { on: true });
 await harness.clock.advanceAsync(5000); // FakeClock
 const directives = await harness.strategy("window").evaluate(image, [{ node: "boiler" }]);
+const outlook = await harness.strategy("window").outlook(image, { node: "boiler" });
 const response = await harness.request("GET", "/status");
 expect(harness.problems).toEqual([]);
 await harness.stop();

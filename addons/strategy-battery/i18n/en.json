@@ -32,5 +32,9 @@
     "hold": "Hold while {names}",
     "charge": "Grid charging below {limit} ct up to {target} %",
     "soc": "On from {on} %, off below {off} %"
+  },
+  "outlook": {
+    "soc": "On from {on} %, off below {off} % state of charge",
+    "hold": "Holds while {consumer} is running"
   }
 }

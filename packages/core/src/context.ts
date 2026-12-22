@@ -14,6 +14,7 @@ import type { AssetService } from "./assets/asset-service.js";
 import type { HouseService } from "./house/house-service.js";
 import type { ControlService } from "./control/service.js";
 import type { StrategyService } from "./control/strategies.js";
+import type { OutlookService } from "./control/outlook.js";
 import type { HistoryService } from "./history/service.js";
 import type { SystemSettingsService } from "./settings/system-settings.js";
 import type { DiscoveryService } from "./devices/discovery.js";
@@ -50,6 +51,8 @@ export interface CoreContext {
   control: ControlService;
   /** Strategien aktiver Addons, Reihenfolge und Config pro Ziel */
   strategies: StrategyService;
+  /** Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (Popup der Übersicht) */
+  outlook: OutlookService;
   system: SystemSettingsService;
   history: HistoryService;
   discovery: DiscoveryService;

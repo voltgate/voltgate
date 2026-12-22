@@ -58,6 +58,7 @@
     "grid-exists": "Es gibt schon einen Netzanschluss.",
     "meter-invalid": "Zähler eines Stromkreises kann nur ein freier Messpunkt sein.",
     "asset-not-found": "Das Gerät gibt es nicht.",
+    "outlook-unsupported": "Einen Ausblick gibt es nur für Verbraucher und Speicher.",
     "consumer-not-found": "Den Verbraucher gibt es nicht.",
     "range-invalid": "Der Zeitraum ist ungültig oder zu lang.",
     "backup-version": "Dieses Backup stammt von einer neueren Version und kann nicht importiert werden.",

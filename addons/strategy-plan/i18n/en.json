@@ -41,5 +41,12 @@
     "noPower": "Charging power unknown – please set it",
     "closed": "Deadline passed",
     "estimated": "Energy delivered estimated (no meter)"
+  },
+  "outlook": {
+    "expected": "Expected {pv} kWh from PV, {grid} kWh from the grid by {deadline}",
+    "waiting": "Waiting: the plan starts 24 h before “Done by”",
+    "done": "Target reached",
+    "noPower": "Charging power unknown – please set it in the strategy",
+    "closed": "“Done by” has passed"
   }
 }

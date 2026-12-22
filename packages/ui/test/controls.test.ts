@@ -244,6 +244,31 @@ describe("voltgate-device-row", () => {
     expect(root.querySelector(".favorite")).toBeNull();
   });
 
+  it("Name ohne name-action als Text, mit name-action als Knopf mit Ereignis und Namen", async () => {
+    const plain = await mount<VoltgateDeviceRow>("voltgate-device-row", (e) => {
+      e.name = "PV";
+    });
+    expect(plain.shadowRoot!.querySelector("span.name")!.textContent).toBe("PV");
+    expect(plain.shadowRoot!.querySelector("button")).toBeNull();
+    const el = await mount<VoltgateDeviceRow>("voltgate-device-row", (e) => {
+      e.name = "Trockner";
+      e.setAttribute("name-action", "");
+      e.setAttribute("name-label", "Trockner: Verhalten im Modus Smart");
+    });
+    const button = el.shadowRoot!.querySelector<HTMLButtonElement>("button.name")!;
+    expect(button.textContent?.trim()).toBe("Trockner");
+    expect(button.type).toBe("button");
+    expect(button.getAttribute("aria-label")).toBe("Trockner: Verhalten im Modus Smart");
+    const events: Event[] = [];
+    const clicks: Event[] = [];
+    el.addEventListener("voltgate-name-click", (e) => events.push(e));
+    el.addEventListener("click", (e) => clicks.push(e));
+    button.click();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.composed).toBe(true);
+    expect(clicks).toHaveLength(0);
+  });
+
   it("Favorit: kleiner gefüllter Stern am Icon mit Namen", async () => {
     const el = await mount<VoltgateDeviceRow>("voltgate-device-row", (e) => {
       Object.assign(e, { name: "Trockner", favorite: true });

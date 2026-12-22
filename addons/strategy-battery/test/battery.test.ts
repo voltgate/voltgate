@@ -197,3 +197,39 @@ describe("strategy-battery: Verbraucher nach Ladestand", () => {
     expect(socOf(img, "x")).toBeNull();
   });
 });
+
+describe("strategy-battery: Ausblick", () => {
+  const CHEAP: ImageSlot[] = [
+    { start: NOW - HOUR, end: NOW, value: 5 },
+    { start: NOW, end: NOW + HOUR, value: 8 },
+    { start: NOW + HOUR, end: NOW + 2 * HOUR, value: 30 },
+    { start: NOW + 2 * HOUR, end: NOW + 3 * HOUR, value: 9 },
+  ];
+
+  it("Speicher: Netzladen in den günstigen Slots unter dem Ziel, Hinweis zum Halten", () => {
+    const strategy = new BatteryStrategy();
+    const target = storage({ priceLimit: 10, holdWhile: ["wallbox"] });
+    const outlook = strategy.outlook(target, image({ soc: 50, tariff: CHEAP }), NOW);
+    const charge = { kind: "battery-mode", value: "charge" };
+    expect(outlook).toEqual({
+      slots: [
+        { start: NOW, end: NOW + HOUR, ...charge },
+        { start: NOW + 2 * HOUR, end: NOW + 3 * HOUR, ...charge },
+      ],
+      note: { key: "strategy-battery.outlook.hold", params: { consumer: "wallbox" } },
+    });
+    expect(strategy.outlook(target, image({ soc: 85, tariff: CHEAP }), NOW).slots).toEqual([]);
+    expect(strategy.outlook(storage({}), image({ tariff: CHEAP }), NOW)).toEqual({
+      slots: [],
+      note: null,
+    });
+  });
+
+  it("Verbraucher: nur die wirksamen Schwellen", () => {
+    const strategy = new BatteryStrategy();
+    expect(strategy.outlook(heater({ onAboveSoc: 70, offBelowSoc: 68 }), image(), NOW)).toEqual({
+      slots: [],
+      note: { key: "strategy-battery.outlook.soc", params: { on: 70, off: 65 } },
+    });
+  });
+});

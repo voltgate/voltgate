@@ -315,3 +315,46 @@ describe("strategy-plan: Hausprofil", () => {
     expect(profile).toEqual(new Map([[12 * 60, 2000]]));
   });
 });
+
+describe("strategy-plan: Ausblick", () => {
+  const PV_FORECAST = hourly(SAT, { 11: 4000, 12: 4000, 13: 4000 }, 24).map((s) => ({
+    ...s,
+    value: s.value === 30 ? 0 : s.value,
+  }));
+
+  it("Netz-Viertelstunden mit Ladeleistung, Hinweis PV/Netz bis zur Deadline", async () => {
+    const { strategy, run } = setup();
+    const tariff = hourly(SAT, { 2: 12 }, 24);
+    const config = { energyKwh: 20, deadline: "18:00" };
+    const scene = { now: at(0, 1), forecast: PV_FORECAST, tariff };
+    await run(scene, config);
+    const outlook = strategy.outlook(target(config), image(scene), at(0, 2, 20));
+    expect(outlook).toEqual({
+      slots: [at(0, 2, 15), at(0, 2, 30), at(0, 2, 45)].map((start) => ({
+        ...{ start, end: start + 15 * MIN, kind: "min-power", value: MAX_POWER },
+      })),
+      note: {
+        key: "strategy-plan.outlook.expected",
+        params: { pv: 12, grid: 8, deadline: "18:00" },
+      },
+    });
+  });
+
+  it("ohne Zeitplan der Zustand: wartet, Ziel erreicht, vorbei; ohne Plan null", async () => {
+    const { strategy, run, runEvery } = setup();
+    const repeat = { energyKwh: 10, mon: true };
+    const scene = { now: at(0, 20) };
+    expect(strategy.outlook(target(repeat), image(scene), scene.now)).toBeNull();
+    await run(scene, repeat);
+    expect(strategy.outlook(target(repeat), image(scene), scene.now)?.note).toEqual({
+      key: "strategy-plan.outlook.waiting",
+    });
+    const once = { energyKwh: 1, deadline: "07:00" };
+    await runEvery(at(0, 5), at(0, 6, 5), { power: MAX_POWER }, once);
+    const done = strategy.outlook(target(once), image({ now: at(0, 6) }), at(0, 6));
+    expect(done).toEqual({ slots: [], note: { key: "strategy-plan.outlook.done" } });
+    await run({ now: at(0, 8) }, once);
+    const closed = strategy.outlook(target(once), image({ now: at(0, 8) }), at(0, 8));
+    expect(closed?.note).toEqual({ key: "strategy-plan.outlook.closed" });
+  });
+});

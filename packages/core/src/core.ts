@@ -26,6 +26,7 @@ import { AssetRepo } from "./assets/asset-repo.js";
 import { AssetService } from "./assets/asset-service.js";
 import { HouseService } from "./house/house-service.js";
 import { GeocodeService } from "./house/geocode.js";
+import { OutlookService } from "./control/outlook.js";
 import { ControlService } from "./control/service.js";
 import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
@@ -84,7 +85,8 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const { services, marketplace } = createServicesAndMarketplace(base, mdns, overrides.fetch);
   const geocode = createGeocode(config, clock, logger, overrides.fetch);
   const front = createFrontServices(base, services);
-  const all = { ...base, ...services, ...front, platform, marketplace, geocode };
+  const outlook = new OutlookService({ ...services, clock });
+  const all = { ...base, ...services, ...front, outlook, platform, marketplace, geocode };
   return { ...all, eventSources: createEvents(all) };
 }
 

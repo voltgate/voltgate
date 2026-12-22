@@ -30,5 +30,8 @@
     "progress": "Gelaufen {done} von {required} h",
     "next": "Nächste geplante Viertelstunde {time}",
     "done": "Sollzeit erreicht"
+  },
+  "outlook": {
+    "limit": "Läuft unter {limit} ct/kWh"
   }
 }
