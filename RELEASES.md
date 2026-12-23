@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.20.0 (23.12.2026)
+
 - Log: Fragt voltgate ein Gerät ab und schlägt das weiter fehl, aber mit einer anderen Meldung (etwa erst „nicht erreichbar“, dann „falsches Passwort“), steht beim Log-Level „Debug“ auch die neue Meldung im Log. „Wieder erreichbar“ nennt jetzt, wie viele Abfragen davor fehlgeschlagen sind. Dauert eine Abfrage länger als ihr Takt, steht bei „Debug“ einmal zu Beginn und einmal zum Ende eine Zeile im Log. Das gilt für Geräte-Addons, sobald sie mit dieser Version gebaut sind
 
 ### Für Addon-Autoren
