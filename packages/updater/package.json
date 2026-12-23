@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/updater",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "description": "Root updater of the voltgate Debian package: signed release, apt install, health check, rollback",

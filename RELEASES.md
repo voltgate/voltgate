@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.22.0 (23.12.2026)
+
 - Haus → Elektrik: „Stromkreise“ beginnt mit dem Netzanschluss samt Grenze und Zähler, die Stromkreise stehen eingerückt darunter. Ein Klick auf den Netzanschluss öffnet „Bearbeiten“
 - Haus → Elektrik: Ein Stromkreis ohne eigenen Zähler zeigt die Auslastung von L1, L2 und L3, geschätzt aus den Geräten darin. Geräte mit Phasenwerten (etwa eine go-e-Wallbox) zählen je Phase, eine dreiphasig ladende Wallbox auf allen drei. Geräte ohne Phasenwerte zählen auf der am stärksten belasteten Phase. Die Regelung rechnet weiter wie bisher
 - Haus → Elektrik: „So sieht die Regelung dein Haus“ ist breiter und zeigt vor jedem Knoten ein Icon (Netz, PV, Speicher, Stromkreis, Verbraucher) mit Verbindungslinien. Sind mehrere Phasen gleich voll, steht am Stromkreis nur „voll“ statt „L1 voll“
