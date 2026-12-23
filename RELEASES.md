@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.19.0 (23.12.2026)
+
 - Log: Jeder Befehl an ein Gerät steht im Log, mit Ursprung (Regelung, API mit Benutzer bzw. Token, Beenden), Dauer bis zur Bestätigung oder Fehler. Im Schattenbetrieb stehen dort die Befehle, die voltgate senden würde („command skipped“), verglichen mit dem Zustand, den das Gerät gerade meldet. So siehst du vor dem Umschalten Zeile für Zeile, wo voltgate anders regeln würde als dein bisheriges System
 - Log: Beim Log-Level „debug“ steht jeder Regelzyklus im Log, mit Messwerten, Vorgaben der Strategien und der Entscheidung je Gerät samt Begründung
 - Log: Warnungen zu überschrittenen Grenzen eines Stromkreises und zu ungültigen Messwerten eines Geräts stehen nur noch einmal beim Beginn im Log statt bei jeder Wiederholung, dazu eine Zeile, sobald es wieder passt
