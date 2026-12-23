@@ -359,16 +359,44 @@ describe("Übersicht", () => {
       ...["pv", "battery", "grid"],
       ...["pv"],
     ]);
-    // 11 Uhr ist die Stunde mit dem meisten Verbrauch und füllt die Höhe unter der Legende
+    // 11 Uhr ist die Stunde mit dem meisten Verbrauch und füllt die Zeichenfläche unter der Legende
     const heights = bars?.map((bar) => Number(bar.getAttribute("height")));
     expect((heights?.[1] ?? 0) + (heights?.[2] ?? 0) + (heights?.[3] ?? 0)).toBeCloseTo(64, 0);
-    expect(bars?.[3]?.getAttribute("y")).toBe("16");
+    expect(bars?.[3]?.getAttribute("y")).toBe("0");
+    expect(today?.querySelector(".day-legend + .day-plot svg")).not.toBeNull();
+    expect(today?.querySelector("[data-break]")).toBeNull();
     expect(today?.querySelector("svg")?.getAttribute("aria-label")).toBe(
       "Verbrauch je Stunde nach Quelle: PV, Batterie, Netz",
     );
     expect(today?.querySelector("[data-now]")).not.toBeNull();
     const ticks = [...(today?.querySelectorAll(".day-axis span") ?? [])];
     expect(ticks.map((tick) => tick.textContent)).toEqual(["0", "6", "12", "18", "24 h"]);
+  });
+
+  it("Heute: Ausreißer gekappt mit einem Bruch, ohne Zahl", async () => {
+    // Laden des Autos um 3 Uhr, sonst 400 Wh je Stunde bis 5 Uhr
+    const buckets = Array.from({ length: 24 }, (_, hour) =>
+      bucket(hour, hour > 5 ? 0 : hour === 3 ? 8000 : 400, hour === 3 ? 8000 : 400),
+    );
+    const report = { ...REPORT, buckets };
+    const view = await render({ api: { "/api/v1/history/energy?period=day": report } });
+    const today = await view.waitFor(() => deep(view.root, "view-overview-today")?.shadowRoot);
+    const breaks = await view.waitFor(() => {
+      const found = [...(today?.querySelectorAll("[data-break]") ?? [])];
+      return found.length > 0 ? found : null;
+    });
+    expect(breaks).toHaveLength(1);
+    const bars = [...(today?.querySelectorAll("rect") ?? [])];
+    // Skala 600 Wh: die Ladestunde reicht bis oben, die übrigen bis zwei Drittel
+    expect(bars.map((bar) => bar.getAttribute("y"))).toEqual([
+      "21.3",
+      "21.3",
+      "21.3",
+      "0",
+      "21.3",
+      "21.3",
+    ]);
+    expect(today?.querySelector(".day-plot")?.textContent?.trim()).toBe("");
   });
 
   it("Heute: „bis“ nennt den Stand des Berichts, neu geladen nach fünf Minuten", async () => {

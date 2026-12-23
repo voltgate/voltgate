@@ -1,28 +1,35 @@
 // Karte „Heute“ der Übersicht: Verbrauch je Stunde gestapelt nach Quelle (PV, Batterie, Netz) über
-// 0–24 Uhr, darunter die Leiste mit Autarkie, PV-Erzeugung, Netzbezug und Einspeisung des Tages aus
+// 0–24 Uhr, Ausreißer gekappt mit einem schrägen Bruch (`stackedChart`), darunter die Leiste mit
+// Autarkie, PV-Erzeugung, Netzbezug und Einspeisung des Tages aus
 // `GET /api/v1/history/energy?period=day`; im Kopf der Verbrauch und der Stand. Gleicher Aufbau wie
-// die Tageskarten der Addons (`dayCardStyles` aus `@voltgate/ui`). Neu geladen, sobald die Zeit der
-// Anlage (`now` aus `site.live`) fünf Minuten weiter ist; „bis“ nennt die Anlagenzeit des Ladens.
+// die Tageskarten der Addons (`dayLegend`, `dayCardStyles` aus `@voltgate/ui`). Neu geladen,
+// sobald die Zeit der Anlage (`now` aus `site.live`) fünf Minuten weiter ist; „bis“ nennt die
+// Anlagenzeit des Ladens.
 import type { EnergyReport } from "@voltgate/sdk/schema";
 import { apiErrorText, timeOfDay, type ViewContext } from "@voltgate/sdk/view";
 import {
-  DAY_CHART_HEIGHT,
-  DAY_LEGEND_SPACE,
+  DAY_PLOT_HEIGHT,
   dayAxis,
   dayCardStyles,
+  dayLegend,
   statStrip,
   type StatItem,
 } from "@voltgate/ui";
 import { css, html, LitElement, nothing, svg } from "lit";
 import { energyText, percentText } from "./format.js";
-import { SOURCES, stackedParts } from "./today-model.js";
+import { SOURCES, stackedChart, type Column, type StackedChart } from "./today-model.js";
 
 const RELOAD_MS = 5 * 60_000;
 /** Breite des Diagramms in Einheiten der viewBox; gestreckt auf die Breite der Karte */
 const UNITS = 1000;
 const BAR_GAP = 8;
-const BASE_LINE = svg`<line class="base" x1="0" x2=${UNITS} y1=${DAY_CHART_HEIGHT - 0.5}
-  y2=${DAY_CHART_HEIGHT - 0.5} vector-effect="non-scaling-stroke"></line>`;
+const HEIGHT = DAY_PLOT_HEIGHT;
+const BASE_LINE = svg`<line class="base" x1="0" x2=${UNITS} y1=${HEIGHT - 0.5} y2=${HEIGHT - 0.5}
+  vector-effect="non-scaling-stroke"></line>`;
+/** Bruch einer gekappten Säule: Höhe der Mitte von oben [px], Anstieg nach rechts und Dicke [px] */
+const BREAK_Y = 22;
+const BREAK_RISE = 6;
+const BREAK_THICKNESS = 3;
 
 export class TodayCard extends LitElement {
   static override properties = {
@@ -56,6 +63,9 @@ export class TodayCard extends LitElement {
       }
       .grid {
         fill: var(--voltgate-color-grid);
+      }
+      .break {
+        fill: var(--voltgate-color-surface);
       }
       .now {
         stroke: var(--voltgate-color-muted);
@@ -145,53 +155,43 @@ export class TodayCard extends LitElement {
   }
 
   private renderChart(report: EnergyReport) {
-    const height = DAY_CHART_HEIGHT;
-    return html`<div class="day-chart">
-      <svg
-        role="img"
-        aria-label=${this.ctx.t("view-overview.today.chart")}
-        width="100%"
-        height=${height}
-        viewBox="0 0 ${UNITS} ${height}"
-        preserveAspectRatio="none"
-      >
-        ${this.renderBars(report)} ${this.renderNow(report)} ${BASE_LINE}
-      </svg>
-      ${this.renderLegend()}
-    </div>`;
-  }
-
-  /** Säulen unter dem Platz für die Legende */
-  private renderBars(report: EnergyReport) {
-    const height = DAY_CHART_HEIGHT - DAY_LEGEND_SPACE;
-    return stackedParts(report.buckets).map(
-      (part) =>
-        svg`<rect class=${part.source} x=${round(part.x * UNITS + BAR_GAP / 2)}
-          y=${round(part.y * height + DAY_LEGEND_SPACE)} width=${round(part.width * UNITS - BAR_GAP)}
-          height=${round(part.height * height)}></rect>`,
-    );
+    const chart = stackedChart(report.buckets);
+    return html`${this.renderLegend()}
+      <div class="day-plot">
+        <svg
+          role="img"
+          aria-label=${this.ctx.t("view-overview.today.chart")}
+          width="100%"
+          height=${HEIGHT}
+          viewBox="0 0 ${UNITS} ${HEIGHT}"
+          preserveAspectRatio="none"
+        >
+          ${renderBars(chart)} ${chart.capped.map(renderBreak)} ${this.renderNow(report)}
+          ${BASE_LINE}
+        </svg>
+      </div>`;
   }
 
   /** Linie „jetzt“ in der Zeit der Anlage, nur innerhalb des Tages */
   private renderNow(report: EnergyReport) {
     if (this.now < report.from || this.now >= report.to) return nothing;
     const x = round(((this.now - report.from) / (report.to - report.from)) * UNITS);
-    return svg`<line class="now" data-now x1=${x} x2=${x} y1="0" y2=${DAY_CHART_HEIGHT}
+    return svg`<line class="now" data-now x1=${x} x2=${x} y1="0" y2=${HEIGHT}
       vector-effect="non-scaling-stroke"></line>`;
   }
 
   private renderLegend() {
     const { t } = this.ctx;
-    return html`<div class="day-legend" aria-hidden="true">
-      ${SOURCES.map(
+    return dayLegend(
+      SOURCES.map(
         (source) =>
           html`<span
             ><i class="sq" style="background: var(--voltgate-color-${source})"></i>${t(
               `view-overview.today.source.${source}`,
             )}</span
           >`,
-      )}
-    </div>`;
+      ),
+    );
   }
 
   /** Fehlergrenze der Karte: Meldung statt Zahlen */
@@ -204,6 +204,31 @@ export class TodayCard extends LitElement {
       this.error = apiErrorText(this.ctx.t, err);
     }
   }
+}
+
+/** Säulen über die ganze Höhe der Zeichenfläche */
+function renderBars(chart: StackedChart) {
+  return chart.parts.map(
+    (part) =>
+      svg`<rect class=${part.source} x=${round(part.x * UNITS + BAR_GAP / 2)}
+        y=${round(part.y * HEIGHT)} width=${round(part.width * UNITS - BAR_GAP)}
+        height=${round(part.height * HEIGHT)}></rect>`,
+  );
+}
+
+/** Schräger Bruch in Farbe der Karte quer über eine gekappte Säule, etwas breiter als sie */
+function renderBreak(column: Column) {
+  const left = round(column.x * UNITS);
+  const right = round((column.x + column.width) * UNITS);
+  const low = BREAK_Y + BREAK_RISE / 2;
+  const high = BREAK_Y - BREAK_RISE / 2;
+  const points = [
+    `${left},${low}`,
+    `${right},${high}`,
+    `${right},${high + BREAK_THICKNESS}`,
+    `${left},${low + BREAK_THICKNESS}`,
+  ];
+  return svg`<polygon class="break" data-break points=${points.join(" ")}></polygon>`;
 }
 
 function round(value: number): number {

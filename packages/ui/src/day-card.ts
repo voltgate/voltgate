@@ -1,16 +1,37 @@
-// Bausteine der Tageskarten der Übersicht („Heute“, PV-Prognose, Strompreis): Diagrammfläche mit
-// fester Höhe und Legende oben links, Zeitachse über einen oder zwei Tage und eine Leiste mit
-// Kennzahlen unten in der Karte. Als Vorlagen und Stile für die Shadow-Roots der Views, damit
-// `data-testid` in der Karte selbst liegt; die Leiste rutscht in `voltgate-card fill` nach unten.
+// Bausteine der Tageskarten der Übersicht („Heute“, PV-Prognose, Strompreis): Legende als eigene
+// Zeile direkt unter dem Kartentitel, darunter die Zeichenfläche `.day-plot` mit fester Höhe, die
+// Zeitachse über einen oder zwei Tage und eine Leiste mit Kennzahlen unten in der Karte. Als
+// Vorlagen und Stile für die Shadow-Roots der Views, damit `data-testid` in der Karte selbst liegt;
+// die Leiste rutscht in `voltgate-card fill` nach unten.
 import { css, html, nothing, type TemplateResult } from "lit";
 import { uiTexts } from "./texts.js";
 import "./voltgate-mode-switch.js";
 
-/** Höhe der Diagrammfläche [px] */
+/** Höhe der Zeichenfläche `.day-plot` unter der Legende [px] */
+export const DAY_PLOT_HEIGHT = 64;
+
+/**
+ * Höhe der Diagrammfläche `.day-chart` samt Legende darin [px], Aufbau bis Plattform-API beta.56.
+ * @deprecated Neu `dayLegend` und `.day-plot` mit `DAY_PLOT_HEIGHT`
+ */
 export const DAY_CHART_HEIGHT = 80;
 
-/** Freier Platz oben in der Diagrammfläche für die Legende [px]; Werte reichen bis darunter */
-export const DAY_LEGEND_SPACE = 16;
+/**
+ * Freier Platz oben in `.day-chart` für die Legende [px], Aufbau bis Plattform-API beta.56.
+ * @deprecated Neu `dayLegend` und `.day-plot` mit `DAY_PLOT_HEIGHT`
+ */
+export const DAY_LEGEND_SPACE = DAY_CHART_HEIGHT - DAY_PLOT_HEIGHT;
+
+/** Höhe der Legendenzeile [px] */
+const LEGEND_ROW = 16;
+
+/**
+ * Legende als Zeile über der Zeichenfläche. Karten ohne Legende setzen sie leer, damit die
+ * Zeichenflächen aller Tageskarten einer Reihe auf derselben Höhe beginnen.
+ */
+export function dayLegend(content: unknown = nothing): TemplateResult {
+  return html`<div class="day-legend" aria-hidden="true">${content}</div>`;
+}
 
 /** Ein Wert der Leiste; `lead` groß (der erste), `tone` = Farb-Token wie `battery` oder `primary` */
 export interface StatItem {
@@ -93,19 +114,33 @@ export function daysSwitch(days: 1 | 2, onChange: (days: 1 | 2) => void): Templa
 }
 
 export const dayCardStyles = css`
+  /* Nah am Titel (der Kopf von voltgate-card hält 10 px Abstand), mit Luft zur Zeichenfläche */
+  .day-legend {
+    display: flex;
+    gap: 10px;
+    min-height: ${LEGEND_ROW}px;
+    margin: -6px 0 12px;
+    font-size: var(--voltgate-font-size-caption);
+    line-height: ${LEGEND_ROW}px;
+    color: var(--voltgate-color-muted);
+  }
+  .day-plot {
+    position: relative;
+    height: ${DAY_PLOT_HEIGHT}px;
+  }
+  /* Aufbau bis Plattform-API beta.56: Legende über der Diagrammfläche, für ältere Addons */
   .day-chart {
     position: relative;
     height: ${DAY_CHART_HEIGHT}px;
   }
-  .day-legend {
+  .day-chart > .day-legend {
     position: absolute;
     top: 0;
     left: 0;
-    display: flex;
-    gap: 10px;
+    min-height: 0;
+    margin: 0;
     padding-right: 4px;
-    font-size: var(--voltgate-font-size-caption);
-    color: var(--voltgate-color-muted);
+    line-height: normal;
     background: color-mix(in srgb, var(--voltgate-color-surface) 85%, transparent);
   }
   .day-legend i {

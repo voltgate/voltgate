@@ -1,6 +1,6 @@
 import { html, render } from "lit";
 import { afterEach, describe, expect, it } from "vitest";
-import { cardDays, dayAxis, daysSwitch, setUiTexts, statStrip } from "../src/index.js";
+import { cardDays, dayAxis, dayLegend, daysSwitch, setUiTexts, statStrip } from "../src/index.js";
 import type { VoltgateModeSwitch } from "../src/voltgate-mode-switch.js";
 import type { VoltgateCard } from "../src/voltgate-card.js";
 
@@ -36,6 +36,21 @@ describe("statStrip", () => {
       "Jetzt",
       "Ø heute",
     ]);
+  });
+});
+
+describe("dayLegend", () => {
+  it("Zeile mit dem Inhalt, für Screenreader verborgen", () => {
+    const host = mount(dayLegend(html`<span>PV</span>`));
+    const legend = host.querySelector(".day-legend")!;
+    expect(legend.getAttribute("aria-hidden")).toBe("true");
+    expect(legend.textContent).toBe("PV");
+  });
+
+  it("ohne Inhalt eine leere Zeile, damit die Zeichenflächen auf einer Höhe beginnen", () => {
+    const legend = mount(dayLegend()).querySelector(".day-legend");
+    expect(legend).not.toBeNull();
+    expect(legend?.textContent).toBe("");
   });
 });
 

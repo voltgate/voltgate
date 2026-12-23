@@ -5,9 +5,12 @@
 - Einstellungen → Update: Ist ein Update verfügbar, steht nur noch der Knopf zum Aktualisieren da. „Nach Updates suchen“ meldet „voltgate ist auf dem neuesten Stand.“ direkt in der Karte statt als Popup. „Aktualisiert auf …“ steht nur noch, solange die Seite nach dem Update offen ist
 - Einstellungen → System: Version und Laufzeit stehen oben, darunter das Log-Level als eigene Zeile mit Erklärung bzw. Ablauf von Debug und der Knopf „Logs anzeigen“
 - Auswahlfelder: Der Pfeil hat Abstand zum Rand. In Chrome und Edge öffnet die Liste unter dem Feld und zeigt die Auswahl mit Häkchen; Safari und Firefox zeigen weiter ihre eigene Liste
+- Übersicht → Heute: Einzelne Stunden mit sehr viel Verbrauch, etwa wenn das Auto in der Nacht lädt, drücken die übrigen Säulen nicht mehr flach. Diese Säulen enden oben mit einem schrägen Bruch, die anderen Stunden bleiben gut lesbar
+- Übersicht: In „Heute“ steht die Legende als eigene Zeile direkt unter dem Titel, das Diagramm beginnt darunter. „PV-Prognose“ und „Strompreis“ folgen mit ihren nächsten Versionen, dann beginnen die Diagramme aller drei Karten auf derselben Höhe
 
 ### Für Addon-Autoren
 
+- Plattform-API `1.0.0-beta.57`: Tageskarten in `@voltgate/ui` mit der Legende als eigener Zeile. Neu `dayLegend(inhalt)` (ohne Inhalt eine leere Zeile) und die Zeichenfläche `<div class="day-plot">` mit `DAY_PLOT_HEIGHT` (64 px) darunter. `DAY_CHART_HEIGHT` und `DAY_LEGEND_SPACE` mit der Legende in `.day-chart` sind veraltet, werden aber weiter dargestellt
 - `@voltgate/ui`: neue Stile `selectStyles` für `<select>` in Views (Pfeil mit Abstand zum Rand, Liste unter dem Feld in Browsern mit `appearance: base-select`); nach den eigenen Regeln für `select` einbinden. `voltgate-form` nutzt sie schon
 
 ## 0.20.0 (23.12.2026)
