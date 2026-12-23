@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.21.0 (23.12.2026)
+
 - Einstellungen → Update: Ist ein Update verfügbar, steht nur noch der Knopf zum Aktualisieren da. „Nach Updates suchen“ meldet „voltgate ist auf dem neuesten Stand.“ direkt in der Karte statt als Popup. „Aktualisiert auf …“ steht nur noch, solange die Seite nach dem Update offen ist
 - Einstellungen → System: Version und Laufzeit stehen oben, darunter das Log-Level als eigene Zeile mit Erklärung bzw. Ablauf von Debug und der Knopf „Logs anzeigen“
 - Auswahlfelder: Der Pfeil hat Abstand zum Rand. In Chrome und Edge öffnet die Liste unter dem Feld und zeigt die Auswahl mit Häkchen; Safari und Firefox zeigen weiter ihre eigene Liste
