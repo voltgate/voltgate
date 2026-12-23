@@ -2,10 +2,11 @@ import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import { installOffered, updateNote } from "../src/pages/settings/update-model.js";
 
-const LATEST = { version: "0.21.0", api: "1.0.0", publishedAt: "2026-12-23", notes: "- Neu" };
+// Feste Versionen ohne Bezug zur echten, damit der Wächter von `ship` sie nicht meldet
+const LATEST = { version: "1.5.0", api: "1.0.0", publishedAt: "2026-12-23", notes: "- Neu" };
 
 const info = (fields: Partial<PlatformInfo> = {}): PlatformInfo => ({
-  ...{ current: "0.20.0", latest: null, updateAvailable: false, canInstall: true },
+  ...{ current: "1.4.0", latest: null, updateAvailable: false, canInstall: true },
   ...{ checkError: null, update: null },
   ...fields,
 });
@@ -13,7 +14,7 @@ const info = (fields: Partial<PlatformInfo> = {}): PlatformInfo => ({
 const status = (state: UpdateStatusSchema["state"]): UpdateStatusSchema => ({
   id: "u1",
   state,
-  version: "0.20.0",
+  version: "1.5.0",
   at: "2026-12-23T10:00:00Z",
 });
 
