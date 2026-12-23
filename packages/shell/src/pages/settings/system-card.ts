@@ -1,6 +1,7 @@
-// Karte „System“: Version mit API, Laufzeit („12 Tage 4 h“), Log-Level mit Ablauf und Logs im Dialog
+// Karte „System“: oben Version mit API und Laufzeit („12 Tage 4 h“), darunter das Log-Level als Zeile
+// (Name mit Hinweis, Auswahl rechts) und „Logs anzeigen“ mit den Logs im Dialog
 import type { LogLevelStatus, SystemHealth } from "@voltgate/sdk/schema";
-import { html, LitElement, nothing } from "lit";
+import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
@@ -9,10 +10,10 @@ import { pageStyles } from "../../styles.js";
 import { timezone } from "../../view-context.js";
 import {
   bodyOf,
+  hintText,
   LOG_LEVEL_OPTIONS,
   optionLabel,
   selectedOption,
-  untilText,
   type LogLevelOption,
 } from "./log-level-model.js";
 import "./logs-dialog.js";
@@ -37,7 +38,24 @@ export class SystemCard extends LitElement {
     logsOpen: { state: true },
     error: { state: true },
   };
-  static override styles = [pageStyles, cardStyles];
+  static override styles = [
+    pageStyles,
+    cardStyles,
+    css`
+      .li {
+        gap: var(--voltgate-space-4);
+        margin-top: var(--voltgate-space-3);
+        padding: var(--voltgate-space-3) 0 0;
+      }
+      .li select {
+        flex: none;
+        width: 190px;
+      }
+      .forced {
+        font-size: var(--voltgate-font-size-control);
+      }
+    `,
+  ];
   declare health: SystemHealth | undefined;
   declare logLevel: LogLevelStatus | undefined;
   declare logsOpen: boolean;
@@ -59,7 +77,12 @@ export class SystemCard extends LitElement {
 
   override render() {
     return html`<voltgate-card heading=${t("shell.system.title")} data-testid="system-info">
-      ${this.renderFacts()}
+      ${this.renderFacts()} ${this.logLevel ? this.renderLogLevel(this.logLevel) : nothing}
+      <div class="li">
+        <voltgate-button size="sm" icon="list" @click=${() => (this.logsOpen = true)}
+          >${t("shell.system.showLogs")}</voltgate-button
+        >
+      </div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <voltgate-logs-dialog
         ?open=${this.logsOpen}
@@ -70,7 +93,7 @@ export class SystemCard extends LitElement {
     </voltgate-card>`;
   }
 
-  /** Version mit API, Laufzeit, Log-Level, Logs */
+  /** Version mit API, Laufzeit */
   private renderFacts() {
     const health = this.health;
     const version = health?.version ?? store.info?.version ?? "";
@@ -80,35 +103,39 @@ export class SystemCard extends LitElement {
       <dd>${t("shell.system.versionValue", { version, api: apiVersion })}</dd>
       <dt>${t("shell.system.uptime.label")}</dt>
       <dd data-testid="uptime">${health ? formatUptimeShort(health.uptime) : "–"}</dd>
-      <dt>${t("shell.system.logLevel.label")}</dt>
-      <dd>${this.logLevel ? this.renderLogLevel(this.logLevel) : "–"}</dd>
-      <dt>${t("shell.system.logs")}</dt>
-      <dd>
-        <voltgate-button variant="link" size="sm" @click=${() => (this.logsOpen = true)}
-          >${t("shell.system.showLogs")}</voltgate-button
-        >
-      </dd>
     </dl>`;
   }
 
-  /** Auswahl mit „Debug bis …“; über config.json festgelegt nur als Text */
+  /** Zeile „Log-Level“ mit Hinweis („Debug bis …“) und Auswahl; über config.json festgelegt nur als Text */
   private renderLogLevel(status: LogLevelStatus) {
-    if (status.forced) return html`<span>${t("shell.system.logLevel.forced")}</span>`;
+    const hint = hintText(status, timezone(), t, store.i18n.locale);
+    return html`<div class="li">
+      <div class="t">
+        <span class="name">${t("shell.system.logLevel.label")}</span>
+        <small data-testid="log-level-hint">${hint}</small>
+      </div>
+      ${
+        status.forced
+          ? html`<span class="forced">${t("shell.system.logLevel.forced")}</span>`
+          : this.renderLogLevelSelect(status)
+      }
+    </div>`;
+  }
+
+  private renderLogLevelSelect(status: LogLevelStatus) {
     const selected = selectedOption(status);
-    const until = untilText(status, timezone(), t, store.i18n.locale);
     return html`<select
-        aria-label=${t("shell.system.logLevel.label")}
-        data-testid="log-level"
-        @change=${this.onLogLevel}
-      >
-        ${LOG_LEVEL_OPTIONS.map(
-          (option) =>
-            html`<option value=${option} ?selected=${option === selected}>
-              ${optionLabel(option, t)}
-            </option>`,
-        )}
-      </select>
-      ${until ? html`<p class="hint" data-testid="log-level-until">${until}</p>` : nothing}`;
+      aria-label=${t("shell.system.logLevel.label")}
+      data-testid="log-level"
+      @change=${this.onLogLevel}
+    >
+      ${LOG_LEVEL_OPTIONS.map(
+        (option) =>
+          html`<option value=${option} ?selected=${option === selected}>
+            ${optionLabel(option, t)}
+          </option>`,
+      )}
+    </select>`;
   }
 
   private readonly onLogLevel = (event: Event) => {

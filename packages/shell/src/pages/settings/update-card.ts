@@ -1,6 +1,7 @@
 // Karte „Update“: installierte und verfügbare Version, Release-Hinweise im Dialog, Installation über
 // den Root-Updater mit Fortschritt (drehendes Icon, solange er läuft); nach einem Rollback ein Hinweis mit
-// Grund. „Nach Updates suchen“ meldet ohne Update „aktuell“ als Popup.
+// Grund. Ist ein Update installierbar, steht nur dessen Knopf da, sonst „Nach Updates suchen“; ohne Update
+// meldet die Suche „auf dem neuesten Stand“ als Text in der Karte (Regeln in `update-model.ts`).
 import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
@@ -9,17 +10,17 @@ import { StoreController, t } from "../../store.js";
 import { cardStyles } from "../../card-styles.js";
 import { pageStyles } from "../../styles.js";
 import "../../release-notes-dialog.js";
-import { showToast } from "../../toast.js";
+import { installOffered, RUNNING, updateNote } from "./update-model.js";
 
 /** Abfrage während eines Updates; der Dienst startet dabei neu, Fehler sind dann erwartbar */
 const POLL_MS = 3000;
-const RUNNING: readonly UpdateStatusSchema["state"][] = ["downloading", "installing", "verifying"];
 
 export class UpdateCard extends LitElement {
   static override properties = {
     info: { state: true },
     busy: { state: true },
     checking: { state: true },
+    upToDate: { state: true },
     notesOpen: { state: true },
     error: { state: true },
   };
@@ -32,13 +33,15 @@ export class UpdateCard extends LitElement {
         flex-wrap: wrap;
         gap: var(--voltgate-space-2);
       }
-      .running {
+      dl.dl {
+        margin-bottom: var(--voltgate-space-1);
+      }
+      .status {
         display: flex;
         align-items: center;
-        gap: 8px;
-      }
-      .running voltgate-icon {
-        color: var(--voltgate-color-primary);
+        gap: var(--voltgate-space-2);
+        margin: 0;
+        font-size: var(--voltgate-font-size-sm);
       }
     `,
   ];
@@ -47,11 +50,15 @@ export class UpdateCard extends LitElement {
   declare busy: boolean;
   /** „Nach Updates suchen“ läuft */
   declare checking: boolean;
+  /** „Nach Updates suchen“ fand nichts Neueres; gilt, bis die Seite neu geöffnet wird */
+  declare upToDate: boolean;
   declare notesOpen: boolean;
   declare error: string;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** id der eigenen Anforderung, bis der Updater sie übernommen hat */
   private requested: string | null = null;
+  /** Die Karte hat das Update angefordert oder laufen gesehen: nur dann „Aktualisiert auf …“ */
+  private observed = false;
 
   constructor() {
     super();
@@ -59,6 +66,7 @@ export class UpdateCard extends LitElement {
     this.info = undefined;
     this.busy = false;
     this.checking = false;
+    this.upToDate = false;
     this.notesOpen = false;
     this.error = "";
   }
@@ -124,23 +132,34 @@ export class UpdateCard extends LitElement {
   }
 
   private renderStatus(info: PlatformInfo) {
-    const update = info.update;
-    if (!update) return nothing;
+    const note = updateNote(info, { observed: this.observed, upToDate: this.upToDate });
+    if (!note) return nothing;
+    if (note.kind === "up-to-date")
+      return this.statusLine("check", t("shell.update.upToDateNote"), "update-up-to-date");
+    if (note.kind === "problem") return this.renderProblem(note.status);
+    const { state, version } = note.status;
+    const done = state === "done";
+    const text = t(`shell.update.state.${state}`, { version });
+    return this.statusLine(done ? "check" : "refresh", text, "update-state", !done);
+  }
+
+  /** Rückmeldung mit Icon in Textfarbe; `spin`, solange der Updater läuft */
+  private statusLine(icon: string, text: string, testId: string, spin = false) {
+    return html`<p class="status" role="status" data-testid=${testId}>
+      <voltgate-icon name=${icon} size="16" ?spin=${spin}></voltgate-icon>
+      <span>${text}</span>
+    </p>`;
+  }
+
+  private renderProblem(update: UpdateStatusSchema) {
     const params = { version: update.version, message: update.message ?? "" };
     if (update.state === "rolled-back") {
       return html`<voltgate-banner variant="warning" data-testid="update-rolled-back"
         >${t("shell.update.rolledBack", params)}</voltgate-banner
       >`;
     }
-    if (update.state === "failed") {
-      return html`<p class="error" data-testid="update-failed">
-        ${t("shell.update.failed", params)}
-      </p>`;
-    }
-    const running = RUNNING.includes(update.state);
-    return html`<p class=${running ? "running" : ""} data-testid="update-state">
-      ${running ? html`<voltgate-icon name="refresh" size="16" spin></voltgate-icon>` : nothing}
-      <span>${t(`shell.update.state.${update.state}`, params)}</span>
+    return html`<p class="error" data-testid="update-failed">
+      ${t("shell.update.failed", params)}
     </p>`;
   }
 
@@ -159,17 +178,23 @@ export class UpdateCard extends LitElement {
     >`;
   }
 
+  /** Ist ein Update installierbar, steht nur dessen Knopf da, sonst „Nach Updates suchen“ */
   private renderActions() {
+    const offered = this.info !== undefined && installOffered(this.info);
     return html`<div class="actions">
       ${this.renderInstall()}
-      <voltgate-button
-        size="sm"
-        icon="refresh"
-        ?disabled=${this.busy}
-        ?busy=${this.checking}
-        @click=${this.check}
-        >${t("shell.update.check")}</voltgate-button
-      >
+      ${
+        offered
+          ? nothing
+          : html`<voltgate-button
+              size="sm"
+              icon="refresh"
+              ?disabled=${this.busy}
+              ?busy=${this.checking}
+              @click=${this.check}
+              >${t("shell.update.check")}</voltgate-button
+            >`
+      }
     </div>`;
   }
 
@@ -179,6 +204,7 @@ export class UpdateCard extends LitElement {
     try {
       this.error = "";
       this.busy = true;
+      this.observed = true;
       const { id } = await api<{ id: string }>("/api/v1/platform/update", {
         method: "POST",
         body: { version },
@@ -191,14 +217,14 @@ export class UpdateCard extends LitElement {
     }
   };
 
-  /** Ausdrücklich gesucht: ohne Update (und ohne Fehler) die Rückmeldung „aktuell“ als Popup */
+  /** Ausdrücklich gesucht: ohne Update (und ohne Fehler) die Rückmeldung „aktuell“ als Text */
   private readonly check = async () => {
     this.checking = true;
+    this.upToDate = false;
     await this.load(true);
     this.checking = false;
     const info = this.info;
-    if (!this.error && info && !info.updateAvailable && !info.checkError)
-      showToast(t("shell.update.upToDateToast"));
+    this.upToDate = !this.error && !!info && !info.updateAvailable && !info.checkError;
   };
 
   /** Fehlergrenze: Stand laden; während eines Updates weiter abfragen */
@@ -207,6 +233,7 @@ export class UpdateCard extends LitElement {
       this.info = await api<PlatformInfo>(`/api/v1/platform${refresh ? "?refresh=1" : ""}`);
       this.error = "";
       this.busy = this.isRunning(this.info);
+      if (this.busy) this.observed = true;
     } catch (err) {
       // Während des Neustarts ist der Dienst kurz nicht erreichbar
       if (!this.busy) this.error = errorText(err);

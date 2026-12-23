@@ -1,5 +1,6 @@
 // Stile von voltgate-form nach Entwurf A „Klar“ (`.a-in`, `.a-f`, `.a-cb`); Touch-Ziele mindestens 40 px
 import { css } from "lit";
+import { selectStyles } from "./select-styles.js";
 
 export const formStyles = css`
   :host {
@@ -192,4 +193,5 @@ export const formStyles = css`
   .error {
     color: var(--voltgate-color-danger);
   }
+  ${selectStyles}
 `;

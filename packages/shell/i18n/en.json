@@ -74,7 +74,7 @@
     "saved": "Saved.",
     "title": "System",
     "versionValue": "{version} · API {api}",
-    "showLogs": "Show",
+    "showLogs": "Show logs",
     "logLevel": {
       "label": "Log level",
       "option": {
@@ -84,7 +84,12 @@
         "permanent": "Debug permanently"
       },
       "until": "Debug until {time}",
-      "forced": "Debug (set in config.json)",
+      "forced": "Debug",
+      "hint": {
+        "info": "Default · debug only for troubleshooting",
+        "permanent": "Debug stays on until you switch to Info",
+        "forced": "Set in config.json"
+      },
       "journalHint": "Debug is on. Debug lines are only in the journal."
     },
     "journal": {
@@ -538,7 +543,7 @@
     "available": "Available",
     "upToDate": "up to date",
     "checkFailed": "Check failed: {message}",
-    "upToDateToast": "voltgate is up to date.",
+    "upToDateNote": "voltgate is up to date.",
     "notes": "Release notes",
     "install": "Update to {version}",
     "check": "Check for updates",

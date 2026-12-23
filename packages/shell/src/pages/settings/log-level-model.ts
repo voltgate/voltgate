@@ -1,5 +1,5 @@
 // Log-Level der Systemkarte: Auswahl „Info“, „Debug für 24 h“, „Debug für 7 Tage“, „Debug dauerhaft“,
-// Body für `PUT /api/v1/system/log-level` und Text „Debug bis …“ in der Zeitzone der Anlage
+// Body für `PUT /api/v1/system/log-level` und Hinweis („Debug bis …“ in der Zeitzone der Anlage)
 import type { LogLevelBody, LogLevelStatus } from "@voltgate/sdk/schema";
 
 export type LogLevelOption = "info" | "24h" | "7d" | "permanent";
@@ -30,14 +30,16 @@ const DATE_TIME: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
-/** „Debug bis 30.12.2026, 10:15“ bzw. ohne Ende `null` */
-export function untilText(
+/** Zeile unter „Log-Level“: „Debug bis 30.12.2026, 10:15“, sonst eine Erklärung je Zustand */
+export function hintText(
   status: LogLevelStatus,
   timezone: string,
   t: Translate,
   locale = "de",
-): string | null {
-  if (status.forced || status.level !== "debug" || status.until === null) return null;
+): string {
+  if (status.forced) return t("shell.system.logLevel.hint.forced");
+  if (status.level !== "debug") return t("shell.system.logLevel.hint.info");
+  if (status.until === null) return t("shell.system.logLevel.hint.permanent");
   const format: Intl.DateTimeFormatOptions = { ...DATE_TIME, timeZone: timezone };
   const time = new Intl.DateTimeFormat(locale, format).format(status.until);
   return t("shell.system.logLevel.until", { time });

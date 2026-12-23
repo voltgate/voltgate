@@ -1,4 +1,5 @@
-// Gemeinsame Stile der Shell-Seiten (Formulare, Abschnitte, Meldungen)
+// Gemeinsame Stile der Shell-Seiten (Formulare, Abschnitte, Meldungen; Auswahlfelder aus @voltgate/ui)
+import { selectStyles } from "@voltgate/ui";
 import { css } from "lit";
 
 export const pageStyles = css`
@@ -82,4 +83,5 @@ export const pageStyles = css`
     font-family: var(--voltgate-font-family-mono);
     font-size: var(--voltgate-font-size-sm);
   }
+  ${selectStyles}
 `;

@@ -36,6 +36,11 @@ export class DecisionLogPage extends LitElement {
         align-items: center;
         gap: var(--voltgate-space-3);
       }
+      /* Feste Breite: Gerätenamen sind unterschiedlich lang, das Feld soll beim Wechsel nicht springen */
+      .toolbar select {
+        width: 16rem;
+        max-width: 100%;
+      }
       td.time {
         white-space: nowrap;
       }

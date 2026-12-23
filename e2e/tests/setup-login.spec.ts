@@ -111,10 +111,13 @@ test("Benutzer: Lesen ohne Anmeldung; Einstellungen: Log-Level und System-Logs i
 
   await page.goto(`${core.url}/#/settings`);
   const system = page.getByTestId("system-info");
-  // Debug für 24 h: Ende in der Karte, Hinweis aufs Journal im Dialog
+  // Debug für 24 h: Ende unter „Log-Level“, Hinweis aufs Journal im Dialog
+  await expect(system.getByTestId("log-level-hint")).toHaveText(
+    "Standard · Debug nur zur Fehlersuche",
+  );
   await system.getByTestId("log-level").selectOption({ label: "Debug für 24 h" });
-  await expect(system.getByTestId("log-level-until")).toContainText("Debug bis");
-  await system.getByRole("button", { name: "Anzeigen" }).click();
+  await expect(system.getByTestId("log-level-hint")).toContainText("Debug bis");
+  await system.getByRole("button", { name: "Logs anzeigen" }).click();
   const dialog = page.getByRole("dialog", { name: "Logs" });
   await expect(dialog.getByTestId("logs")).toContainText("voltgate started");
   await expect(dialog.getByTestId("logs")).toContainText("log level changed");
@@ -124,7 +127,9 @@ test("Benutzer: Lesen ohne Anmeldung; Einstellungen: Log-Level und System-Logs i
   await dialog.getByRole("button", { name: "Schließen" }).first().click();
   await expect(dialog).toHaveCount(0);
   await system.getByTestId("log-level").selectOption({ label: "Info" });
-  await expect(system.getByTestId("log-level-until")).toHaveCount(0);
+  await expect(system.getByTestId("log-level-hint")).toHaveText(
+    "Standard · Debug nur zur Fehlersuche",
+  );
   await expect
     .poll(async () => (await page.request.get(`${core.url}/api/v1/system/log-level`)).json())
     .toMatchObject({ level: "info", until: null });

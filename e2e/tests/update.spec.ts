@@ -78,16 +78,24 @@ test("zeigt die verfügbare Version mit Release-Hinweisen", async ({ page }) => 
   }
 });
 
-test("„Nach Updates suchen“ meldet ohne neue Version „aktuell“ als Popup", async ({ page }) => {
+test("„Nach Updates suchen“ meldet ohne neue Version „aktuell“ in der Karte", async ({ page }) => {
   const { core, cleanup } = await startWithRelease(VERSION);
   try {
     await login(page, core, "/settings");
     const section = page.getByTestId("system-update");
     await expect(section.getByTestId("update-latest")).toHaveText("aktuell");
+    await expect(section.getByTestId("update-up-to-date")).toHaveCount(0);
     const check = section.getByRole("button", { name: "Nach Updates suchen" });
     await check.click();
-    await expect(page.getByTestId("toast")).toHaveText("voltgate ist auf dem neuesten Stand.");
+    await expect(section.getByTestId("update-up-to-date")).toHaveText(
+      "voltgate ist auf dem neuesten Stand.",
+    );
+    await expect(page.getByTestId("toast")).toHaveCount(0);
     await expect(check).toBeEnabled();
+    // Nach dem erneuten Öffnen der Seite ist die Rückmeldung weg
+    await page.reload();
+    await expect(section.getByTestId("update-latest")).toHaveText("aktuell");
+    await expect(section.getByTestId("update-up-to-date")).toHaveCount(0);
   } finally {
     await cleanup();
   }

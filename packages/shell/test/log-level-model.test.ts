@@ -2,10 +2,10 @@ import type { LogLevelStatus } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import {
   bodyOf,
+  hintText,
   LOG_LEVEL_OPTIONS,
   optionLabel,
   selectedOption,
-  untilText,
 } from "../src/pages/settings/log-level-model.js";
 
 const t = (key: string, params?: Record<string, string | number>) =>
@@ -45,16 +45,18 @@ describe("optionLabel", () => {
   });
 });
 
-describe("untilText", () => {
+describe("hintText", () => {
   it("Ende in der Zeitzone der Anlage", () => {
     const debug = status({ level: "debug", until: UNTIL, duration: "7d" });
-    expect(untilText(debug, "Europe/Berlin", t)).toBe("until 30.12.2026, 10:15");
-    expect(untilText(debug, "UTC", t)).toBe("until 30.12.2026, 09:15");
+    expect(hintText(debug, "Europe/Berlin", t)).toBe("until 30.12.2026, 10:15");
+    expect(hintText(debug, "UTC", t)).toBe("until 30.12.2026, 09:15");
   });
 
-  it("ohne Ende, bei Info und bei festgelegtem Debug nichts", () => {
-    expect(untilText(status({ level: "debug", duration: "permanent" }), "UTC", t)).toBeNull();
-    expect(untilText(status({}), "UTC", t)).toBeNull();
-    expect(untilText(status({ level: "debug", until: UNTIL, forced: true }), "UTC", t)).toBeNull();
+  it("ohne Ende, bei Info und bei festgelegtem Debug eine Erklärung", () => {
+    const permanent = status({ level: "debug", duration: "permanent" });
+    expect(hintText(permanent, "UTC", t)).toBe("shell.system.logLevel.hint.permanent");
+    expect(hintText(status({}), "UTC", t)).toBe("shell.system.logLevel.hint.info");
+    const forced = status({ level: "debug", until: UNTIL, forced: true });
+    expect(hintText(forced, "UTC", t)).toBe("shell.system.logLevel.hint.forced");
   });
 });

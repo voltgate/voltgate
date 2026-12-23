@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+- Einstellungen → Update: Ist ein Update verfügbar, steht nur noch der Knopf zum Aktualisieren da. „Nach Updates suchen“ meldet „voltgate ist auf dem neuesten Stand.“ direkt in der Karte statt als Popup. „Aktualisiert auf …“ steht nur noch, solange die Seite nach dem Update offen ist
+- Einstellungen → System: Version und Laufzeit stehen oben, darunter das Log-Level als eigene Zeile mit Erklärung bzw. Ablauf von Debug und der Knopf „Logs anzeigen“
+- Auswahlfelder: Der Pfeil hat Abstand zum Rand. In Chrome und Edge öffnet die Liste unter dem Feld und zeigt die Auswahl mit Häkchen; Safari und Firefox zeigen weiter ihre eigene Liste
+
+### Für Addon-Autoren
+
+- `@voltgate/ui`: neue Stile `selectStyles` für `<select>` in Views (Pfeil mit Abstand zum Rand, Liste unter dem Feld in Browsern mit `appearance: base-select`); nach den eigenen Regeln für `select` einbinden. `voltgate-form` nutzt sie schon
+
 ## 0.20.0 (23.12.2026)
 
 - Log: Fragt voltgate ein Gerät ab und schlägt das weiter fehl, aber mit einer anderen Meldung (etwa erst „nicht erreichbar“, dann „falsches Passwort“), steht beim Log-Level „Debug“ auch die neue Meldung im Log. „Wieder erreichbar“ nennt jetzt, wie viele Abfragen davor fehlgeschlagen sind. Dauert eine Abfrage länger als ihr Takt, steht bei „Debug“ einmal zu Beginn und einmal zum Ende eine Zeile im Log. Das gilt für Geräte-Addons, sobald sie mit dieser Version gebaut sind
