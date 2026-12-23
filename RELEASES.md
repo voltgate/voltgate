@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+- Log: Fragt voltgate ein Gerät ab und schlägt das weiter fehl, aber mit einer anderen Meldung (etwa erst „nicht erreichbar“, dann „falsches Passwort“), steht beim Log-Level „Debug“ auch die neue Meldung im Log. „Wieder erreichbar“ nennt jetzt, wie viele Abfragen davor fehlgeschlagen sind. Dauert eine Abfrage länger als ihr Takt, steht bei „Debug“ einmal zu Beginn und einmal zum Ende eine Zeile im Log. Das gilt für Geräte-Addons, sobald sie mit dieser Version gebaut sind
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.56`: neue Helfer `changeLog(logger)` und `failureLog(logger, failedMsg, recoveredMsg)` in `@voltgate/sdk/worker` (Typen `ChangeLog`, `ChangeOptions`, `FailureLog`). `changeLog` schreibt eine Zeile nur, wenn sich die Felder bzw. `state` gegenüber der letzten Zeile desselben Schlüssels geändert haben, und merkt sich bei `debug` nichts, solange Debug aus ist. `failureLog` schreibt den Beginn eines Fehlers als `warn`, Folgefehler mit anderer Meldung als `debug` mit `repeated` und das Ende als `info` mit `failures`
+- `polledDevice`/`startPolling`: `device reachable again` trägt neu das Feld `failures`; Folgefehler mit anderer Meldung stehen als `debug "device poll failed"` mit `repeated`, langsame Abfragen als `debug "device poll slow"` (`ms`, `intervalMs`) und `debug "device poll on time"` (`slow`). Tests, die ganze Zeilen vergleichen, brauchen das neue Feld
+- Doku: neuer Abschnitt „Logging“ in `docs/addon-development.md` (Level, Wechsel statt je Abfrage, Namen, was nie ins Log gehört, was Core und SDK schon loggen, Testen); die Vorlage `device` loggt den Status der Steckdose mit `changeLog`
+
 ## 0.19.0 (23.12.2026)
 
 - Log: Jeder Befehl an ein Gerät steht im Log, mit Ursprung (Regelung, API mit Benutzer bzw. Token, Beenden), Dauer bis zur Bestätigung oder Fehler. Im Schattenbetrieb stehen dort die Befehle, die voltgate senden würde („command skipped“), verglichen mit dem Zustand, den das Gerät gerade meldet. So siehst du vor dem Umschalten Zeile für Zeile, wo voltgate anders regeln würde als dein bisheriges System

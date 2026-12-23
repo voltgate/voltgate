@@ -180,6 +180,63 @@ Sichtbare Texte stehen nie im Code, sondern als Schlüssel in `i18n/de.json` und
 
 Verwende nie `Date.now()` oder globale Timer, sondern `ctx.clock.now()`, `ctx.clock.setTimeout()` und `ctx.clock.setInterval()`. Nur so funktionieren der Zeitraffer im Simulator und die `FakeClock` im Harness. Die ESLint-Konfiguration der Vorlagen prüft das.
 
+### Logging
+
+`ctx.logger` (bei Geräten mit `device=<id>`) schreibt Zeilen im Format logfmt; der Core übernimmt sie mit `addon=<id>` in sein Log. Nutzer schicken dir dieses Log, wenn etwas nicht geht. Damit es dann hilft und nichts verrät, gelten diese Regeln.
+
+**Level:**
+
+| Level   | Wann                                                                                                                                            | Beispiel                                          |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `error` | eine Operation ist fehlgeschlagen, und niemand sonst meldet es (selten; Fehler aus `poll` und `command` melden schon SDK und Core)              | `error "import failed" error="…"`                 |
+| `warn`  | Beginn eines Fehlerzustands, den das Addon abfängt                                                                                              | `warn "tibber prices failed" error="HTTP 503"`    |
+| `info`  | Ende eines Fehlerzustands und seltene fachliche Ereignisse, die der Core nicht sieht                                                            | `info "tibber prices available again" failures=3` |
+| `debug` | was bei der Fehlersuche fehlt und der Core nicht sieht: Übersetzung eines Befehls in Gerätewerte, Rohzustand des Geräts, Sitzungen, Zeitplanung | `debug "goe set" amp=16 mca=6 ama=16`             |
+
+**Wechsel statt je Abfrage:** Ein Gerät, das alle 5 s abgefragt wird, schreibt keine Zeile je Abfrage, auch nicht bei `debug`. Zustände loggst du beim Wechsel, Ereignisse (Anmeldung, Befehl, neue Sitzung) einmal je Ereignis. Dafür gibt es zwei Helfer in `@voltgate/sdk/worker`:
+
+- `changeLog(logger)` mit `debug`, `info` und `warn`: schreibt nur, wenn sich die Felder gegenüber der letzten Zeile mit derselben Meldung geändert haben. Mit `{ state }` vergleicht es nur diesen Wert, die übrigen Felder (z. B. ein Messwert) stehen trotzdem in der Zeile; mit `{ key }` trennst du Zustände mit gleicher Meldung. Solange `debug` aus ist, merkt sich `changeLog.debug` nichts: Nach dem Umschalten auf Debug steht der aktuelle Zustand bei der nächsten Abfrage im Log.
+- `failureLog(logger, failedMsg, recoveredMsg)` für Fehler, die beginnen und enden: `failed(detail)` schreibt beim Beginn `warn` mit `error`, danach nur bei einer anderen Meldung `debug` mit `repeated`; `recovered()` schreibt nach einem Fehler `info` mit `failures`.
+
+```ts
+import { changeLog, failureLog } from "@voltgate/sdk/worker";
+
+const changes = changeLog(ctx.logger);
+const prices = failureLog(
+  ctx.logger,
+  "my-tariff prices failed",
+  "my-tariff prices available again",
+);
+
+// eine Zeile, wenn `on` wechselt; die Leistung steht dabei
+changes.debug("my-plug status", { on: status.on, power: status.power }, { state: status.on });
+
+try {
+  await loadPrices();
+  prices.recovered(); // nach einem Fehler info mit failures
+} catch (err) {
+  prices.failed(err instanceof Error ? err.message : String(err)); // beim Beginn warn
+}
+```
+
+**Namen:** `msg` ist englisch, klein geschrieben und bleibt über Versionen gleich (Nutzer suchen danach). Vorn steht der Hersteller bzw. Zweck (`goe set`, `forecast rate limit`), Werte stehen in Feldern, nicht in `msg`. Feldnamen in camelCase; Einheiten wie in der übrigen API (W, Wh, %, ms) und im Namen, wo sie nicht offensichtlich sind (`lagMs`, `ageMin`, `retryMs`). Eine Fehlermeldung steht im Feld `error`.
+
+**Nie im Log** (auch nicht bei `debug`, nicht in `error`): Passwörter, Tokens, API-Keys, Cookies und Auth-Header, Schlüsselmaterial von Handshakes (Nonces, Seeds, Sitzungsschlüssel), E-Mail-Adressen und Kennungen des Kontos beim Anbieter (z. B. Home-ID), Ziele von Benachrichtigungen (Topic, Chat-ID, Webhook-URL und -Header), URLs mit Schlüssel oder Koordinaten, Ortsnamen und Koordinaten, Namen hochgeladener Dateien. Fehlermeldungen von Bibliotheken enthalten oft die URL der Anfrage: Logge sie nur, wenn darin nichts davon steht. Siehe auch [Vertrauensmodell](#vertrauensmodell).
+
+**Was Core und SDK schon loggen:** jeden Befehl an ein Gerät samt Argumenten (`command sent`, `command confirmed`, `command failed`), bei `debug` den Regelzyklus (`cycle`, `decision`), ungültige und veraltete Datenpunkte, Zustände, die sich am Gerät selbst geändert haben, und für `polledDevice`/`startPolling` den Fehlerzustand der Abfrage (`device poll failed`, `device reachable again` mit `failures`) und zu langsame Abfragen (`device poll slow`, `device poll on time`, beide `debug`). Wiederhole das nicht; logge, was nur dein Addon weiß.
+
+**Wo die Zeilen landen:** Bei `voltgate-addon dev` im Terminal, im Betrieb im Journal des Dienstes `voltgate`. Admins laden es unter **Einstellungen → System → Logs** herunter; der Dialog „Logs“ selbst zeigt nur die letzten 2000 Zeilen ab `info`, `debug` steht nur im Journal.
+
+**Level zur Laufzeit:** `debug`-Zeilen verwirft schon der Worker, solange der Core auf `info` steht. Stellt ein Admin unter **Einstellungen → System → Log-Level** auf Debug um, meldet der Core das über das RPC-Ereignis `log.level`, und `ctx.logger.debug` samt jedem `child` folgt sofort. Das gilt für Addons, die mit diesem SDK gebaut sind (Plattform-API ab `1.0.0-beta.55`); ältere Builds übernehmen den Level erst beim nächsten Start des Addons. `changeLog` und `failureLog` brauchen Plattform-API `1.0.0-beta.56`.
+
+**Testen:** `createTestDeviceContext` und `createTestAddonContext` sammeln alle Zeilen, auch `debug`, ohne Zeitstempel in `ctx.lines`. Im Worker-Harness stehen sie in `harness.logs`, `debug` nur mit der Option `logLevel: "debug"`. Prüfe, dass wiederholte Abfragen mit gleichem Zustand keine neue Zeile schreiben und dass die Zugangsdaten aus deinen Test-Settings in keiner Zeile stehen:
+
+```ts
+await clock.advanceAsync(3 * POLL_MS); // FakeClock aus createTestDeviceContext({ clock })
+expect(ctx.lines.filter((line) => line.includes('msg="my-plug status"'))).toHaveLength(1);
+expect(ctx.lines.join("\n")).not.toContain("test-password");
+```
+
 ## Referenz: Manifest
 
 `voltgate-addon.json` liegt im Wurzelordner. `voltgate-addon validate` prüft es samt Dateien und Texten.
@@ -337,21 +394,21 @@ export default defineAddon({
 
 Der Kontext `ctx` (`AddonContext`) bietet:
 
-| Eigenschaft                                  | Zweck                                                      |
-| -------------------------------------------- | ---------------------------------------------------------- |
-| `id`, `version`, `dataDir`                   | eigenes Addon und Ordner für Dateien                       |
-| `logger`                                     | Log (`debug`, `info`, `warn`, `error`), nie Secrets loggen |
-| `clock`                                      | Uhr des Core (`now`, `setTimeout`, `setInterval`)          |
-| `settings.get(key)`, `.all()`, `.onChange()` | Settings mit Defaults                                      |
-| `kv.get/set/delete`                          | kleiner JSON-Speicher, bleibt über Neustarts erhalten      |
-| `location()`                                 | Zeitzone; Breite und Länge mit `permissions.location`      |
-| `history.query({...})`                       | Historie (15 min oder Tage)                                |
-| `history.import({...})`                      | Historie schreiben (mit `permissions.history: "write"`)    |
-| `events.on(pattern, fn)`, `events.emit(...)` | Ereignisse des Core und anderer Addons, eigene Ereignisse  |
-| `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                    |
-| `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)            |
+| Eigenschaft                                  | Zweck                                                         |
+| -------------------------------------------- | ------------------------------------------------------------- |
+| `id`, `version`, `dataDir`                   | eigenes Addon und Ordner für Dateien                          |
+| `logger`                                     | Log (`debug`, `info`, `warn`, `error`), → [Logging](#logging) |
+| `clock`                                      | Uhr des Core (`now`, `setTimeout`, `setInterval`)             |
+| `settings.get(key)`, `.all()`, `.onChange()` | Settings mit Defaults                                         |
+| `kv.get/set/delete`                          | kleiner JSON-Speicher, bleibt über Neustarts erhalten         |
+| `location()`                                 | Zeitzone; Breite und Länge mit `permissions.location`         |
+| `history.query({...})`                       | Historie (15 min oder Tage)                                   |
+| `history.import({...})`                      | Historie schreiben (mit `permissions.history: "write"`)       |
+| `events.on(pattern, fn)`, `events.emit(...)` | Ereignisse des Core und anderer Addons, eigene Ereignisse     |
+| `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                       |
+| `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)               |
 
-`ctx.logger` schickt jede Zeile an den Core, der sie mit `addon=<id>` ins Log schreibt. `debug`-Zeilen verwirft schon der Worker, solange der Core auf `info` steht. Stellt ein Admin unter **Einstellungen → System → Log-Level** auf Debug um, meldet der Core das über das RPC-Ereignis `log.level`, und `ctx.logger.debug` samt jedem `child` folgt sofort. Das gilt für Addons, die mit diesem SDK gebaut sind (Plattform-API ab `1.0.0-beta.55`); ältere Builds übernehmen den Level erst beim nächsten Start des Addons. `debug`-Zeilen stehen nur im Journal, nicht im Dialog „Logs“ der Einstellungen.
+`ctx.logger` schickt jede Zeile an den Core, der sie mit `addon=<id>` ins Log schreibt; Level, Namen, Helfer und was nie ins Log gehört, stehen unter [Logging](#logging).
 
 Ein Gerätetyp bekommt in `create(ctx, config)` einen `DeviceContext` mit `provides` (was die Verbindung kann, siehe [Gerät hinzufügen](#gerät-hinzufügen)), `publish(capability, values, { ts }?)` (`ts` = Zeitpunkt der Messung, siehe [Qualität und Vorzeichen](#qualität-und-vorzeichen)) und `status("ok" | "error", message?)` und liefert ein Objekt mit `start`, `stop`, `command(capability, name, args)` und `test()` (Ergebnis mit `ok`, `message` und optional `provides` und `model`). Für abgefragte Geräte gibt es `polledDevice` bzw. `startPolling`, für Strategien die Lesehilfen aus `@voltgate/sdk/worker` (`quarters`, `cheapestSlots`, Funktionen fürs Abbild und für Ortszeiten).
 
@@ -679,7 +736,7 @@ Darum gibt es Stufen:
 
 `permissions` im Manifest prüft der Katalog-Check, und der Marketplace zeigt sie an. `network` ist nur eine Angabe zur Transparenz. Erzwungen werden `history: "write"` und `upload` (beides bestätigt der Nutzer beim Aktivieren) sowie `location: "read"` (ohne Bestätigung). Ohne `location: "read"` liefert `ctx.location()` für `lat` und `lon` den Wert `null`, die Zeitzone aber immer; ein Addon, das nur Tagesgrenzen braucht, kommt also ohne die Berechtigung aus. Die Berechtigungen gelten für Worker und Prozess. Views laufen dagegen in der Shell mit der Sitzung des Benutzers und sehen, was diese sieht: In einer Admin-Sitzung kann eine View die Systemeinstellungen samt Koordinaten lesen. Daraus folgt für dich:
 
-- Secrets nur in `secret`-Feldern, nie im KV, im Log oder in Antworten von Routen.
+- Secrets nur in `secret`-Feldern, nie im KV, im Log oder in Antworten von Routen (was sonst nicht ins Log gehört, steht unter [Logging](#logging)).
 - Netzziele vollständig unter `permissions.network` angeben.
 - Routen mit dem kleinsten nötigen Scope; schaltende Routen mindestens `control`.
 

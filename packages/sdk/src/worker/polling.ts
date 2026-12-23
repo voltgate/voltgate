@@ -1,7 +1,10 @@
 // Abfrage eines Geräts im festen Takt: nie zwei Abfragen gleichzeitig, Erreichbarkeit melden
 import { errorMessage } from "../internal/errors.js";
 import type { TimerHandle } from "../clock.js";
+import type { Logger } from "../logger.js";
 import type { DeviceContext, DeviceHandle } from "../worker.js";
+import { failureLog, type FailureLog } from "./failure-log.js";
+import { isDebugEnabled } from "./log-state.js";
 
 export interface Polling {
   /** Fragt sofort ab (z. B. nach einem Befehl); wartet auf eine laufende Abfrage */
@@ -11,7 +14,9 @@ export interface Polling {
 
 /**
  * Ruft `poll` sofort und danach alle `intervalMs` (Uhr-Zeit) auf. Wirft `poll`, meldet das Gerät
- * `error` mit der Fehlermeldung und loggt den Wechsel einmal; der nächste Erfolg meldet `ok`.
+ * `error` mit der Fehlermeldung und loggt den Beginn als `warn` (Folgefehler mit anderer Meldung als
+ * `debug`); der nächste Erfolg meldet `ok` und loggt das Ende mit der Zahl der Fehlschläge. Abfragen,
+ * die länger als `intervalMs` dauern, stehen bei Beginn und Ende als `debug` im Log.
  */
 export function startPolling(
   ctx: DeviceContext,
@@ -52,13 +57,16 @@ export function polledDevice(
 class Poller implements Polling {
   private running: Promise<void> | null = null;
   private timer: TimerHandle | null;
-  private failing = false;
+  private readonly failures: FailureLog;
+  private readonly slow: SlowWatch;
 
   constructor(
     private readonly ctx: DeviceContext,
     intervalMs: number,
     private readonly poll: () => Promise<void>,
   ) {
+    this.failures = failureLog(ctx.logger, "device poll failed", "device reachable again");
+    this.slow = new SlowWatch(ctx.logger, intervalMs);
     this.timer = ctx.clock.setInterval(() => void this.now(), intervalMs);
     void this.now();
   }
@@ -75,16 +83,40 @@ class Poller implements Polling {
 
   /** Fehlergrenze jeder Abfrage */
   private async attempt(): Promise<void> {
+    const started = this.ctx.clock.now();
     try {
       await this.poll();
-      if (this.failing) this.ctx.logger.info("device reachable again");
-      this.failing = false;
+      this.failures.recovered();
       this.ctx.status("ok");
     } catch (err) {
       const message = errorMessage(err);
-      if (!this.failing) this.ctx.logger.warn("device poll failed", { error: message });
-      this.failing = true;
+      this.failures.failed(message);
       this.ctx.status("error", message.slice(0, 500));
+    } finally {
+      this.slow.observe(this.ctx.clock.now() - started);
     }
+  }
+}
+
+/** Beginn und Ende langsamer Abfragen (länger als der Takt), beide als `debug` */
+class SlowWatch {
+  /** Zahl der langsamen Abfragen in Folge, seit `device poll slow` */
+  private slow = 0;
+
+  constructor(
+    private readonly logger: Logger,
+    private readonly intervalMs: number,
+  ) {}
+
+  observe(ms: number): void {
+    if (ms <= this.intervalMs) {
+      if (this.slow > 0) this.logger.debug("device poll on time", { slow: this.slow });
+      this.slow = 0;
+      return;
+    }
+    // Ohne debug nichts merken: nach dem Umschalten erscheint die nächste langsame Abfrage
+    if (this.slow === 0 && !isDebugEnabled(this.logger)) return;
+    this.slow += 1;
+    if (this.slow === 1) this.logger.debug("device poll slow", { ms, intervalMs: this.intervalMs });
   }
 }

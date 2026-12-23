@@ -9,6 +9,9 @@ import type { Location } from "../schema/system-settings.js";
 import type { SettingValues } from "../schema/settings-schema.js";
 import type { AddonContext, AddonKv, AddonSettings, UploadedFile } from "../worker.js";
 import { EventHub } from "./events.js";
+import { registerLogState, type LogLevelState } from "./log-state.js";
+
+export type { LogLevelState } from "./log-state.js";
 
 type Listener<T> = (value: T) => void;
 
@@ -112,11 +115,6 @@ function createKv(channel: RpcChannel): AddonKv {
   };
 }
 
-/** Änderbarer Level, den der Logger und alle `child` teilen */
-export interface LogLevelState {
-  debug: boolean;
-}
-
 /**
  * Logger, der Zeilen als Ereignis `log` an den Core schickt (dort mit `addon=<id>`); `debug` wird
  * schon hier verworfen, solange der Level des Cores `info` ist
@@ -130,11 +128,13 @@ export function createRpcLogger(
     if (level === "debug" && !state.debug) return;
     channel.emit("log", { level, msg, fields: { ...base, ...fields } });
   };
-  return {
+  const logger: Logger = {
     debug: method("debug"),
     info: method("info"),
     warn: method("warn"),
     error: method("error"),
     child: (fields) => createRpcLogger(channel, state, { ...base, ...fields }),
   };
+  registerLogState(logger, state);
+  return logger;
 }

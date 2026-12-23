@@ -50,6 +50,8 @@ export type {
   StrategyTargetInput,
 } from "./schema/strategy.js";
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
+export { changeLog, type ChangeLog, type ChangeOptions } from "./worker/change-log.js";
+export { failureLog, type FailureLog } from "./worker/failure-log.js";
 export {
   chargerMaxPower,
   chargerMinPower,

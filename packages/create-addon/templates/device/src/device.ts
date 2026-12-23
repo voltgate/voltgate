@@ -1,5 +1,5 @@
 // Gerätetyp `__ID__-switch`: fragt alle 5 s ab, meldet switch@1 und meter.power@1, schaltet per Befehl
-import { polledDevice, type DeviceType, type TestResult } from "@voltgate/sdk/worker";
+import { changeLog, polledDevice, type DeviceType, type TestResult } from "@voltgate/sdk/worker";
 import { PlugClient } from "./client.js";
 
 /** Namensraum der Texte (Addon-ID) */
@@ -17,9 +17,12 @@ export type SwitchConfig = {
 export const plugSwitch: DeviceType<SwitchConfig> = {
   create(ctx, config) {
     const client = new PlugClient(config);
+    const changes = changeLog(ctx.logger);
     // `ctx.provides`: was der Verbindungstest erkannt hat; nur diese Capabilities melden
     const poll = async () => {
       const status = await client.status();
+      // Debug nur beim Wechsel, nie je Abfrage: eine Zeile, wenn `on` wechselt (Leistung steht dabei)
+      changes.debug("plug status", { on: status.on, power: status.power }, { state: status.on });
       if (ctx.provides.includes("switch@1")) ctx.publish("switch@1", { on: status.on });
       if (ctx.provides.includes("meter.power@1"))
         ctx.publish("meter.power@1", { power: status.power, energyImport: status.energy });

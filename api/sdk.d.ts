@@ -9613,6 +9613,33 @@ import { type ViteUserConfig } from "vitest/config";
 /** Konfiguration mit Tests in `test/**\/*.test.ts`; `overrides` ergänzt bzw. ersetzt Felder */
 export declare function defineAddonTestConfig(overrides?: ViteUserConfig): ViteUserConfig;
 
+// ── worker/change-log.d.ts ──
+import type { LogFields, Logger } from "../logger.js";
+export interface ChangeOptions {
+    /** Schlüssel des Zustands; ohne gilt `msg` (zwei Zustände mit gleicher Meldung brauchen einen) */
+    key?: string;
+    /**
+     * Verglichener Zustand; ohne werden alle Felder verglichen. Damit steht ein Messwert in der Zeile,
+     * ohne dass jede Änderung des Werts eine neue Zeile schreibt (z. B. `{ state: suppressed }`).
+     */
+    state?: unknown;
+}
+type ChangeMethod = (msg: string, fields?: LogFields, options?: ChangeOptions) => boolean;
+/** Liefert `true`, wenn die Zeile geschrieben wurde */
+export interface ChangeLog {
+    debug: ChangeMethod;
+    info: ChangeMethod;
+    warn: ChangeMethod;
+}
+/**
+ * Logger, der eine Zeile nur schreibt, wenn sich die Felder (bzw. `options.state`) gegenüber der
+ * letzten Zeile desselben Schlüssels geändert haben. Solange `debug` am Logger aus ist, merkt sich
+ * `debug` nichts: Nach dem Umschalten auf Debug erscheint der aktuelle Zustand beim nächsten Aufruf.
+ * Für Fehler, die beginnen und enden, gibt es `failureLog`.
+ */
+export declare function changeLog(logger: Logger): ChangeLog;
+export {};
+
 // ── worker/clock.d.ts ──
 import type { Clock, TimerHandle } from "../clock.js";
 /** Uhr der Laufzeit: folgt der Core-Uhr über `sync` */
@@ -9639,6 +9666,8 @@ import type { AddonInit } from "../schema/rpc.js";
 import type { SettingValues } from "../schema/settings-schema.js";
 import type { AddonContext, UploadedFile } from "../worker.js";
 import { EventHub } from "./events.js";
+import { type LogLevelState } from "./log-state.js";
+export type { LogLevelState } from "./log-state.js";
 type Listener<T> = (value: T) => void;
 /** Menge von Listenern; ein fehlerhafter Listener betrifft die anderen nicht */
 export declare class Listeners<T> {
@@ -9657,16 +9686,11 @@ export interface ContextParts {
     events: EventHub;
 }
 export declare function createAddonContext(init: AddonInit, channel: RpcChannel, clock: Clock): ContextParts;
-/** Änderbarer Level, den der Logger und alle `child` teilen */
-export interface LogLevelState {
-    debug: boolean;
-}
 /**
  * Logger, der Zeilen als Ereignis `log` an den Core schickt (dort mit `addon=<id>`); `debug` wird
  * schon hier verworfen, solange der Level des Cores `info` ist
  */
 export declare function createRpcLogger(channel: RpcChannel, state: LogLevelState, base?: LogFields): Logger;
-export {};
 
 // ── worker/devices.d.ts ──
 import type { RpcChannel } from "../internal/rpc-channel.js";
@@ -9724,6 +9748,23 @@ export declare class EventHub {
     private report;
 }
 
+// ── worker/failure-log.d.ts ──
+import type { LogFields, Logger } from "../logger.js";
+export interface FailureLog {
+    /**
+     * Meldet einen Fehlschlag: beim Beginn `warn` mit `error = detail`, danach nur bei anderem
+     * `detail` `debug` mit `repeated` (Zahl der Fehlschläge bisher), bei gleichem nichts. Liefert
+     * `true` beim Beginn.
+     */
+    failed(detail: string, fields?: LogFields): boolean;
+    /** Meldet Erfolg: nur nach einem Fehler `info` mit `failures`; liefert dann `true` */
+    recovered(fields?: LogFields): boolean;
+    /** Läuft gerade ein Fehlerzustand? */
+    readonly failing: boolean;
+}
+/** Fehlerzustand mit den Meldungen `failedMsg` (Beginn, Folgefehler) und `recoveredMsg` (Ende) */
+export declare function failureLog(logger: Logger, failedMsg: string, recoveredMsg: string): FailureLog;
+
 // ── worker/image.d.ts ──
 import type { ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage } from "../schema/strategy.js";
 export declare function nodeOf(image: StrategyImage, id: string): ImageNode | undefined;
@@ -9746,6 +9787,20 @@ export declare function chargerMinPower(image: StrategyImage, node: string): num
  * `charger.phases@1` 3) aus Werten mit Qualität `good`. `null`, wenn die Wallbox nicht erreichbar ist.
  */
 export declare function chargerMaxPower(image: StrategyImage, node: string): number | null;
+
+// ── worker/log-state.d.ts ──
+import type { Logger } from "../logger.js";
+/** Änderbarer Level, den der Logger und alle `child` teilen */
+export interface LogLevelState {
+    debug: boolean;
+}
+/** Merkt sich den Level-Zustand eines Loggers (Wurzel und jedes `child`) */
+export declare function registerLogState(logger: Logger, state: LogLevelState): void;
+/**
+ * Schreibt `logger.debug` gerade Zeilen? Unbekannte Logger (Tests, eigene Implementierungen)
+ * gelten als debug aktiv.
+ */
+export declare function isDebugEnabled(logger: Logger): boolean;
 
 // ── worker/planning.d.ts ──
 import { QUARTER_MS } from "../schema/history.js";
@@ -9775,7 +9830,9 @@ export interface Polling {
 }
 /**
  * Ruft `poll` sofort und danach alle `intervalMs` (Uhr-Zeit) auf. Wirft `poll`, meldet das Gerät
- * `error` mit der Fehlermeldung und loggt den Wechsel einmal; der nächste Erfolg meldet `ok`.
+ * `error` mit der Fehlermeldung und loggt den Beginn als `warn` (Folgefehler mit anderer Meldung als
+ * `debug`); der nächste Erfolg meldet `ok` und loggt das Ende mit der Zahl der Fehlschläge. Abfragen,
+ * die länger als `intervalMs` dauern, stehen bei Beginn und Ende als `debug` im Log.
  */
 export declare function startPolling(ctx: DeviceContext, intervalMs: number, poll: () => Promise<void>): Polling;
 /** Befehle und „Verbindung testen“ eines abgefragten Geräts; `refresh` fragt sofort ab */
@@ -9833,6 +9890,8 @@ export type { OutlookSlot, StrategyOutlook } from "./schema/outlook.js";
 export type { Location } from "./schema/system-settings.js";
 export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage, StrategyTargetInput, } from "./schema/strategy.js";
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
+export { changeLog, type ChangeLog, type ChangeOptions } from "./worker/change-log.js";
+export { failureLog, type FailureLog } from "./worker/failure-log.js";
 export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt, valueOf, } from "./worker/image.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
