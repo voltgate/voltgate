@@ -881,6 +881,7 @@
   "increase": "Increase",
   "maxPhase": "max. phase",
   "phaseEstimated": "estimated, no phase values",
+  "phasesDerived": "estimated from the devices",
   "readOnly": "Only an admin or users with access can change this.",
   "dayAxis": {
     "today": "Today",

@@ -283,6 +283,16 @@ test.describe("Elektrik", () => {
     // Die Grenze greift: die Wallbox lädt mit 6 statt 16 A, Badge „voll“
     await expect(garage).toContainText("Wallbox");
     await expect(garage.locator("voltgate-badge")).toHaveText("voll", { timeout: 15_000 });
+    // Ohne eigenen Zähler: L1–L3 aus der dreiphasigen Wallbox abgeleitet
+    await expect(garage.locator("voltgate-phase-bars .row")).toHaveCount(3);
+    await expect(garage.locator("voltgate-phase-bars .hint")).toHaveText(
+      "geschätzt aus den Geräten",
+    );
+    // Netzanschluss als oberste Zeile der Stromkreise, der Baum mit Icon je Knoten
+    await expect(circuitRow(page, "grid")).toContainText("ohne Grenze · Netzzähler");
+    await expect(
+      page.getByTestId("tree").locator('li[data-type="grid"] voltgate-icon'),
+    ).toHaveAttribute("name", "grid");
     await expect(page.getByTestId("tree")).toContainText("Garage");
     await expect(page.getByTestId("tree").locator('li[data-type="consumer"]')).toContainText(
       "Wallbox",

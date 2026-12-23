@@ -12,6 +12,8 @@ export interface UiTexts {
   /** Einzelner Balken von `voltgate-phase-bars` ohne Phasenwerte und sein Hinweis */
   maxPhase: string;
   phaseEstimated: string;
+  /** Hinweis unter L1–L3, wenn die Werte aus den Geräten abgeleitet sind */
+  phasesDerived: string;
   /** Hinweis von `voltgate-strategy-target readonly` */
   readOnly: string;
   /** Tagesachse (`dayAxis`) über zwei Tage */
@@ -33,6 +35,7 @@ const texts: UiTexts = {
   increase: "Increase",
   maxPhase: "max. phase",
   phaseEstimated: "estimated, no phase values",
+  phasesDerived: "estimated from the devices",
   readOnly: "Only an admin or users with access can change this.",
   today: "Today",
   tomorrow: "Tomorrow",

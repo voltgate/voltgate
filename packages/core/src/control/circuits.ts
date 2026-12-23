@@ -173,9 +173,12 @@ function chargerLoad(node: SiteNode, image: ProcessImage): Load | null {
   return { w: a * NOMINAL_VOLTAGE * phases, a };
 }
 
+const round = (value: number) => Math.round(value * 10) / 10;
+
 /**
  * Auslastung jedes Knotens mit Grenze für die Anzeige: Last wie bei den Grenzen (`loadOf`), Ströme
- * L1–L3 nur aus dem eigenen Zähler; `limiting` aus der Zuteilung dieses Zyklus
+ * L1–L3 aus dem eigenen Zähler, ohne Zähler aus den Geräten abgeleitet (`estimated`); `limiting` aus der
+ * Zuteilung dieses Zyklus. Die Regelung selbst rechnet weiter mit `loadOf`.
  */
 export function limitLoads(
   nodes: readonly SiteNode[],
@@ -186,11 +189,14 @@ export function limitLoads(
     const limit = limitOf(node);
     if (!limit) return [];
     const load = loadOf(node, nodes, image);
-    const round = (value: number) => Math.round(value * 10) / 10;
+    const own = currentsOf(node, image);
+    // Ein eigener Zähler ohne Phasenwerte misst mehr als die Geräte: dann nichts ableiten
+    const derived = measuredLoad(node, image) ? null : derivedCurrents(node, nodes, image);
+    const currents = own ?? derived;
     return [
       {
         ...{ node: node.id, ...limit, w: Math.round(load.w), a: round(load.a) },
-        ...{ currents: currentsOf(node, image), limiting: limiting.includes(node.id) },
+        ...{ currents, estimated: !own && currents !== null, limiting: limiting.includes(node.id) },
       },
     ];
   });
@@ -201,6 +207,64 @@ function currentsOf(node: SiteNode, image: ProcessImage): number[] | null {
   const currents = readingOf(image, node.id, "meter.power@1", "currents")?.value;
   if (!Array.isArray(currents) || currents.length === 0) return null;
   return currents.map((value) => Number(value) || 0);
+}
+
+/** Ströme je Phase aus Geräten mit bekannter Phase, dazu Strom ohne bekannte Phase [A] */
+interface PhaseParts {
+  phased: number[][];
+  loose: number;
+}
+
+const NO_PARTS: PhaseParts = { phased: [], loose: 0 };
+
+/**
+ * Ströme L1–L3 eines Knotens ohne eigenen Zähler aus seinen Geräten: Phasenwerte summiert, Strom
+ * ohne bekannte Phase ungünstig auf der höchsten Phase. Ohne ein Gerät mit Phasenwerten `null`.
+ */
+function derivedCurrents(
+  node: SiteNode,
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+): number[] | null {
+  const parts = childParts(node, nodes, image);
+  if (parts.phased.length === 0) return null;
+  const length = Math.max(...parts.phased.map((each) => each.length));
+  const sums = Array.from({ length }, (_, index) =>
+    parts.phased.reduce((sum, each) => sum + Math.max(each[index] ?? 0, 0), 0),
+  );
+  sums[sums.indexOf(Math.max(...sums))] += parts.loose;
+  return sums.map(round);
+}
+
+function childParts(node: SiteNode, nodes: readonly SiteNode[], image: ProcessImage): PhaseParts {
+  return nodes
+    .filter((child) => child.parent === node.id)
+    .map((child) => phaseParts(child, nodes, image))
+    .reduce(
+      (sum, part) => ({
+        phased: [...sum.phased, ...part.phased],
+        loose: sum.loose + part.loose,
+      }),
+      NO_PARTS,
+    );
+}
+
+/** Wie `loadOf`: Messung des Knotens vor der Summe der Kinder */
+function phaseParts(node: SiteNode, nodes: readonly SiteNode[], image: ProcessImage): PhaseParts {
+  const own = currentsOf(node, image);
+  if (own) return { phased: [own], loose: 0 };
+  const measured = measuredLoad(node, image);
+  if (!measured) return childParts(node, nodes, image);
+  const a = Math.max(measured.a, 0);
+  return threePhaseCharger(node, image)
+    ? { phased: [[a, a, a]], loose: 0 }
+    : { phased: [], loose: a };
+}
+
+/** Wallbox, die auf drei Phasen lädt: ihr Strom liegt auf jeder Phase */
+function threePhaseCharger(node: SiteNode, image: ProcessImage): boolean {
+  if (numberOf(image, node.id, "charger@1", "current") === null) return false;
+  return (numberOf(image, node.id, "charger.phases@1", "phases") ?? 3) >= 3;
 }
 
 /** Aktuelle Last eines geregelten Verbrauchers (für `reclaimed`); ohne gültige Messung 0 */

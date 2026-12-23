@@ -835,6 +835,19 @@ describe("voltgate-phase-bars", () => {
     expect(el.shadowRoot!.querySelector<HTMLElement>(".bar i")?.style.width).toBe("100%");
     expect(el.shadowRoot!.querySelector(".hint")?.textContent).toBe(uiTexts().phaseEstimated);
   });
+
+  it("abgeleitete Phasenwerte: drei Balken mit Hinweis, gemessene ohne", async () => {
+    const el = await mount<VoltgatePhaseBars>("voltgate-phase-bars", (e) => {
+      e.currents = [10, 9.5, 11.2];
+      e.max = 16;
+      e.estimated = true;
+    });
+    expect(el.shadowRoot!.querySelectorAll(".row")).toHaveLength(3);
+    expect(el.shadowRoot!.querySelector(".hint")?.textContent).toBe(uiTexts().phasesDerived);
+    el.estimated = false;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".hint")?.textContent).toBe("");
+  });
 });
 
 describe("voltgate-bar-list", () => {

@@ -1,5 +1,6 @@
 // Auslastung einer Grenze als Balken („phase_bars“ im Entwurf A): mit `currents` je Phase L1–L3 in %
-// von `max`, sonst ein Balken für die höchste Phase (`a`) mit Hinweis. Über 85 % in `danger`.
+// von `max` (mit `estimated` und Hinweis, wenn aus den Geräten abgeleitet), sonst ein Balken für die
+// höchste Phase (`a`) mit Hinweis. Über 85 % in `danger`.
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
 import { uiTexts } from "./texts.js";
@@ -13,6 +14,7 @@ export class VoltgatePhaseBars extends LitElement {
     max: { type: Number },
     a: { type: Number },
     label: { type: String },
+    estimated: { type: Boolean },
   };
   /** Ströme L1–L3 [A], `null` ohne Phasenwerte */
   declare currents: number[] | null;
@@ -22,6 +24,8 @@ export class VoltgatePhaseBars extends LitElement {
   declare a: number;
   /** Beschriftung des einzelnen Balkens, Standard „max. Phase“ */
   declare label: string;
+  /** `currents` aus den Geräten abgeleitet, nicht gemessen */
+  declare estimated: boolean;
 
   static override styles = css`
     :host {
@@ -66,12 +70,14 @@ export class VoltgatePhaseBars extends LitElement {
     this.max = 0;
     this.a = 0;
     this.label = "";
+    this.estimated = false;
   }
 
   override render() {
     const texts = uiTexts();
     if (this.currents && this.currents.length > 0)
-      return this.currents.map((value, index) => this.renderBar(`L${index + 1}`, value));
+      return html`${this.currents.map((value, index) => this.renderBar(`L${index + 1}`, value))}
+        <span class="hint">${this.estimated ? texts.phasesDerived : nothing}</span>`;
     return html`${this.renderBar(this.label || texts.maxPhase, this.a)}
       <span class="hint">${this.label ? nothing : texts.phaseEstimated}</span>`;
   }

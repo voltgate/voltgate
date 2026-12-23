@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+- Haus → Elektrik: „Stromkreise“ beginnt mit dem Netzanschluss samt Grenze und Zähler, die Stromkreise stehen eingerückt darunter. Ein Klick auf den Netzanschluss öffnet „Bearbeiten“
+- Haus → Elektrik: Ein Stromkreis ohne eigenen Zähler zeigt die Auslastung von L1, L2 und L3, geschätzt aus den Geräten darin. Geräte mit Phasenwerten (etwa eine go-e-Wallbox) zählen je Phase, eine dreiphasig ladende Wallbox auf allen drei. Geräte ohne Phasenwerte zählen auf der am stärksten belasteten Phase. Die Regelung rechnet weiter wie bisher
+- Haus → Elektrik: „So sieht die Regelung dein Haus“ ist breiter und zeigt vor jedem Knoten ein Icon (Netz, PV, Speicher, Stromkreis, Verbraucher) mit Verbindungslinien. Sind mehrere Phasen gleich voll, steht am Stromkreis nur „voll“ statt „L1 voll“
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.58`: `LimitLoad` im WS-Thema `control` hat das neue Feld `estimated`. `currents` ist bei Kreisen ohne eigenen Zähler jetzt aus den Geräten abgeleitet statt `null`, wenn mindestens ein Gerät Phasenwerte liefert. `voltgate-phase-bars` in `@voltgate/ui` hat das Attribut `estimated` (Hinweis unter L1–L3), `UiTexts` den Text `phasesDerived`
+
 ## 0.21.0 (23.12.2026)
 
 - Einstellungen → Update: Ist ein Update verfügbar, steht nur noch der Knopf zum Aktualisieren da. „Nach Updates suchen“ meldet „voltgate ist auf dem neuesten Stand.“ direkt in der Karte statt als Popup. „Aktualisiert auf …“ steht nur noch, solange die Seite nach dem Update offen ist

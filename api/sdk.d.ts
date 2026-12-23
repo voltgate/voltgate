@@ -2126,6 +2126,7 @@ export declare const WsControlEvent: Type.TObject<{
             w: Type.TNumber;
             a: Type.TNumber;
             currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+            estimated: Type.TBoolean;
             limiting: Type.TBoolean;
         }>>;
     }>, Type.TNull]>;
@@ -2378,6 +2379,7 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
             w: Type.TNumber;
             a: Type.TNumber;
             currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+            estimated: Type.TBoolean;
             limiting: Type.TBoolean;
         }>>;
     }>, Type.TNull]>;
@@ -2646,6 +2648,7 @@ export declare const WS_MESSAGES: {
                     w: Type.TNumber;
                     a: Type.TNumber;
                     currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+                    estimated: Type.TBoolean;
                     limiting: Type.TBoolean;
                 }>>;
             }>, Type.TNull]>;
@@ -4012,6 +4015,7 @@ export declare const LimitLoad: Type.TObject<{
     w: Type.TNumber;
     a: Type.TNumber;
     currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+    estimated: Type.TBoolean;
     limiting: Type.TBoolean;
 }>;
 export type LimitLoad = Static<typeof LimitLoad>;
@@ -4074,6 +4078,7 @@ export declare const ControlSummary: Type.TObject<{
         w: Type.TNumber;
         a: Type.TNumber;
         currents: Type.TUnion<[Type.TArray<Type.TNumber>, Type.TNull]>;
+        estimated: Type.TBoolean;
         limiting: Type.TBoolean;
     }>>;
 }>;

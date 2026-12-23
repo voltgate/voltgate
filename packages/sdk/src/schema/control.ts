@@ -211,7 +211,12 @@ export const LimitLoad = Type.Object({
   w: Type.Number({ description: "Last [W]: gemessen, ohne Zähler die Summe der Kinder" }),
   a: Type.Number({ description: "Strom der höchsten Phase [A], ohne Phasenwerte geschätzt" }),
   currents: Type.Union([Type.Array(Type.Number()), Type.Null()], {
-    description: "Ströme L1–L3 [A] aus `meter.power@1` des Knotens, sonst null",
+    description:
+      "Ströme L1–L3 [A] aus `meter.power@1` des Knotens, ohne eigenen Zähler aus den Geräten abgeleitet (`estimated`), sonst null",
+  }),
+  estimated: Type.Boolean({
+    description:
+      "`currents` aus den Geräten abgeleitet: Phasenwerte summiert, Strom ohne bekannte Phase auf der höchsten Phase",
   }),
   limiting: Type.Boolean({
     description: "Die Grenze hat in diesem Zyklus gekürzt oder ein Einschalten verhindert",

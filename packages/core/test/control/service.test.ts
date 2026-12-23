@@ -299,7 +299,7 @@ describe("ControlService", () => {
     expect(summaries.at(-1)?.limits).toEqual([
       {
         ...{ node: "netz", maxCurrent: 35, maxPower: null, w: 4600, a: 6.7 },
-        ...{ currents: null, limiting: false },
+        ...{ currents: null, estimated: false, limiting: false },
       },
     ]);
     datapoints.quality.set("zaehler", "stale");

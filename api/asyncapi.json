@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "voltgate WebSocket API",
-    "version": "1.0.0-beta.57"
+    "version": "1.0.0-beta.58"
   },
   "defaultContentType": "application/json",
   "channels": {
@@ -1239,6 +1239,7 @@
                           "w",
                           "a",
                           "currents",
+                          "estimated",
                           "limiting"
                         ],
                         "properties": {
@@ -1288,7 +1289,11 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "Ströme L1–L3 [A] aus `meter.power@1` des Knotens, sonst null"
+                            "description": "Ströme L1–L3 [A] aus `meter.power@1` des Knotens, ohne eigenen Zähler aus den Geräten abgeleitet (`estimated`), sonst null"
+                          },
+                          "estimated": {
+                            "type": "boolean",
+                            "description": "`currents` aus den Geräten abgeleitet: Phasenwerte summiert, Strom ohne bekannte Phase auf der höchsten Phase"
                           },
                           "limiting": {
                             "type": "boolean",

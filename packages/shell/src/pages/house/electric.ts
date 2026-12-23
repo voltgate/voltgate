@@ -1,5 +1,6 @@
-// Reiter „Elektrik“: Karte „Netzanschluss“ (Zähler, Grenze, Jetzt), Karte „Stromkreise“ mit
-// Auslastung je Grenze aus `ControlSummary.limits` und rechts der abgeleitete Baum der Regelung.
+// Reiter „Elektrik“: Karte „Netzanschluss“ (Zähler, Grenze, Jetzt), Karte „Stromkreise“ (oben der
+// Netzanschluss, darunter die Kreise) mit Auslastung je Grenze aus `ControlSummary.limits` und rechts
+// der abgeleitete Baum der Regelung mit Icon je Knotentyp.
 // Live über die WS-Themen `control`, `site` und `site.live`.
 import type {
   Asset,
@@ -27,10 +28,82 @@ import { circuitRows, limitText, treeRows, type CircuitRow, type TreeRow } from 
 /** Offener Dialog: Netzanschluss, neuer Kreis (`null`) bzw. ein Kreis */
 type Editing = { grid: true } | { circuit: Circuit | null } | null;
 
+/** Zeile in „Stromkreise“: Netzanschluss oder ein Kreis */
+interface LimitRow {
+  id: string;
+  name: string;
+  detail: string;
+  depth: number;
+  load: LimitLoad | undefined;
+  open: () => void;
+}
+
+/** Icon und Farbe je Knotentyp im Baum der Regelung (wie im Entwurf A) */
+const TREE_ICONS: Record<TreeRow["type"], string> = {
+  grid: "grid",
+  producer: "sun",
+  storage: "battery",
+  consumer: "plug",
+  measurement: "gauge",
+  circuit: "fuse",
+};
+
+/** Einrückung je Ebene in „Stromkreise“ und im Baum [px] */
+const INDENT = 22;
+
+const TREE_STYLES = css`
+  .tree {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--voltgate-font-size-sm);
+  }
+  .tree li {
+    position: relative;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 0;
+  }
+  .tree li[data-depth]:not([data-depth="0"])::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 50%;
+    left: calc(var(--indent) - 14px);
+    width: 10px;
+    border-left: 1.5px solid var(--voltgate-color-border);
+    border-bottom: 1.5px solid var(--voltgate-color-border);
+  }
+  .tree li > voltgate-icon {
+    flex: none;
+    color: var(--voltgate-color-muted);
+  }
+  .tree li[data-type="grid"] > voltgate-icon {
+    color: var(--voltgate-color-grid);
+  }
+  .tree li[data-type="producer"] > voltgate-icon {
+    color: var(--voltgate-color-pv);
+  }
+  .tree li[data-type="storage"] > voltgate-icon {
+    color: var(--voltgate-color-battery);
+  }
+  .tree li[data-type="consumer"] > voltgate-icon {
+    color: var(--voltgate-color-consumer);
+  }
+  .tree li[data-type="grid"],
+  .tree li[data-type="circuit"] {
+    font-weight: 600;
+  }
+  .tree .free {
+    color: var(--voltgate-color-warning);
+  }
+`;
+
 const ELECTRIC_STYLES = css`
   .cols {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: var(--voltgate-layout-gap);
     align-items: start;
   }
@@ -64,24 +137,9 @@ const ELECTRIC_STYLES = css`
   }
   .circuit small {
     display: block;
+    flex-basis: 100%;
     color: var(--voltgate-color-muted);
     font-weight: 400;
-  }
-  .tree {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .tree li {
-    display: flex;
-    gap: 6px;
-    align-items: baseline;
-  }
-  .tree .free {
-    color: var(--voltgate-color-warning);
   }
   @media (max-width: 899px) {
     .cols {
@@ -97,11 +155,16 @@ const ELECTRIC_STYLES = css`
   }
 `;
 
-/** Badge einer Grenze, die gegriffen hat: höchste Phase „L<n> voll“, ohne Phasenwerte „voll“ */
+/**
+ * Badge einer Grenze, die gegriffen hat: eine höchste Phase „L<n> voll“; ohne Phasenwerte oder
+ * mit mehreren gleich hohen Phasen (z. B. dreiphasige Wallbox) „voll“
+ */
 function fullText(load: LimitLoad): string {
-  if (!load.currents || load.currents.length === 0) return t("shell.house.electric.full");
-  const top = load.currents.indexOf(Math.max(...load.currents));
-  return t("shell.house.electric.phaseFull", { n: top + 1 });
+  const currents = load.currents ?? [];
+  const top = Math.max(...currents);
+  const tops = currents.flatMap((value, index) => (value >= top - 0.05 ? [index] : []));
+  if (tops.length !== 1) return t("shell.house.electric.full");
+  return t("shell.house.electric.phaseFull", { n: (tops[0] ?? 0) + 1 });
 }
 
 function fullBadge(load: LimitLoad | undefined) {
@@ -125,7 +188,7 @@ export class HouseElectric extends LitElement {
     editing: { state: true },
     error: { state: true },
   };
-  static override styles = [pageStyles, cardStyles, ELECTRIC_STYLES];
+  static override styles = [pageStyles, cardStyles, ELECTRIC_STYLES, TREE_STYLES];
   declare house: HouseInfo | undefined;
   declare assets: Asset[];
   declare limits: LimitLoad[];
@@ -233,6 +296,7 @@ export class HouseElectric extends LitElement {
     return t(key, { value: watt(Math.abs(power)) });
   }
 
+  /** Netzanschluss als oberste Grenze, darunter die Stromkreise eingerückt (wie im Entwurf A) */
   private renderCircuits(house: HouseInfo) {
     const rows = circuitRows(house.circuits, this.assets);
     return html`<voltgate-card heading=${t("shell.house.electric.circuits")} data-testid="circuits">
@@ -243,29 +307,46 @@ export class HouseElectric extends LitElement {
         @click=${() => (this.editing = { circuit: null })}
         >${t("shell.house.electric.addCircuit")}</voltgate-button
       >
+      ${this.renderGridRow(house)} ${rows.map((row) => this.renderCircuit(row))}
       ${
         rows.length === 0
           ? html`<p class="muted">${t("shell.house.electric.noCircuits")}</p>`
-          : rows.map((row) => this.renderCircuit(row))
+          : nothing
       }
     </voltgate-card>`;
   }
 
+  private renderGridRow(house: HouseInfo) {
+    const root = this.nodes.find((node) => node.parent === null);
+    const meter = this.assets.find((asset) => asset.function === "grid");
+    const detail = [limitText(house.grid, t, store.i18n.locale), meter?.name].filter(Boolean);
+    return this.renderLimitRow({
+      ...{ id: "grid", name: t("shell.house.electric.grid"), detail: detail.join(" · ") },
+      ...{ depth: 0, load: this.limits.find((each) => each.node === root?.id) },
+      open: () => (this.editing = { grid: true }),
+    });
+  }
+
   private renderCircuit({ circuit, depth, devices }: CircuitRow) {
-    const load = this.limits.find((each) => each.node === circuit.id);
     const devicesText = devices.join(", ") || t("shell.house.electric.noDevices");
+    return this.renderLimitRow({
+      ...{ id: circuit.id, name: circuit.name, depth: depth + 1 },
+      detail: `${limitText(circuit, t, store.i18n.locale)} · ${devicesText}`,
+      load: this.limits.find((each) => each.node === circuit.id),
+      open: () => (this.editing = { circuit }),
+    });
+  }
+
+  private renderLimitRow(row: LimitRow) {
     return html`<button
       class="circuit"
-      data-circuit=${circuit.id}
-      style="padding-left: ${depth * 22}px"
-      @click=${() => (this.editing = { circuit })}
+      data-circuit=${row.id}
+      style="padding-left: ${row.depth * INDENT}px"
+      @click=${row.open}
     >
       <voltgate-icon name="fuse" size="18"></voltgate-icon>
-      <span class="n"
-        >${circuit.name} ${fullBadge(load)}
-        <small>${limitText(circuit, t, store.i18n.locale)} · ${devicesText}</small></span
-      >
-      ${load ? this.renderBars(load) : html`<span></span>`}
+      <span class="n">${row.name} ${fullBadge(row.load)} <small>${row.detail}</small></span>
+      ${row.load ? this.renderBars(row.load) : html`<span></span>`}
       <voltgate-icon name="chev-r" size="16"></voltgate-icon>
     </button>`;
   }
@@ -277,6 +358,7 @@ export class HouseElectric extends LitElement {
         .currents=${load.currents}
         max=${load.maxCurrent}
         a=${load.a}
+        ?estimated=${load.estimated}
       ></voltgate-phase-bars>`;
     return html`<voltgate-phase-bars
       .currents=${null}
@@ -307,8 +389,13 @@ export class HouseElectric extends LitElement {
           count,
         })
       : row.names.join(", ");
-    return html`<li style="padding-left: ${row.depth * 16}px" data-type=${row.type}>
-      <span class="muted">${row.depth > 0 ? "└" : ""}</span>
+    const indent = `${row.depth * INDENT}px`;
+    return html`<li
+      style="padding-left: ${indent}; --indent: ${indent}"
+      data-type=${row.type}
+      data-depth=${row.depth}
+    >
+      <voltgate-icon name=${TREE_ICONS[row.type]} size="16"></voltgate-icon>
       <span class=${row.unassigned ? "free" : ""} title=${row.names.join(", ")}>${label}</span>
     </li>`;
   }

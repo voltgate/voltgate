@@ -881,6 +881,7 @@
   "increase": "Erhöhen",
   "maxPhase": "max. Phase",
   "phaseEstimated": "geschätzt, ohne Phasenwerte",
+  "phasesDerived": "geschätzt aus den Geräten",
   "readOnly": "Nur der Admin oder freigegebene Benutzer ändern das.",
   "dayAxis": {
     "today": "Heute",

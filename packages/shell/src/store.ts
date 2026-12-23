@@ -1,9 +1,30 @@
 // Zustand der Shell (Systeminfo, Sprache); Komponenten aktualisieren sich über StoreController
 import type { SystemInfo } from "@voltgate/sdk/schema";
-import { setUiTexts } from "@voltgate/ui";
+import { setUiTexts, type UiTexts } from "@voltgate/ui";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { api } from "./api.js";
 import { I18n } from "./i18n.js";
+
+/** Texte der Bausteine aus @voltgate/ui in der Sprache der Shell */
+function uiTexts(): UiTexts {
+  return {
+    themeToggle: t("shell.theme.toggle"),
+    back: t("shell.back"),
+    close: t("shell.close"),
+    decrease: t("shell.decrease"),
+    increase: t("shell.increase"),
+    maxPhase: t("shell.maxPhase"),
+    phaseEstimated: t("shell.phaseEstimated"),
+    phasesDerived: t("shell.phasesDerived"),
+    readOnly: t("shell.readOnly"),
+    today: t("shell.dayAxis.today"),
+    tomorrow: t("shell.dayAxis.tomorrow"),
+    oneDay: t("shell.dayAxis.oneDay"),
+    twoDays: t("shell.dayAxis.twoDays"),
+    period: t("shell.dayAxis.period"),
+    favorite: t("shell.devices.favorite.label"),
+  };
+}
 
 class ShellStore extends EventTarget {
   info: SystemInfo | undefined;
@@ -18,22 +39,7 @@ class ShellStore extends EventTarget {
   async setLocale(locale: string): Promise<void> {
     await this.i18n.load(locale);
     // Texte der Bausteine aus @voltgate/ui (auch in Views) in derselben Sprache
-    setUiTexts({
-      themeToggle: t("shell.theme.toggle"),
-      back: t("shell.back"),
-      close: t("shell.close"),
-      decrease: t("shell.decrease"),
-      increase: t("shell.increase"),
-      maxPhase: t("shell.maxPhase"),
-      phaseEstimated: t("shell.phaseEstimated"),
-      readOnly: t("shell.readOnly"),
-      today: t("shell.dayAxis.today"),
-      tomorrow: t("shell.dayAxis.tomorrow"),
-      oneDay: t("shell.dayAxis.oneDay"),
-      twoDays: t("shell.dayAxis.twoDays"),
-      period: t("shell.dayAxis.period"),
-      favorite: t("shell.devices.favorite.label"),
-    });
+    setUiTexts(uiTexts());
     this.changed();
   }
 
