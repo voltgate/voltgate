@@ -1,6 +1,7 @@
 // Aufbau der Addon-Verwaltung aus den Diensten des Cores
 import { join } from "node:path";
 import type { CoreContext } from "../context.js";
+import type { CoreLogLevel } from "../logger.js";
 import { SecretBox } from "../secrets/secret-box.js";
 import { AddonI18n } from "./i18n-registry.js";
 import { AddonKvStore } from "./kv.js";
@@ -25,7 +26,9 @@ export function createAddons(deps: Deps): AddonManager {
 }
 
 function createHost(deps: Deps, store: AddonStore, box: SecretBox, onStatus: () => void) {
-  const { db, clock, logger, config } = deps;
+  const { db, clock, logger } = deps;
   const kv = new AddonKvStore(db);
-  return new AddonHost({ store, kv, box, clock, logger, logLevel: config.logLevel, onStatus });
+  // Wirksamer Level beim Start eines Workers (folgt dem Log-Level zur Laufzeit)
+  const logLevel = (): CoreLogLevel => (logger.isDebug ? "debug" : "info");
+  return new AddonHost({ store, kv, box, clock, logger, logLevel, onStatus });
 }

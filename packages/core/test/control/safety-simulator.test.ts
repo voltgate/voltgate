@@ -284,11 +284,11 @@ describe("Sicherheit mit dem Simulator: Phasenwechsel der Wallbox", () => {
     // Jeden Befehl mit dem Status der Wallbox beim Senden festhalten
     const sent: { name: string; args: CommandBody["args"]; status: unknown }[] = [];
     const execute = c.ctx.devices.command.bind(c.ctx.devices);
-    vi.spyOn(c.ctx.devices, "command").mockImplementation((device, body) => {
+    vi.spyOn(c.ctx.devices, "command").mockImplementation((device, body, origin) => {
       const values = c.ctx.devices.datapoints.values(device, "charger@1");
       if (device === wallbox)
         sent.push({ name: body.name, args: body.args, status: values.status });
-      return execute(device, body);
+      return execute(device, body, origin);
     });
     await api("PUT", "/api/v1/consumers/wallbox", { settings: { ...settings, phaseSwitch: "1" } });
     await waitFor(

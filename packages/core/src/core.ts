@@ -32,9 +32,11 @@ import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
 import { historyMigrations } from "./db/migrations/history/index.js";
 import { HistoryService } from "./history/service.js";
+import { LogLevelService } from "./settings/log-level.js";
 import { SystemSettingsService } from "./settings/system-settings.js";
 import { DiscoveryService } from "./devices/discovery.js";
 import { BonjourBrowser, FileMdnsBrowser, type MdnsBrowser } from "./devices/mdns.js";
+import { JournalExport } from "./platform/journal.js";
 import { ReleaseChecker } from "./platform/release.js";
 import {
   defaultPlatformPaths,
@@ -52,6 +54,7 @@ import type { DiscoveryOffer } from "./catalog/device-types.js";
 import { MarketplaceService } from "./catalog/service.js";
 import { CatalogSource } from "./catalog/source.js";
 import { CATALOG_URL, OFFICIAL_CATALOG_KEY } from "@voltgate/sdk/internal";
+import { journalStreamOf } from "@voltgate/sdk/internal/node";
 
 export interface CoreOverrides {
   clock?: Clock;
@@ -64,6 +67,8 @@ export interface CoreOverrides {
   platformPaths?: PlatformPaths;
   /** fetch für release.json, Katalog-Indizes, Addon-Pakete und Adresssuche (Tests) */
   fetch?: typeof fetch;
+  /** Download des Journals (Tests; sonst nur unter systemd verfügbar) */
+  journal?: JournalExport;
 }
 
 export interface Core {
@@ -79,6 +84,7 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const { clock, logRing, logger } = createLogging(config, overrides);
   const { db, historyDb } = openDatabases(config, overrides, logger);
   const settings = new SettingsRepo(db);
+  const { journal, logLevel } = createDiagnostics(config, overrides, { settings, clock, logger });
   const base = { config, clock, logger, logRing, db, historyDb, settings, startedAt: clock.now() };
   const mdns = overrides.mdns ?? createMdnsBrowser(config, clock, logger);
   const platform = createPlatform(config, overrides, clock, logger);
@@ -86,7 +92,11 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const geocode = createGeocode(config, clock, logger, overrides.fetch);
   const front = createFrontServices(base, services);
   const outlook = new OutlookService({ ...services, clock });
-  const all = { ...base, ...services, ...front, outlook, platform, marketplace, geocode };
+  logLevel.onChange((level) => services.addons.host.setLogLevel(level));
+  const all = {
+    ...{ ...base, ...services, ...front, outlook, platform, marketplace, geocode },
+    ...{ logLevel, journal },
+  };
   return { ...all, eventSources: createEvents(all) };
 }
 
@@ -127,6 +137,28 @@ function createLogging(config: CoreConfig, overrides: CoreOverrides) {
     ring: logRing,
   });
   return { clock, logRing, logger };
+}
+
+/**
+ * Log-Level zur Laufzeit; der Logger übernimmt den wirksamen Level sofort, Addons lesen ihn beim
+ * Start aus dem Logger und bekommen Änderungen über `log.level`
+ */
+/** Journal-Download und Log-Level zur Laufzeit (→ ADR-038) */
+function createDiagnostics(
+  config: CoreConfig,
+  overrides: CoreOverrides,
+  deps: { settings: SettingsRepo; clock: Clock; logger: CoreLogger },
+): { journal: JournalExport; logLevel: LogLevelService } {
+  const { settings, clock, logger } = deps;
+  const journal =
+    overrides.journal ?? new JournalExport({ available: journalStreamOf(), clock, logger });
+  const logLevel = new LogLevelService({
+    ...{ settings, clock, logger, floor: config.logLevel },
+    journal: journal.available,
+  });
+  logger.setLevel(logLevel.level());
+  logLevel.onChange((level) => logger.setLevel(level));
+  return { journal, logLevel };
 }
 
 /** Ereignisse: an Addons weiterleiten, Methoden für Addons, Quellen der Core-Ereignisse */
@@ -365,6 +397,7 @@ async function startAddons(ctx: CoreContext): Promise<void> {
   ctx.history.start();
   ctx.discovery.start();
   ctx.eventSources.start();
+  ctx.logLevel.start();
   ctx.logger.info("control started", { dryRun: ctx.control.settings().dryRun });
 }
 
@@ -372,6 +405,7 @@ async function stopCore(ctx: CoreContext, app: App): Promise<void> {
   try {
     await app.close();
     ctx.eventSources.stop();
+    ctx.logLevel.stop();
     ctx.marketplace.stop();
     ctx.discovery.stop();
     // Vor den Addons: Speicher gehen noch über ihre Worker auf `normal` (→ ADR-015)

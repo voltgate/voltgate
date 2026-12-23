@@ -61,6 +61,34 @@ describe("Datenpunkte", () => {
     expect(logs.some((l) => l.includes("capability not provided"))).toBe(true);
   });
 
+  it("meldet einen ungültigen Wert einmal je Beginn, mit Gegenmeldung", () => {
+    const { store, logs, clock } = setup();
+    const publish = (energyImport: unknown) =>
+      store.publish("sim", {
+        ...{ device: "plug", capability: "meter.power@1" },
+        ...{ values: { power: 1800, energyImport }, ts: clock.now() },
+      });
+    const lines = (msg: string) => logs.filter((l) => l.includes(`msg="${msg}"`));
+    for (let i = 0; i < 3; i++) publish("x");
+    expect(lines("datapoint invalid")).toEqual([
+      expect.stringMatching(
+        /level=warn .*device=plug capability=meter.power@1 key=energyImport error=/,
+      ),
+    ]);
+    publish(12.5);
+    publish(13);
+    expect(lines("datapoint valid again")).toEqual([
+      expect.stringMatching(/level=info .*device=plug capability=meter.power@1 key=energyImport$/),
+    ]);
+    publish("y");
+    expect(lines("datapoint invalid")).toHaveLength(2);
+    // Vergessen beim Entfernen: nach erneutem Anmelden gilt der nächste Fehler als neu
+    store.untrack("plug");
+    store.track(DEVICE, false);
+    publish("z");
+    expect(lines("datapoint invalid")).toHaveLength(3);
+  });
+
   it("verwirft Werte einer Capability, die die Verbindung nicht hat", () => {
     const { store, logs, clock } = setup();
     store.track({ ...DEVICE, id: "truhe", provides: ["switch@1"] }, false);

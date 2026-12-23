@@ -90,6 +90,8 @@
     "backup-no-admin": "Das Backup enthält keinen Admin.",
     "backup-invalid": "Das Backup ist ungültig: Anmeldenamen bzw. Tokens kommen doppelt vor.",
     "geocode-disabled": "Die Adresssuche ist nicht eingerichtet. Trag Breite und Länge von Hand ein.",
+    "log-duration-required": "Wähl eine Dauer für Debug: 24 Stunden, 7 Tage oder dauerhaft.",
+    "journal-unavailable": "Das Journal lässt sich nicht lesen. Das geht nur, wenn voltgate als Dienst unter systemd läuft.",
     "geocode-failed": "Die Adresssuche ist gerade nicht erreichbar. Trag Breite und Länge von Hand ein.",
     "provides-invalid": "Das Gerät meldet eine Fähigkeit, die sein Typ nicht kennt.",
     "capability-missing": "{assets} passen nicht mehr zu dem, was das Gerät kann. Ändere zuerst ihre Funktion.",

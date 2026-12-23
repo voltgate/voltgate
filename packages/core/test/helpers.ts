@@ -27,7 +27,7 @@ export interface TestCoreOptions {
   /** Datenbanken als Dateien in diesem Ordner (Neustart-Tests) statt im Speicher */
   dataDir?: string;
   /** Pfade des Updaters und fetch für release.json (Plattform-Tests) */
-  platform?: Pick<CoreOverrides, "platformPaths" | "fetch">;
+  platform?: Pick<CoreOverrides, "platformPaths" | "fetch" | "journal">;
 }
 
 /** mDNS-Quelle ohne Netz: liefert die eingespielten Dienste passend zu den gesuchten Typen */

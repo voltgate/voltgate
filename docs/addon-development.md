@@ -351,6 +351,8 @@ Der Kontext `ctx` (`AddonContext`) bietet:
 | `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                    |
 | `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)            |
 
+`ctx.logger` schickt jede Zeile an den Core, der sie mit `addon=<id>` ins Log schreibt. `debug`-Zeilen verwirft schon der Worker, solange der Core auf `info` steht. Stellt ein Admin unter **Einstellungen → System → Log-Level** auf Debug um, meldet der Core das über das RPC-Ereignis `log.level`, und `ctx.logger.debug` samt jedem `child` folgt sofort. Das gilt für Addons, die mit diesem SDK gebaut sind (Plattform-API ab `1.0.0-beta.55`); ältere Builds übernehmen den Level erst beim nächsten Start des Addons. `debug`-Zeilen stehen nur im Journal, nicht im Dialog „Logs“ der Einstellungen.
+
 Ein Gerätetyp bekommt in `create(ctx, config)` einen `DeviceContext` mit `provides` (was die Verbindung kann, siehe [Gerät hinzufügen](#gerät-hinzufügen)), `publish(capability, values, { ts }?)` (`ts` = Zeitpunkt der Messung, siehe [Qualität und Vorzeichen](#qualität-und-vorzeichen)) und `status("ok" | "error", message?)` und liefert ein Objekt mit `start`, `stop`, `command(capability, name, args)` und `test()` (Ergebnis mit `ok`, `message` und optional `provides` und `model`). Für abgefragte Geräte gibt es `polledDevice` bzw. `startPolling`, für Strategien die Lesehilfen aus `@voltgate/sdk/worker` (`quarters`, `cheapestSlots`, Funktionen fürs Abbild und für Ortszeiten).
 
 Routen sind unter `/api/v1/addons/<id>/routes/<pfad>` erreichbar und brauchen einen Scope (`public`, `read`, `control`, `admin`). Ein Fehler als `HttpError` wird zur Antwort `{code, message, details}`.
@@ -405,13 +407,14 @@ Ereignisse vom Addon an den Core:
 
 Ereignisse vom Core an das Addon:
 
-| Name               | Parameter                                                   | Bedeutung                                                             |
-| ------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `init`             | `id`, `version`, `dataDir`, `settings`, `logLevel`, `clock` | Erste Nachricht nach dem Start: ID, Version, `dataDir`, Settings, Uhr |
-| `settings.changed` | `values`                                                    | Settings wurden gespeichert                                           |
-| `upload.received`  | `path`, `name`, `size`                                      | Datei liegt unter `dataDir/uploads`                                   |
-| `clock.sync`       | `now`, `timeScale`                                          | Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)                       |
-| `event`            | `event`, `source`, `ts`, `text`, `data`                     | Ereignis passend zum Abo                                              |
+| Name               | Parameter                                                   | Bedeutung                                                                                 |
+| ------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `init`             | `id`, `version`, `dataDir`, `settings`, `logLevel`, `clock` | Erste Nachricht nach dem Start: ID, Version, `dataDir`, Settings, Uhr                     |
+| `settings.changed` | `values`                                                    | Settings wurden gespeichert                                                               |
+| `upload.received`  | `path`, `name`, `size`                                      | Datei liegt unter `dataDir/uploads`                                                       |
+| `clock.sync`       | `now`, `timeScale`                                          | Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)                                           |
+| `event`            | `event`, `source`, `ts`, `text`, `data`                     | Ereignis passend zum Abo                                                                  |
+| `log.level`        | `level`                                                     | Log-Level des Cores geändert (`info`/`debug`); `ctx.logger.debug` folgt ihm ab diesem SDK |
 
 <!-- /gen-docs:rpc -->
 

@@ -1,6 +1,6 @@
 // Geräteverwaltung: Instanzen anlegen, ändern, löschen; Worker konfigurieren; Status, Test, Befehle
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage } from "@voltgate/sdk/internal";
+import { errorMessage, HttpError } from "@voltgate/sdk/internal";
 import {
   RPC_METHODS,
   type CommandBody,
@@ -22,6 +22,7 @@ import { applySettingsInput, maskSettings, revealSettings } from "../addons/sett
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
+import { commandFields, originFields, type CommandOrigin } from "./command-log.js";
 import { IDLE_POWER_W, type CommandService, type ExternalChange } from "./commands.js";
 import type { DatapointStore } from "./datapoints.js";
 import type { DeviceRecord, DeviceStore } from "./device-store.js";
@@ -333,7 +334,29 @@ export class DeviceManager {
     return { ok: false, message: { key: "core.test.providesInvalid", params } };
   }
 
-  async command(id: string, body: CommandBody): Promise<CommandResult> {
+  /**
+   * Befehl an eine Verbindung mit Log (→ ADR-038): `debug "command sent"` beim Beginn, danach
+   * `info "command confirmed"` bzw. `warn "command failed"`, auch bei Abweisung vor dem Senden.
+   * Der Fehler geht danach unverändert an den Aufrufer.
+   */
+  async command(id: string, body: CommandBody, origin: CommandOrigin): Promise<CommandResult> {
+    const { logger } = this.opts;
+    const fields = { device: id, ...commandFields(body) };
+    logger.debug("command sent", { ...fields, ...originFields(origin) });
+    try {
+      const result = await this.sendCommand(id, body);
+      logger.info("command confirmed", { ...fields, ms: result.ms, ...originFields(origin) });
+      return result;
+    } catch (err) {
+      const code = err instanceof HttpError ? err.code : undefined;
+      const failure = { ...originFields(origin), code, error: errorMessage(err) };
+      logger.warn("command failed", { ...fields, ...failure });
+      throw err;
+    }
+  }
+
+  /** Prüfungen (aktiv, Erlaubnis, Kennung, stromlos für Phasen), dann ausführen */
+  private async sendCommand(id: string, body: CommandBody): Promise<CommandResult> {
     const device = this.opts.store.get(id);
     if (!device.enabled)
       throw new DeviceError("device-disabled", `Device ${id} is disabled`, { id });

@@ -38,6 +38,8 @@ export class Listeners<T> {
 export interface ContextParts {
   ctx: AddonContext;
   setSettings(values: SettingValues): void;
+  /** Level des Cores zur Laufzeit (RPC-Ereignis `log.level`) */
+  setLogLevel(level: AddonInit["logLevel"]): void;
   uploads: Listeners<UploadedFile>;
   events: EventHub;
 }
@@ -47,7 +49,7 @@ export function createAddonContext(
   channel: RpcChannel,
   clock: Clock,
 ): ContextParts {
-  const logger = createRpcLogger(channel, init.logLevel === "debug");
+  const { logger, setLogLevel } = levelledLogger(channel, init.logLevel);
   const report = (err: unknown) => logger.error("listener failed", { error: errorMessage(err) });
   const settings = new SettingsStore(init.settings, new Listeners(report));
   const uploads = new Listeners<UploadedFile>(report);
@@ -59,7 +61,14 @@ export function createAddonContext(
     ...coreAccess(channel),
     events: events.api,
   };
-  return { ctx, setSettings: (values) => settings.set(values), uploads, events };
+  return { ctx, setSettings: (values) => settings.set(values), setLogLevel, uploads, events };
+}
+
+/** Logger mit dem Level aus `init`, änderbar über `setLogLevel` */
+function levelledLogger(channel: RpcChannel, initial: AddonInit["logLevel"]) {
+  const state: LogLevelState = { debug: initial === "debug" };
+  const setLogLevel = (level: AddonInit["logLevel"]) => void (state.debug = level === "debug");
+  return { logger: createRpcLogger(channel, state), setLogLevel };
 }
 
 /** Standort, Historie und Übersetzung über RPC */
@@ -103,10 +112,22 @@ function createKv(channel: RpcChannel): AddonKv {
   };
 }
 
-/** Logger, der Zeilen als Ereignis `log` an den Core schickt (dort mit `addon=<id>`) */
-export function createRpcLogger(channel: RpcChannel, debug: boolean, base: LogFields = {}): Logger {
+/** Änderbarer Level, den der Logger und alle `child` teilen */
+export interface LogLevelState {
+  debug: boolean;
+}
+
+/**
+ * Logger, der Zeilen als Ereignis `log` an den Core schickt (dort mit `addon=<id>`); `debug` wird
+ * schon hier verworfen, solange der Level des Cores `info` ist
+ */
+export function createRpcLogger(
+  channel: RpcChannel,
+  state: LogLevelState,
+  base: LogFields = {},
+): Logger {
   const method = (level: LogEvent["level"]) => (msg: string, fields?: LogFields) => {
-    if (level === "debug" && !debug) return;
+    if (level === "debug" && !state.debug) return;
     channel.emit("log", { level, msg, fields: { ...base, ...fields } });
   };
   return {
@@ -114,6 +135,6 @@ export function createRpcLogger(channel: RpcChannel, debug: boolean, base: LogFi
     info: method("info"),
     warn: method("warn"),
     error: method("error"),
-    child: (fields) => createRpcLogger(channel, debug, { ...base, ...fields }),
+    child: (fields) => createRpcLogger(channel, state, { ...base, ...fields }),
   };
 }

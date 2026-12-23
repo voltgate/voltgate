@@ -1807,6 +1807,28 @@ export declare const SystemLogs: Type.TObject<{
     lines: Type.TArray<Type.TString>;
 }>;
 export type SystemLogs = Static<typeof SystemLogs>;
+/** Log-Level zur Laufzeit (→ ADR-038) */
+export declare const LogLevelStatus: Type.TObject<{
+    level: Type.TUnion<[Type.TLiteral<"info">, Type.TLiteral<"debug">]>;
+    until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    duration: Type.TUnion<[Type.TUnion<[Type.TLiteral<"24h">, Type.TLiteral<"7d">, Type.TLiteral<"permanent">]>, Type.TNull]>;
+    forced: Type.TBoolean;
+    journal: Type.TBoolean;
+}>;
+export type LogLevelStatus = Static<typeof LogLevelStatus>;
+/** Flach statt Union: Fastify entfernt unbekannte Felder vor der Prüfung einer Union */
+export declare const LogLevelBody: Type.TObject<{
+    level: Type.TUnion<[Type.TLiteral<"info">, Type.TLiteral<"debug">]>;
+    duration: Type.TOptional<Type.TUnion<[Type.TLiteral<"24h">, Type.TLiteral<"7d">, Type.TLiteral<"permanent">]>>;
+}>;
+export type LogLevelBody = Static<typeof LogLevelBody>;
+/** Zeitraum des Journal-Downloads (→ ADR-038) */
+export declare const JournalRange: Type.TUnion<[Type.TLiteral<"today">, Type.TLiteral<"24h">, Type.TLiteral<"7d">]>;
+export type JournalRange = Static<typeof JournalRange>;
+export declare const JournalQuery: Type.TObject<{
+    range: Type.TUnion<[Type.TLiteral<"today">, Type.TLiteral<"24h">, Type.TLiteral<"7d">]>;
+}>;
+export type JournalQuery = Static<typeof JournalQuery>;
 export declare const I18nParams: Type.TObject<{
     lang: Type.TString;
 }>;
@@ -6845,6 +6867,12 @@ export declare const RPC_METHODS: {
             }>;
             readonly description: "Event matching the subscription (events.subscribe)";
         };
+        readonly "log.level": {
+            readonly params: Type.TObject<{
+                level: Type.TUnion<[Type.TLiteral<"info">, Type.TLiteral<"debug">]>;
+            }>;
+            readonly description: "Log level of the core changed; debug lines are dropped in the worker at info";
+        };
     };
 };
 
@@ -9623,12 +9651,21 @@ export declare class Listeners<T> {
 export interface ContextParts {
     ctx: AddonContext;
     setSettings(values: SettingValues): void;
+    /** Level des Cores zur Laufzeit (RPC-Ereignis `log.level`) */
+    setLogLevel(level: AddonInit["logLevel"]): void;
     uploads: Listeners<UploadedFile>;
     events: EventHub;
 }
 export declare function createAddonContext(init: AddonInit, channel: RpcChannel, clock: Clock): ContextParts;
-/** Logger, der Zeilen als Ereignis `log` an den Core schickt (dort mit `addon=<id>`) */
-export declare function createRpcLogger(channel: RpcChannel, debug: boolean, base?: LogFields): Logger;
+/** Änderbarer Level, den der Logger und alle `child` teilen */
+export interface LogLevelState {
+    debug: boolean;
+}
+/**
+ * Logger, der Zeilen als Ereignis `log` an den Core schickt (dort mit `addon=<id>`); `debug` wird
+ * schon hier verworfen, solange der Level des Cores `info` ist
+ */
+export declare function createRpcLogger(channel: RpcChannel, state: LogLevelState, base?: LogFields): Logger;
 export {};
 
 // ── worker/devices.d.ts ──

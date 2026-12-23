@@ -7,8 +7,11 @@ import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../../src/db/migrations/voltgate/index.js";
 import { SettingsRepo } from "../../src/db/settings-repo.js";
-import { createLogger } from "../../src/logger.js";
+import { createLogger, type CoreLogLevel } from "../../src/logger.js";
 import { EventHub } from "../../src/server/events.js";
+
+/** Ursprung der Befehle der Regelung */
+const CONTROL = { source: "control" };
 
 const node = (id: string, type: SiteNode["type"], extra: Partial<SiteNode> = {}): SiteNode => ({
   id,
@@ -69,7 +72,7 @@ function freshDb() {
 }
 
 /** `db` und `clock` für einen Neustart auf derselben Datenbank */
-function setup(db = freshDb(), clock = new FakeClock()) {
+function setup(db = freshDb(), clock = new FakeClock(), level: CoreLogLevel = "info") {
   const settings = new SettingsRepo(db);
   const datapoints = new Datapoints(clock);
   const command = vi.fn(() => Promise.resolve({ confirmed: true, ms: 10 }));
@@ -81,10 +84,11 @@ function setup(db = freshDb(), clock = new FakeClock()) {
     onExternalChange: () => () => undefined,
     isMismatched: () => false,
   };
+  const lines: string[] = [];
   const logger = createLogger({
-    level: "info",
+    level,
     now: () => clock.now(),
-    sink: { out: () => undefined, err: () => undefined },
+    sink: { out: (l) => void lines.push(l), err: (l) => void lines.push(l) },
   });
   const events = new EventHub();
   const service = new ControlService({
@@ -117,7 +121,21 @@ function setup(db = freshDb(), clock = new FakeClock()) {
     };
     service["manual"].onChange(change);
   };
-  return { clock, service, datapoints, command, events, warmUp, cycle, manual, db, settings };
+  const logged = (msg: string) => lines.filter((l) => l.includes(`msg=${msg}`));
+  return {
+    clock,
+    service,
+    datapoints,
+    command,
+    events,
+    warmUp,
+    cycle,
+    manual,
+    db,
+    settings,
+    logged,
+    site,
+  };
 }
 
 describe("ControlService", () => {
@@ -145,6 +163,67 @@ describe("ControlService", () => {
     expect(service.consumers().consumers[1]).toMatchObject({ id: "pumpe", on: false });
   });
 
+  it("loggt den Zyklus nur bei debug, alle Zeilen mit derselben Nummer", async () => {
+    const quiet = setup();
+    await quiet.warmUp();
+    await quiet.cycle();
+    expect(quiet.logged("cycle")).toEqual([]);
+    const { warmUp, cycle, logged } = setup(undefined, undefined, "debug");
+    await warmUp();
+    await cycle();
+    const last = logged("cycle").at(-1) ?? "";
+    expect(last).toMatch(/level=debug msg=cycle cycle=3 grid=-2000 .*dryRun=true$/);
+    expect(logged("decision").filter((l) => l.includes("cycle=3"))).toEqual([
+      expect.stringMatching(/consumer=trockner action=on changed=true reason=core.reason.surplus/),
+      expect.stringMatching(/consumer=pumpe action=off changed=false reason=/),
+    ]);
+    // Startphase: noch kein verfügbarer Überschuss, das Feld fehlt
+    expect(logged("cycle")[0]).toMatch(/cycle=1 grid=-2000 reserve=100 dryRun=true$/);
+  });
+
+  it("meldet eine überschrittene Grenze einmal beim Beginn und beim Ende", async () => {
+    const { service, warmUp, cycle, logged, site } = setup();
+    const kreis = node("kreis", "circuit", { settings: { maxPower: 500 } });
+    site.nodes = [...NODES.map((n) => (n.id === "pumpe" ? { ...n, parent: "kreis" } : n)), kreis];
+    service.setMode("pumpe", "on");
+    await warmUp();
+    for (let i = 0; i < 3; i++) await cycle();
+    expect(logged('"circuit limit exceeded"')).toEqual([
+      expect.stringMatching(/consumer=pumpe node=kreis mode=on$/),
+    ]);
+    site.nodes = NODES;
+    await cycle();
+    await cycle();
+    expect(logged('"circuit limit ok"')).toEqual([
+      expect.stringMatching(/level=info .*consumer=pumpe node=kreis$/),
+    ]);
+    expect(logged('"circuit limit exceeded"')).toHaveLength(1);
+  });
+
+  it("loggt im dry-run die Befehle gegen den gemeldeten Zustand, je Änderung einmal", async () => {
+    const { service, command, warmUp, cycle, logged, datapoints } = setup();
+    await warmUp();
+    // Startphase: Verbraucher behalten ihren Zustand, kein Befehl würde gesendet
+    expect(logged('"command skipped"')).toEqual([]);
+    await cycle();
+    await cycle();
+    expect(command).not.toHaveBeenCalled();
+    // Der Trockner ist simuliert an, gemeldet aber aus: eine Zeile, auch im zweiten Zyklus
+    expect(logged('"command skipped"')).toEqual([
+      expect.stringMatching(
+        /consumer=trockner device=steckdose capability=switch@1 name=set on=true source=control dryRun=true$/,
+      ),
+    ]);
+    // Das andere System schaltet ihn ein (Netz entsprechend): keine weitere Zeile
+    datapoints.switches.set("steckdose", true);
+    datapoints.grid = () => -1000;
+    await cycle();
+    expect(logged('"command skipped"')).toHaveLength(1);
+    service.saveSettings({ dryRun: false });
+    await cycle();
+    expect(logged('"command skipped"')).toHaveLength(1);
+  });
+
   it("schaltet ohne dry-run über die Befehle der Geräte", async () => {
     const { service, command, datapoints, clock, warmUp } = setup();
     service.saveSettings({ dryRun: false });
@@ -152,11 +231,11 @@ describe("ControlService", () => {
     await warmUp();
     await service.runCycle();
     expect(command).toHaveBeenCalledTimes(1);
-    expect(command).toHaveBeenCalledWith("steckdose", {
-      capability: "switch@1",
-      name: "set",
-      args: { on: true },
-    });
+    expect(command).toHaveBeenCalledWith(
+      "steckdose",
+      { capability: "switch@1", name: "set", args: { on: true } },
+      CONTROL,
+    );
     datapoints.switches.set("steckdose", true);
     datapoints.grid = () => -500;
     clock.advance(10_000);
@@ -172,7 +251,11 @@ describe("ControlService", () => {
     service.setOrder(["pumpe", "trockner"]);
     service.setMode("trockner", "off");
     await service.runCycle();
-    expect(command).toHaveBeenCalledWith("pumpe", expect.objectContaining({ args: { on: true } }));
+    expect(command).toHaveBeenCalledWith(
+      "pumpe",
+      expect.objectContaining({ args: { on: true } }),
+      CONTROL,
+    );
     expect(service.consumers().consumers.map((c) => [c.id, c.priority, c.reason?.key])).toEqual([
       ["pumpe", 1, "core.reason.surplus"],
       ["trockner", 2, "core.reason.modeOff"],
@@ -291,6 +374,7 @@ describe("ControlService: Sicherheit", () => {
     expect(command).toHaveBeenCalledWith(
       "steckdose",
       expect.objectContaining({ args: { on: false } }),
+      CONTROL,
     );
     expect(service.consumers().consumers[1]?.reason?.key).toBe("core.reason.modeOn");
   });
@@ -370,6 +454,7 @@ describe("ControlService: Handschaltung", () => {
     expect(ignore.command).toHaveBeenCalledWith(
       "steckdose",
       expect.objectContaining({ args: { on: false } }),
+      CONTROL,
     );
   });
 
@@ -398,7 +483,7 @@ describe("ControlService: Schutzzeiten über einen Neustart", () => {
     first.datapoints.grid = () => 500;
     await first.warmUp();
     await first.cycle();
-    expect(first.command).toHaveBeenCalledWith("steckdose", offCommand);
+    expect(first.command).toHaveBeenCalledWith("steckdose", offCommand, CONTROL);
     first.datapoints.switches.set("steckdose", false);
     await first.cycle();
     first.service.stop();
@@ -417,10 +502,10 @@ describe("ControlService: Schutzzeiten über einen Neustart", () => {
     await second.warmUp();
     while (second.clock.now() < offAt + 600_000) {
       await second.cycle();
-      expect(second.command).not.toHaveBeenCalledWith("steckdose", onCommand);
+      expect(second.command).not.toHaveBeenCalledWith("steckdose", onCommand, CONTROL);
     }
     await second.cycle();
-    expect(second.command).toHaveBeenCalledWith("steckdose", onCommand);
+    expect(second.command).toHaveBeenCalledWith("steckdose", onCommand, CONTROL);
   });
 
   it("ohne gespeicherten Eintrag gilt die Startzeit", async () => {
@@ -435,7 +520,7 @@ describe("ControlService: Schutzzeiten über einen Neustart", () => {
     expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.minOffTime");
     expect(service.store.consumerTimes().get("trockner")).toMatchObject({ lastOff: start });
     await cycle(); // 60 s
-    expect(command).toHaveBeenCalledWith("steckdose", onCommand);
+    expect(command).toHaveBeenCalledWith("steckdose", onCommand, CONTROL);
   });
 
   it("ein Zyklus ohne Wechsel schreibt control.consumerTimes nicht", async () => {

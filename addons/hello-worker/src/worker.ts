@@ -192,6 +192,11 @@ export default defineAddon({
     },
     // Schreibende Route mit Stufe `read` (Test der Sperre nach einem Startpasswort)
     "POST /ping": { scope: "read", handler: () => ({ pong: true }) },
+    // debug-Zeile des Workers (Test des Log-Levels zur Laufzeit)
+    "POST /log-debug": {
+      scope: "admin",
+      handler: (_request, ctx) => (ctx.logger.child({ part: "child" }).debug("hello debug"), {}),
+    },
     "GET /history": {
       scope: "read",
       handler: (request, ctx) =>

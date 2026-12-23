@@ -63,8 +63,11 @@ import {
   observationOf,
   type CycleState,
 } from "./cycle.js";
+import { logCycle } from "./cycle-log.js";
 import { DecisionLog } from "./decision-log.js";
+import { LimitWatch } from "./limit-watch.js";
 import { ManualSwitches } from "./manual-switches.js";
+import { CommandPreview } from "./preview.js";
 import { buildImage, numberOf, readingOf, type ProcessImage } from "./process-image.js";
 import { applySafety, GridWatch, type SafetyResult } from "./safety.js";
 import { shadowStatus, trackShadow } from "./shadow.js";
@@ -98,9 +101,11 @@ export class ControlService {
   readonly store: ControlStore;
   readonly log = new DecisionLog();
   private readonly writer: CommandWriter;
+  private readonly preview: CommandPreview;
   private readonly timer: CycleTimer;
   private readonly manual: ManualSwitches;
   private readonly gridWatch = new GridWatch();
+  private readonly limitWatch = new LimitWatch();
   private readonly startup = new StartupGate();
   private states = new Map<string, ConsumerState>();
   /** Zuletzt gespeicherte bzw. beim Start geladene Schutzzeiten (Vergleichsstand) */
@@ -126,13 +131,16 @@ export class ControlService {
 
   constructor(private readonly opts: ControlServiceOptions) {
     this.store = new ControlStore(opts.settings);
-    const execute = (device: string, body: Parameters<DeviceManager["command"]>[1]) =>
-      opts.devices.command(device, body);
+    const execute = (device: string, body: CommandBody) =>
+      opts.devices.command(device, body, { source: "control" });
     this.writer = new CommandWriter(execute, opts.logger, {
       clock: opts.clock,
       values: (device, capability) => opts.devices.datapoints.values(device, capability),
       onPhaseAbort: (consumer) => this.blockPhases(consumer),
     });
+    this.preview = new CommandPreview(opts.logger, (id, action, now) =>
+      this.writer.isHeld(id, action, now),
+    );
     this.timer = new CycleTimer(opts.clock, opts.logger, () => this.runCycle());
     this.manual = this.createManual();
     opts.events.register(CONTROL_TOPIC, () => this.summary);
@@ -178,7 +186,7 @@ export class ControlService {
 
   private async shutdownBattery(node: string, device: string): Promise<void> {
     try {
-      await this.opts.devices.command(device, NORMAL_MODE);
+      await this.opts.devices.command(device, NORMAL_MODE, { source: "shutdown" });
     } catch (err) {
       this.opts.logger.warn("control shutdown unconfirmed", { node, error: errorMessage(err) });
     }
@@ -491,19 +499,32 @@ export class ControlService {
   private apply(cycle: CycleState, result: SafetyResult, storages: CycleStorages): void {
     this.last.clear();
     for (const decision of result.decisions) this.applyOne(cycle, decision, result);
-    for (const violation of result.violations) {
-      this.opts.logger.warn("circuit limit exceeded", { ...violation, mode: "on" });
-    }
+    if (result.active) this.logLimits(result.violations);
     this.applyBatteries(storages.batteries, cycle.settings.dryRun);
     this.logPause(result.pause);
     if (this.store.settings().dryRun) {
+      this.previewCommands(cycle, result, storages);
       this.normalizeForDryRun(cycle.nodes);
       return;
     }
     this.pendingDryRunNormalize = false;
+    this.preview.reset();
     this.writer.write(result.decisions, cycle.consumers, cycle.image);
     this.writer.writeBatteries(storages.batteries, cycle.nodes);
     this.normalizeBatteries(cycle, result, storages.targeted);
+  }
+
+  /**
+   * Schattenbetrieb: Befehle loggen, die außerhalb gesendet würden. Ohne Verteilung (Halten,
+   * Startphase) behalten die Verbraucher ihren Zustand; dann zählen nur geänderte Entscheidungen.
+   */
+  private previewCommands(cycle: CycleState, result: SafetyResult, storages: CycleStorages): void {
+    const { nodes, image } = cycle;
+    const decisions = result.active ? result.decisions : result.decisions.filter((d) => d.changed);
+    this.preview.consumers(decisions, cycle.consumers, image);
+    this.preview.batteries(storages.batteries, nodes, image);
+    const only = result.normalizeAll ? undefined : untargetedOf(nodes, storages.targeted);
+    this.preview.normalize(nodes, image, only);
   }
 
   /** Nicht geführte Speicher auf `normal`; im sicheren Zustand und ohne Netzanschluss alle */
@@ -517,8 +538,7 @@ export class ControlService {
       this.writer.normalizeBatteries(cycle.nodes, cycle.image, { cause });
       return;
     }
-    const untargeted = cycle.nodes.filter((n) => n.type === "storage" && !targeted.has(n.id));
-    const only = new Set(untargeted.map((node) => node.id));
+    const only = untargetedOf(cycle.nodes, targeted);
     this.writer.normalizeBatteries(cycle.nodes, cycle.image, { only, cause: "untargeted" });
   }
 
@@ -599,6 +619,14 @@ export class ControlService {
     });
   }
 
+  /** Grenzen der Stromkreise (Modus `on`) beim Beginn und beim Ende loggen, nicht je Zyklus */
+  private logLimits(violations: SafetyResult["violations"]): void {
+    const { started, ended } = this.limitWatch.update(violations);
+    for (const violation of started)
+      this.opts.logger.warn("circuit limit exceeded", { ...violation, mode: "on" });
+    for (const violation of ended) this.opts.logger.info("circuit limit ok", { ...violation });
+  }
+
   /** Pause der Regelung (fehlender Netzwert) einmal beim Beginn und beim Ende loggen */
   private logPause(pause: Reason | null): void {
     const key = pause?.key ?? null;
@@ -618,7 +646,9 @@ export class ControlService {
     const { decisions, pause } = result;
     const base = { cycle: this.cycleNo, ts: cycle.image.ts, dryRun: cycle.settings.dryRun };
     const inputs = cycleInputs(cycle, result.available);
-    this.log.add({ ...base, inputs, ...strategies, decisions });
+    const entry = { ...base, inputs, ...strategies, decisions };
+    this.log.add(entry);
+    if (this.opts.logger.isDebug) logCycle(this.opts.logger, entry, pause);
     const limits = result.active ? limitLoads(cycle.nodes, cycle.image, result.limiting) : [];
     this.summary = { ...base, inputs, decisions, ...strategies, pause, limits };
     this.opts.events.publish(CONTROL_TOPIC, this.summary);
@@ -700,6 +730,13 @@ const NORMAL_MODE: CommandBody = {
   name: "setMode",
   args: { mode: "normal" },
 };
+
+/** Speicher ohne aktive Strategie */
+function untargetedOf(nodes: readonly SiteNode[], targeted: ReadonlySet<string>): Set<string> {
+  return new Set(
+    nodes.filter((n) => n.type === "storage" && !targeted.has(n.id)).map((node) => node.id),
+  );
+}
 
 /** Vergleichsschlüssel unabhängig von der Reihenfolge */
 function timesKey(times: ReadonlyMap<string, ConsumerTimes>): string {

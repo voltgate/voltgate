@@ -88,6 +88,8 @@ async function configure(api: Api) {
   expect((await api("PUT", "/api/v1/addons/hello-worker/settings", settings)).statusCode).toBe(200);
   await api("PUT", "/api/v1/control/settings", { reserve: 250, dryRun: false });
   await api("PUT", "/api/v1/settings/system", { timezone: "Europe/Berlin", retention1m: 30 });
+  const level = { level: "debug", duration: "permanent" };
+  expect((await api("PUT", "/api/v1/system/log-level", level)).statusCode).toBe(200);
 }
 
 const simDevice = (id: string, type: string) => ({
@@ -159,6 +161,10 @@ describe("Backup der Konfiguration", () => {
     expect(backup.devices.find((device) => device.id === "pv")).not.toHaveProperty("provides");
     // Ende des Schattenbetriebs liegt über das Präfix `control.` im Export
     expect(backup.settings["control.shadowEnded"]).toEqual(expect.any(Number));
+    // Der Log-Level gehört zur Anlage, nicht ins Backup (→ ADR-038)
+    expect(Object.keys(backup.settings).filter((key) => key.startsWith("diagnostics."))).toEqual(
+      [],
+    );
 
     // Leere Datenbank, gleicher secret.key
     const b = await adminCore(a.core.ctx.config.dataDir);

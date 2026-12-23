@@ -26,6 +26,8 @@ interface Tracked extends TrackedDevice {
   points: Map<string, Map<string, Point>>;
   status: { state: "ok" | "error"; message: string | null };
   offline: boolean;
+  /** Zuletzt ungültig gemeldete Werte (`<capability>\u0000<key>`), für das Log beim Wechsel */
+  invalid: Set<string>;
 }
 
 export interface PublishInput {
@@ -82,7 +84,8 @@ export class DatapointStore {
     for (const capability of points.keys())
       if (!device.provides.includes(capability)) points.delete(capability);
     const status = previous?.status ?? { state: "ok" as const, message: null };
-    this.devices.set(device.id, { ...device, points, status, offline });
+    const invalid = previous?.invalid ?? new Set<string>();
+    this.devices.set(device.id, { ...device, points, status, offline, invalid });
     this.refresh([device.id]);
   }
 
@@ -103,14 +106,14 @@ export class DatapointStore {
     return () => void this.listeners.delete(listener);
   }
 
-  /** Meldung eines Workers; ungültige Werte werden verworfen und geloggt */
+  /** Meldung eines Workers; ungültige Werte werden verworfen und beim Wechsel geloggt */
   publish(addon: string, input: PublishInput): void {
     const capability = this.accept(addon, input);
-    if (!capability) return;
-    const valid = this.validValues(capability, input);
-    const ts = Math.min(input.ts, this.opts.clock.now());
     const tracked = this.devices.get(input.device);
-    if (!tracked || Object.keys(valid).length === 0) return;
+    if (!capability || !tracked) return;
+    const valid = this.validValues(tracked, capability, input);
+    const ts = Math.min(input.ts, this.opts.clock.now());
+    if (Object.keys(valid).length === 0) return;
     const changed = this.store(tracked, capability, valid, ts);
     if (changed.length > 0) this.opts.onChange(changed);
     for (const listener of this.listeners) listener({ ...input, values: valid, ts });
@@ -177,13 +180,27 @@ export class DatapointStore {
     return capability;
   }
 
-  private validValues(capability: CapabilityDef, input: PublishInput): Record<string, unknown> {
+  private validValues(
+    tracked: Tracked,
+    capability: CapabilityDef,
+    input: PublishInput,
+  ): Record<string, unknown> {
     const errors = publishErrors(capability, input.values);
-    for (const [key, error] of Object.entries(errors)) {
-      const fields = { device: input.device, capability: capability.id, key, error };
-      this.opts.logger.warn("datapoint invalid", fields);
-    }
+    const keys = new Set([...Object.keys(input.values), ...Object.keys(errors)]);
+    for (const key of keys) this.logValidity(tracked, capability.id, key, errors[key]);
     return Object.fromEntries(Object.entries(input.values).filter(([key]) => !errors[key]));
+  }
+
+  /** `datapoint invalid` beim ersten ungültigen Wert, `datapoint valid again` beim nächsten gültigen */
+  private logValidity(tracked: Tracked, capability: string, key: string, error?: string): void {
+    const id = `${capability}\u0000${key}`;
+    const fields = { device: tracked.id, capability, key };
+    if (error === undefined) {
+      if (tracked.invalid.delete(id)) this.opts.logger.info("datapoint valid again", fields);
+    } else if (!tracked.invalid.has(id)) {
+      tracked.invalid.add(id);
+      this.opts.logger.warn("datapoint invalid", { ...fields, error });
+    }
   }
 
   private store(

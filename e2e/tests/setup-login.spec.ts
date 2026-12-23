@@ -96,7 +96,7 @@ test("mit publicRead=false führt ein Aufruf ohne Login zur Login-Seite", async 
   await expect(page.getByTestId("no-site")).toBeVisible();
 });
 
-test("Benutzer: Lesen ohne Anmeldung; Einstellungen: System-Logs im Dialog", async ({
+test("Benutzer: Lesen ohne Anmeldung; Einstellungen: Log-Level und System-Logs im Dialog", async ({
   page,
   core,
 }) => {
@@ -110,9 +110,22 @@ test("Benutzer: Lesen ohne Anmeldung; Einstellungen: System-Logs im Dialog", asy
     .toEqual({ publicRead: false });
 
   await page.goto(`${core.url}/#/settings`);
-  await page.getByTestId("system-info").getByRole("button", { name: "Anzeigen" }).click();
+  const system = page.getByTestId("system-info");
+  // Debug für 24 h: Ende in der Karte, Hinweis aufs Journal im Dialog
+  await system.getByTestId("log-level").selectOption({ label: "Debug für 24 h" });
+  await expect(system.getByTestId("log-level-until")).toContainText("Debug bis");
+  await system.getByRole("button", { name: "Anzeigen" }).click();
   const dialog = page.getByRole("dialog", { name: "Logs" });
   await expect(dialog.getByTestId("logs")).toContainText("voltgate started");
+  await expect(dialog.getByTestId("logs")).toContainText("log level changed");
+  await expect(dialog.getByTestId("logs-debug")).toBeVisible();
+  // Ohne systemd kein Download des Journals
+  await expect(dialog.getByTestId("journal")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Schließen" }).first().click();
   await expect(dialog).toHaveCount(0);
+  await system.getByTestId("log-level").selectOption({ label: "Info" });
+  await expect(system.getByTestId("log-level-until")).toHaveCount(0);
+  await expect
+    .poll(async () => (await page.request.get(`${core.url}/api/v1/system/log-level`)).json())
+    .toMatchObject({ level: "info", until: null });
 });

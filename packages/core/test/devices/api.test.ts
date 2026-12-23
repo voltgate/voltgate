@@ -1,6 +1,7 @@
 import type { DatapointEntry, DeviceInfo } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClock } from "../../src/clock.js";
+import type { ConfigFile } from "../../src/config.js";
 import {
   BUNDLED_DIR,
   HELLO_DIST,
@@ -20,8 +21,8 @@ afterEach(async () => {
   core = undefined;
 });
 
-async function adminCore(options: TestCoreOptions = {}) {
-  core = await startTestCore({ bundledAddonsDir: BUNDLED_DIR }, {}, options);
+async function adminCore(options: TestCoreOptions & { file?: ConfigFile } = {}) {
+  core = await startTestCore({ bundledAddonsDir: BUNDLED_DIR, ...options.file }, {}, options);
   const cookie = await setupAdmin(core);
   const headers = {
     cookie: `voltgate_session=${cookie}`,
@@ -222,6 +223,50 @@ describe("Geräte-API mit Simulator", () => {
       expect.objectContaining({ key: "on", value: true }),
     );
     unsubscribe();
+  });
+});
+
+describe("Log der Befehle", () => {
+  const on = { capability: "switch@1", name: "set", args: { on: true } };
+  const lines = (pattern: RegExp) => core!.logs.filter((line) => pattern.test(line));
+
+  it("loggt gesendet, bestätigt und fehlgeschlagen mit source=api und by", async () => {
+    const { api } = await adminCore({ file: { logLevel: "debug" } });
+    await createDevice(api, "sim-switch", "Plug", { power: 1500 });
+    const refused = await api("POST", "/api/v1/devices/plug/commands", on);
+    expect(refused.statusCode).toBe(409);
+    expect(lines(/msg="command failed"/)).toEqual([
+      expect.stringMatching(
+        /device=plug capability=switch@1 name=set on=true source=api by=admin code=switching-not-allowed error=/,
+      ),
+    ]);
+    await allowSwitching(api, "plug");
+    expect((await api("POST", "/api/v1/devices/plug/commands", on)).statusCode).toBe(200);
+    expect(lines(/msg="command sent"/).at(-1)).toMatch(
+      /level=debug .*device=plug capability=switch@1 name=set on=true source=api by=admin$/,
+    );
+    expect(lines(/msg="command confirmed"/)).toEqual([
+      expect.stringMatching(/level=info .*device=plug .*on=true ms=\d+ source=api by=admin$/),
+    ]);
+  });
+
+  it("loggt Fehler vor dem Senden (Gerät deaktiviert) und by=token:<id>", async () => {
+    const { api } = await adminCore();
+    await createDevice(api, "sim-switch", "Plug", { power: 1500 });
+    await allowSwitching(api, "plug");
+    const created = await api("POST", "/api/v1/auth/tokens", { name: "HA", scope: "control" });
+    const { token } = created.json<{ token: string }>();
+    const [{ id }] = (await api("GET", "/api/v1/auth/tokens")).json().tokens;
+    expect((await api("PUT", "/api/v1/devices/plug", { enabled: false })).statusCode).toBe(200);
+    const response = await core!.app.inject({
+      ...{ method: "POST", url: "/api/v1/devices/plug/commands", payload: on },
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(response.json()).toMatchObject({ code: "device-disabled" });
+    expect(lines(/msg="command failed"/).at(-1)).toMatch(
+      new RegExp(`source=api by=token:${id} code=device-disabled error=`),
+    );
+    expect(lines(/msg="command sent"/)).toEqual([]);
   });
 });
 

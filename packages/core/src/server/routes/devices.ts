@@ -18,6 +18,7 @@ import {
 } from "@voltgate/sdk/schema";
 import type { FastifyRequest } from "fastify";
 import type { CoreContext } from "../../context.js";
+import type { CommandOrigin } from "../../devices/command-log.js";
 import type { App } from "../types.js";
 
 const TAGS = ["devices"];
@@ -134,6 +135,11 @@ function commandRoute(app: App, ctx: CoreContext): void {
   app.post(
     "/api/v1/devices/:id/commands",
     { config: { ...CONTROL, grant }, schema: commandSchema },
-    async (request) => ctx.devices.command(request.params.id, request.body),
+    async (request) => ctx.devices.command(request.params.id, request.body, apiOrigin(request)),
   );
+}
+
+/** Ursprung fürs Log: API mit Anmeldename bzw. `token:<id>` */
+function apiOrigin(request: FastifyRequest): CommandOrigin {
+  return { source: "api", by: request.auth.actor?.by };
 }

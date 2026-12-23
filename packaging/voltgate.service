@@ -11,6 +11,8 @@ WatchdogSec=60
 TimeoutAbortSec=10s
 User=voltgate
 Group=voltgate
+# Nur Lesen des Journals für den Download in den Einstellungen (journalctl -u voltgate), → ADR-038
+SupplementaryGroups=systemd-journal
 ExecStart=/opt/voltgate/node/bin/node /opt/voltgate/app/main.mjs --config /etc/voltgate/config.json
 Restart=on-failure
 RestartSec=5

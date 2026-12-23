@@ -57,6 +57,8 @@ class AddonRuntime {
     else if (event === "upload.received") this.parts?.uploads.emit(payload as UploadedFile);
     else if (event === "clock.sync") this.syncClock(payload as AddonInit["clock"]);
     else if (event === "event") this.parts?.events.dispatch(payload as VoltgateEvent);
+    else if (event === "log.level")
+      this.parts?.setLogLevel((payload as { level: AddonInit["logLevel"] }).level);
   }
 
   private syncClock({ now, timeScale }: AddonInit["clock"]): void {

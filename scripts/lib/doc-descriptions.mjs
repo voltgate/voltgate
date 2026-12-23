@@ -160,5 +160,7 @@ export const DESCRIPTIONS = {
     "addonEvents.upload.received": "Datei liegt unter `dataDir/uploads`",
     "addonEvents.clock.sync": "Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)",
     "addonEvents.event": "Ereignis passend zum Abo",
+    "addonEvents.log.level":
+      "Log-Level des Cores geändert (`info`/`debug`); `ctx.logger.debug` folgt ihm ab diesem SDK",
   },
 };

@@ -31,7 +31,8 @@ export interface AddonHostOptions {
   box: SecretBox;
   clock: Clock;
   logger: CoreLogger;
-  logLevel: "info" | "debug";
+  /** Wirksamer Level beim Start eines Workers (`init.logLevel`) */
+  logLevel: () => "info" | "debug";
   /** Statuswechsel eines Addons (für das WS-Thema `addons`) */
   onStatus: (id: string) => void;
   timing?: Partial<WatchdogTiming>;
@@ -223,7 +224,7 @@ export class AddonHost {
       version: addon.manifest.version,
       dataDir,
       settings: revealSettings(schemaOf(addon.manifest.settings), addon.settings, this.opts.box),
-      logLevel: this.opts.logLevel,
+      logLevel: this.opts.logLevel(),
       clock: { now: this.opts.clock.now(), timeScale: this.opts.clock.timeScale },
     };
   }
@@ -247,6 +248,12 @@ export class AddonHost {
     const handler = this.methods.get(method);
     if (!handler) throw new HttpError(501, "unknown-method", `Unknown method ${method}`);
     return handler(id, checkParams(method, params));
+  }
+
+  /** Neuer Log-Level an alle geladenen Worker (RPC-Ereignis `log.level`, → ADR-038) */
+  setLogLevel(level: "info" | "debug"): void {
+    for (const entry of this.loaded.values())
+      entry.supervisor.channel?.emit("log.level", { level });
   }
 
   private syncClocks(): void {

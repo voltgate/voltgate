@@ -83,13 +83,16 @@ function setup() {
   const targets = new Set(["speicher"]);
   const strategies: DirectiveSource = { collect, storageTargets: () => new Set(targets) };
   const site: Site = { nodes: NODES };
+  const lines: string[] = [];
+  const log = (line: string) => void lines.push(line);
+  const skipped = () => lines.filter((l) => l.includes('msg="command skipped"'));
   const service = new ControlService({
     ...{
       settings: new SettingsRepo(db),
       site: { get: () => site } as never,
     },
     ...{ devices: devices as never, events: new EventHub(), clock, strategies },
-    logger: createLogger({ level: "info", now: () => clock.now(), sink: { out() {}, err() {} } }),
+    logger: createLogger({ level: "info", now: () => clock.now(), sink: { out: log, err: log } }),
   });
   service.saveConsumerSettings("heizstab", { nominalPower: 2000, onDelay: 0 });
   const cycle = async (ms = 10_000) => {
@@ -103,7 +106,7 @@ function setup() {
   };
   return {
     ...{ service, directives, command, state, cycle, warmUp, collect, targets, site, clock },
-    extra,
+    ...{ extra, skipped },
   };
 }
 
@@ -167,17 +170,40 @@ describe("ControlService mit Strategien", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
+  it("dry-run: loggt setMode der Vorgabe und die Rückkehr auf normal gegen den gemeldeten Modus", async () => {
+    const { directives, warmUp, cycle, command, state, skipped, targets } = setup();
+    await warmUp();
+    directives.push(directive({ target: "speicher", kind: "battery-mode", value: "hold" }));
+    await cycle();
+    await cycle();
+    expect(skipped()).toEqual([
+      expect.stringMatching(
+        /storage=speicher device=ess capability=battery.control@1 name=setMode mode=hold source=control dryRun=true$/,
+      ),
+    ]);
+    // Das andere System hält den Speicher ebenfalls: nichts zu senden
+    state.mode = "hold";
+    await cycle();
+    expect(skipped()).toHaveLength(1);
+    // Nicht mehr geführt, gemeldet `hold`: Rückkehr auf normal
+    targets.clear();
+    directives.length = 0;
+    await cycle();
+    expect(skipped()[1]).toMatch(/storage=speicher .*name=setMode mode=normal .*dryRun=true$/);
+    expect(command).not.toHaveBeenCalled();
+  });
+
   it("ohne dry-run geht der Speichermodus als Befehl an das Gerät", async () => {
     const { service, directives, warmUp, cycle, command, state } = setup();
     service.saveSettings({ dryRun: false });
     await warmUp();
     directives.push(directive({ target: "speicher", kind: "battery-mode", value: "charge" }));
     await cycle();
-    expect(command).toHaveBeenCalledWith("ess", {
-      capability: "battery.control@1",
-      name: "setMode",
-      args: { mode: "charge" },
-    });
+    expect(command).toHaveBeenCalledWith(
+      "ess",
+      { capability: "battery.control@1", name: "setMode", args: { mode: "charge" } },
+      { source: "control" },
+    );
     state.mode = "charge";
     command.mockClear();
     await cycle();
@@ -264,6 +290,7 @@ describe("ControlService: Rückkehr der Speicher auf normal", () => {
   const setModeNormal = [
     "ess",
     { capability: "battery.control@1", name: "setMode", args: { mode: "normal" } },
+    { source: "control" },
   ];
 
   async function live(mode = "charge") {
@@ -344,9 +371,10 @@ describe("ControlService: Rückkehr der Speicher auf normal", () => {
 });
 
 describe("ControlService.shutdown", () => {
-  const setMode = (mode: string) => [
+  const setMode = (mode: string, source = "control") => [
     "ess",
     { capability: "battery.control@1", name: "setMode", args: { mode } },
+    { source },
   ];
 
   it("wartet auf laufende Befehle, dann setMode normal; Verbraucher bekommen nichts", async () => {
@@ -366,7 +394,7 @@ describe("ControlService.shutdown", () => {
     expect(command).toHaveBeenCalledTimes(1);
     finish();
     await done;
-    expect(command.mock.calls).toEqual([setMode("charge"), setMode("normal")]);
+    expect(command.mock.calls).toEqual([setMode("charge"), setMode("normal", "shutdown")]);
   });
 
   it("sendet im Schattenbetrieb nichts", async () => {
@@ -384,7 +412,7 @@ describe("ControlService.shutdown", () => {
     let finished = false;
     const done = service.shutdown().then(() => (finished = true));
     await flushPromises();
-    expect(command.mock.calls).toEqual([setMode("normal")]);
+    expect(command.mock.calls).toEqual([setMode("normal", "shutdown")]);
     clock.advance(14_999);
     await flushPromises();
     expect(finished).toBe(false);

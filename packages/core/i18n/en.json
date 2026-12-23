@@ -90,6 +90,8 @@
     "backup-no-admin": "The backup contains no admin.",
     "backup-invalid": "The backup is invalid: login names or tokens appear twice.",
     "geocode-disabled": "Address search is not set up. Enter latitude and longitude by hand.",
+    "log-duration-required": "Choose how long debug stays on: 24 hours, 7 days or permanently.",
+    "journal-unavailable": "The journal can't be read. This only works when voltgate runs as a systemd service.",
     "geocode-failed": "Address search is not reachable right now. Enter latitude and longitude by hand.",
     "provides-invalid": "The device reports a capability its type does not know.",
     "capability-missing": "{assets} no longer fit what the device can do. Change their function first.",

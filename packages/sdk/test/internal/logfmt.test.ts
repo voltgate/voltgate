@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escapeValue, formatLine } from "../../src/internal/logfmt.js";
+import { escapeValue, formatLine, journalPrefix } from "../../src/internal/logfmt.js";
 import { HttpError } from "../../src/internal/errors.js";
 
 describe("formatLine", () => {
@@ -23,5 +23,12 @@ describe("HttpError", () => {
     expect(err).toMatchObject({ status: 409, code: "conflict", details: { field: "id" } });
     expect(err.name).toBe("HttpError");
     expect(new HttpError(500, "x", "y").details).toEqual({});
+  });
+});
+
+describe("journalPrefix", () => {
+  it("syslog-Priorität je Level", () => {
+    const levels = ["debug", "info", "warn", "error"] as const;
+    expect(levels.map((level) => journalPrefix(level))).toEqual(["<7>", "<6>", "<4>", "<3>"]);
   });
 });

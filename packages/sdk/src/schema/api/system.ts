@@ -1,4 +1,4 @@
-// Schemas für Systeminformationen, Health und Logs
+// Schemas für Systeminformationen, Health, Logs und Log-Level
 import Type, { type Static } from "typebox";
 import { Scope, UserRole } from "./auth.js";
 import { CycleHealth } from "../control.js";
@@ -53,6 +53,51 @@ export type SystemHealth = Static<typeof SystemHealth>;
 
 export const SystemLogs = Type.Object({ lines: Type.Array(Type.String()) });
 export type SystemLogs = Static<typeof SystemLogs>;
+
+const RuntimeLogLevel = Type.Union([Type.Literal("info"), Type.Literal("debug")]);
+const LogDuration = Type.Union([Type.Literal("24h"), Type.Literal("7d"), Type.Literal("permanent")]);
+
+/** Log-Level zur Laufzeit (→ ADR-038) */
+export const LogLevelStatus = Type.Object({
+  level: Type.Union([Type.Literal("info"), Type.Literal("debug")], {
+    description: "Wirksamer Level für Core und Addons",
+  }),
+  until: Type.Union([Type.Number(), Type.Null()], {
+    description: "Ende von debug [ms]; null bei info oder „dauerhaft“",
+  }),
+  duration: Type.Union([LogDuration, Type.Null()], {
+    description: "Gewählte Dauer von debug; null bei info und bei `forced`",
+  }),
+  forced: Type.Boolean({
+    description: "debug über `logLevel` in config.json bzw. `--log-level`; die Auswahl wirkt erst ohne",
+  }),
+  journal: Type.Boolean({ description: "Das Journal lässt sich herunterladen (unter systemd)" }),
+});
+export type LogLevelStatus = Static<typeof LogLevelStatus>;
+
+/** Flach statt Union: Fastify entfernt unbekannte Felder vor der Prüfung einer Union */
+export const LogLevelBody = Type.Object(
+  {
+    level: RuntimeLogLevel,
+    duration: Type.Optional(
+      Type.Union(LogDuration.anyOf, {
+        description: "Dauer von debug (Pflicht bei debug, bei info ohne Wirkung)",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type LogLevelBody = Static<typeof LogLevelBody>;
+
+/** Zeitraum des Journal-Downloads (→ ADR-038) */
+export const JournalRange = Type.Union(
+  [Type.Literal("today"), Type.Literal("24h"), Type.Literal("7d")],
+  { description: "today = ab Mitternacht in der Zeitzone der Anlage, 24h bzw. 7d bis jetzt" },
+);
+export type JournalRange = Static<typeof JournalRange>;
+
+export const JournalQuery = Type.Object({ range: JournalRange }, { additionalProperties: false });
+export type JournalQuery = Static<typeof JournalQuery>;
 
 export const I18nParams = Type.Object({ lang: Type.String({ pattern: "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$" }) });
 export type I18nParams = Static<typeof I18nParams>;

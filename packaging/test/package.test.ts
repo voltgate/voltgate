@@ -129,6 +129,14 @@ describe(`Installation unter systemd (Trixie, ${VERSION})`, () => {
     expect(result.verify).toBe("0");
   });
 
+  it("liest das Journal über die Gruppe systemd-journal; Präfix setzt die Priorität", () => {
+    expect(result).toMatchObject({
+      ...{ journalGroup: "yes", journalAvailable: "true", wrongLogin: "401" },
+      ...{ journalStatus: "200", journalType: "application/gzip", journalLine: "yes" },
+      ...{ journalWarn: "yes", journalInfo: "no" },
+    });
+  });
+
   it("setzt mit dem CLI-Wrapper als voltgate ein Startpasswort für den Admin", () => {
     expect(result.setup).toBe("200");
     expect(result.reset).toBe("0");
@@ -191,6 +199,18 @@ set +e
 systemd-analyze verify /usr/lib/systemd/system/voltgate.service /usr/lib/systemd/system/voltgate-update.service /usr/lib/systemd/system/voltgate-update.path > /tmp/verify.log 2>&1
 echo "verify=$?"
 $NODE -e 'fetch("http://127.0.0.1/api/v1/auth/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Admin", login: "admin", password: "geheim123" }) }).then((r) => console.log("setup=" + r.status))'
+
+# Journal (→ ADR-038): Gruppe systemd-journal, Download als Admin, Priorität aus dem Präfix
+MAINPID=$(systemctl show -p MainPID --value voltgate.service)
+JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)
+if grep '^Groups:' /proc/$MAINPID/status | grep -qw "$JOURNAL_GID"; then echo "journalGroup=yes"; else echo "journalGroup=no"; fi
+$NODE -e 'fetch("http://127.0.0.1/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "admin", password: "falsch123" }) }).then((r) => console.log("wrongLogin=" + r.status))'
+$NODE -e 'const base = "http://127.0.0.1/api/v1"; (async () => { const login = await fetch(base + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "admin", password: "geheim123" }) }); const cookie = String(login.headers.get("set-cookie")).split(";")[0]; const status = await (await fetch(base + "/system/log-level", { headers: { cookie } })).json(); console.log("journalAvailable=" + status.journal); const r = await fetch(base + "/system/journal?range=today", { headers: { cookie } }); console.log("journalStatus=" + r.status); console.log("journalType=" + r.headers.get("content-type")); require("node:fs").writeFileSync("/tmp/journal.log.gz", Buffer.from(await r.arrayBuffer())); })()'
+if zcat /tmp/journal.log.gz | grep -q 'level=info msg="voltgate started"'; then echo "journalLine=yes"; else echo "journalLine=no"; fi
+journalctl --sync
+journalctl -u voltgate -p warning --no-pager -o cat > /tmp/warnings.log
+if grep -q 'level=warn msg="login failed"' /tmp/warnings.log; then echo "journalWarn=yes"; else echo "journalWarn=no"; fi
+if grep -q 'level=info' /tmp/warnings.log; then echo "journalInfo=yes"; else echo "journalInfo=no"; fi
 voltgate reset-password > /tmp/reset.log 2>&1
 echo "reset=$?"
 set -e

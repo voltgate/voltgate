@@ -2,6 +2,19 @@
 
 ## Unveröffentlicht
 
+- Log: Jeder Befehl an ein Gerät steht im Log, mit Ursprung (Regelung, API mit Benutzer bzw. Token, Beenden), Dauer bis zur Bestätigung oder Fehler. Im Schattenbetrieb stehen dort die Befehle, die voltgate senden würde („command skipped“), verglichen mit dem Zustand, den das Gerät gerade meldet. So siehst du vor dem Umschalten Zeile für Zeile, wo voltgate anders regeln würde als dein bisheriges System
+- Log: Beim Log-Level „debug“ steht jeder Regelzyklus im Log, mit Messwerten, Vorgaben der Strategien und der Entscheidung je Gerät samt Begründung
+- Log: Warnungen zu überschrittenen Grenzen eines Stromkreises und zu ungültigen Messwerten eines Geräts stehen nur noch einmal beim Beginn im Log statt bei jeder Wiederholung, dazu eine Zeile, sobald es wieder passt
+- Einstellungen → System: Neue Zeile „Log-Level“. Wähl „Debug für 24 h“, „Debug für 7 Tage“ oder „Debug dauerhaft“, ohne voltgate neu zu starten; nach Ablauf schaltet voltgate von selbst zurück auf „Info“. Debug-Zeilen stehen nur im Journal, der Dialog „Logs“ zeigt weiter die Zeilen ab „Info“. Geräte-Addons übernehmen Debug, sobald sie mit der neuen Version gebaut sind; bis dahin nach einmal Aus- und Einschalten
+- Einstellungen → System → Logs: „Journal herunterladen“ lädt das Log von heute, den letzten 24 Stunden oder 7 Tagen als Datei, samt Debug-Zeilen und den Meldungen des Updaters
+- Log: Im Journal tragen Warnungen und Fehler ihre Priorität. `journalctl -u voltgate -p warning` zeigt damit nur noch sie
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.55`: neues RPC-Ereignis `log.level` (`{ level: "info" | "debug" }`) vom Core an den Worker. Mit diesem SDK gebaut folgt `ctx.logger.debug` samt jedem `child` dem Level des Core sofort; ältere Builds übernehmen ihn erst beim nächsten Start des Addons
+- Neue Routen `GET`/`PUT /api/v1/system/log-level` (Scope `admin`, Schemas `LogLevelStatus` und `LogLevelBody`); 422 `log-duration-required` bei Debug ohne Dauer
+- Neue Route `GET /api/v1/system/journal?range=today|24h|7d` (Scope `admin`, `application/gzip`); 503 `journal-unavailable` außerhalb von systemd
+
 ## 0.18.1 (22.12.2026)
 
 - Haus → Standort: Die Addons in „Wer nutzt den Standort?“ erscheinen wieder als normale Zeilen statt blau und unterstrichen

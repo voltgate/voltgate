@@ -5,9 +5,10 @@
 // nach einem Fehler folgt der nächste Versuch frühestens nach `NORMALIZE_RETRY_MS`.
 // Phasenwechsel der Wallbox nur stromlos: pausieren, warten bis kein Strom mehr fließt (höchstens
 // `PHASE_IDLE_TIMEOUT_MS`, sonst Abbruch), umschalten, `PHASE_SETTLE_MS` warten. Strom und Freigabe
-// setzt erst ein folgender Zyklus.
+// setzt erst ein folgender Zyklus. Jeden Befehl loggt `DeviceManager.command` (gesendet, bestätigt,
+// fehlgeschlagen); ein fehlgeschlagener Befehl beendet hier nur den Ablauf (→ ADR-038).
 import type { Clock } from "@voltgate/sdk";
-import { realFloor } from "@voltgate/sdk/internal";
+import { errorMessage, realFloor } from "@voltgate/sdk/internal";
 import type {
   BatteryDecision,
   BatteryMode,
@@ -154,11 +155,15 @@ export class CommandWriter {
     );
   }
 
+  /** Gegenläufige Entscheidung nach Modus oder Handschaltung noch gesperrt (ohne Log) */
+  isHeld(consumer: string, action: Action, now: number): boolean {
+    const hold = this.holds.get(consumer);
+    return hold !== undefined && now < hold.until && hold.action !== action;
+  }
+
   private writable(decision: Decision, now: number): boolean {
     if (!decision.changed || this.pending.has(decision.consumer)) return false;
-    const hold = this.holds.get(decision.consumer);
-    if (!hold || now >= hold.until) return true;
-    if (hold.action === decision.action) return true;
+    if (!this.isHeld(decision.consumer, decision.action, now)) return true;
     this.logger.info("decision held back", {
       consumer: decision.consumer,
       action: decision.action,
@@ -166,14 +171,16 @@ export class CommandWriter {
     return false;
   }
 
-  /** Fehlergrenze der Befehle: Warnung ins Log, der nächste Zyklus entscheidet neu */
+  /**
+   * Startet einen Ablauf; `onSuccess` nur, wenn alle Schritte durchliefen. Fehlergrenze für alles
+   * außer den Befehlen selbst (die loggt `DeviceManager.command`); der nächste Zyklus entscheidet neu.
+   */
   private dispatch(consumer: string, device: string, steps: Step[], onSuccess?: () => void): void {
     this.pending.add(consumer);
     const flow = this.run(consumer, device, steps)
-      .then(onSuccess)
+      .then((done) => void (done && onSuccess?.()))
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : String(err);
-        this.logger.warn("command failed", { consumer, device, error: message });
+        this.logger.warn("command flow failed", { consumer, device, error: errorMessage(err) });
       })
       .finally(() => {
         this.pending.delete(consumer);
@@ -182,16 +189,31 @@ export class CommandWriter {
     this.running.add(flow);
   }
 
-  /** Schritte nacheinander; wird die Wallbox nicht stromlos, entfallen die übrigen */
-  private async run(consumer: string, device: string, steps: Step[]): Promise<void> {
+  /**
+   * Schritte nacheinander; `false`, wenn ein Befehl fehlschlägt oder die Wallbox nicht stromlos
+   * wird (die übrigen Schritte entfallen)
+   */
+  private async run(consumer: string, device: string, steps: Step[]): Promise<boolean> {
     for (const step of steps) {
-      if ("command" in step) await this.execute(device, step.command);
-      else if ("delay" in step) await this.sleep(step.delay.ms);
+      if ("command" in step) {
+        if (!(await this.tryExecute(device, step.command))) return false;
+      } else if ("delay" in step) await this.sleep(step.delay.ms);
       else if (!(await this.waitIdle(device, step.waitIdle.timeoutMs))) {
         this.logger.warn("phase switch aborted", { consumer, device, reason: "not idle" });
         this.deps.onPhaseAbort(consumer);
-        return;
+        return false;
       }
+    }
+    return true;
+  }
+
+  /** Erwarteter Abbruch: Den Fehler hat `DeviceManager.command` schon geloggt */
+  private async tryExecute(device: string, command: CommandBody): Promise<boolean> {
+    try {
+      await this.execute(device, command);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -270,7 +292,8 @@ function phaseSteps(phases: number, enabled: boolean): Step[] {
   ];
 }
 
-const setMode = (mode: BatteryMode): CommandBody => ({
+/** Speichermodus setzen (Regelung und Vorschau im Schattenbetrieb) */
+export const setMode = (mode: BatteryMode): CommandBody => ({
   capability: "battery.control@1",
   name: "setMode",
   args: { mode },

@@ -77,6 +77,14 @@ würde und warum. Mit evcc vergleichen:
 - Steckdosen (Reihenfolge nach Priorität, Ein- und Ausschalten)
 - Batterie (Halten während des Ladens, Netzladen bei günstigem Strompreis)
 
+Für den Vergleich Zeile für Zeile unter **Einstellungen → System → Log-Level** „Debug für 7 Tage“
+wählen. Das Log zeigt dann je Regelzyklus Messwerte, Vorgaben der Strategien und die Entscheidung je
+Gerät samt Begründung. Schon ohne Debug steht jeder Befehl, den voltgate senden würde, als
+`command skipped` im Log, und zwar nur, wenn er vom Zustand abweicht, den das Gerät gerade meldet:
+Regelt evcc gleich, entsteht keine Zeile. Geräte-Addons, die vor dem Umstellen schon liefen, einmal
+unter **Verwaltung → Addons** aus- und wieder einschalten, damit auch sie Debug-Zeilen schreiben.
+Debug-Zeilen stehen nur im Journal (`journalctl -u voltgate`), nicht im Dialog „Logs“.
+
 Weicht voltgate ab, die Ursache klären: Priorität, Regelparameter des Verbrauchers, Grenzen der
 Anlage oder Strategie. Die Grenzen von Netzanschluss und Stromkreisen stehen unter
 **Verwaltung → Haus → Elektrik**, dort samt Auslastung je Phase und dem Hinweis „voll“, wenn eine
@@ -163,6 +171,10 @@ zeigten, auf die neue Adresse umstellen.
 
 ## 7. Schattenbetrieb beenden
 
+Vorher unter **Einstellungen → System → Log-Level** erneut „Debug für 7 Tage“ wählen, damit die
+ersten Tage mit voltgate am Steuer vollständig im Log stehen. Danach fällt der Level von selbst auf
+„Info“ zurück. Jeder gesendete Befehl steht als `command confirmed` bzw. `command failed` im Log.
+
 Unter **Einstellungen → Regelung** den Schalter „Schattenbetrieb (nur lesend)“ ausschalten und bestätigen. voltgate sendet ab dem nächsten
 Regelzyklus Befehle an die Geräte. In der Übersicht steht dann „Regelung aktiv“, der Hinweis auf den Schattenbetrieb und das Auge in der Seitenleiste verschwinden.
 
@@ -178,6 +190,17 @@ prüfen:
 - Die Strompreis-Strategie schaltet zur günstigen Viertelstunde.
 - Fällt ein Zähler aus (z. B. Pulse-Bridge ohne Strom), geht die Regelung nach 60 Sekunden in den
   sicheren Zustand, eine Benachrichtigung kommt an, und nach der Rückkehr regelt voltgate wieder.
+
+Das Log zeigt, was voltgate tatsächlich gesendet hat. Auf dem Pi:
+
+```sh
+journalctl -u voltgate -p warning --since today
+journalctl -u voltgate --since today | grep 'msg="command '
+```
+
+Die erste Zeile zeigt nur Warnungen und Fehler, die zweite jeden Befehl an ein Gerät
+(`command confirmed`, `command failed`). Ohne Zugang per SSH lädst du dasselbe unter
+**Einstellungen → System → Logs → Journal herunterladen** als Datei, auch mit den Debug-Zeilen.
 
 ## 9. Rückweg zu evcc
 

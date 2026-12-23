@@ -9,7 +9,7 @@ import {
 import { createReadStream } from "node:fs";
 import Type from "typebox";
 import type { CoreContext } from "../../context.js";
-import { dayOf } from "../../history/time.js";
+import { attachment } from "../attachment.js";
 import type { App } from "../types.js";
 
 const TAGS = ["backup"];
@@ -22,12 +22,6 @@ export function backupRoutes(app: App, ctx: CoreContext): void {
   exportRoute(app, ctx);
   importRoute(app, ctx);
   historyRoute(app, ctx);
-}
-
-/** Dateiname mit dem heutigen Tag in der Zeitzone des Systems */
-function attachment(ctx: CoreContext, prefix: string, extension: string): string {
-  const day = dayOf(ctx.clock.now(), ctx.system.timezone());
-  return `attachment; filename="${prefix}-${day}.${extension}"`;
 }
 
 function historyRoute(app: App, ctx: CoreContext): void {

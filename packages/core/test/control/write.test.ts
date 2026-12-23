@@ -178,6 +178,8 @@ describe("CommandWriter: Speicher auf normal", () => {
     expect(execute).toHaveBeenCalledTimes(2);
     expect(lines.filter((l) => l.includes("battery set to normal"))).toHaveLength(2);
     expect(lines[0]).toMatch(/node=speicher.*cause=untargeted/);
+    // Den Fehler loggt `DeviceManager.command`, der Writer nicht noch einmal
+    expect(lines.join("\n")).not.toMatch(/command failed|command flow failed/);
     // `force` ignoriert die Wartezeit
     open[1]?.reject(new Error("unbestätigt"));
     await flush();
@@ -222,6 +224,16 @@ describe("CommandWriter: Sperre gegenläufiger Befehle", () => {
     expect(lines.join("\n")).toMatch(/decision held back.*consumer=plug.*action=off/);
     expect(w.write([decision("on")], [SWITCH], empty)).toBe(1);
     expect(execute).toHaveBeenCalledWith("plug", expect.objectContaining({ args: { on: true } }));
+  });
+
+  it("isHeld meldet die Sperre ohne Log", () => {
+    const { writer: w, lines } = writer();
+    w.hold("plug", "on", 3000);
+    expect(w.isHeld("plug", "off", 2999)).toBe(true);
+    expect(w.isHeld("plug", "on", 2999)).toBe(false);
+    expect(w.isHeld("plug", "off", 3000)).toBe(false);
+    expect(w.isHeld("andere", "off", 0)).toBe(false);
+    expect(lines).toEqual([]);
   });
 
   it("lässt nach Ablauf der Sperre auch gegenläufige Entscheidungen durch", () => {
@@ -280,6 +292,30 @@ describe("CommandWriter: Phasenwechsel der Wallbox", () => {
     w.write([decision], [consumer], charging);
     await clock.advanceAsync(0);
     expect(names(execute)).toEqual(["enable", "setPhases"]);
+  });
+
+  it("ein fehlgeschlagener Befehl beendet den Ablauf ohne eigene Warnung", async () => {
+    const { writer: w, execute, open, lines, flush } = writer();
+    w.write([decision], [consumer], charging);
+    open[0]?.reject(new Error("unbestätigt"));
+    await flush();
+    expect(names(execute)).toEqual(["enable"]);
+    expect(w.isPending("wallbox")).toBe(false);
+    expect(lines).toEqual([]);
+  });
+
+  it("ein unerwarteter Fehler im Ablauf endet als command flow failed", async () => {
+    const { writer: w, execute, clock, values, lines } = confirming();
+    values.set("wb/charger@1", {
+      get status(): never {
+        throw new Error("kaputt");
+      },
+    });
+    w.write([decision], [consumer], charging);
+    await clock.advanceAsync(0);
+    expect(names(execute)).toEqual(["enable"]);
+    expect(lines.join("\n")).toMatch(/command flow failed.*consumer=wallbox.*error=kaputt/);
+    expect(w.isPending("wallbox")).toBe(false);
   });
 
   it("bricht nach 30 s ohne stromlos ab: kein setPhases, Sperre und Warnung", async () => {

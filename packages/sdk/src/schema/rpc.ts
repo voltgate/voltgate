@@ -291,5 +291,9 @@ export const RPC_METHODS = {
       params: VoltgateEvent,
       description: "Event matching the subscription (events.subscribe)",
     },
+    "log.level": {
+      params: Type.Object({ level: Type.Union([Type.Literal("info"), Type.Literal("debug")]) }),
+      description: "Log level of the core changed; debug lines are dropped in the worker at info",
+    },
   },
 } as const satisfies Record<string, Record<string, RpcEntry>>;

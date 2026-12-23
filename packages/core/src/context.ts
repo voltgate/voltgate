@@ -16,6 +16,8 @@ import type { ControlService } from "./control/service.js";
 import type { StrategyService } from "./control/strategies.js";
 import type { OutlookService } from "./control/outlook.js";
 import type { HistoryService } from "./history/service.js";
+import type { LogLevelService } from "./settings/log-level.js";
+import type { JournalExport } from "./platform/journal.js";
 import type { SystemSettingsService } from "./settings/system-settings.js";
 import type { DiscoveryService } from "./devices/discovery.js";
 import type { PlatformService } from "./platform/update-request.js";
@@ -33,6 +35,10 @@ export interface CoreContext {
   clock: Clock;
   logger: CoreLogger;
   logRing: LogRing;
+  /** Log-Level zur Laufzeit (Einstellungen › System) */
+  logLevel: LogLevelService;
+  /** Download des Journals (→ ADR-038) */
+  journal: JournalExport;
   db: Database;
   /** Messreihen und Sitzungen (`history.db`) */
   historyDb: Database;

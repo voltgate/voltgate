@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.53"
+    "version": "1.0.0-beta.55"
   },
   "core": {
     "kv.get": {
@@ -2507,6 +2507,29 @@
         }
       },
       "description": "Event matching the subscription (events.subscribe)"
+    },
+    "log.level": {
+      "params": {
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "info"
+              },
+              {
+                "type": "string",
+                "const": "debug"
+              }
+            ]
+          }
+        }
+      },
+      "description": "Log level of the core changed; debug lines are dropped in the worker at info"
     }
   }
 }

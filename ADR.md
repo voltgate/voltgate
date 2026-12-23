@@ -495,6 +495,7 @@ voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte
 **Konsequenzen:**
 
 - Logs der Systemseite und von `voltgate-addon dev` lassen sich gefahrlos in Fehlerberichte kopieren.
+- Befehle, Regelzyklus bei `debug`, Log-Level zur Laufzeit, Priorität im Journal und Journal-Download → ADR-038.
 
 ---
 
@@ -538,6 +539,7 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 **Konsequenzen:**
 
 - Paket-Änderungen prüft `npm run test:package` in Docker unter systemd (Inhalt, Rechte, Watchdog, remove/purge).
+- Der Dienst ist Mitglied der Gruppe `systemd-journal`, um das Journal für den Download zu lesen → ADR-038.
 
 ---
 
@@ -800,6 +802,36 @@ Das Popup „Verhalten im Modus Smart“ in „Favoriten & Aktiv“ soll zeigen,
 - Ältere Addons ohne `outlook` bleiben gültig und erscheinen mit „Kein Zeitplan“; eine ausgefallene Strategie zeigt „Ausblick gerade nicht verfügbar“, ohne den Rest des Popups zu stören.
 - Der Regelzyklus bleibt unverändert; der Core merkt sich nur das Abbild des letzten Zyklus.
 - Strategien sind selbst dafür verantwortlich, dass ihr Ausblick zu ihren Vorgaben passt; die mitgelieferten Strategien leiten ihn aus demselben Plan ab.
+
+---
+
+## ADR-038: Diagnose-Log und Log-Level zur Laufzeit
+
+**Status:** Vorgeschlagen
+**Datum:** 2026-12-23
+
+**Kontext:**
+Bevor der Schattenbetrieb (`dryRun`) zum ersten Mal ausgeschaltet wird, soll sich lückenlos nachvollziehen lassen, was voltgate entscheidet und an die Geräte sendet bzw. senden würde. Bisher standen erfolgreiche Befehle in keiner Quelle, die Regelung hatte keine `debug`-Zeile, der vollständige Zyklus lag nur 24 h im RAM (Entscheidungs-Log), der Log-Level war nur über `config.json` und einen Neustart einstellbar, und journald bekam jede Zeile mit Priorität `info`. Auf dem Pi ist das Journal persistent und auf 4 GiB begrenzt; voltgate schreibt bei `info` rund 2,7 MB je Tag.
+
+**Entscheidung:**
+
+1. **Vollständige Spur im Text-Log (journald), kein neuer Speicher.** Das Entscheidungs-Log bleibt unverändert 24 h im RAM; bei `debug` (≈ 55 MB je Tag) reicht das Journal für Wochen.
+2. **Befehle zentral in `DeviceManager.command`** mit Pflichtangabe des Ursprungs (`source`: `control`, `api`, `shutdown`; bei der API `by`). Geloggt werden `debug "command sent"`, `info "command confirmed"` (mit `ms`) und `warn "command failed"` (mit `code`, `error`), auch Abweisungen vor dem Senden. Argumente erscheinen als einzelne Felder nur mit geprüften Namen (`^[A-Za-z][A-Za-z0-9_]{0,39}$`, Kollisionen mit festen Feldern als `arg.<name>`); alle übrigen zusammen als JSON in `args`, jeder Wert höchstens 200 Zeichen. So kann ein Client mit `control` über Namen keine Logzeilen fälschen.
+3. **Schattenbetrieb: dieselben Schritte, loggen statt senden.** Die Vorschau vergleicht das Ziel jedes Verbrauchers bzw. Speichers mit dem **gemeldeten** Gerätezustand (nicht mit dem simulierten Zustand der Regelung) und loggt die Befehle, die gesendet würden, als `info "command skipped"` mit `dryRun=true`, auch die Rückkehr nicht geführter Speicher auf `normal`. Eine Zeile entsteht nur, wenn sich die Befehlsfolge eines Geräts gegenüber dem letzten Zyklus ändert; die Sperre nach Modus und Handschaltung gilt auch hier.
+4. **Zyklus bei `debug`:** je Zyklus eine Zeile `cycle` (Eingangswerte), je Vorgabe `directive`, je Verbraucher `decision`, je Speicher `battery decision`, verbunden über `cycle=<n>`; Begründungen als `reason` und `reason.<param>`. Bei `info` entstehen keine Kosten.
+5. **Log-Level zur Laufzeit** im Settings-Schlüssel `diagnostics.logLevel = { level, until }`: „Info“, „Debug für 24 h“, „Debug für 7 Tage“, „Debug dauerhaft“ (nur Admins, `GET`/`PUT /api/v1/system/log-level`). Der Wert übersteht einen Neustart und fällt nach Ablauf mit einer Logzeile auf `info` zurück. Nicht unter `system.`, damit ein „Debug dauerhaft“ nicht über ein Backup auf eine andere Anlage wandert. `logLevel` in `config.json` bzw. `--log-level` ist die Untergrenze (`forced`); ein `PUT` wird dann gespeichert und wirkt, sobald die Untergrenze entfällt.
+6. **RPC-Ereignis `log.level`** vom Core an laufende Worker; `init.logLevel` ist der wirksame Level beim Start. Der Filter bleibt im Worker.
+7. **Ring der Systemseite nur ab `info`;** `debug` steht nur im Journal, der Dialog „Logs“ weist darauf hin.
+8. **journald-Präfix** `<7>`/`<6>`/`<4>`/`<3>` je Level, nur wenn stdout bzw. stderr wirklich am Journal hängen (`JOURNAL_STREAM` passt zu `dev:ino` von fd 1 bzw. 2, `sd-daemon(3)`), für Core und Updater. `journalctl -p warning` zeigt damit genau `warn` und `error`.
+9. **Journal-Download:** `voltgate.service` bekommt `SupplementaryGroups=systemd-journal`; `GET /api/v1/system/journal?range=today|24h|7d` (nur Admin) startet `journalctl -u voltgate -u voltgate-update` mit festen Argumenten und streamt gzip. Scheitert `journalctl` ohne Ausgabe, gibt es 503 `journal-unavailable` statt einer leeren Datei.
+10. **Wiederholte Warnungen nur beim Wechsel:** `circuit limit exceeded` (Gegenmeldung `info "circuit limit ok"`) und `datapoint invalid` (Gegenmeldung `info "datapoint valid again"`).
+
+**Konsequenzen:**
+
+- Jeder Befehl an ein Gerät ist bei `info` im Journal; im Schattenbetrieb lässt sich Zeile für Zeile mit dem bisherigen System vergleichen.
+- Der Dienst darf das gesamte System-Journal lesen, auch das anderer Dienste. Ausnutzbar ist das nur mit Codeausführung im voltgate-Prozess, die ohnehin `secret.key` und die Datenbanken erreicht; die Route hat keine freien Argumente und ist nur für Admins.
+- Addons übernehmen den Level zur Laufzeit erst nach einem Neubau mit dem neuen SDK (die Worker-Laufzeit steckt im Bundle), ältere beim nächsten Start. Ältere Worker ignorieren das unbekannte Ereignis; `engines.voltgate` bleibt.
+- Neue API: `GET`/`PUT /api/v1/system/log-level`, `GET /api/v1/system/journal`, RPC-Ereignis `log.level`, Fehlercodes `log-duration-required` (422) und `journal-unavailable` (503).
 
 ---
 

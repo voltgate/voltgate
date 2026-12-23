@@ -74,7 +74,24 @@
     "saved": "Gespeichert.",
     "title": "System",
     "versionValue": "{version} · API {api}",
-    "showLogs": "Anzeigen"
+    "showLogs": "Anzeigen",
+    "logLevel": {
+      "label": "Log-Level",
+      "option": {
+        "info": "Info",
+        "24h": "Debug für 24 h",
+        "7d": "Debug für 7 Tage",
+        "permanent": "Debug dauerhaft"
+      },
+      "until": "Debug bis {time}",
+      "forced": "Debug (über config.json festgelegt)",
+      "journalHint": "Debug ist aktiv. Debug-Zeilen stehen nur im Journal."
+    },
+    "journal": {
+      "label": "Journal herunterladen",
+      "range": { "today": "Heute", "24h": "Letzte 24 h", "7d": "Letzte 7 Tage" },
+      "rangeLabel": "Zeitraum des Journals"
+    }
   },
   "theme": {
     "label": "Darstellung",

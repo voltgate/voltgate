@@ -118,6 +118,48 @@ Jede Entscheidung landet mit Begründung im Entscheidungs-Log (24 h im RAM).
 
 Der Core sagt den PV-Überschuss nicht voraus: Ohne Priorität der Verbraucher und Verhalten des Speichers wäre eine Schätzung oft falsch. Die Antwort ist eine Erklärung, keine Zusage; die Regelung entscheidet jeden Zyklus neu. Andere Funktionen ergeben 422 `outlook-unsupported`.
 
+## Logging und Diagnose
+
+Core, Addons (über `ctx.logger`, beim Core mit `addon=<id>`) und Updater schreiben logfmt nach stdout/stderr; unter systemd landet alles im Journal (→ ADR-022, ADR-038). Die Level bedeuten:
+
+| Level | Inhalt |
+| --- | --- |
+| `error` | eine Operation ist fehlgeschlagen und braucht Aufmerksamkeit |
+| `warn` | unerwarteter, aber abgefangener Zustand (Befehl fehlgeschlagen, Pause, Grenze überschritten) |
+| `info` | fachliche Ereignisse und Wechsel: jeder Befehl an ein Gerät, Schalten, Speichermodus, Einstellungen |
+| `debug` | Details für die Fehlersuche, z. B. Anfragen an die API |
+
+**Level zur Laufzeit:** Admins stellen den Level unter **Einstellungen → System → Log-Level** um (`GET`/`PUT /api/v1/system/log-level`, Scope `admin`): „Info“, „Debug für 24 h“, „Debug für 7 Tage“ oder „Debug dauerhaft“. `LogLevelService` (`settings/log-level.ts`) speichert die Wahl als `diagnostics.logLevel` (nicht im Backup, sie gehört zur Anlage) mit dem Ende `until`, setzt den Level des Core-Loggers samt aller `child` und des Fastify-Loggers und schickt ihn per RPC-Ereignis `log.level` an alle laufenden Addons. Ein abgelaufenes Debug fällt über einen Timer der Uhr bzw. beim nächsten Start auf `info` zurück (`log level expired`); jede Änderung steht als `log level changed` mit `by` im Log. `logLevel` aus `config.json` ist die Untergrenze: Steht dort `debug`, bleibt es dabei (`forced`), die Auswahl in der UI ist dann gesperrt. Der Ring für den Dialog „Logs“ (2000 Zeilen) nimmt nur Zeilen ab `info` auf, damit `debug` ihn nicht in Minuten überschreibt; `debug` steht nur im Journal.
+
+**Befehle:** Jeder Befehl an eine Verbindung läuft über `DeviceManager.command(id, body, origin)` mit dem Ursprung `source` (`control`, `api`, `shutdown`) und bei der API dem Urheber `by` (Anmeldename bzw. `token:<id>`). Geloggt werden `debug "command sent"` beim Beginn, `info "command confirmed"` mit `ms` und `warn "command failed"` mit `code` und `error`, auch wenn der Befehl schon vor dem Senden abgewiesen wird (deaktiviert, keine Erlaubnis, Kennung, Wallbox nicht stromlos). Argumente stehen als einzelne Felder nur mit geprüften Namen (`commandFields` in `devices/command-log.ts`); alle übrigen zusammen als JSON in `args`, damit Argumentnamen aus der API keine Logzeilen fälschen.
+
+```
+level=info msg="command confirmed" device=wallbox capability=charger@1 name=setCurrent current=16 ms=840 source=control
+level=info msg="command confirmed" device=plug-1 capability=switch@1 name=set on=true ms=310 source=api by=anna
+level=warn msg="command failed" device=plug-1 capability=switch@1 name=set on=true source=control code=command-unconfirmed error="…"
+```
+
+**Schattenbetrieb:** `CommandPreview` (`control/preview.ts`) bildet in jedem Zyklus die Befehle, die außerhalb des Schattenbetriebs gesendet würden, und vergleicht dafür das Ziel mit dem **gemeldeten** Gerätezustand (der Zustand der Regelung folgt im Schattenbetrieb den eigenen Entscheidungen): Schalter über `switch@1.on`, Wallboxen über `stepsFor` (Strom, Freigabe, Phasen, ohne Wartezeiten), geführte Speicher über den gemeldeten `mode`, nicht geführte über `normalizeCandidates`. Gesperrte Verbraucher (Modus, Handschaltung) bleiben außen vor; ohne Verteilung (Halten, Startphase) zählen nur geänderte Entscheidungen. Eine Zeile `info "command skipped"` mit `dryRun=true` entsteht nur, wenn sich die Befehlsfolge eines Geräts gegenüber dem letzten Zyklus ändert; regelt das bisherige System gleich, entsteht keine.
+
+```
+level=info msg="command skipped" consumer=wallbox device=wallbox capability=charger@1 name=setCurrent current=10 source=control dryRun=true
+level=info msg="command skipped" storage=ess device=ess capability=battery.control@1 name=setMode mode=hold source=control dryRun=true
+```
+
+**Regelzyklus bei `debug`:** Nach dem Eintrag ins Entscheidungs-Log schreibt `logCycle` (`control/cycle-log.ts`) je Zyklus eine Zeile `cycle` (Eingangswerte, `dryRun`, bei einer Pause `pause` und `pause.<param>`), je angewandter Vorgabe `directive`, je Verbraucher `decision` und je geführtem Speicher `battery decision`, alle mit derselben Nummer `cycle=<n>`; Begründungen als `reason` und `reason.<param>`, fehlende Werte ohne Feld. Bei `info` entfällt das ganz.
+
+```
+level=debug msg=cycle cycle=8123 grid=-2350 pv=4100 battery=-800 soc=62 priorityUntilSoc=80 reserve=100 available=2250 dryRun=true
+level=debug msg=directive cycle=8123 addon=strategy-tariff strategy=tariff target=boiler kind=force-on until=2026-12-30T10:15:00.000Z reason=…
+level=debug msg=decision cycle=8123 consumer=wallbox action=on value=10 phases=1 changed=false reason=core.reason.surplus
+level=debug msg=decision cycle=8123 consumer=plug-1 action=off changed=false reason=core.reason.insufficientSurplus reason.need=1380
+level=debug msg="battery decision" cycle=8123 storage=ess mode=normal changed=false reason=core.reason.batteryNormal
+```
+
+**Journal:** Unter systemd setzt der Core vor jede Zeile auf stdout/stderr das Präfix `<n>` mit der syslog-Priorität (`debug` 7, `info` 6, `warn` 4, `error` 3; `journalPrefix` in `@voltgate/sdk/internal`), der Updater ebenso. journald übernimmt sie als Priorität und entfernt das Präfix, darum filtert `journalctl -u voltgate -p warning` nach Level. Ob die Ausgabe ins Journal geht, prüft `journalStreamOf` (`@voltgate/sdk/internal/node`): `JOURNAL_STREAM=<dev>:<ino>` muss zu fd 1 oder 2 passen, weil Kindprozesse die Variable erben. Ring und Tests bekommen kein Präfix. Admins laden das Journal unter **Einstellungen → System → Logs** herunter (`GET /api/v1/system/journal?range=today|24h|7d`, Scope `admin`, `voltgate-journal-<tag>.log.gz`): `JournalExport` (`platform/journal.ts`) startet `journalctl -u voltgate -u voltgate-update --since=@<s> -o short-iso --no-pager --quiet` mit festen Argumenten (aus der Anfrage nur der geprüfte Bereich als Zahl) und streamt gzip ab der ersten Ausgabe; scheitert journalctl davor oder läuft der Core nicht unter systemd, antwortet die Route 503 `journal-unavailable`, bricht der Client ab, endet journalctl. Lesen darf der Dienst über `SupplementaryGroups=systemd-journal` in `voltgate.service`. Der Download enthält auch die `debug`-Zeilen, die der Ring nicht hat.
+
+**Meldungen nur beim Wechsel:** Zustände stehen beim Beginn und beim Ende im Log, nicht je Zyklus bzw. Meldung: `control paused`/`resumed`, `circuit limit exceeded` (`warn`, Schlüssel Verbraucher und Knoten, nur in Zyklen mit aktiver Verteilung, `LimitWatch` in `control/limit-watch.ts`) und `circuit limit ok` (`info`), `datapoint invalid` (`warn`, je Verbindung, Capability und Schlüssel) und `datapoint valid again` (`info`), `datapoint stale`, Gerätestatus.
+
 ## Speicher
 
 - `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Benutzer, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.
@@ -155,6 +197,8 @@ voltgate-catalog/    addons/<id>.yaml ◄── voltgate-addon release (aus beid
 ```
 
 Das Paket ist herstellerneutral: `app/addons` enthält die zwei Views (aktiv) und die drei Strategien (inaktiv), festgelegt in `BUNDLED` in `packages/core/build.mjs`. `view-overview` und `view-history` sind Pflicht (`REQUIRED_ADDONS` in `@voltgate/sdk/internal`): Der Core aktiviert sie beim Start, falls sie deaktiviert sind, und lehnt Deaktivieren und Entfernen mit 409 `addon-required` ab. Die Shell zeigt sie unter den festen Routen `#/overview` und `#/history`. Die mitgelieferten Addons tragen die Version des Cores (`build.mjs` setzt sie ins Manifest); `installBundled` (`addons/bundled.ts`) installiert ein Addon mit Quelle `bundled` bei jeder abweichenden Version neu, eines aus Katalog, Upload oder Ordner nur bei einer neueren (→ ADR-010). Geräte-Addons kommen aus dem Marketplace. Eine Installation, die Geräte-Addons noch aus einem älteren Paket hat (Quelle `bundled`), behält sie bei Updates mit ihrem Zustand und bekommt neue Versionen aus dem Katalog. Der Simulator wird nur für Entwicklung und Tests nach `packages/core/dist/dev-addons` gebaut (Core-Argument `--bundled-addons-dir`) und nicht ins Paket kopiert.
+
+`voltgate.service` läuft als `voltgate:voltgate` in einer Sandbox (`ProtectSystem=strict`, `NoNewPrivileges` usw., geprüft von `packaging/test`) und ist zusätzlich Mitglied der Gruppe `systemd-journal`, nur um das Journal für den Download zu lesen (→ ADR-024, ADR-038). Schreibrechte bekommt er dadurch keine.
 
 Dazu kommen `release.json` mit `{version, api, publishedAt, notes, assets: [{name, arch, sha256, size}]}` und `release.json.minisig`.
 

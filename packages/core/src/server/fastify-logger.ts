@@ -11,7 +11,10 @@ export function toFastifyLogger(logger: CoreLogger): FastifyBaseLogger {
     else write(typeof second === "string" ? second : "", pinoFields(first));
   };
   return {
-    level: logger.isDebug ? "debug" : "info",
+    // Folgt dem Level zur Laufzeit (`CoreLogger.setLevel`)
+    get level() {
+      return logger.isDebug ? "debug" : "info";
+    },
     fatal: method(logger.error),
     error: method(logger.error),
     warn: method(logger.warn),
