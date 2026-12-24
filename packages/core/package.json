@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/core",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "private": true,
   "type": "module",
   "description": "voltgate backend: API, control loop, addon runtime",

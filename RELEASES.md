@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.23.1 (24.12.2026)
+
 - Gerätedetail näher am Entwurf: Die Vorschau der nächsten 24 h steht über die ganze Breite, darunter links die Strategien und rechts „Im Haus“ und „Regelung“. Von den Strategien ist immer nur eine aufgeklappt, jede mit ihrer Farbe aus der Vorschau. Zahlen stellst du mit − und + ein, die Wochentage des Ladeplans tippst du als Chips an. Die Statusleiste ist eine flache Zeile und wiederholt den Fahrzeugstatus nicht mehr als Begründung. „Technik“ erklärt, wofür der Bereich da ist; „Befehle senden (Test)“ ist eine eigene Karte, und die Messwerte zeigen, wie alt die letzte Messung ist
 - Gerätedetail: „Ungespeichert“ verschwindet wieder, wenn du eine Änderung an einer Strategie zurücknimmst
 
