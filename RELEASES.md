@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+- Übersicht: Das Popup „Verhalten im Modus Smart“ zeigt jetzt die Zeiten deiner gespeicherten Einstellungen des Ladeplans und der Sollzeiten, auch direkt nach dem Speichern. Unter dem Namen jeder Strategie steht eine Kurzinfo, etwa „20 kWh bis 07:00 · erwartet 12 kWh PV, 8 kWh Netz“, „Unter 22 ct/kWh · 2 h täglich bis 06:00“ oder „Netzladen unter 15 ct/kWh bis 80 %“
+- Gerätedetail: Strategien zeigen alle Einstellungen sofort, auch wenn eine Strategie aus ist oder „Schalten erlauben“ fehlt. Änderungen an mehreren Strategien übernimmst oder verwirfst du gemeinsam, und jede Zeile zeigt schon vor dem Speichern, was die Einstellung bewirkt, etwa „Lädt 03:00–04:45 · 1:45 h · 7,2 kWh · Ø 18,4 ct“
+- Gerätedetail: Die neue Vorschau der nächsten 24 h zeigt je Viertelstunde, wann geladen wird oder ein Gerät läuft, wie lange, wie viel Energie und zu welchem Preis, samt Kosten, PV-Prognose und „Fertig bis“. Sie rechnet auch noch nicht übernommene Änderungen mit; gestrichelt siehst du dann den bisher gespeicherten Stand. Ohne „Schalten erlauben“ ist sie grau und zeigt, was mit Erlaubnis passieren würde
+- Gerätedetail neu geordnet: oben Status und Vorschau, rechts „Im Haus“ und „Regelung“, technische Angaben im ausblendbaren Bereich „Technik“ mit Messwerten als Tabelle. Bei einer Wallbox zeigt die Statusleiste, ob ein Fahrzeug angesteckt ist, lädt oder fertig geladen ist. „Datenpunkte und Befehle“ heißt jetzt „Befehle senden (Test)“
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.59`: neue Route `POST /api/v1/assets/:id/outlook/preview` mit Entwürfen der Strategie-Ziele (`OutlookPreviewBody`), Scope und Freigabe wie beim Speichern eines Ziels, ohne Cache und auch ohne „Schalten erlauben“. `AssetOutlook` hat die optionalen Felder `prices`, `pv` (`OutlookSeries`) und `power`, `StrategyOutlook` und `OutlookStrategy` das optionale Feld `deadline`. Ältere Cores lehnen `deadline` ab; wer es liefert, hebt `engines.voltgate` auf `>=1.0.0-beta.59`
+- `Strategy.outlook` muss aus `target.config` rechnen und darf keinen Zustand der Planung ändern: Der Core ruft die Methode auch mit noch nicht gespeicherten Entwürfen auf und ohne „Schalten erlauben“ mit einem Abbild, in dem der Verbraucher so steht, wie er mit Erlaubnis stünde. `note` ist die Kurzinfo der Strategie in Popup und Gerätedetail. Der Ausblick von `GET …/outlook` wird beim Speichern eines Ziels sofort neu gerechnet
+- Die Karte „Strategien“ im Gerätedetail zeichnet die Shell aus dem Settings-Schema der Strategie (`strategies[].config`); eine Strategie braucht keine eigene View mehr. Views in den Slots `consumer.actions` und `storage.actions` stehen dort unter „Weitere Einstellungen“. `voltgate-strategy-target` bleibt in `@voltgate/ui` verfügbar, `voltgate-form` hat das neue Attribut `readonly` (alle Felder gesperrt, kein `voltgate-change`). Die mitgelieferten Strategien Ladeplan, Strompreis und Batterie bringen keine Views mehr mit
+- `@voltgate/ui`: neues Element `voltgate-outlook-chart` (Vorschau über 24 h in Viertelstunden), Tokens `--voltgate-color-strategy-1` bis `-4` mit `-subtle`, neue `UiTexts`-Schlüssel `outlookChart`, `outlookNone`, `outlookNoPrice` und `priceUnit`
+
 ## 0.22.0 (23.12.2026)
 
 - Haus → Elektrik: „Stromkreise“ beginnt mit dem Netzanschluss samt Grenze und Zähler, die Stromkreise stehen eingerückt darunter. Ein Klick auf den Netzanschluss öffnet „Bearbeiten“

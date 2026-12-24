@@ -628,7 +628,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 
 ## ADR-029: UI-Vertrag: Slots, Web Components, Import Map
 
-**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17, 2026-12-18 und 2026-12-21)
+**Status:** Akzeptiert (Plan E8, ergänzt am 2026-12-17, 2026-12-18, 2026-12-21 und 2026-12-23)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -640,6 +640,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 - Seiten zeichnen ihren Kopf selbst mit `voltgate-page-header`; die Shell nimmt Slots auf und zeichnet nur Rahmen und Navigation (2026-12-17).
 - Die Slots `consumer.actions` (Props `{consumer}`), `storage.actions` (`{storage}`) und `device.detail` (`{device}`) hostet das Gerätedetail der Shell (`#/devices/<id>`), die ersten beiden in der Karte „Strategien“; ohne Views entfällt die Karte (2026-12-18).
 - Karten im Slot `dashboard.card` bekommen neben `ctx` die Props `arranging` (die Übersicht wird angeordnet) und `options` (Einstellungen der Karte für den Benutzer, gespeichert als `cardOptions` mit der Anordnung). Nur beim Anordnen bietet eine Karte ihre Einstellungen an; Änderungen meldet sie mit dem Ereignis `voltgate-card-options`, der Slot-Host ergänzt den Schlüssel der Karte. Die Zellen einer Zeile sind gleich hoch (2026-12-21).
+- Die Karte „Strategien“ zeichnet die Shell selbst aus den Settings-Schemas der Strategien, mit gemeinsamem Entwurf und Vorschau. Die Slots `consumer.actions` und `storage.actions` bleiben für Views fremder Addons und stehen unter „Weitere Einstellungen“; die mitgelieferten Strategien bringen keine View mehr mit (ergänzt am 2026-12-23).
 
 **Konsequenzen:**
 
@@ -784,7 +785,7 @@ Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und di
 
 ## ADR-037: Ausblick der Strategien
 
-**Status:** Vorgeschlagen
+**Status:** Vorgeschlagen (ergänzt am 2026-12-23)
 **Datum:** 2026-12-22
 
 **Kontext:**
@@ -796,12 +797,14 @@ Das Popup „Verhalten im Modus Smart“ in „Favoriten & Aktiv“ soll zeigen,
 - Der Core ruft sie nur auf Abruf auf (`GET /api/v1/assets/:id/outlook`), nie im Regelzyklus, für die Strategien mit aktivem Ziel auf dem Gerät parallel, mit Timeout 2 s (`realFloor` wie `evaluate`), mit dem letzten Abbild des Regelzyklus, und hält das Ergebnis 30 s je Gerät vor. Die Reihenfolge folgt `control.strategyOrder`.
 - Der Core prüft die Antwort gegen `StrategyOutlook` und schneidet die Zeiten auf die nächsten 24 h. Zustände: `ok`, `none` (Strategie ohne `outlook`: RPC-Fehler `unknown-method`, auch von älteren Runtimes; kein Log) und `failed` (Timeout, Fehler, ungültige Antwort; Warnung höchstens einmal je Strategie und Minute).
 - Der Ausblick ist eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu, Modi, Grenzen und Schutzzeiten gehen vor. Den PV-Überschuss sagt der Core nicht voraus; das Popup nennt nur die Einschaltschwelle.
+- (ergänzt am 2026-12-23) `strategy.outlook` rechnet aus `target.config`; der Laufzustand ist Eingabe, die Methode ändert keinen Zustand der Planung. Der Core ruft sie auch mit Entwürfen auf: `POST /api/v1/assets/:id/outlook/preview` (Scope und Freigabe wie beim Speichern eines Ziels, ohne Cache, unabhängig von „Schalten erlauben“). Ohne Erlaubnis bekommt die Strategie dabei eine Kopie des Abbilds, in der das Gerät so steht, wie es mit Erlaubnis stünde; diese Kopie erreicht nie `evaluate`, die Verteilung oder Geräte. `AssetOutlook` liefert dazu Preise, PV-Prognose und die erwartete Leistung, `StrategyOutlook` optional `deadline`. Der Cache von `GET …/outlook` wird beim Speichern eines Ziels geleert.
 
 **Konsequenzen:**
 
 - Ältere Addons ohne `outlook` bleiben gültig und erscheinen mit „Kein Zeitplan“; eine ausgefallene Strategie zeigt „Ausblick gerade nicht verfügbar“, ohne den Rest des Popups zu stören.
 - Der Regelzyklus bleibt unverändert; der Core merkt sich nur das Abbild des letzten Zyklus.
 - Strategien sind selbst dafür verantwortlich, dass ihr Ausblick zu ihren Vorgaben passt; die mitgelieferten Strategien leiten ihn aus demselben Plan ab.
+- (ergänzt am 2026-12-23) Ein Ausblick aus dem letzten Zyklus reicht nicht mehr; Addons mit `outlook` prüfen, ob die Config wirkt.
 
 ---
 

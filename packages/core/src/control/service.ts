@@ -2,7 +2,7 @@
 // Entscheidungs-Log, WS-Themen `control` (jeder Zyklus) und `consumers` (bei Änderung) sowie die
 // API-Operationen
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage, HttpError, realFloor } from "@voltgate/sdk/internal";
+import { assetCapability, errorMessage, HttpError, realFloor } from "@voltgate/sdk/internal";
 import type {
   AppliedDirective,
   BatteryDecision,
@@ -18,6 +18,7 @@ import type {
   Decision,
   DecisionEntry,
   DecisionQuery,
+  ImageCharger,
   ImageConsumer,
   OutlookThreshold,
   Reason,
@@ -48,7 +49,7 @@ import {
   timesOf,
   type ConsumerState,
 } from "./consumer-state.js";
-import { consumersOf, type ControlConsumer } from "./consumers.js";
+import { consumersOf, kindOf, type ControlConsumer } from "./consumers.js";
 import { ControlStore, type ConsumerTimes } from "./control-store.js";
 import {
   allocationConsumers,
@@ -262,12 +263,61 @@ export class ControlService {
    * und nur gemessene Verbraucher
    */
   threshold(id: string): OutlookThreshold | null {
+    const consumer = this.controlConsumer(id);
+    return consumer ? this.thresholdOf(consumer) : null;
+  }
+
+  /** Schwelle wie `threshold`, aber mit der Art „als ob erlaubt“ (Vorschau des Gerätedetails) */
+  previewThreshold(id: string): OutlookThreshold | null {
+    const consumer = this.asIfAllowed(id);
+    return consumer ? this.thresholdOf(consumer) : null;
+  }
+
+  /**
+   * Eintrag des Verbrauchers im Abbild der Strategien, wie er mit „Schalten erlauben“ stünde: Art aus
+   * der Capability „als ob erlaubt“, Zustand und Leistung aus dem letzten Abbild, bei Wallboxen die
+   * Grenzen wie in der Verteilung. Nur für `strategy.outlook`, nie für Regelung oder Befehle
+   * (→ ADR-015). Mit Erlaubnis gleich dem echten Eintrag; `null` für unbekannte Verbraucher.
+   */
+  previewConsumer(id: string): ImageConsumer | null {
+    const consumer = this.asIfAllowed(id);
+    if (!consumer) return null;
+    const image = this.currentImage();
+    const charger = isReachable(consumer, image) ? this.previewBounds(consumer, image) : null;
+    return this.imageConsumerOf(consumer, image, charger);
+  }
+
+  private controlConsumer(id: string): ControlConsumer | null {
     const nodes = this.opts.site.get().nodes;
-    const consumer = consumersOf(nodes, this.store).find((each) => each.node.id === id);
-    if (!consumer || consumer.kind === "meter") return null;
+    return consumersOf(nodes, this.store).find((each) => each.node.id === id) ?? null;
+  }
+
+  /** Verbraucher mit der Art, die er mit „Schalten erlauben“ hätte */
+  private asIfAllowed(id: string): ControlConsumer | null {
+    const consumer = this.controlConsumer(id);
+    const device = consumer?.node.device;
+    if (!consumer || device === undefined) return consumer;
+    const provides = this.opts.devices.providesMap().get(device);
+    const capability = assetCapability("consumer", true, provides);
+    if (capability === null) return consumer;
+    return { ...consumer, kind: kindOf({ ...consumer.node, capability }) };
+  }
+
+  /** Einschaltschwelle mit derselben Formel wie die Verteilung; `null` für nur gemessene */
+  private thresholdOf(consumer: ControlConsumer): OutlookThreshold | null {
+    const { id } = consumer.node;
+    if (consumer.kind === "meter") return null;
     const charger = consumer.kind === "charger" ? chargerInput(this.currentImage(), id) : undefined;
     const learnedPower = this.states.get(id)?.learnedPower ?? null;
     return outlookThreshold({ params: consumer.params, learnedPower, charger });
+  }
+
+  /** Grenzen einer Wallbox wie in der Verteilung (`chargerBounds`), sonst `null` */
+  private previewBounds(consumer: ControlConsumer, image: ProcessImage): ImageCharger | null {
+    if (consumer.kind !== "charger") return null;
+    const learnedPower = this.states.get(consumer.node.id)?.learnedPower ?? null;
+    const charger = chargerInput(image, consumer.node.id);
+    return chargerBounds({ params: consumer.params, learnedPower, charger });
   }
 
   /** Modus und Begründung eines Speichers im letzten Zyklus; `null`, solange ihn keine Strategie führt */
@@ -376,17 +426,24 @@ export class ControlService {
   private imageConsumers(cycle: CycleState): ImageConsumer[] {
     const alloc = new Map(allocationConsumers(cycle, this.states).map((c) => [c.id, c]));
     return cycle.consumers.map((consumer) => {
-      const { id } = consumer.node;
-      const reachable = isReachable(consumer, cycle.image);
-      const bounds = reachable ? alloc.get(id) : undefined;
-      return {
-        ...{ id, kind: consumer.kind, priority: consumer.priority, mode: consumer.mode },
-        on: consumer.kind === "meter" ? null : (this.states.get(id)?.on ?? null),
-        power: observationOf(consumer, cycle.image).power,
-        reachable,
-        charger: bounds ? chargerBounds(bounds) : null,
-      };
+      const bounds = isReachable(consumer, cycle.image) ? alloc.get(consumer.node.id) : undefined;
+      return this.imageConsumerOf(consumer, cycle.image, bounds ? chargerBounds(bounds) : null);
     });
+  }
+
+  private imageConsumerOf(
+    consumer: ControlConsumer,
+    image: ProcessImage,
+    charger: ImageCharger | null,
+  ): ImageConsumer {
+    const { id } = consumer.node;
+    return {
+      ...{ id, kind: consumer.kind, priority: consumer.priority, mode: consumer.mode },
+      on: consumer.kind === "meter" ? null : (this.states.get(id)?.on ?? null),
+      power: observationOf(consumer, image).power,
+      reachable: isReachable(consumer, image),
+      charger,
+    };
   }
 
   /** Speicher mit aktiver Strategie; pflegt die Zeit der letzten Vorgabe */

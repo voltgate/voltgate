@@ -72,7 +72,40 @@ test("Ladeplan: Wallbox lädt 10 kWh in der günstigen Nachtstunde", async ({ pa
 
   // Kurzinfo im Detail des Verbrauchers
   await page.goto(`${core.url}/#/devices/wallbox`);
-  await expect(page.getByTestId("strategies").getByTestId("plan-summary")).toContainText(
-    "10 kWh bis 07:00 · Ziel erreicht",
-  );
+  const row = page.getByTestId("strategies").locator('[data-strategy="strategy-plan/plan"]');
+  await expect(row.getByTestId("strategy-summary")).toHaveText("Ziel erreicht");
+});
+
+/** Dauer aus den Kennzahlen der Vorschau in Minuten, z. B. „1:30 h“ → 90 */
+async function previewMinutes(page: Page): Promise<number> {
+  const text = (await page.getByTestId("outlook-stats").textContent()) ?? "";
+  const match = /Dauer\s*(\d+):(\d{2}) h/.exec(text);
+  if (!match) throw new Error(`Dauer fehlt in „${text}“`);
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+test("Vorschau folgt dem Entwurf", async ({ page, core }) => {
+  await login(page, core, "/login");
+  const api = await plant(page, core);
+  await api.put("/api/v1/strategies/strategy-plan/plan/targets/wallbox", {
+    enabled: true,
+    config: { energyKwh: 5, deadline: "07:00" },
+  });
+  await page.goto(`${core.url}/#/devices/wallbox`);
+  const outlook = page.getByTestId("outlook");
+  await expect(outlook.getByTestId("outlook-stats")).toContainText("Lädt");
+  const before = await previewMinutes(page);
+  await expect(outlook.getByTestId("outlook-saved")).toHaveCount(0);
+
+  // Mehr Energie im Entwurf: längere Dauer, gestrichelt der gespeicherte Stand
+  const row = page.getByTestId("strategies").locator('[data-strategy="strategy-plan/plan"]');
+  await row.locator("button.open").click();
+  await row.getByLabel("Energie").fill("15");
+  await expect(outlook.getByTestId("outlook-saved")).toBeVisible();
+  await expect.poll(() => previewMinutes(page)).toBeGreaterThan(before);
+
+  // Verwerfen: wieder der gespeicherte Stand
+  await page.getByTestId("strategy-footer").getByRole("button", { name: "Verwerfen" }).click();
+  await expect(outlook.getByTestId("outlook-saved")).toHaveCount(0);
+  await expect.poll(() => previewMinutes(page)).toBe(before);
 });

@@ -349,7 +349,7 @@ test("Popup zeigt die Zeitleiste der Strategie Strompreis und den nächsten Lauf
     "[data-testid=outlook-strategy][data-key='strategy-tariff/tariff']",
   );
   await expect(section.getByRole("heading", { name: "Strompreis" })).toBeVisible();
-  await expect(section).toContainText("Läuft unter 10 ct/kWh");
+  await expect(section).toContainText("Unter 10 ct/kWh");
   await expect(section.getByRole("img", { name: "Strompreis: an 23:00–00:00" })).toBeVisible();
   await expect(dialog.getByTestId("outlook-next")).toHaveText(
     "Nächster Lauf: heute 23:00 · Strompreis",

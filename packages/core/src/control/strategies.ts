@@ -1,7 +1,8 @@
 // Strategien aktiver Addons: Liste mit globaler Reihenfolge, Config pro Zielknoten und pro Zyklus
 // `strategy.evaluate` an alle laufenden Strategien parallel (Timeout 2 s). Vorgaben werden geprüft
 // und pro Ziel arbitriert; eine Strategie ohne rechtzeitige Antwort hat in diesem Zyklus keine.
-// Auf Abruf `strategy.outlook` für den Ausblick eines Geräts, mit dem Abbild des letzten Zyklus.
+// Auf Abruf `strategy.outlook` für den Ausblick eines Geräts, mit dem Abbild des letzten Zyklus;
+// die Vorschau des Gerätedetails ersetzt dabei gespeicherte Ziele durch Entwürfe.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
 import { errorMessage, HttpError, realFloor, resolveSettings } from "@voltgate/sdk/internal";
 import type {
@@ -57,6 +58,19 @@ export interface ActiveStrategy {
   def: StrategyDef;
 }
 
+/** Entwürfe je Strategie (`<addon>/<id>`): Ziel mit Config bzw. `null` für ausgeschaltet */
+export type TargetDrafts = ReadonlyMap<string, StrategyTargetInput | null>;
+
+/** Eingabe der Vorschau eines Geräts */
+export interface PreviewInput {
+  nodes: readonly SiteNode[];
+  node: string;
+  now: number;
+  drafts: TargetDrafts;
+  /** Abbild für `strategy.outlook`; `null` vor dem ersten Zyklus */
+  image: StrategyImage | null;
+}
+
 export class StrategyService {
   /** Gültige Vorgaben je Strategie (`<addon>/<id>`) im letzten Zyklus */
   private readonly last = new Map<string, Directive[]>();
@@ -71,6 +85,11 @@ export class StrategyService {
 
   get repo(): StrategyRepo {
     return this.opts.repo;
+  }
+
+  /** Abbild des letzten Zyklus; `null` vor dem ersten Zyklus */
+  image(): StrategyImage | null {
+    return this.lastImage;
   }
 
   /** Strategien aktiver Addons in Prioritätsreihenfolge */
@@ -135,13 +154,31 @@ export class StrategyService {
    * Strategie ist ihre eigene Fehlergrenze (`failed`), ohne `outlook` bzw. vor dem ersten Zyklus `none`
    */
   async outlook(nodes: readonly SiteNode[], node: string, now: number): Promise<OutlookStrategy[]> {
+    return this.preview({ nodes, node, now, drafts: new Map(), image: this.lastImage });
+  }
+
+  /**
+   * Ausblick wie `outlook`, aber je Strategie mit dem Entwurf statt des gespeicherten Ziels (falls
+   * vorhanden) und mit dem übergebenen Abbild; ohne Cache, ändert nichts
+   */
+  async preview(input: PreviewInput): Promise<OutlookStrategy[]> {
     const targeted = this.active().flatMap((strategy) => {
-      const target = targetsOf(strategy, this.opts.repo, nodes).find((t) => t.node === node);
+      const target = this.targetFor(strategy, input);
       return target ? [{ strategy, target }] : [];
     });
     return Promise.all(
-      targeted.map(({ strategy, target }) => this.outlookOf(strategy, target, now)),
+      targeted.map(({ strategy, target }) =>
+        this.outlookOf(strategy, target, input.now, input.image),
+      ),
     );
+  }
+
+  /** Entwurf der Strategie, sonst ihr gespeichertes aktives Ziel auf dem Knoten */
+  private targetFor(strategy: ActiveStrategy, input: PreviewInput): StrategyTargetInput | null {
+    const key = keyOf(strategy.ref);
+    if (input.drafts.has(key)) return input.drafts.get(key) ?? null;
+    const targets = targetsOf(strategy, this.opts.repo, input.nodes);
+    return targets.find((t) => t.node === input.node) ?? null;
   }
 
   private info(strategy: ActiveStrategy, nodes: readonly SiteNode[]): StrategyInfo {
@@ -182,10 +219,10 @@ export class StrategyService {
     strategy: ActiveStrategy,
     target: StrategyTargetInput,
     now: number,
+    image: StrategyImage | null,
   ): Promise<OutlookStrategy> {
     const { ref, def } = strategy;
     const base = { key: keyOf(ref), addon: ref.addon, id: ref.id, name: def.name };
-    const image = this.lastImage;
     if (!image) return { ...base, ...NO_OUTLOOK, state: "none" };
     if (!this.opts.addons.host.isRunning(ref.addon)) return { ...base, ...NO_OUTLOOK };
     return { ...base, ...(await this.askOutlook(ref, { target, image, now })) };
@@ -195,13 +232,14 @@ export class StrategyService {
   private async askOutlook(
     ref: StrategyRef,
     request: { target: StrategyTargetInput; image: StrategyImage; now: number },
-  ): Promise<Pick<OutlookStrategy, "state" | "slots" | "note">> {
+  ): Promise<OutlookResult> {
     try {
       const raw = await this.call(ref.addon, "strategy.outlook", { strategy: ref.id, ...request });
       const checked = checkOutlook(raw, ref.addon);
       if (!checked.ok) throw new Error(checked.problem);
-      const slots = clipSlots(checked.outlook.slots, request.now, request.now + OUTLOOK_SPAN_MS);
-      return { state: "ok", slots, note: checked.outlook.note };
+      const { outlook } = checked;
+      const slots = clipSlots(outlook.slots, request.now, request.now + OUTLOOK_SPAN_MS);
+      return { state: "ok", slots, note: outlook.note, deadline: outlook.deadline ?? null };
     } catch (err) {
       if (err instanceof HttpError && err.code === "unknown-method")
         return { ...NO_OUTLOOK, state: "none" };
@@ -277,11 +315,13 @@ export class StrategyService {
   }
 }
 
+/** Ergebnis einer Strategie im Ausblick */
+type OutlookResult = Pick<OutlookStrategy, "state" | "slots" | "note" | "deadline">;
+
 /** Ausblick ohne Zeitplan; Standard `failed` */
-const NO_OUTLOOK = { state: "failed", slots: [], note: null } as const satisfies Pick<
-  OutlookStrategy,
-  "state" | "slots" | "note"
->;
+const NO_OUTLOOK = {
+  ...{ state: "failed", slots: [], note: null, deadline: null },
+} as const satisfies OutlookResult;
 
 /** Aktive Ziele einer Strategie: Knoten existiert mit passender Art, Config mit Defaults */
 export function targetsOf(

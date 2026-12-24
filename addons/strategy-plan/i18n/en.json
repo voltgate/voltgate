@@ -30,20 +30,8 @@
   "event": {
     "missed": "Charging plan for {consumer} missed: {delivered} of {energy} kWh"
   },
-  "summary": {
-    "off": "Not active",
-    "plan": "{energy} kWh by {deadline}",
-    "waiting": "Starts 24 h before the deadline",
-    "expected": "expected {pv} kWh PV, {grid} kWh grid",
-    "gridFrom": "from {time}",
-    "done": "Target reached",
-    "progress": "Delivered {delivered} of {energy} kWh",
-    "noPower": "Charging power unknown – please set it",
-    "closed": "Deadline passed",
-    "estimated": "Energy delivered estimated (no meter)"
-  },
   "outlook": {
-    "expected": "Expected {pv} kWh from PV, {grid} kWh from the grid by {deadline}",
+    "expected": "{energy} kWh by {deadline} · expected {pv} kWh PV, {grid} kWh grid",
     "waiting": "Waiting: the plan starts 24 h before “Done by”",
     "done": "Target reached",
     "noPower": "Charging power unknown – please set it in the strategy",

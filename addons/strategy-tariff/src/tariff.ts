@@ -67,10 +67,26 @@ export class TariffStrategy implements Strategy {
     return this.plans.get(node) ?? null;
   }
 
-  /** Geplante Zeiten für das Popup der Übersicht (siehe outlook.ts) */
+  /**
+   * Geplante Zeiten für Popup und Vorschau (siehe outlook.ts): Sollzeiten frisch aus der Config des
+   * Ziels (auch eines Entwurfs) mit der bisherigen Laufzeit, ohne Stand zu ändern
+   */
   outlook(target: StrategyTargetInput, image: StrategyImage, now: number) {
-    const inputs = { config: configOf(target.config), plan: this.plan(target.node) };
-    return tariffOutlook(target, image, now, inputs);
+    const config = configOf(target.config);
+    const plan = this.previewPlan(image, target.node, config, now);
+    return tariffOutlook(target, image, now, { config, plan });
+  }
+
+  private previewPlan(
+    image: StrategyImage,
+    node: string,
+    config: TariffConfig,
+    now: number,
+  ): RuntimePlan | null {
+    if (config.dailyHours <= 0 || config.deadline === null) return null;
+    const window = deadlineWindow(now, config.deadline, image.timezone);
+    const runtimeMs = this.runtime.peek(node, window.start, now);
+    return runtimePlan({ image, node, config, now, window, runtimeMs });
   }
 
   private evaluateTarget(
@@ -111,10 +127,7 @@ export class TariffStrategy implements Strategy {
     const window = deadlineWindow(now, config.deadline ?? 0, image.timezone);
     const running = isRunning(consumer, config);
     const runtimeMs = this.runtime.track(consumer.id, window.start, now, running);
-    const requiredMs = config.dailyHours * HOUR_MS;
-    const slots = planSlots(now, window.end, requiredMs - runtimeMs, image.tariff?.slots ?? []);
-    const [node, timezone] = [consumer.id, image.timezone];
-    const plan = { node, timezone, window, runtimeMs, requiredMs, slots };
+    const plan = runtimePlan({ image, node: consumer.id, config, now, window, runtimeMs });
     this.plans.set(consumer.id, plan);
     return plan;
   }
@@ -123,6 +136,25 @@ export class TariffStrategy implements Strategy {
     this.plans.delete(node);
     return null;
   }
+}
+
+/** Eingaben der Sollzeiten eines Verbrauchers */
+interface PlanInput {
+  image: StrategyImage;
+  node: string;
+  config: TariffConfig;
+  now: number;
+  window: Window;
+  /** Laufzeit im Fenster bisher */
+  runtimeMs: number;
+}
+
+/** Sollzeiten: günstigste Viertelstunden für die fehlende Laufzeit bis zum Ende des Fensters (rein) */
+export function runtimePlan(input: PlanInput): RuntimePlan {
+  const { image, node, config, now, window, runtimeMs } = input;
+  const requiredMs = config.dailyHours * HOUR_MS;
+  const slots = planSlots(now, window.end, requiredMs - runtimeMs, image.tariff?.slots ?? []);
+  return { node, timezone: image.timezone, window, runtimeMs, requiredMs, slots };
 }
 
 /** Leistung über `standbyPower`; ohne Messwert zählt der Schaltzustand */

@@ -44,4 +44,19 @@ describe("strategy-tariff im Worker-Harness", () => {
     expect(stopped.kv.size).toBeGreaterThan(0);
     expect(stopped.problems).toEqual([]);
   });
+
+  it("Ausblick mit Entwurf: Sollzeit und Preisgrenze aus der Config, ohne evaluate", async () => {
+    harness = await createWorkerHarness(ADDON);
+    const now = JAN10 + 8 * HOUR;
+    const draft = { node: "heizstab", config: { dailyHours: 1, deadline: "18:00", priceLimit: 6 } };
+    const outlook = await harness.strategy("tariff").outlook(image(now), draft, now);
+    expect(outlook).toMatchObject({
+      deadline: JAN10 + 18 * HOUR,
+      note: { key: "strategy-tariff.outlook.both", params: { limit: 6, hours: 1 } },
+    });
+    expect(outlook.slots.map((slot) => (slot.start - JAN10) / HOUR)).toEqual([
+      12, 12.25, 12.5, 12.75, 12,
+    ]);
+    expect(harness.problems).toEqual([]);
+  });
 });

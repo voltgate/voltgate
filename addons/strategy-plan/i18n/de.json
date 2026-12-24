@@ -30,20 +30,8 @@
   "event": {
     "missed": "Ladeplan für {consumer} verfehlt: {delivered} von {energy} kWh"
   },
-  "summary": {
-    "off": "Nicht aktiv",
-    "plan": "{energy} kWh bis {deadline}",
-    "waiting": "Beginnt 24 h vor der Deadline",
-    "expected": "voraussichtlich {pv} kWh PV, {grid} kWh Netz",
-    "gridFrom": "ab {time}",
-    "done": "Ziel erreicht",
-    "progress": "Geladen {delivered} von {energy} kWh",
-    "noPower": "Ladeleistung unbekannt – bitte angeben",
-    "closed": "Deadline vorbei",
-    "estimated": "Geladene Energie geschätzt (ohne Messung)"
-  },
   "outlook": {
-    "expected": "Voraussichtlich {pv} kWh aus PV, {grid} kWh aus dem Netz bis {deadline}",
+    "expected": "{energy} kWh bis {deadline} · erwartet {pv} kWh PV, {grid} kWh Netz",
     "waiting": "Wartet: Der Plan beginnt 24 h vor „Fertig bis“",
     "done": "Ziel erreicht",
     "noPower": "Ladeleistung unbekannt – bitte in der Strategie angeben",

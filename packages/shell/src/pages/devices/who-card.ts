@@ -1,8 +1,8 @@
-// Karte „Wer darf schalten“ im Gerätedetail (nur Admin, nur freigebbare Geräte): Admins „immer“, User
-// mit „freigegeben“ bzw. „nicht freigegeben“; „In Benutzer ändern“ führt zur Seite „Benutzer“ (bei
-// einem einzigen User zu dessen Karte).
+// „Wer darf schalten“ im Gerätedetail (nur Admin, nur freigebbare Geräte): Admins „immer“, User mit
+// „freigegeben“ bzw. „nicht freigegeben“; „In Benutzer ändern“ führt zur Seite „Benutzer“ (bei einem
+// einzigen User zu dessen Karte). Abschnitt „Darf schalten“ in der Karte „Im Haus“, ohne eigene Karte.
 import type { Asset, UserInfo, UserList } from "@voltgate/sdk/schema";
-import { html, LitElement, nothing, type PropertyValues } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
@@ -19,7 +19,18 @@ export class WhoCard extends LitElement {
     users: { state: true },
     error: { state: true },
   };
-  static override styles = [pageStyles, cardStyles];
+  static override styles = [
+    pageStyles,
+    cardStyles,
+    css`
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+    `,
+  ];
   declare asset: Asset;
   declare users: UserInfo[] | undefined;
   declare error: string;
@@ -36,14 +47,17 @@ export class WhoCard extends LitElement {
 
   override render() {
     const users = this.users ?? [];
-    return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="who">
-      <voltgate-button slot="actions" variant="link" size="sm" href="#${this.usersHref(users)}"
-        >${t(`${NS}.change`)}</voltgate-button
-      >
+    return html`<div data-testid="who">
+      <div class="head">
+        <b>${t("shell.devices.house.who")}</b>
+        <voltgate-button variant="link" size="sm" href="#${this.usersHref(users)}"
+          >${t(`${NS}.change`)}</voltgate-button
+        >
+      </div>
       ${this.asset.switchable ? nothing : html`<p class="hint">${t(`${NS}.notAllowed`)}</p>`}
       <div class="list">${users.map((user) => this.renderUser(user))}</div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-    </voltgate-card>`;
+    </div>`;
   }
 
   private renderUser(user: UserInfo) {

@@ -73,9 +73,37 @@ export class PlanStrategy implements Strategy {
     return this.statuses.get(node) ?? null;
   }
 
-  /** Geplante Netz-Zeiten für das Popup der Übersicht (siehe outlook.ts) */
-  outlook(target: StrategyTargetInput, image: StrategyImage, now: number) {
-    return planOutlook(target, image, now, this.status(target.node));
+  /**
+   * Geplante Netz-Zeiten für Popup und Vorschau (siehe outlook.ts), aus der Config des Ziels (auch
+   * eines Entwurfs); ändert keinen Stand der Planung, lädt nur bei Bedarf das Hausprofil
+   */
+  async outlook(target: StrategyTargetInput, image: StrategyImage, now: number, ctx: AddonContext) {
+    await this.house.refresh(ctx, now, image.timezone);
+    const consumer = consumerOf(image, target.node);
+    if (!consumer || consumer.kind === "meter") return null;
+    const status = this.previewStatus(image, consumer, configOf(target.config), now);
+    return planOutlook(target, image, now, status);
+  }
+
+  /**
+   * Stand des Plans für eine Config, ohne etwas zu ändern: geladene Energie aus dem Stand nur bei
+   * gleicher Deadline und gleichem einmaligem Plan, sonst 0 Wh; `null` ohne Deadline
+   */
+  previewStatus(
+    image: StrategyImage,
+    consumer: ImageConsumer,
+    config: PlanConfig,
+    now: number,
+  ): PlanStatus | null {
+    const deadline = this.deadlineOf(consumer.id, config, now, image.timezone);
+    if (deadline === null) return null;
+    const once = isRepeating(config) ? null : onceKey(config);
+    const stored = this.store.get(consumer.id);
+    const same = stored?.deadline === deadline && stored.once === once;
+    const fresh = { deadline, wh: 0, last: now, once, closed: false, estimated: false };
+    const state = same ? { ...stored } : fresh;
+    const powerW = config.power ?? powerOf(image, consumer);
+    return this.statusOf(image, consumer, config, state, now, powerW);
   }
 
   private async evaluateTarget(

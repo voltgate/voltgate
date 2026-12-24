@@ -22,16 +22,9 @@
     "cheapSlot": "Cheap hour ({price} ct/kWh)",
     "dueSlot": "Target hours until {deadline}"
   },
-  "summary": {
-    "off": "Not active",
-    "none": "Active, without price limit or target hours",
-    "price": "Price limit {limit} ct",
-    "hours": "Target hours {hours} h until {deadline}",
-    "progress": "Ran {done} of {required} h",
-    "next": "Next planned quarter-hour {time}",
-    "done": "Target hours reached"
-  },
   "outlook": {
-    "limit": "Runs below {limit} ct/kWh"
+    "limit": "Below {limit} ct/kWh",
+    "hours": "{hours} h daily by {deadline}",
+    "both": "Below {limit} ct/kWh · {hours} h daily by {deadline}"
   }
 }

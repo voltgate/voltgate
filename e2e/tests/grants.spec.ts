@@ -100,18 +100,23 @@ test("Freigaben: ganzer Raum, Schalten und Strategie-Ziel als User, „Wer darf 
   expect((await denied.json()).code).toBe("not-granted");
 
   // Strategie-Ziel an der Steckdose setzen; an der Wallbox nur lesen
-  const target = jonas.page.getByTestId("strategies").locator("voltgate-strategy-target");
-  await target.getByLabel("Aktiv").check();
-  await target.getByRole("button", { name: "Speichern" }).click();
-  await expect(target.getByRole("status")).toHaveText("Gespeichert.");
+  const row = jonas.page
+    .getByTestId("strategies")
+    .locator('[data-strategy="strategy-tariff/tariff"]');
+  await row.getByTestId("strategy-toggle").click();
+  const footer = jonas.page.getByTestId("strategy-footer");
+  await expect(footer).toContainText("Ungespeichert: Strompreis");
+  await footer.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(footer).toContainText("Gespeichert – gilt ab dem nächsten Regelzyklus");
   const saved = await jonasApi.get<{ enabled: boolean }>(
     "/api/v1/strategies/strategy-tariff/tariff/targets/steckdose",
   );
   expect(saved.enabled).toBe(true);
   await jonas.page.goto(`${core.url}/#/devices/wallbox`);
   await expect(jonas.page.getByTestId("now").locator("voltgate-mode-buttons")).toHaveCount(0);
-  const locked = jonas.page.getByTestId("strategies").locator("voltgate-strategy-target");
-  await expect(locked.getByTestId("readonly")).toBeVisible();
-  await expect(locked.getByRole("button", { name: "Speichern" })).toHaveCount(0);
+  const locked = jonas.page.getByTestId("strategies");
+  await expect(locked.locator("[data-strategy]").first()).toBeVisible();
+  await expect(locked.getByTestId("strategy-toggle")).toHaveCount(0);
+  await expect(jonas.page.getByTestId("strategy-footer")).toHaveCount(0);
   await jonas.context.close();
 });

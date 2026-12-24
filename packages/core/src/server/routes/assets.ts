@@ -1,5 +1,6 @@
 // /api/v1/assets: Geräte an Verbindungen lesen (read), anlegen, ändern, „Schalten erlauben“ und
-// entfernen (admin); Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (read)
+// entfernen (admin); Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (read) und seine
+// Vorschau mit Entwürfen der Strategien (admin bzw. User mit Freigabe, wie beim Speichern eines Ziels)
 import {
   Asset,
   AssetList,
@@ -10,8 +11,10 @@ import {
   AssetUpdateBody,
   ErrorResponse,
   OkResponse,
+  OutlookPreviewBody,
 } from "@voltgate/sdk/schema";
 import type { CoreContext } from "../../context.js";
+import { grantParam } from "../plugins/auth.js";
 import type { App } from "../types.js";
 
 const TAGS = ["assets"];
@@ -51,6 +54,23 @@ function readRoutes(app: App, ctx: CoreContext): void {
   };
   app.get("/api/v1/assets/:id/outlook", { config: READ, schema: outlookSchema }, async (request) =>
     ctx.outlook.outlook(request.params.id),
+  );
+  previewRoute(app, ctx);
+}
+
+/** Vorschau mit Entwürfen: bis zu drei RPCs ohne Cache, daher Scope wie beim Speichern eines Ziels */
+function previewRoute(app: App, ctx: CoreContext): void {
+  const schema = {
+    ...params,
+    description:
+      "Outlook with drafts of strategy targets (key <addon>/<id>, otherwise the saved target): planned times, prices, PV forecast and expected power for the next 24 h, regardless of the switching permission; nothing is saved",
+    body: OutlookPreviewBody,
+    response: { 200: AssetOutlook, ...errors },
+  };
+  // User-Sitzungen mit Freigabe für das Gerät
+  const config = { ...ADMIN, grant: grantParam("id") };
+  app.post("/api/v1/assets/:id/outlook/preview", { config, schema }, async (request) =>
+    ctx.outlook.preview(request.params.id, request.body.targets),
   );
 }
 

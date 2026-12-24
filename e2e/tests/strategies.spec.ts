@@ -21,6 +21,9 @@ function apiOf(page: Page, core: StartedCore) {
 
 type Api = ReturnType<typeof apiOf>;
 
+const tariffRow = (page: Page) =>
+  page.getByTestId("strategies").locator('[data-strategy="strategy-tariff/tariff"]');
+
 const sim = (type: string, name: string, config = {}) => ({ type, name, config });
 
 /** Wert eines Datenpunkts des Geräts */
@@ -59,37 +62,37 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
 }) => {
   await login(page, core, "/login");
   const { api, ids } = await plant(page, core);
-  const target = (strategy: string, nodeId: string) =>
-    `/api/v1/strategies/${strategy}/targets/${nodeId}`;
-  await api.put(target("strategy-tariff/tariff", "heizstab"), {
-    enabled: true,
-    config: { dailyHours: 1, deadline: "06:00" },
-  });
-  await api.put(target("strategy-battery/battery", "speicher"), {
+  await api.put("/api/v1/strategies/strategy-battery/battery/targets/speicher", {
     enabled: true,
     config: { holdWhile: ["wallbox"] },
   });
-
-  // Vor 02:00 bleibt der Heizstab aus, in der günstigen Stunde geht er an
+  // Heizstab: Preisgrenze über die Karte „Strategien“ (Zeile öffnen, Schalter, „Übernehmen“)
   expect(await datapoint(api, ids.heater, "switch@1", "on")).toBe(false);
+  await page.goto(`${core.url}/#/devices/heizstab`);
+  const tariff = tariffRow(page);
+  await tariff.locator("button.open").click();
+  await tariff.getByLabel("Preisgrenze").fill("10");
+  await tariff.getByTestId("strategy-toggle").click();
+  const footer = page.getByTestId("strategy-footer");
+  await expect(footer).toContainText("Ungespeichert: Strompreis");
+  await footer.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(footer).toContainText("Gespeichert – gilt ab dem nächsten Regelzyklus");
+  await expect(tariff.getByTestId("strategy-summary")).toHaveText("Unter 10 ct/kWh");
+  // In der günstigen Stunde (5 ct/kWh) geht der Heizstab an
   await expect
     .poll(() => datapoint(api, ids.heater, "switch@1", "on"), { timeout: 45_000 })
     .toBe(true);
-  await page.goto(`${core.url}/#/devices/heizstab`);
   const heater = page.getByTestId("now");
-  await expect(heater.getByTestId("reason")).toContainText("Günstige Stunde (5 ct/kWh)");
+  await expect(heater.getByTestId("reason")).toContainText("unter 10 ct/kWh");
   await expect(heater.getByTestId("directive")).toContainText("Vorgabe: Strompreis");
   await expect(page.getByTestId("pill")).toHaveText("Smart · an");
 
-  // Kurzinfo der Strategie in der Karte „Strategien“ des Geräts
-  await expect(page.getByTestId("strategies").getByTestId("tariff-summary")).toHaveText(
-    "Sollzeiten 1 h bis 06:00",
-  );
-  // Speicher: Slot `storage.actions` im Detail, Pille mit der Strategie
+  // Speicher: Kurzinfo der Batterie-Strategie, Pille mit der Strategie
   await page.goto(`${core.url}/#/devices/speicher`);
-  await expect(page.getByTestId("strategies").getByTestId("battery-summary")).toContainText(
-    "Wallbox",
-  );
+  const battery = page
+    .getByTestId("strategies")
+    .locator('[data-strategy="strategy-battery/battery"]');
+  await expect(battery.getByTestId("strategy-summary")).toContainText("Wallbox");
   await expect(page.getByTestId("pill")).toHaveText("Smart · Batterie");
 
   // Speicher: normal, bis die Wallbox lädt; dann halten
@@ -119,4 +122,41 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   await expect(strategies.locator("[data-strategy]")).toHaveCount(2);
   await page.goto(`${core.url}/#/settings/decisions`);
   await expect(page.getByTestId("decisions")).toContainText("Vorgabe Strompreis für Heizstab");
+});
+
+test("Entwurf: Änderung verwerfen und übernehmen", async ({ page, core }) => {
+  await login(page, core, "/login");
+  const { api } = await plant(page, core);
+  await page.goto(`${core.url}/#/devices/heizstab`);
+  const tariff = tariffRow(page);
+  const footer = page.getByTestId("strategy-footer");
+  await expect(footer).toContainText("Alles gespeichert");
+
+  // Formular auch bei ausgeschalteter Strategie; Änderung nur im Entwurf
+  await tariff.locator("button.open").click();
+  await tariff.getByLabel("Sollzeit pro Tag").fill("1");
+  await expect(tariff.getByTestId("strategy-effect")).toHaveText(
+    "Aus – wirkt erst, wenn du sie einschaltest.",
+  );
+  await tariff.getByTestId("strategy-toggle").click();
+  await expect(footer).toContainText("Ungespeichert: Strompreis");
+  // Die Vorschau rechnet den Entwurf: eine Stunde in der günstigen Zeit 02:00–03:00
+  await expect(tariff.getByTestId("strategy-effect")).toContainText("Läuft 02:00–03:00");
+  const path = "/api/v1/strategies/strategy-tariff/tariff/targets/heizstab";
+  expect((await api.get<{ enabled: boolean }>(path)).enabled).toBe(false);
+
+  // Verwerfen stellt alles zurück
+  await footer.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(footer).toContainText("Alles gespeichert");
+  await expect(tariff.getByTestId("strategy-toggle").getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await expect(tariff.getByLabel("Sollzeit pro Tag")).toHaveValue("0");
+
+  // Übernehmen speichert
+  await tariff.getByTestId("strategy-toggle").click();
+  await footer.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(footer).toContainText("Gespeichert – gilt ab dem nächsten Regelzyklus");
+  expect((await api.get<{ enabled: boolean }>(path)).enabled).toBe(true);
 });

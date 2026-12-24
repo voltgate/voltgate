@@ -32,6 +32,8 @@ export interface ControlContext {
   /** Wert beim Laden; bei Secrets entscheidet er über „unverändert“ */
   initial: FormValue | undefined;
   invalid: boolean;
+  /** Nur lesen: Felder gesperrt, keine Änderung */
+  disabled?: boolean;
   devices: DeviceOption[];
   nodes: NodeOption[];
   t: Translate;
@@ -93,6 +95,7 @@ function textInput(ctx: ControlContext, options: TextOptions) {
     inputmode=${ifDefined(options.inputMode)}
     maxlength=${ifDefined(options.maxLength)}
     aria-invalid=${ctx.invalid}
+    ?disabled=${ctx.disabled === true}
     .value=${live(typeof ctx.value === "string" ? ctx.value : "")}
     @input=${(event: Event) => ctx.set(clean(inputValue(event)) || null)}
   />`;
@@ -106,6 +109,7 @@ function generatedInput(option: GenerateOption, ctx: ControlContext, maxLength?:
     <button
       type="button"
       class="regenerate"
+      ?disabled=${ctx.disabled === true}
       aria-label=${label}
       title=${label}
       @click=${() => ctx.set(generatedValue(option, ctx.t))}
@@ -129,6 +133,7 @@ function numberInput(
       max=${ifDefined(limits.max)}
       step=${limits.step ?? "any"}
       aria-invalid=${ctx.invalid}
+      ?disabled=${ctx.disabled === true}
       .value=${typeof ctx.value === "number" ? String(ctx.value) : ""}
       @input=${(event: Event) => ctx.set(numberOf(event))}
     />${unit ? html`<span class="unit">${unit}</span>` : nothing}
@@ -155,6 +160,7 @@ function toggleInput(field: FieldOf<"boolean">, ctx: ControlContext) {
     <voltgate-toggle
       id=${ctx.id}
       label=${label}
+      ?disabled=${ctx.disabled === true}
       .checked=${ctx.value === true}
       @voltgate-change=${onChange}
     ></voltgate-toggle>
@@ -170,7 +176,12 @@ function selectInput(field: FieldOf<"select">, ctx: ControlContext) {
 /** Auswahlliste; mit `empty` gibt es „keine Auswahl“ (Wert `null`) */
 function choice(ctx: ControlContext, options: DeviceOption[], empty: boolean) {
   const onChange = (event: Event) => ctx.set(inputValue(event) || null);
-  return html`<select id=${ctx.id} aria-invalid=${ctx.invalid} @change=${onChange}>
+  return html`<select
+    id=${ctx.id}
+    aria-invalid=${ctx.invalid}
+    ?disabled=${ctx.disabled === true}
+    @change=${onChange}
+  >
     ${empty ? html`<option value="">${ctx.t("core.form.none")}</option>` : nothing}
     ${options.map(
       (option) =>
@@ -191,9 +202,10 @@ function secretInput(ctx: ControlContext) {
         type="password"
         autocomplete="new-password"
         aria-invalid=${ctx.invalid}
+        ?disabled=${ctx.disabled === true}
         .value=${typeof ctx.value === "string" ? ctx.value : ""}
         @input=${onInput}
-      />${stored ? secretClear(ctx) : nothing}
+      />${stored && !ctx.disabled ? secretClear(ctx) : nothing}
     </span>
     ${secretHint(ctx, stored)}`;
 }
@@ -224,6 +236,7 @@ function listInput(field: FieldOf<"list">, ctx: ControlContext) {
       id=${ctx.id}
       rows="3"
       aria-invalid=${ctx.invalid}
+      ?disabled=${ctx.disabled === true}
       .value=${items.join("\n")}
       @change=${onInput}
     ></textarea>
@@ -247,7 +260,7 @@ function nodeInput(field: FieldOf<"nodeRef">, ctx: ControlContext) {
   const toggle = (value: string, checked: boolean) =>
     ctx.set(checked ? [...selected, value] : selected.filter((each) => each !== value));
   return html`<div class="checks" id=${ctx.id} role="group">
-    ${nodes.map((node) => nodeCheck(node, selected.includes(node.value), toggle))}
+    ${nodes.map((node) => nodeCheck(node, selected.includes(node.value), toggle, ctx.disabled))}
   </div>`;
 }
 
@@ -255,10 +268,17 @@ function nodeCheck(
   node: NodeOption,
   checked: boolean,
   toggle: (value: string, checked: boolean) => void,
+  disabled = false,
 ) {
   const onChange = (event: Event) => toggle(node.value, (event.target as HTMLInputElement).checked);
   return html`<label class="check">
-    <input type="checkbox" value=${node.value} .checked=${checked} @change=${onChange} />
+    <input
+      type="checkbox"
+      value=${node.value}
+      ?disabled=${disabled}
+      .checked=${checked}
+      @change=${onChange}
+    />
     <span>${node.label}</span>
   </label>`;
 }

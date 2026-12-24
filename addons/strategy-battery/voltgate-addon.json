@@ -82,17 +82,5 @@
         }
       }
     }
-  ],
-  "views": [
-    {
-      "slot": "storage.actions",
-      "module": "views/storage.js",
-      "element": "strategy-battery-storage"
-    },
-    {
-      "slot": "consumer.actions",
-      "module": "views/consumer.js",
-      "element": "strategy-battery-consumer"
-    }
   ]
 }

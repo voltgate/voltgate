@@ -6138,9 +6138,14 @@ export declare const StrategyOutlook: Type.TObject<{
         key: Type.TString;
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>, Type.TNull]>;
+    deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
 }>;
 export type StrategyOutlook = Static<typeof StrategyOutlook>;
-/** Anfrage `strategy.outlook`: ein aktives Ziel der Strategie mit dem Abbild des letzten Zyklus */
+/**
+ * Anfrage `strategy.outlook`: ein aktives Ziel der Strategie mit dem Abbild des letzten Zyklus. Für
+ * die Vorschau des Gerätedetails kann `target.config` ein noch nicht gespeicherter Entwurf sein und
+ * das Abbild das Gerät so zeigen, wie es mit „Schalten erlauben“ stünde.
+ */
 export declare const StrategyOutlookRequest: Type.TObject<{
     strategy: Type.TString;
     target: Type.TObject<{
@@ -6218,6 +6223,7 @@ export declare const OutlookStrategy: Type.TObject<{
         key: Type.TString;
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>, Type.TNull]>;
+    deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
 }>;
 export type OutlookStrategy = Static<typeof OutlookStrategy>;
 /** Darf voltgate das Gerät schalten? */
@@ -6231,6 +6237,24 @@ export declare const OutlookThreshold: Type.TObject<{
     basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
 }>;
 export type OutlookThreshold = Static<typeof OutlookThreshold>;
+/** Zeitreihe im Ausblick (Preise in ct/kWh bzw. PV-Leistung in W), auf 24 h geschnitten */
+export declare const OutlookSeries: Type.TObject<{
+    slots: Type.TArray<Type.TObject<{
+        start: Type.TNumber;
+        end: Type.TNumber;
+        value: Type.TNumber;
+    }>>;
+    currency: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+}>;
+export type OutlookSeries = Static<typeof OutlookSeries>;
+/** Entwürfe der Ziele je Strategie (`<addon>/<id>`); ohne Eintrag gilt das gespeicherte Ziel */
+export declare const OutlookPreviewBody: Type.TObject<{
+    targets: Type.TRecord<"^.*$", Type.TObject<{
+        enabled: Type.TBoolean;
+        config: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
+    }>>;
+}>;
+export type OutlookPreviewBody = Static<typeof OutlookPreviewBody>;
 export declare const AssetOutlook: Type.TObject<{
     asset: Type.TString;
     function: Type.TUnion<[Type.TLiteral<"consumer">, Type.TLiteral<"storage">]>;
@@ -6276,7 +6300,25 @@ export declare const AssetOutlook: Type.TObject<{
             key: Type.TString;
             params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
         }>, Type.TNull]>;
+        deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
     }>>;
+    prices: Type.TOptional<Type.TUnion<[Type.TObject<{
+        slots: Type.TArray<Type.TObject<{
+            start: Type.TNumber;
+            end: Type.TNumber;
+            value: Type.TNumber;
+        }>>;
+        currency: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    }>, Type.TNull]>>;
+    pv: Type.TOptional<Type.TUnion<[Type.TObject<{
+        slots: Type.TArray<Type.TObject<{
+            start: Type.TNumber;
+            end: Type.TNumber;
+            value: Type.TNumber;
+        }>>;
+        currency: Type.TOptional<Type.TUnion<[Type.TString, Type.TNull]>>;
+    }>, Type.TNull]>>;
+    power: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
 }>;
 export type AssetOutlook = Static<typeof AssetOutlook>;
 
@@ -6767,8 +6809,9 @@ export declare const RPC_METHODS: {
                     key: Type.TString;
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>, Type.TNull]>;
+                deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
             }>;
-            readonly description: "Optional: planned times of a strategy for one target over the next 24 h (on request, timeout 2 s); without Strategy.outlook the runtime answers unknown-method";
+            readonly description: "Optional: planned times and short info of a strategy for one saved or draft target over the next 24 h (on request, timeout 2 s), computed from target.config without changing state; without Strategy.outlook the runtime answers unknown-method";
         };
     };
     /** Ereignisse vom Addon an den Core */
@@ -10060,13 +10103,16 @@ export interface DiscoverDef {
 export interface Strategy {
     evaluate(image: StrategyImage, targets: StrategyTargetInput[], now: number, ctx: AddonContext): MaybePromise<Directive[]>;
     /**
-     * Optional (ab Plattform-API 1.0.0-beta.53): geplante Zeiten für ein aktives Ziel in den nächsten
-     * 24 h, für das Popup „Verhalten im Modus Smart“ der Übersicht. Der Core ruft sie nur auf Abruf
-     * auf (nie im Regelzyklus), mit dem Abbild des letzten Zyklus und Timeout 2 s, und hält das
-     * Ergebnis 30 s vor; Zeiten außerhalb der 24 h schneidet er ab. `slots` im Format der Vorgaben
-     * (`kind`, bei `min-power` die Leistung, bei `battery-mode` der Modus), `note` ein Hinweis ohne
-     * Zeitplan (z. B. „An ab 90 % Ladestand“). `null` = nichts geplant. Ohne die Methode zeigt das Popup
-     * „Kein Zeitplan“. Eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
+     * Optional (ab Plattform-API 1.0.0-beta.53): geplante Zeiten für ein Ziel in den nächsten 24 h,
+     * für das Popup „Verhalten im Modus Smart“ der Übersicht und die Vorschau des Gerätedetails. Der
+     * Core ruft sie nur auf Abruf auf (nie im Regelzyklus), mit dem Abbild des letzten Zyklus und
+     * Timeout 2 s; Zeiten außerhalb der 24 h schneidet er ab. `target.config` kann ein noch nicht
+     * gespeicherter Entwurf sein: Rechne aus der Config und ändere keinen Zustand der Planung (Caches
+     * erlaubt). `slots` im Format der Vorgaben (`kind`, bei `min-power` die Leistung, bei
+     * `battery-mode` der Modus), `note` die Kurzinfo zur Einstellung (z. B. „An ab 90 % Ladestand“),
+     * `deadline` (ab 1.0.0-beta.59) das Ziel in ms. `null` = nichts geplant. Ohne die Methode zeigt
+     * das Popup „Kein Zeitplan“. Eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus
+     * neu.
      */
     outlook?(target: StrategyTargetInput, image: StrategyImage, now: number, ctx: AddonContext): MaybePromise<StrategyOutlook | null>;
 }

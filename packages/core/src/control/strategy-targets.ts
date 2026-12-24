@@ -1,5 +1,6 @@
-// Config einer Strategie für einen Zielknoten lesen und speichern: Knoten passend zu `targets`,
-// Werte gegen das Schema `config.<art>` geprüft, `nodeRef` nur auf vorhandene Knoten
+// Config einer Strategie für einen Zielknoten lesen, speichern und als Entwurf prüfen: Knoten
+// passend zu `targets`, Werte gegen das Schema `config.<art>` geprüft, `nodeRef` nur auf vorhandene
+// Knoten
 import {
   checkSettingValues,
   HttpError,
@@ -12,6 +13,7 @@ import type {
   SiteNode,
   StrategyTarget,
   StrategyTargetBody,
+  StrategyTargetInput,
   StrategyTargetType,
 } from "@voltgate/sdk/schema";
 import { targetTypeOf, type ActiveStrategy, type StrategyService } from "./strategies.js";
@@ -45,6 +47,23 @@ export function saveTarget(
   const config = validConfig(schemaOf(strategy, type), body.config, nodes);
   service.repo.save({ addon: ids.addon, strategy: ids.id, node: ids.node, ...body, config });
   return readTarget(service, ids, nodes);
+}
+
+/**
+ * Entwurf eines Ziels für die Vorschau: geprüft wie beim Speichern (404/422), Defaults ergänzt wie
+ * bei gespeicherten Zielen; `null` für `enabled: false`. Schreibt nichts.
+ */
+export function draftTarget(
+  service: Pick<StrategyService, "find">,
+  ids: { addon: string; id: string; node: string },
+  body: StrategyTargetBody,
+  nodes: readonly SiteNode[],
+): StrategyTargetInput | null {
+  const strategy = service.find(ids.addon, ids.id);
+  const type = assertTarget(strategy, nodes, ids.node);
+  const schema = schemaOf(strategy, type);
+  const config = validConfig(schema, body.config, nodes);
+  return body.enabled ? { node: ids.node, type, config: resolveSettings(schema, config) } : null;
 }
 
 function schemaOf(strategy: ActiveStrategy, type: StrategyTargetType): SettingsSchema {

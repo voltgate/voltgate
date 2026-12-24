@@ -238,7 +238,7 @@ export const RPC_METHODS = {
       params: StrategyOutlookRequest,
       result: StrategyOutlook,
       description:
-        "Optional: planned times of a strategy for one target over the next 24 h (on request, timeout 2 s); without Strategy.outlook the runtime answers unknown-method",
+        "Optional: planned times and short info of a strategy for one saved or draft target over the next 24 h (on request, timeout 2 s), computed from target.config without changing state; without Strategy.outlook the runtime answers unknown-method",
     },
   },
   /** Ereignisse vom Addon an den Core */

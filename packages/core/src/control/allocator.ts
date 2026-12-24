@@ -656,7 +656,7 @@ export function chargerCurrent(consumer: AllocConsumer, available: number, cap =
 }
 
 /** `maxCurrent` der Wallbox, begrenzt durch `maxPower` */
-function maxCurrentOf(consumer: AllocConsumer): number {
+function maxCurrentOf(consumer: Pick<AllocConsumer, "charger" | "params">): number {
   const charger = consumer.charger;
   if (!charger) return 0;
   const { maxPower } = consumer.params;
@@ -669,7 +669,7 @@ function maxCurrentOf(consumer: AllocConsumer): number {
  * Wirksame Grenzen einer Wallbox für das Abbild der Strategien: aktuelle Phasen, Mindestleistung wie
  * `needOf`, Höchstleistung aus `maxCurrentOf` (also mit `minPower`/`maxPower`); sonst `null`
  */
-export function chargerBounds(consumer: AllocConsumer): ImageCharger | null {
+export function chargerBounds(consumer: NeedInput): ImageCharger | null {
   const { charger } = consumer;
   if (!charger) return null;
   return {

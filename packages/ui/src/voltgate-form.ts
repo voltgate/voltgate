@@ -1,5 +1,6 @@
 // Formular aus einem Settings-Schema: Gruppen, „Erweitert“ eingeklappt, `visibleIf`, Fehler pro Feld;
-// leere Felder mit `generate` bekommen beim Anzeigen einen zufälligen Wert
+// leere Felder mit `generate` bekommen beim Anzeigen einen zufälligen Wert. Mit `readonly` sind alle
+// Felder gesperrt und es gibt kein `voltgate-change`.
 import { checkSettingValues, isFieldVisible, type FieldError } from "@voltgate/sdk/internal";
 import type { SettingField, SettingsSchema, SettingValues } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
@@ -26,6 +27,7 @@ export class VoltgateForm extends LitElement {
     devices: { attribute: false },
     nodes: { attribute: false },
     t: { attribute: false },
+    readonly: { type: Boolean, reflect: true },
     current: { state: true },
   };
   static override styles = formStyles;
@@ -38,6 +40,8 @@ export class VoltgateForm extends LitElement {
   /** Knoten des Anlagenbaums für `nodeRef` */
   declare nodes: NodeOption[];
   declare t: Translate;
+  /** Nur lesen: alle Felder gesperrt, keine Änderungen */
+  declare readonly: boolean;
   declare current: Record<string, FormValue>;
 
   constructor() {
@@ -48,6 +52,7 @@ export class VoltgateForm extends LitElement {
     this.devices = [];
     this.nodes = [];
     this.t = (key) => key;
+    this.readonly = false;
     this.current = {};
   }
 
@@ -127,6 +132,7 @@ export class VoltgateForm extends LitElement {
         value: this.current[field.key],
         initial: this.values[field.key],
         invalid: error !== undefined,
+        disabled: this.readonly,
         devices: this.devices,
         nodes: this.nodes,
         t: this.t,
@@ -149,6 +155,7 @@ export class VoltgateForm extends LitElement {
 
   /** Neuer Wert; der Fehler des Felds verschwindet, bis erneut geprüft wird */
   private setValue(key: string, value: FormValue): void {
+    if (this.readonly) return;
     this.current = { ...this.current, [key]: value };
     if (this.errors[key]) this.errors = withoutKey(this.errors, key);
     this.dispatchEvent(

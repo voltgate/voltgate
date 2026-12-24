@@ -9,7 +9,7 @@ import { SettingsRepo } from "../../src/db/settings-repo.js";
 import { buildImage } from "../../src/control/process-image.js";
 import { StrategyRepo } from "../../src/control/strategy-repo.js";
 import { StrategyService, type CollectInput } from "../../src/control/strategies.js";
-import { readTarget, saveTarget } from "../../src/control/strategy-targets.js";
+import { draftTarget, readTarget, saveTarget } from "../../src/control/strategy-targets.js";
 import { createLogger } from "../../src/logger.js";
 
 const node = (id: string, type: SiteNode["type"], capability?: string): SiteNode => ({
@@ -263,6 +263,7 @@ describe("StrategyService.outlook", () => {
       ...{ key: "zwei/zwei", addon: "zwei", id: "zwei", name: "zwei.name", state: "ok" },
       slots: [slot(now, T0 + H), slot(T0 + 23 * H, now + 24 * H)],
       note: { key: "zwei.note", params: { limit: 20 } },
+      deadline: null,
     });
     expect(result[0]).toMatchObject({ key: "eins/eins", state: "none" });
     expect(seen[0]).toMatchObject({
@@ -322,3 +323,97 @@ describe("StrategyService.outlook", () => {
     expect(calls).toBe(1);
   });
 });
+
+describe("StrategyService.preview", () => {
+  /** `zwei` mit gespeichertem Ziel auf dem Heizstab, `eins` ohne; beide mit `outlook` */
+  function previewSetup() {
+    const seen: OutlookParams[] = [];
+    const answer = async (params: OutlookParams) => {
+      seen.push(params);
+      return { slots: [], note: null, deadline: T0 + 7 * 3_600_000 };
+    };
+    const env = setup([
+      { ...addon("eins", async () => ({ directives: [] })), outlook: answer },
+      { ...addon("zwei", async () => ({ directives: [] })), outlook: answer },
+    ]);
+    env.repo.save({ addon: "zwei", strategy: "zwei", node: "heizstab", enabled: true, config: {} });
+    const image = strategyImageAt(T0 - 1000);
+    return { ...env, seen, image };
+  }
+
+  const ids = (strategy: string) => ({ addon: strategy, id: strategy, node: "heizstab" });
+
+  it("Entwurf ersetzt das gespeicherte Ziel, mit Defaults; übergebenes Abbild, deadline", async () => {
+    const { service, seen, image } = previewSetup();
+    const draft = draftTarget(
+      service,
+      ids("zwei"),
+      { enabled: true, config: { limit: 20 } },
+      NODES,
+    );
+    expect(draft).toEqual({ node: "heizstab", type: "consumer", config: { limit: 20 } });
+    const drafts = new Map([["zwei/zwei", draft]]);
+    const result = await service.preview({
+      nodes: NODES,
+      node: "heizstab",
+      now: T0,
+      drafts,
+      image,
+    });
+    expect(result).toEqual([
+      expect.objectContaining({ key: "zwei/zwei", state: "ok", deadline: T0 + 7 * 3_600_000 }),
+    ]);
+    expect(seen).toEqual([
+      expect.objectContaining({ target: draft, image: { ts: T0 - 1000 }, now: T0 }),
+    ]);
+  });
+
+  it("enabled false blendet ein gespeichertes aus, ein Entwurf ohne gespeichertes Ziel erscheint", async () => {
+    const { service, image } = previewSetup();
+    const off = draftTarget(service, ids("zwei"), { enabled: false, config: {} }, NODES);
+    expect(off).toBeNull();
+    const on = draftTarget(service, ids("eins"), { enabled: true, config: {} }, NODES);
+    const drafts = new Map([
+      ["zwei/zwei", off],
+      ["eins/eins", on],
+    ]);
+    const result = await service.preview({
+      nodes: NODES,
+      node: "heizstab",
+      now: T0,
+      drafts,
+      image,
+    });
+    expect(result.map((each) => each.key)).toEqual(["eins/eins"]);
+    expect(service.repo.get("zwei", "zwei", "heizstab")?.enabled).toBe(true);
+  });
+
+  it("ohne Abbild none; Entwurf geprüft wie beim Speichern", async () => {
+    const { service } = previewSetup();
+    const drafts = new Map();
+    const result = await service.preview({
+      nodes: NODES,
+      node: "heizstab",
+      now: T0,
+      drafts,
+      image: null,
+    });
+    expect(result).toEqual([expect.objectContaining({ key: "zwei/zwei", state: "none" })]);
+    const bad = { enabled: true, config: { limit: "x" } };
+    expect(() => draftTarget(service, ids("zwei"), bad as never, NODES)).toThrow(
+      expect.objectContaining({ code: "settings-invalid" }),
+    );
+    expect(() => draftTarget(service, ids("weg"), { enabled: true, config: {} }, NODES)).toThrow(
+      expect.objectContaining({ code: "strategy-not-found" }),
+    );
+    const storage = { ...ids("zwei"), node: "speicher" };
+    expect(() => draftTarget(service, storage, { enabled: true, config: {} }, NODES)).toThrow(
+      expect.objectContaining({ code: "strategy-target-invalid" }),
+    );
+  });
+});
+
+/** Minimales Abbild für `strategy.outlook` (nur `ts` wird geprüft) */
+function strategyImageAt(ts: number) {
+  return { ts } as never;
+}

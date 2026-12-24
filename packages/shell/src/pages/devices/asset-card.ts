@@ -1,6 +1,7 @@
-// Karte „Gerät“ im Gerätedetail: Funktion, Raum und Stromkreis, „Schalten erlauben“ (Admin; vor dem
-// Abschalten eine Rückfrage), Hinweis mit Link auf „Haus › Elektrik“ bei Netz und Zähler eines
-// Kreises, „Bearbeiten“ mit Name, Symbol, Raum, Funktion und Stromkreis (`PUT /api/v1/assets/:id`).
+// Karte „Im Haus“ im Gerätedetail: Funktion, Raum und Stromkreis, „Schalten erlauben“ (Admin; vor dem
+// Abschalten eine Rückfrage), für Admins bei freigebbaren Geräten „Darf schalten“ (`who-card.ts`),
+// Hinweis mit Link auf „Haus › Elektrik“ bei Netz und Zähler eines Kreises, „Bearbeiten“ mit Name,
+// Symbol, Raum, Funktion und Stromkreis (`PUT /api/v1/assets/:id`).
 import {
   allowedFunctions,
   hasSwitchOption,
@@ -14,6 +15,7 @@ import {
   type DeviceInfo,
   type HouseInfo,
 } from "@voltgate/sdk/schema";
+import { grantable } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
@@ -25,6 +27,7 @@ import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
 import { subtitleOf } from "./device-model.js";
+import "./who-card.js";
 
 /** Symbole zur Auswahl für Geräte */
 const ASSET_ICONS = [
@@ -54,6 +57,12 @@ export class AssetCard extends LitElement {
     pageStyles,
     cardStyles,
     css`
+      .who {
+        display: block;
+        margin-top: 8px;
+        padding-top: 10px;
+        border-top: 1px solid var(--voltgate-color-divider);
+      }
       .switch {
         display: flex;
         gap: 12px;
@@ -83,7 +92,7 @@ export class AssetCard extends LitElement {
   }
 
   override render() {
-    return html`<voltgate-card heading=${t("shell.devices.asset.title")} data-testid="asset">
+    return html`<voltgate-card heading=${t("shell.devices.house.title")} data-testid="asset">
       ${
         this.admin()
           ? html`<voltgate-button slot="actions" size="sm" icon="edit" @click=${this.edit}
@@ -91,7 +100,7 @@ export class AssetCard extends LitElement {
             >`
           : nothing
       }
-      ${this.renderFacts()} ${this.renderElectricHint()} ${this.renderSwitch()}
+      ${this.renderFacts()} ${this.renderElectricHint()} ${this.renderSwitch()} ${this.renderWho()}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.draft ? this.renderEdit(this.draft) : nothing}
       <voltgate-confirm-dialog></voltgate-confirm-dialog>
@@ -151,6 +160,20 @@ export class AssetCard extends LitElement {
         <div class="hint">${hint}</div>
       </div>
     </div>`;
+  }
+
+  /** „Darf schalten“ nur für Admins (`/api/v1/users`) bei freigebbaren Geräten */
+  private renderWho() {
+    if (!this.admin() || !grantable(this.asset.function, this.device?.provides ?? []))
+      return nothing;
+    return html`<voltgate-who-card class="who" .asset=${this.asset}></voltgate-who-card>`;
+  }
+
+  /** Schalter „Schalten erlauben“ zeigen und fokussieren (Hinweise der Strategien und Vorschau) */
+  focusSwitchable(): void {
+    const toggle = this.renderRoot.querySelector<HTMLElement>('[data-testid="switchable"]');
+    toggle?.scrollIntoView({ block: "center", behavior: "smooth" });
+    toggle?.shadowRoot?.querySelector<HTMLElement>('[role="switch"]')?.focus();
   }
 
   /** Aus erst nach Rückfrage; bei Abbruch springt der Schalter zurück */

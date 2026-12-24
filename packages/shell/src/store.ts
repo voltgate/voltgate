@@ -5,25 +5,33 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { api } from "./api.js";
 import { I18n } from "./i18n.js";
 
+/** Schlüssel der Shell je Text der Bausteine aus @voltgate/ui */
+const UI_TEXT_KEYS: Record<keyof UiTexts, string> = {
+  themeToggle: "shell.theme.toggle",
+  back: "shell.back",
+  close: "shell.close",
+  decrease: "shell.decrease",
+  increase: "shell.increase",
+  maxPhase: "shell.maxPhase",
+  phaseEstimated: "shell.phaseEstimated",
+  phasesDerived: "shell.phasesDerived",
+  readOnly: "shell.readOnly",
+  today: "shell.dayAxis.today",
+  tomorrow: "shell.dayAxis.tomorrow",
+  oneDay: "shell.dayAxis.oneDay",
+  twoDays: "shell.dayAxis.twoDays",
+  period: "shell.dayAxis.period",
+  favorite: "shell.devices.favorite.label",
+  outlookChart: "shell.devices.outlook.chart",
+  outlookNone: "shell.devices.outlook.none",
+  outlookNoPrice: "shell.devices.outlook.noPrice",
+  priceUnit: "shell.devices.outlook.priceUnit",
+};
+
 /** Texte der Bausteine aus @voltgate/ui in der Sprache der Shell */
 function uiTexts(): UiTexts {
-  return {
-    themeToggle: t("shell.theme.toggle"),
-    back: t("shell.back"),
-    close: t("shell.close"),
-    decrease: t("shell.decrease"),
-    increase: t("shell.increase"),
-    maxPhase: t("shell.maxPhase"),
-    phaseEstimated: t("shell.phaseEstimated"),
-    phasesDerived: t("shell.phasesDerived"),
-    readOnly: t("shell.readOnly"),
-    today: t("shell.dayAxis.today"),
-    tomorrow: t("shell.dayAxis.tomorrow"),
-    oneDay: t("shell.dayAxis.oneDay"),
-    twoDays: t("shell.dayAxis.twoDays"),
-    period: t("shell.dayAxis.period"),
-    favorite: t("shell.devices.favorite.label"),
-  };
+  const entries = Object.entries(UI_TEXT_KEYS).map(([name, key]) => [name, t(key)]);
+  return Object.fromEntries(entries) as UiTexts;
 }
 
 class ShellStore extends EventTarget {

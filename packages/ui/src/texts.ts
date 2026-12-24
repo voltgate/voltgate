@@ -25,6 +25,11 @@ export interface UiTexts {
   period: string;
   /** Stern am Icon von `voltgate-device-row` */
   favorite: string;
+  /** `voltgate-outlook-chart`: Name für Screenreader, Tooltip ohne Strategie bzw. Preis, Einheit */
+  outlookChart: string;
+  outlookNone: string;
+  outlookNoPrice: string;
+  priceUnit: string;
 }
 
 const texts: UiTexts = {
@@ -43,6 +48,10 @@ const texts: UiTexts = {
   twoDays: "2 days",
   period: "Period",
   favorite: "Favorite",
+  outlookChart: "Preview of the next 24 h",
+  outlookNone: "no strategy",
+  outlookNoPrice: "no price",
+  priceUnit: "ct/kWh",
 };
 
 export function uiTexts(): Readonly<UiTexts> {

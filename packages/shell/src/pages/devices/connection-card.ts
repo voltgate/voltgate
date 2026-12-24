@@ -1,14 +1,15 @@
-// Karte „Verbindung“ im Gerätedetail: Addon, Typ, Host (Admin), Version, Kennung (→ ADR-009) mit
-// Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, Zustand, Schalter „aktiv“ (Admin), aufklappbar
-// „Datenpunkte und Befehle“ (Befehle ab `control`, steuernde nur mit Erlaubnis),
-// „Auch an dieser Verbindung“, bei einer unvollständig eingeordneten Verbindung der Hinweis „kann
-// noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot `device.detail`, „+ Weiteres Gerät dieser
-// Verbindung“, „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“.
+// Karte „Verbindung“ im Bereich „Technik“ des Gerätedetails: Addon, Typ, Host (Admin), Version,
+// Kennung (→ ADR-009) mit Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, Zustand, Schalter „aktiv“
+// (Admin), „Auch an dieser Verbindung“, bei einer unvollständig eingeordneten Verbindung der Hinweis
+// „kann noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot `device.detail`, aufklappbar
+// „Befehle senden (Test)“ (ab `control`, steuernde nur mit Erlaubnis), „+ Weiteres Gerät dieser
+// Verbindung“, „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“. Messwerte: `datapoints-card.ts`.
 import { controlOwner, missingSuggested, openFunctions } from "@voltgate/sdk/internal";
 import type {
   AddonList,
   Asset,
   CapabilityDef,
+  CommandDef,
   DatapointEntry,
   DeviceConfig,
   DeviceInfo,
@@ -30,7 +31,7 @@ import "../../slot-host.js";
 import "./asset-form.js";
 import "./device-command.js";
 import "./connection-form.js";
-import { entryTemplate, qualityBadge, STATE_VARIANT } from "./device-view.js";
+import { STATE_VARIANT } from "./device-view.js";
 import { typeFactOf } from "./type-name.js";
 import { canSwitchAsset } from "../../access.js";
 
@@ -125,10 +126,10 @@ export class ConnectionCard extends LitElement {
   override render() {
     return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="connection">
       ${this.admin() && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
-      ${this.renderIdentityNote()} ${this.renderState()} ${this.renderDatapoints()}
-      ${this.renderSiblings()} ${this.renderOpen()}
+      ${this.renderIdentityNote()} ${this.renderState()} ${this.renderSiblings()}
+      ${this.renderOpen()}
       <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
-      ${this.admin() ? this.renderActions() : nothing}
+      ${this.renderCommandList()} ${this.admin() ? this.renderActions() : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.renderDialog()}
       <voltgate-confirm-dialog></voltgate-confirm-dialog>
@@ -216,36 +217,18 @@ export class ConnectionCard extends LitElement {
       ${message ? html`<p class="error" data-testid="status-message">${t(message)}</p>` : nothing}`;
   }
 
-  private renderDatapoints() {
-    return html`<details>
-      <summary>${t(`${NS}.datapoints`)}</summary>
-      ${this.device.provides.map((id) => this.renderCapability(id))}
+  /** „Befehle senden (Test)“: je Capability mit Befehlen, die die Sitzung sehen darf */
+  private renderCommandList() {
+    const sections = this.device.provides
+      .map((id) => this.capabilities.find((each) => each.id === id))
+      .map((capability) => (capability ? this.renderCommands(capability) : nothing))
+      .filter((section) => section !== nothing);
+    if (sections.length === 0) return nothing;
+    return html`<details data-testid="commands">
+      <summary>${t("shell.devices.technik.commands")}</summary>
+      <p class="hint">${t("shell.devices.technik.commandsHint")}</p>
+      ${sections}
     </details>`;
-  }
-
-  private renderCapability(id: string) {
-    const capability = this.capabilities.find((each) => each.id === id);
-    if (!capability) return html`<h4>${id}</h4>`;
-    return html`<section data-capability=${id}>
-      <h4>${t(capability.name)}</h4>
-      <dl class="dl">
-        ${capability.datapoints.map(
-          (def) =>
-            html`<dt>${t(def.label)}</dt>
-              <dd data-key=${def.key}>${this.renderEntry(id, def.key)}</dd>`,
-        )}
-      </dl>
-      ${this.renderCommands(capability)}
-    </section>`;
-  }
-
-  private renderEntry(capability: string, key: string) {
-    const entry = this.entries.find((each) => each.capability === capability && each.key === key);
-    if (!entry) return html`<span class="hint">–</span>`;
-    const def = this.capabilities
-      .find((each) => each.id === capability)
-      ?.datapoints.find((each) => each.key === key);
-    return html`${entryTemplate(this.entries, entry, def)} ${qualityBadge(entry.quality)}`;
   }
 
   /** Befehle nach `commandAccess`; ohne Erlaubnis an der Verbindung ein Hinweis */
@@ -254,14 +237,21 @@ export class ConnectionCard extends LitElement {
     if (commands.length === 0 || !this.device.enabled) return nothing;
     const access = this.commandAccess(capability.id);
     if (access === "none") return nothing;
-    if (access === "locked") return html`<p class="hint">${t(`${NS}.locked`)}</p>`;
-    const values = this.valuesOf(capability.id);
-    return html`<div class="commands">
+    const heading = html`<h4>${t(capability.name)}</h4>`;
+    if (access === "locked")
+      return html`${heading}
+        <p class="hint">${t(`${NS}.locked`)}</p>`;
+    return html`${heading}${this.renderCommandButtons(capability.id, commands)}`;
+  }
+
+  private renderCommandButtons(capability: string, commands: CommandDef[]) {
+    const values = this.valuesOf(capability);
+    return html`<div class="commands" data-capability=${capability}>
       ${commands.map(
         (command) =>
           html`<voltgate-device-command
             device=${this.device.id}
-            capability=${capability.id}
+            capability=${capability}
             .command=${command}
             .current=${values}
           ></voltgate-device-command>`,

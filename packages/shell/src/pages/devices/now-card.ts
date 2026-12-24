@@ -1,5 +1,6 @@
-// Karte „Jetzt“ im Gerätedetail: Leistung und „Heute“, beim Verbraucher Modus-Schalter (ab `control`
-// und mit Erlaubnis), Begründung, Vorgabe einer Strategie und Handschaltung mit „Jetzt Smart“; ohne
+// Statusleiste im Gerätedetail (über beiden Spalten): Leistung und „Heute“, bei Wallboxen der
+// Fahrzeugstatus, die Pille und beim Verbraucher rechts der Modus-Schalter (ab `control` und mit
+// Erlaubnis); darunter Begründung, Vorgabe einer Strategie und Handschaltung mit „Jetzt Smart“, ohne
 // Erlaubnis der Hinweis „Nur Messen“. Speicher mit Ladestand und Batteriemodus, Netz mit Bezug und
 // Einspeisung, Dienste mit ihren Werten.
 import type {
@@ -20,9 +21,10 @@ import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { directiveText, manualText, reasonText } from "./consumer-model.js";
 import { renderControlOf } from "./device-groups.js";
-import type { Today } from "./device-model.js";
+import type { Pill, Today } from "./device-model.js";
 import { datapointDef, entryTemplate, shownEntries } from "./device-view.js";
 import { controlOf } from "./list-model.js";
+import { vehicleText } from "./outlook-model.js";
 import { canSwitchAsset, currentSession } from "../../access.js";
 
 function energy(wh: number): string {
@@ -44,12 +46,19 @@ export class NowCard extends LitElement {
     batteryMode: { attribute: false },
     entries: { attribute: false },
     capabilities: { attribute: false },
+    pill: { attribute: false },
     error: { state: true },
   };
   static override styles = [
     pageStyles,
     cardStyles,
     css`
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--voltgate-space-3) 22px;
+      }
       .figures {
         display: flex;
         flex-wrap: wrap;
@@ -62,7 +71,7 @@ export class NowCard extends LitElement {
         font-weight: 700;
         font-variant-numeric: tabular-nums;
       }
-      .figures .mode {
+      .bar .mode {
         margin-left: auto;
       }
       .manual {
@@ -80,6 +89,8 @@ export class NowCard extends LitElement {
   declare batteryMode: BatteryMode | null;
   declare entries: DatapointEntry[];
   declare capabilities: CapabilityDef[];
+  /** Pille aus Modus und Zustand (`pillOf`); `null` ohne */
+  declare pill: Pill | null;
   declare error: string;
 
   constructor() {
@@ -90,19 +101,35 @@ export class NowCard extends LitElement {
       batteryMode: null,
       entries: [],
       capabilities: [],
+      pill: null,
       error: "",
     });
   }
 
   override render() {
     const service = this.asset.function === "service";
-    return html`<voltgate-card heading=${t("shell.devices.now.title")} data-testid="now">
+    return html`<voltgate-card data-testid="now">
       <div class="stack">
-        ${service ? this.renderValues() : html`<div class="figures">${this.renderFigures()}</div>`}
+        ${service ? this.renderValues() : this.renderBar()}
         ${this.asset.function === "consumer" ? this.renderConsumer() : nothing}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       </div>
     </voltgate-card>`;
+  }
+
+  /** Kennzahlen, Fahrzeugstatus und Pille; rechts der Modus-Schalter */
+  private renderBar() {
+    return html`<div class="bar">
+      <div class="figures">${this.renderFigures()} ${this.renderVehicle()}</div>
+      ${
+        this.pill
+          ? html`<voltgate-badge variant=${this.pill.variant} data-testid="pill"
+              >${this.pill.text}</voltgate-badge
+            >`
+          : nothing
+      }
+      ${this.renderMode()}
+    </div>`;
   }
 
   private renderFigures() {
@@ -115,11 +142,18 @@ export class NowCard extends LitElement {
         [t("shell.devices.now.export"), energy(today.export)],
       );
     if (this.asset.function === "storage") figures.push(...this.storageFigures());
-    return html`${figures.map(
+    return figures.map(
       ([label, value]) =>
         html`<div class="figure"><span class="hint">${label}</span><b>${value}</b></div>`,
-    )}
-    ${this.renderMode()}`;
+    );
+  }
+
+  /** Wallbox: Status des Fahrzeugs aus `charger@1.status` */
+  private renderVehicle() {
+    const status = this.entries.find((e) => e.capability === "charger@1" && e.key === "status");
+    const text = vehicleText(status?.value, t);
+    if (text === null) return nothing;
+    return html`<span class="hint" data-testid="vehicle">${text}</span>`;
   }
 
   private storageFigures(): string[][] {

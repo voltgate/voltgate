@@ -1,6 +1,13 @@
-// Reine Hilfen des Gerätedetails: Pille im Seitenkopf, „Heute“ (nur Verbraucher, einziger Erzeuger
+// Reine Hilfen des Gerätedetails: Pille im Seitenkopf, passende Strategien, „Heute“ (nur Verbraucher, einziger Erzeuger
 // und Netz, Entscheidung 8 im Plan T2), Karten je Funktion und die Unterzeile.
-import type { Asset, ConsumerStatus, EnergyTotals, Floor, Room } from "@voltgate/sdk/schema";
+import type {
+  Asset,
+  ConsumerStatus,
+  EnergyTotals,
+  Floor,
+  Room,
+  StrategyInfo,
+} from "@voltgate/sdk/schema";
 import type { BadgeVariant } from "@voltgate/ui";
 import type { Translate } from "../../i18n.js";
 import { floorLabel } from "../house/house-model.js";
@@ -73,13 +80,36 @@ export function todayOf(asset: Asset, totals: EnergyTotals, assets: readonly Ass
   }
 }
 
-export type CardKind = "now" | "control" | "strategies" | "asset" | "connection";
+/** Karten zwischen Statusleiste und „Technik“ */
+export type CardKind = "outlook" | "strategies" | "asset" | "control";
 
-/** Karten je Funktion: links Jetzt, Regelung und Strategien, rechts Gerät und Verbindung */
-export function cardsOf(fn: Asset["function"]): CardKind[] {
-  if (fn === "consumer" || fn === "storage")
-    return ["now", "control", "strategies", "asset", "connection"];
-  return ["now", "asset", "connection"];
+export interface DetailLayout {
+  left: CardKind[];
+  right: CardKind[];
+}
+
+/**
+ * Aufbau nach Funktion: links Vorschau und Strategien (nur mit passender Strategie), rechts „Im Haus“
+ * und bei Verbrauchern und Speichern „Regelung“; ist links leer, gibt es nur eine Spalte
+ */
+export function cardsOf(fn: Asset["function"], strategies: boolean): DetailLayout {
+  const controlled = fn === "consumer" || fn === "storage";
+  return {
+    left: controlled && strategies ? ["outlook", "strategies"] : [],
+    right: controlled ? ["asset", "control"] : ["asset"],
+  };
+}
+
+/** Aktive Strategien mit Zielen der Funktion des Geräts (Verbraucher, Speicher) in der Reihenfolge */
+export function strategiesFor(
+  asset: Pick<Asset, "function">,
+  strategies: readonly StrategyInfo[],
+): StrategyInfo[] {
+  const fn = asset.function;
+  if (fn !== "consumer" && fn !== "storage") return [];
+  return strategies
+    .filter((each) => each.targets.includes(fn))
+    .sort((a, b) => a.priority - b.priority);
 }
 
 /** „Technikraum · KG · Shelly Pro 1PM“; ohne Raum nur der Typ, draußen mit „Außen“ */

@@ -1,6 +1,6 @@
-// Ausblick der Strategie `plan` für das Popup der Übersicht: die Netz-Viertelstunden des Plans aus
-// dem letzten Zyklus als `min-power` (Wallbox) bzw. `force-on` (Schalter) wie die Vorgaben, dazu die
-// erwartete Aufteilung PV/Netz bzw. der Zustand des Plans als Hinweis.
+// Ausblick der Strategie `plan` für Popup und Vorschau: die Netz-Viertelstunden des Plans aus der
+// Config als `min-power` (Wallbox) bzw. `force-on` (Schalter) wie die Vorgaben, dazu als Kurzinfo
+// Energie, Deadline und erwartete Aufteilung PV/Netz bzw. der Zustand des Plans, und die Deadline.
 import {
   consumerOf,
   timeOfDay,
@@ -22,8 +22,9 @@ export function planOutlook(
 ): StrategyOutlook | null {
   const consumer = consumerOf(image, target.node);
   if (!status || !consumer || consumer.kind === "meter") return null;
+  const { deadline } = status;
   const state = stateNote(status);
-  if (state || status.powerW === null) return { slots: [], note: state };
+  if (state || status.powerW === null) return { slots: [], note: state, deadline };
   const shape: Pick<OutlookSlot, "kind" | "value"> =
     consumer.kind === "switch"
       ? { kind: "force-on" }
@@ -31,7 +32,7 @@ export function planOutlook(
   const slots = status.slots
     .filter((slot) => slot.end > now)
     .map(({ start, end }) => ({ start, end, ...shape }));
-  return { slots, note: expectedNote(status) };
+  return { slots, note: expectedNote(status), deadline };
 }
 
 /** Plan ohne Zeitplan: Deadline vorbei, Ziel erreicht, wartet bzw. Leistung unbekannt */
@@ -42,10 +43,11 @@ function stateNote(status: PlanStatus): Reason | null {
   return status.powerW === null ? { key: `${NS}.noPower` } : null;
 }
 
-/** „Voraussichtlich 6 kWh aus PV, 4 kWh aus dem Netz bis 07:00“ */
+/** „20 kWh bis 07:00 · erwartet 12 kWh PV, 8 kWh Netz“ */
 function expectedNote(status: PlanStatus): Reason {
   const deadline = timeOfDay(status.deadline, status.timezone);
-  const params = { pv: kwh(status.pvWh), grid: kwh(status.gridWh), deadline };
+  const energy = kwh(status.energyWh);
+  const params = { energy, pv: kwh(status.pvWh), grid: kwh(status.gridWh), deadline };
   return { key: `${NS}.expected`, params };
 }
 

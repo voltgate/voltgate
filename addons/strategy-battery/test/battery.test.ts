@@ -206,7 +206,7 @@ describe("strategy-battery: Ausblick", () => {
     { start: NOW + 2 * HOUR, end: NOW + 3 * HOUR, value: 9 },
   ];
 
-  it("Speicher: Netzladen in den günstigen Slots unter dem Ziel, Hinweis zum Halten", () => {
+  it("Speicher: Netzladen in den günstigen Slots unter dem Ziel, Kurzinfo Netzladen und Halten", () => {
     const strategy = new BatteryStrategy();
     const target = storage({ priceLimit: 10, holdWhile: ["wallbox"] });
     const outlook = strategy.outlook(target, image({ soc: 50, tariff: CHEAP }), NOW);
@@ -216,9 +216,21 @@ describe("strategy-battery: Ausblick", () => {
         { start: NOW, end: NOW + HOUR, ...charge },
         { start: NOW + 2 * HOUR, end: NOW + 3 * HOUR, ...charge },
       ],
-      note: { key: "strategy-battery.outlook.hold", params: { consumer: "wallbox" } },
+      note: {
+        key: "strategy-battery.outlook.chargeHold",
+        params: { limit: 10, goal: 80, consumer: "wallbox" },
+      },
     });
     expect(strategy.outlook(target, image({ soc: 85, tariff: CHEAP }), NOW).slots).toEqual([]);
+    const charging = storage({ priceLimit: 15, targetSoc: 90 });
+    expect(strategy.outlook(charging, image({ tariff: CHEAP }), NOW).note).toEqual({
+      key: "strategy-battery.outlook.charge",
+      params: { limit: 15, goal: 90 },
+    });
+    expect(strategy.outlook(storage({ holdWhile: ["wallbox"] }), image(), NOW).note).toEqual({
+      key: "strategy-battery.outlook.hold",
+      params: { consumer: "wallbox" },
+    });
     expect(strategy.outlook(storage({}), image({ tariff: CHEAP }), NOW)).toEqual({
       slots: [],
       note: null,

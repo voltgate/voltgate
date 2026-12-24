@@ -31,11 +31,18 @@ export class RuntimeTracker {
       previous?.windowStart === windowStart
         ? previous
         : { windowStart, ms: 0, lastTs: now, lastOn: false };
-    if (entry.lastOn) entry.ms += Math.min(Math.max(now - entry.lastTs, 0), MAX_GAP_MS);
+    entry.ms += elapsed(entry, now);
     entry.lastTs = now;
     entry.lastOn = on;
     this.entries.set(node, entry);
     return entry.ms;
+  }
+
+  /** Laufzeit im Fenster bis `now` wie `track`, ohne etwas zu ändern; 0 bei anderem Fenster */
+  peek(node: string, windowStart: number, now: number): number {
+    const entry = this.entries.get(node);
+    if (entry?.windowStart !== windowStart) return 0;
+    return entry.ms + elapsed(entry, now);
   }
 
   /** Speichert höchstens alle 5 min */
@@ -49,4 +56,9 @@ export class RuntimeTracker {
   async flush(): Promise<void> {
     await this.kv?.set(KV_KEY, Object.fromEntries(this.entries));
   }
+}
+
+/** Laufzeit seit dem letzten Aufruf, wenn das Gerät da lief (höchstens `MAX_GAP_MS`) */
+function elapsed(entry: RuntimeEntry, now: number): number {
+  return entry.lastOn ? Math.min(Math.max(now - entry.lastTs, 0), MAX_GAP_MS) : 0;
 }

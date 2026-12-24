@@ -71,7 +71,10 @@ function setup() {
     return all.filter((e) => e.device === device && e.capability === capability);
   };
   const command = vi.fn(() => Promise.resolve({ confirmed: true, ms: 10 }));
+  /** Capabilities je Verbindung (für „als ob erlaubt“) */
+  const provides = new Map<string, readonly string[]>();
   const devices = {
+    providesMap: () => provides,
     datapoints: { entries },
     command,
     list: () => [{ id: "zaehler", name: "Zähler" }],
@@ -106,7 +109,7 @@ function setup() {
   };
   return {
     ...{ service, directives, command, state, cycle, warmUp, collect, targets, site, clock },
-    ...{ extra, skipped },
+    ...{ extra, skipped, provides },
   };
 }
 
@@ -283,6 +286,54 @@ describe("ControlService: Schwelle und Speichermodus für den Ausblick", () => {
     directives.length = 0;
     await cycle();
     expect(service.batteryDecision("speicher")).toBeNull();
+  });
+});
+
+describe("ControlService: Eintrag „als ob erlaubt“ für die Vorschau", () => {
+  /** Wallbox an der Verbindung `id`; ohne Erlaubnis steht sie als `meter.power@1` im Baum */
+  function charger(ctx: ReturnType<typeof setup>, id: string, switchable: boolean) {
+    const capability = switchable ? "charger@1" : "meter.power@1";
+    ctx.site.nodes = [...ctx.site.nodes, node(id, "consumer", id, capability)];
+    ctx.provides.set(id, ["charger@1", "meter.power@1"]);
+    const values = { enabled: false, status: "connected", minCurrent: 6, maxCurrent: 16 };
+    for (const [key, value] of Object.entries(values))
+      ctx.extra.push({ device: id, capability: "charger@1", key, value, ts: 0, quality: "good" });
+  }
+
+  const consumersOf = (ctx: ReturnType<typeof setup>) =>
+    (ctx.collect.mock.calls.at(-1) as unknown as [CollectInput])[0].consumers;
+
+  it("Wallbox ohne Erlaubnis: Art charger mit Grenzen wie mit Erlaubnis, Regelung weiter meter", async () => {
+    const ctx = setup();
+    charger(ctx, "garage", true);
+    charger(ctx, "carport", false);
+    await ctx.cycle();
+    const real = consumersOf(ctx).find((each) => each.id === "garage");
+    expect(ctx.service.previewConsumer("garage")).toEqual(real);
+    expect(consumersOf(ctx).find((each) => each.id === "carport")?.kind).toBe("meter");
+    expect(ctx.service.previewConsumer("carport")).toMatchObject({
+      ...{ id: "carport", kind: "charger", reachable: true },
+      charger: { phases: 3, minPower: 4140, maxPower: 11040 },
+    });
+    expect(ctx.service.threshold("carport")).toBeNull();
+    expect(ctx.service.previewThreshold("carport")).toMatchObject({
+      ...{ need: 4140, basis: "charger" },
+    });
+    await ctx.cycle();
+    expect(consumersOf(ctx).find((each) => each.id === "carport")?.kind).toBe("meter");
+  });
+
+  it("Schalter ohne Erlaubnis: Art switch; Unbekannte null", async () => {
+    const ctx = setup();
+    ctx.site.nodes = [...ctx.site.nodes, node("lampe", "consumer", "lampe", "meter.power@1")];
+    ctx.provides.set("lampe", ["switch@1", "meter.power@1"]);
+    await ctx.cycle();
+    expect(ctx.service.previewConsumer("lampe")).toMatchObject({ kind: "switch", charger: null });
+    expect(ctx.service.previewConsumer("heizstab")).toEqual(
+      consumersOf(ctx).find((each) => each.id === "heizstab"),
+    );
+    expect(ctx.service.previewConsumer("weg")).toBeNull();
+    expect(ctx.service.previewThreshold("weg")).toBeNull();
   });
 });
 

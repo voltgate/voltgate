@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.58"
+    "version": "1.0.0-beta.59"
   },
   "components": {
     "securitySchemes": {
@@ -25404,10 +25404,995 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "deadline": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Zeitpunkt, bis zu dem die Strategie ihr Ziel erreichen will [ms]"
                           }
                         }
                       },
-                      "description": "Strategien mit aktivem Ziel auf dem Gerät; leer ohne Erlaubnis"
+                      "description": "Strategien mit aktivem Ziel auf dem Gerät; leer ohne Erlaubnis (Vorschau: auch ohne Erlaubnis, mit Entwürfen)"
+                    },
+                    "prices": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "slots"
+                          ],
+                          "properties": {
+                            "slots": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "start",
+                                  "end",
+                                  "value"
+                                ],
+                                "properties": {
+                                  "start": {
+                                    "type": "number"
+                                  },
+                                  "end": {
+                                    "type": "number"
+                                  },
+                                  "value": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "maxItems": 200
+                            },
+                            "currency": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Preise je Slot aus dem Tarif"
+                    },
+                    "pv": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "slots"
+                          ],
+                          "properties": {
+                            "slots": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "start",
+                                  "end",
+                                  "value"
+                                ],
+                                "properties": {
+                                  "start": {
+                                    "type": "number"
+                                  },
+                                  "end": {
+                                    "type": "number"
+                                  },
+                                  "value": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "maxItems": 200
+                            },
+                            "currency": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "PV-Prognose je Slot [W]"
+                    },
+                    "power": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Erwartete Leistung beim Laufen [W]; null beim Speicher bzw. ohne bekannte Leistung"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{id}/outlook/preview": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "description": "Outlook with drafts of strategy targets (key <addon>/<id>, otherwise the saved target): planned times, prices, PV forecast and expected power for the next 24 h, regardless of the switching permission; nothing is saved",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "targets"
+                ],
+                "properties": {
+                  "targets": {
+                    "type": "object",
+                    "maxProperties": 50,
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "config"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "config": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asset",
+                    "function",
+                    "from",
+                    "to",
+                    "switching",
+                    "mode",
+                    "manual",
+                    "reason",
+                    "threshold",
+                    "battery",
+                    "strategies"
+                  ],
+                  "properties": {
+                    "asset": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "function": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "consumer"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "storage"
+                          ]
+                        }
+                      ]
+                    },
+                    "from": {
+                      "type": "number",
+                      "description": "Beginn des Ausblicks [ms] (jetzt)"
+                    },
+                    "to": {
+                      "type": "number",
+                      "description": "Ende des Ausblicks [ms] (jetzt + 24 h)"
+                    },
+                    "switching": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "allowed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-allowed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unsupported"
+                          ]
+                        }
+                      ],
+                      "description": "`allowed` mit „Schalten erlauben“ bzw. Speicher mit `battery.control@1`, `not-allowed` ohne Erlaubnis, `unsupported` ohne Schaltfunktion"
+                    },
+                    "mode": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "smart"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "on"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Gesetzter Modus des Verbrauchers, null beim Speicher"
+                    },
+                    "manual": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "mode",
+                            "since",
+                            "until"
+                          ],
+                          "properties": {
+                            "mode": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "on"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "off"
+                                  ]
+                                }
+                              ]
+                            },
+                            "since": {
+                              "type": "number"
+                            },
+                            "until": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "key"
+                          ],
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            "params": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Begründung der Regelung im letzten Zyklus"
+                    },
+                    "threshold": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "watts",
+                            "need",
+                            "sunShare",
+                            "basis"
+                          ],
+                          "properties": {
+                            "watts": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Überschuss [W], ab dem der Verbraucher einschaltet; null ohne bekannte Leistung"
+                            },
+                            "need": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Bedarf [W]"
+                            },
+                            "sunShare": {
+                              "type": "number",
+                              "description": "Sonnenanteil 1…100 %"
+                            },
+                            "basis": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "charger"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "nominal"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "learned"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Herkunft des Bedarfs: Mindestleistung der Wallbox, Nennleistung bzw. gelernte Leistung"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Nur für Verbraucher mit Erlaubnis"
+                    },
+                    "battery": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "mode",
+                            "reason"
+                          ],
+                          "properties": {
+                            "mode": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "normal"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "hold"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "charge"
+                                  ]
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "type": "object",
+                              "required": [
+                                "key"
+                              ],
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                "params": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Modus des Speichers, solange eine Strategie ihn führt, sonst null"
+                    },
+                    "strategies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "addon",
+                          "id",
+                          "name",
+                          "state",
+                          "slots",
+                          "note"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "`<addon>/<id>`"
+                          },
+                          "addon": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "i18n-Schlüssel des Namens"
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ok"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "none"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              }
+                            ],
+                            "description": "`ok` mit Zeitplan bzw. Hinweis, `none` ohne Beitrag (Strategie ohne `outlook`), `failed` bei Fehler oder Timeout"
+                          },
+                          "slots": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "start",
+                                "end",
+                                "kind"
+                              ],
+                              "properties": {
+                                "start": {
+                                  "type": "number",
+                                  "description": "Beginn [ms]"
+                                },
+                                "end": {
+                                  "type": "number",
+                                  "description": "Ende [ms], nach `start`"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "force-on"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "force-off"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "min-power"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "battery-mode"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "value": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "normal"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "hold"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "charge"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "description": "Mindestleistung [W] bei `min-power`, Modus bei `battery-mode`"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Auf die nächsten 24 h geschnitten, sortiert"
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "key"
+                                ],
+                                "properties": {
+                                  "key": {
+                                    "type": "string",
+                                    "maxLength": 120
+                                  },
+                                  "params": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "deadline": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Zeitpunkt, bis zu dem die Strategie ihr Ziel erreichen will [ms]"
+                          }
+                        }
+                      },
+                      "description": "Strategien mit aktivem Ziel auf dem Gerät; leer ohne Erlaubnis (Vorschau: auch ohne Erlaubnis, mit Entwürfen)"
+                    },
+                    "prices": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "slots"
+                          ],
+                          "properties": {
+                            "slots": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "start",
+                                  "end",
+                                  "value"
+                                ],
+                                "properties": {
+                                  "start": {
+                                    "type": "number"
+                                  },
+                                  "end": {
+                                    "type": "number"
+                                  },
+                                  "value": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "maxItems": 200
+                            },
+                            "currency": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Preise je Slot aus dem Tarif"
+                    },
+                    "pv": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "slots"
+                          ],
+                          "properties": {
+                            "slots": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "start",
+                                  "end",
+                                  "value"
+                                ],
+                                "properties": {
+                                  "start": {
+                                    "type": "number"
+                                  },
+                                  "end": {
+                                    "type": "number"
+                                  },
+                                  "value": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "maxItems": 200
+                            },
+                            "currency": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "PV-Prognose je Slot [W]"
+                    },
+                    "power": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Erwartete Leistung beim Laufen [W]; null beim Speicher bzw. ohne bekannte Leistung"
                     }
                   }
                 }

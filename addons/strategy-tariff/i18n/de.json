@@ -22,16 +22,9 @@
     "cheapSlot": "Günstige Stunde ({price} ct/kWh)",
     "dueSlot": "Sollzeit bis {deadline}"
   },
-  "summary": {
-    "off": "Nicht aktiv",
-    "none": "Aktiv, ohne Preisgrenze und Sollzeit",
-    "price": "Preisgrenze {limit} ct",
-    "hours": "Sollzeiten {hours} h bis {deadline}",
-    "progress": "Gelaufen {done} von {required} h",
-    "next": "Nächste geplante Viertelstunde {time}",
-    "done": "Sollzeit erreicht"
-  },
   "outlook": {
-    "limit": "Läuft unter {limit} ct/kWh"
+    "limit": "Unter {limit} ct/kWh",
+    "hours": "{hours} h täglich bis {deadline}",
+    "both": "Unter {limit} ct/kWh · {hours} h täglich bis {deadline}"
   }
 }

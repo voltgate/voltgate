@@ -252,13 +252,16 @@ export interface Strategy {
     ctx: AddonContext,
   ): MaybePromise<Directive[]>;
   /**
-   * Optional (ab Plattform-API 1.0.0-beta.53): geplante Zeiten für ein aktives Ziel in den nächsten
-   * 24 h, für das Popup „Verhalten im Modus Smart“ der Übersicht. Der Core ruft sie nur auf Abruf
-   * auf (nie im Regelzyklus), mit dem Abbild des letzten Zyklus und Timeout 2 s, und hält das
-   * Ergebnis 30 s vor; Zeiten außerhalb der 24 h schneidet er ab. `slots` im Format der Vorgaben
-   * (`kind`, bei `min-power` die Leistung, bei `battery-mode` der Modus), `note` ein Hinweis ohne
-   * Zeitplan (z. B. „An ab 90 % Ladestand“). `null` = nichts geplant. Ohne die Methode zeigt das Popup
-   * „Kein Zeitplan“. Eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
+   * Optional (ab Plattform-API 1.0.0-beta.53): geplante Zeiten für ein Ziel in den nächsten 24 h,
+   * für das Popup „Verhalten im Modus Smart“ der Übersicht und die Vorschau des Gerätedetails. Der
+   * Core ruft sie nur auf Abruf auf (nie im Regelzyklus), mit dem Abbild des letzten Zyklus und
+   * Timeout 2 s; Zeiten außerhalb der 24 h schneidet er ab. `target.config` kann ein noch nicht
+   * gespeicherter Entwurf sein: Rechne aus der Config und ändere keinen Zustand der Planung (Caches
+   * erlaubt). `slots` im Format der Vorgaben (`kind`, bei `min-power` die Leistung, bei
+   * `battery-mode` der Modus), `note` die Kurzinfo zur Einstellung (z. B. „An ab 90 % Ladestand“),
+   * `deadline` (ab 1.0.0-beta.59) das Ziel in ms. `null` = nichts geplant. Ohne die Methode zeigt
+   * das Popup „Kein Zeitplan“. Eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus
+   * neu.
    */
   outlook?(
     target: StrategyTargetInput,

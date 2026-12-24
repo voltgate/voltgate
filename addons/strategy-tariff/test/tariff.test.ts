@@ -227,7 +227,11 @@ describe("strategy-tariff: Ausblick", () => {
     const now = JAN10 + 8 * HOUR;
     await run(strategy, now, tariff, config);
     const outlook = strategy.outlook(target("heizstab", config), image(now, tariff), now);
-    expect(outlook?.note).toEqual({ key: "strategy-tariff.outlook.limit", params: { limit: 8 } });
+    expect(outlook?.note).toEqual({
+      key: "strategy-tariff.outlook.both",
+      params: { limit: 8, hours: 1, deadline: "18:00" },
+    });
+    expect(outlook?.deadline).toBe(JAN10 + 18 * HOUR);
     expect(outlook?.slots.every((slot) => slot.kind === "force-on")).toBe(true);
     // Plan: 12:00–13:00 in Viertelstunden; Preisgrenze: 12, 14 und 20 Uhr (6 Uhr ist vorbei)
     expect(hours(outlook?.slots ?? [])).toEqual([
@@ -252,8 +256,43 @@ describe("strategy-tariff: Ausblick", () => {
     expect(charger?.slots).toEqual([
       { start: JAN10 + 3 * HOUR, end: JAN10 + 4 * HOUR, kind: "min-power", value: 6 * 230 * 3 },
     ]);
+    expect(charger?.note).toEqual({
+      key: "strategy-tariff.outlook.limit",
+      params: { limit: 15 },
+    });
     const none = strategy.outlook(target("heizstab", {}), image(JAN10, tariff), JAN10);
-    expect(none).toEqual({ slots: [], note: null });
+    expect(none).toEqual({ slots: [], note: null, deadline: null });
     expect(strategy.outlook(target("fehlt", {}), image(JAN10, tariff), JAN10)).toBeNull();
+  });
+
+  it("Sollzeiten aus der Config ohne evaluate; bisherige Laufzeit über peek, ohne Stand zu ändern", async () => {
+    const tariff = day(JAN10, { 12: 5, 14: 6, 16: 7 });
+    const strategy = new TariffStrategy();
+    const now = JAN10 + 8 * HOUR;
+    const outlookOf = (config: Record<string, unknown>) =>
+      strategy.outlook(target("heizstab", config), image(now, tariff), now);
+    expect(hours(outlookOf({ dailyHours: 1 })?.slots ?? [])).toHaveLength(4);
+    expect(hours(outlookOf({ dailyHours: 2 })?.slots ?? [])).toHaveLength(8);
+    const early = outlookOf({ dailyHours: 1, deadline: "13:00" });
+    expect(early).toMatchObject({
+      deadline: JAN10 + 13 * HOUR,
+      note: { key: "strategy-tariff.outlook.hours", params: { hours: 1, deadline: "13:00" } },
+    });
+    expect(strategy.plan("heizstab")).toBeNull();
+    // 08:00–09:00 läuft der Heizstab mit PV-Überschuss: dann fehlt nur noch 1 h
+    for (let t = 8 * HOUR; t <= 9 * HOUR; t += MINUTE)
+      await run(strategy, JAN10 + t, tariff, { dailyHours: 1 }, 2000);
+    const before = structuredClone(strategy.plan("heizstab"));
+    const later = JAN10 + 9 * HOUR + 2 * MINUTE;
+    const outlook = strategy.outlook(
+      target("heizstab", { dailyHours: 2 }),
+      image(later, tariff),
+      later,
+    );
+    // Laufzeit 1 h + 2 min (läuft noch): 58 min fehlen, also vier Viertelstunden
+    expect(outlook?.slots).toHaveLength(4);
+    expect(strategy.plan("heizstab")).toEqual(before);
+    expect(strategy.runtime.peek("heizstab", JAN10 - 6 * HOUR, later)).toBe(HOUR + 2 * MINUTE);
+    expect(strategy.runtime.peek("heizstab", JAN10 + 18 * HOUR, later)).toBe(0);
   });
 });

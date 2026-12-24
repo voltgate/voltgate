@@ -11,6 +11,7 @@ import { installHello } from "../helpers/addon-zip.js";
 import { expect, test } from "../helpers/fixtures.js";
 import { createDevice, isMobile, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
+import { showTechnik } from "../helpers/technik.js";
 
 const sim = (type: string, name: string, config = {}) => ({ type, name, config });
 
@@ -139,12 +140,15 @@ test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ au
   await expect(control.getByTestId("threshold")).toContainText("W");
   await expect(control.getByTestId("threshold")).not.toContainText("gelernt");
 
-  // Karte „Strategien“ mit der View des Strompreis-Addons
-  await expect(page.getByTestId("strategies").getByTestId("tariff-summary")).toBeVisible();
+  // Karte „Strategien“ mit der Zeile des Strompreis-Addons (aus)
+  const strategies = page.getByTestId("strategies");
+  const tariff = strategies.locator('[data-strategy="strategy-tariff/tariff"]');
+  await expect(tariff.getByTestId("strategy-summary")).toHaveText("Aus");
 
   // Befehl an die Verbindung, solange Schalten erlaubt ist
+  await showTechnik(page);
   const connection = page.getByTestId("connection");
-  await connection.getByText("Datenpunkte und Befehle").click();
+  await connection.getByText("Befehle senden (Test)").click();
   await connection.getByRole("button", { name: "Schalten" }).click();
   await expect(connection.getByRole("status")).toContainText("Bestätigt nach");
 
@@ -166,7 +170,16 @@ test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ au
   await expect(page.getByTestId("pill")).toHaveText("Nur Messen");
   await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("off");
   await expect(connection).toContainText("Steuernde Befehle gibt es nur mit „Schalten erlauben“.");
-  await expect(page.getByTestId("strategies")).toHaveCount(0);
+  // Strategien bleiben sichtbar mit Hinweis; die Vorschau ist grau, ihr Knopf führt zum Schalter
+  await expect(strategies.getByTestId("strategy-locked")).toContainText(
+    "Wirkt erst, wenn du Schalten erlaubst.",
+  );
+  const outlook = page.getByTestId("outlook");
+  await expect(outlook.locator("voltgate-outlook-chart[muted]")).toHaveCount(1);
+  const locked = outlook.getByTestId("outlook-locked");
+  await expect(locked).toContainText("Wirkt erst, wenn du Schalten erlaubst.");
+  await locked.getByRole("button", { name: "Zu „Schalten erlauben“" }).click();
+  await expect(page.getByTestId("switchable").getByRole("switch")).toBeFocused();
 });
 
 interface AssetRow {
@@ -251,6 +264,7 @@ test("Gerät hinzufügen: Speichersystem schlägt Speicher und Erzeuger vor", as
   await form.getByRole("button", { name: "2 Geräte anlegen" }).click();
 
   await expect(page).toHaveURL(/#\/devices\/hausbatterie$/);
+  await showTechnik(page);
   await expect(page.getByTestId("connection")).toContainText("PV-Anlage");
   const assets = await assetsOf(api);
   const pv = assets.find((each) => each.id === "pv-anlage");
@@ -330,6 +344,7 @@ test("Verbindung bearbeiten: neuer Test ohne Schalten entzieht nach Rückfrage d
     ...{ function: "consumer", name: "Truhe", switchable: true },
   });
   await page.goto(`${core.url}/#/devices/truhe`);
+  await showTechnik(page);
   const connection = page.getByTestId("connection");
   await connection.getByRole("button", { name: "Bearbeiten" }).click();
   const dialog = page.getByRole("dialog", { name: "Verbindung bearbeiten" });
@@ -379,6 +394,7 @@ test("Kennung: vorläufig, anderes Gerät unter der Adresse, Test bestätigt die
   // Erste Meldung des Simulators: vorläufig, Hinweis mit „Verbindung testen“
   await expect.poll(identity).toMatchObject({ value: "SIM-SWITCH-0001", confirmed: false });
   await page.goto(`${core.url}/#/devices/truhe`);
+  await showTechnik(page);
   const connection = page.getByTestId("connection");
   await expect(connection).toContainText("SIM-SWITCH-0001 (vorläufig)");
   await expect(connection.getByTestId("identity-provisional")).toBeVisible();
@@ -396,7 +412,7 @@ test("Kennung: vorläufig, anderes Gerät unter der Adresse, Test bestätigt die
     "Anderes Gerät unter dieser Adresse – keine Befehle",
     { timeout: 20_000 },
   );
-  await connection.getByText("Datenpunkte und Befehle").click();
+  await connection.getByText("Befehle senden (Test)").click();
   await connection.getByRole("button", { name: "Schalten" }).click();
   await expect(connection.getByRole("alert")).toContainText("antwortet ein anderes Gerät");
 
@@ -502,6 +518,7 @@ test("Unvollständig eingeordnet: Speichersystem nur mit Speicher", async ({ pag
 
   // Detail: Hinweis mit „Gerät anlegen“ öffnet das Formular mit dem Erzeuger
   await page.goto(`${core.url}/#/devices/${battery.id}`);
+  await showTechnik(page);
   const hint = page.getByTestId("connection").getByTestId("open-functions");
   await expect(hint).toContainText("Diese Verbindung kann noch ein Gerät „Erzeuger“ tragen.");
   await hint.getByRole("button", { name: "Gerät anlegen" }).click();
@@ -546,8 +563,46 @@ test("ohne Anmeldung: Liste und Detail ohne Admin-Aktionen und ohne Modus-Schalt
   await expect(page.getByTestId("now")).toBeVisible();
   await expect(page.getByTestId("now").getByRole("radio")).toHaveCount(0);
   await expect(page.getByTestId("switchable").getByRole("switch")).toBeDisabled();
+  await showTechnik(page);
+  await expect(page.getByTestId("connection")).toBeVisible();
   await expect(page.getByRole("button", { name: "Bearbeiten" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Gerät entfernen" })).toHaveCount(0);
+});
+
+test("Technik bleibt nach Neuladen eingeblendet", async ({ page, core }) => {
+  await login(page, core, "/login");
+  await plant(page, core);
+  await page.goto(`${core.url}/#/devices/trockner`);
+  const toggle = page.getByTestId("technik").getByRole("button", { name: "Einblenden" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("datapoints")).toBeHidden();
+
+  const technik = await showTechnik(page);
+  const datapoints = page.getByTestId("datapoints");
+  await expect(datapoints.locator("tr.grp[data-capability='switch@1']")).toBeVisible();
+  await page.reload();
+  await expect(technik.getByRole("button", { name: "Ausblenden" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(page.getByTestId("connection")).toBeVisible();
+
+  await technik.getByRole("button", { name: "Ausblenden" }).click();
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Wallbox zeigt Fahrzeugstatus", async ({ page, core }) => {
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  await api.createAsset({
+    ...{ device: sim("sim-charger", "Wallbox", { connected: false }), function: "consumer" },
+    ...{ name: "Wallbox", switchable: true },
+  });
+  await page.goto(`${core.url}/#/devices/wallbox`);
+  await expect(page.getByTestId("vehicle")).toHaveText("Kein Fahrzeug angesteckt");
+  await expect(page.getByTestId("now").getByTestId("pill")).toContainText("Smart");
 });
 
 test("mobil: Karten je Raum, Modus über die Knöpfe in der Karte, Zeile öffnet das Detail", async ({
@@ -602,9 +657,9 @@ test.describe("im Zeitraffer", () => {
       ...{ device: sim("sim-house", "Hauslast"), function: "consumer", name: "Haus" },
     });
     await page.goto(`${core.url}/#/devices/${house.id}`);
-    const connection = page.getByTestId("connection");
-    await connection.getByText("Datenpunkte und Befehle").click();
-    const power = connection.locator("[data-capability='meter.power@1'] [data-key=power]");
+    await showTechnik(page);
+    const datapoints = page.getByTestId("datapoints");
+    const power = datapoints.locator("tr[data-capability='meter.power@1'][data-key=power]");
     await expect(power.locator("voltgate-value")).toBeVisible();
     await expect(power.locator("[data-quality]")).toHaveCount(0);
 

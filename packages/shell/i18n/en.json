@@ -307,7 +307,6 @@
       "toList": "To the device list"
     },
     "now": {
-      "title": "Now",
       "power": "Power",
       "today": "Today",
       "import": "Import today",
@@ -317,7 +316,6 @@
       "toSmart": "Smart now",
       "measureTitle": "Measure only.",
       "measureText": "Switching is not allowed for this device; control, strategies and users never switch it.",
-      "values": "Values",
       "noValues": "No values yet."
     },
     "consumer": {
@@ -347,12 +345,57 @@
       "priorityUntilSoc": "Priority up to state of charge",
       "priorityUntilSocHelp": "Up to this state of charge, PV surplus goes to the storage first."
     },
+    "outlook": {
+      "title": "Preview · next 24 h",
+      "chart": "Preview of the next 24 h",
+      "none": "no strategy",
+      "noPrice": "no price",
+      "priceUnit": "ct/kWh",
+      "stats": {
+        "charge": "Charges",
+        "run": "Runs",
+        "duration": "Duration",
+        "energy": "Energy",
+        "price": "Avg. price",
+        "cost": "Cost"
+      },
+      "legend": {
+        "saved": "previously saved",
+        "pv": "PV forecast"
+      },
+      "modeFixed": "Currently fixed {mode}. In Smart mode:",
+      "failed": "Preview currently unavailable",
+      "empty": "No planned times in the next 24 h"
+    },
     "strategies": {
       "title": "Strategies",
-      "from": "from the add-ons"
+      "order": "The order applies to the whole house",
+      "changeOrder": "Change order",
+      "unsaved": "Unsaved: {names}",
+      "allSaved": "Everything saved",
+      "saved": "Saved – applies from the next control cycle",
+      "discard": "Discard",
+      "apply": "Apply",
+      "off": "Off",
+      "noPlan": "No schedule",
+      "failed": "Outlook currently unavailable",
+      "moreSettings": "More settings",
+      "effect": {
+        "none": "No times in the next 24 h",
+        "off": "Off – takes effect once you switch it on.",
+        "charge": "Charges {ranges}",
+        "run": "Runs {ranges}",
+        "duration": "{duration} h",
+        "energy": "{energy} kWh",
+        "price": "avg. {price} ct"
+      }
+    },
+    "lock": {
+      "text": "Takes effect only once you allow switching.",
+      "user": "Only an admin can allow switching.",
+      "toSwitchable": "Go to “Allow switching”"
     },
     "asset": {
-      "title": "Device",
       "fn": "Function",
       "room": "Room",
       "circuit": "Circuit",
@@ -378,7 +421,6 @@
       "host": "Host",
       "version": "Version",
       "active": "active",
-      "datapoints": "Data points and commands",
       "alsoHere": "Also on this connection:",
       "addAsset": "Another device on this connection",
       "remove": "Remove device",
@@ -418,7 +460,6 @@
       "noFunction": "No function is left for this connection."
     },
     "who": {
-      "title": "Who may switch",
       "change": "Change in users",
       "always": "Admin · always",
       "granted": "granted",
@@ -447,6 +488,31 @@
       "text": "The test only detected “{detected}”. Afterwards missing: {lost}. {assets} will then only measure; permission to switch is withdrawn.",
       "confirm": "Save anyway",
       "invalid": "{assets} no longer fits what the test detected. Change the function first."
+    },
+    "house": {
+      "title": "In the house",
+      "who": "May switch"
+    },
+    "technik": {
+      "title": "Technical",
+      "show": "Show",
+      "hide": "Hide",
+      "commands": "Send commands (test)",
+      "commandsHint": "In Smart mode, control overrides a command in the next cycle."
+    },
+    "datapoints": {
+      "title": "Readings",
+      "label": "Reading",
+      "value": "Value",
+      "quality": "Quality",
+      "time": "Time"
+    },
+    "vehicle": {
+      "idle": "No vehicle plugged in",
+      "connected": "Vehicle plugged in",
+      "charging": "Charging",
+      "complete": "Fully charged",
+      "error": "Fault"
     }
   },
   "discovery": {

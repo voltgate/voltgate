@@ -1,10 +1,12 @@
 // Sprache (alle Sprachen mit Texten im Core, auch aus Sprachpaketen), Darstellung
-// (hell, dunkel, automatisch) und eingeklappte Seitenleiste pro Browser; die Auswahl zeigt „Mein Konto“
+// (hell, dunkel, automatisch), eingeklappte Seitenleiste und eingeblendete „Technik“ im Gerätedetail
+// pro Browser; die Auswahl zeigt „Mein Konto“
 import type { LocaleList } from "@voltgate/sdk/schema";
 import { api } from "./api.js";
 
 const THEME_KEY = "voltgate.theme";
 const SIDEBAR_KEY = "voltgate.sidebar";
+export const TECHNIK_KEY = "voltgate.devices.technik";
 export const THEMES = ["auto", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 /** Mindestens die Sprachen der Shell, auch bevor die Liste geladen ist */
@@ -41,6 +43,15 @@ export function sidebarCollapsed(): boolean {
 
 export function setSidebarCollapsed(collapsed: boolean): void {
   localStorage.setItem(SIDEBAR_KEY, collapsed ? "collapsed" : "expanded");
+}
+
+/** Bereich „Technik“ im Gerätedetail eingeblendet; Standard ausgeblendet, gilt pro Browser */
+export function technikOpen(): boolean {
+  return localStorage.getItem(TECHNIK_KEY) === "open";
+}
+
+export function setTechnikOpen(open: boolean): void {
+  localStorage.setItem(TECHNIK_KEY, open ? "open" : "closed");
 }
 
 /** Sprachen mit Texten im Core (auch aus Sprachpaketen), mindestens die der Shell */

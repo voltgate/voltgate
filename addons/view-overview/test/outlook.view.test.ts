@@ -11,7 +11,7 @@ const messages = {
   "strategy-tariff.strategy.name": "Strompreis",
   "strategy-plan.strategy.name": "Ladeplan",
   "strategy-battery.strategy.name": "Batterie",
-  "strategy-tariff.outlook.limit": "Läuft unter {limit} ct/kWh",
+  "strategy-tariff.outlook.limit": "Unter {limit} ct/kWh",
 };
 const H = 3_600_000;
 /** 22.12.2026, 18:00 in Berlin */
@@ -82,7 +82,7 @@ describe("Popup: Zeitleisten der Strategien", () => {
     const view = await render([TARIFF, PLAN]);
     expect(view.text("outlook-next")).toBe("Nächster Lauf: heute 23:15 · Strompreis");
     const [tariff, plan] = sections(view.root);
-    expect(tariff).toMatchObject({ name: "Strompreis", line: "Läuft unter 12 ct/kWh" });
+    expect(tariff).toMatchObject({ name: "Strompreis", line: "Unter 12 ct/kWh" });
     expect(await bars(tariff?.timeline ?? null)).toEqual([["force-on", 218.8, 31.2]]);
     expect(plan?.line).toBeNull();
     expect(await bars(plan?.timeline ?? null)).toEqual([

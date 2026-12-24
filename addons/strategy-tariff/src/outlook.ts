@@ -1,15 +1,20 @@
-// Ausblick der Strategie `tariff` für das Popup der Übersicht: die geplanten Sollzeit-Viertelstunden
-// und die Slots des Tarifs unter der Preisgrenze, als `force-on` (Schalter) bzw. `min-power`
-// (Wallbox) wie die Vorgaben; Überlappungen legt der Core zusammen.
+// Ausblick der Strategie `tariff` für Popup und Vorschau: die geplanten Sollzeit-Viertelstunden und
+// die Slots des Tarifs unter der Preisgrenze, als `force-on` (Schalter) bzw. `min-power` (Wallbox)
+// wie die Vorgaben; Überlappungen legt der Core zusammen. Dazu die Kurzinfo „Unter 22 ct · 2 h
+// täglich bis 06:00“ und als Deadline das Ende des Sollzeit-Fensters.
 import {
   chargerMinPower,
   consumerOf,
+  timeOfDay,
   type OutlookSlot,
+  type Reason,
   type StrategyImage,
   type StrategyOutlook,
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
 import type { RuntimePlan, TariffConfig } from "./tariff.js";
+
+const NS = "strategy-tariff.outlook";
 
 export function tariffOutlook(
   target: StrategyTargetInput,
@@ -23,9 +28,21 @@ export function tariffOutlook(
   const shape = slotShape(image, consumer.kind, target.node);
   const times = [...plannedTimes(plan, config), ...cheapTimes(image, config)];
   const slots = shape ? times.filter((t) => t.end > now).map((t) => ({ ...t, ...shape })) : [];
+  return { slots, note: summaryNote(config, plan), deadline: plan?.window.end ?? null };
+}
+
+/** Kurzinfo aus Preisgrenze und Sollzeit; ohne beides `null` */
+function summaryNote(config: TariffConfig, plan: RuntimePlan | null): Reason | null {
   const limit = config.priceLimit;
-  const note = limit === null ? null : { key: "strategy-tariff.outlook.limit", params: { limit } };
-  return { slots, note };
+  const hours = plan && { hours: config.dailyHours, deadline: deadlineOf(plan) };
+  if (limit !== null && hours) return { key: `${NS}.both`, params: { limit, ...hours } };
+  if (hours) return { key: `${NS}.hours`, params: hours };
+  return limit === null ? null : { key: `${NS}.limit`, params: { limit } };
+}
+
+/** Uhrzeit „Fertig bis“ in der Zeitzone der Anlage */
+function deadlineOf(plan: RuntimePlan): string {
+  return timeOfDay(plan.window.end, plan.timezone);
 }
 
 /** Art und Wert wie in `onDirective`; Wallbox ohne bekannte Mindestleistung: keine Slots */

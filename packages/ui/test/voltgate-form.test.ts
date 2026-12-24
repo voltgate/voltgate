@@ -98,6 +98,23 @@ describe("voltgate-form", () => {
     expect(field(form, "host")).toBeNull();
   });
 
+  it("readonly: alle Felder gesperrt, Eingaben ohne Wirkung und ohne voltgate-change", async () => {
+    const form = await mount({ name: "Garage", power: 20 });
+    form.readonly = true;
+    await form.updateComplete;
+    const changes: unknown[] = [];
+    form.addEventListener("voltgate-change", (e) => changes.push((e as CustomEvent).detail));
+    for (const key of ["name", "power", "mode", "host"])
+      expect(control<HTMLInputElement>(form, key).disabled, key).toBe(true);
+    expect(control<VoltgateToggle>(form, "cloud").disabled).toBe(true);
+    await type(form, "power", "40");
+    control<VoltgateToggle>(form, "cloud").click();
+    await form.updateComplete;
+    expect(form.value).toMatchObject({ name: "Garage", power: 20, cloud: false });
+    expect(changes).toEqual([]);
+    expect(form.hasAttribute("readonly")).toBe(true);
+  });
+
   it("wandelt Eingaben in Werte des Schemas", async () => {
     const form = await mount();
     await type(form, "name", "Garage");

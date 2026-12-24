@@ -71,7 +71,8 @@ export const DESCRIPTIONS = {
     strategies: "Strategien, die im Regelzyklus Vorgaben liefern",
     "strategies[].id": "ID, eindeutig im Addon",
     "strategies[].name": "Anzeigename",
-    "strategies[].description": "Kurzinfo im Slot `consumer.actions` bzw. `storage.actions`",
+    "strategies[].description":
+      "Beschreibung über dem Formular der Strategie im Gerätedetail; die Kurzinfo kommt aus `note` des Ausblicks",
     "strategies[].uses":
       "Capabilities, die die Strategie im Abbild braucht (z. B. `tariff.price@1`)",
     "strategies[].targets": "Knotenarten, auf die sie wirkt",
@@ -145,7 +146,7 @@ export const DESCRIPTIONS = {
     "addon.discover.scan": "Selbst im Netz suchen",
     "addon.strategy.evaluate": "Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s",
     "addon.strategy.outlook":
-      "Optional: geplante Zeiten eines aktiven Ziels in den nächsten 24 h für das Popup der Übersicht, auf Abruf, Timeout 2 s; ohne `Strategy.outlook` `unknown-method`",
+      "Optional: geplante Zeiten und Kurzinfo eines aktiven oder Entwurfs-Ziels in den nächsten 24 h für das Popup der Übersicht und die Vorschau des Gerätedetails, auf Abruf, Timeout 2 s; rechnet aus `target.config`, ohne Zustand zu ändern; ohne `Strategy.outlook` `unknown-method`",
     "coreEvents.ready": "Addon gestartet, Routen gemeldet",
     "coreEvents.log": "Logzeile (`ctx.logger`), im Core mit `addon=<id>`",
     "coreEvents.fatal": "Start gescheitert; das Addon endet",

@@ -307,7 +307,6 @@
       "toList": "Zur Geräteliste"
     },
     "now": {
-      "title": "Jetzt",
       "power": "Leistung",
       "today": "Heute",
       "import": "Bezug heute",
@@ -317,7 +316,6 @@
       "toSmart": "Jetzt Smart",
       "measureTitle": "Nur Messen.",
       "measureText": "Schalten ist für dieses Gerät nicht erlaubt; Regelung, Strategien und Benutzer schalten es nie.",
-      "values": "Werte",
       "noValues": "Noch keine Werte."
     },
     "consumer": {
@@ -347,12 +345,57 @@
       "priorityUntilSoc": "Vorrang bis Ladestand",
       "priorityUntilSocHelp": "Bis zu diesem Ladestand geht PV-Überschuss zuerst in den Speicher."
     },
+    "outlook": {
+      "title": "Vorschau · nächste 24 h",
+      "chart": "Vorschau der nächsten 24 h",
+      "none": "keine Strategie",
+      "noPrice": "ohne Preis",
+      "priceUnit": "ct/kWh",
+      "stats": {
+        "charge": "Lädt",
+        "run": "Läuft",
+        "duration": "Dauer",
+        "energy": "Energie",
+        "price": "Ø Preis",
+        "cost": "Kosten"
+      },
+      "legend": {
+        "saved": "bisher gespeichert",
+        "pv": "PV-Prognose"
+      },
+      "modeFixed": "Gerade fest {mode}. Im Modus Smart gilt:",
+      "failed": "Vorschau gerade nicht verfügbar",
+      "empty": "Keine geplanten Zeiten in den nächsten 24 h"
+    },
     "strategies": {
       "title": "Strategien",
-      "from": "aus den Addons"
+      "order": "Reihenfolge gilt im ganzen Haus",
+      "changeOrder": "Reihenfolge ändern",
+      "unsaved": "Ungespeichert: {names}",
+      "allSaved": "Alles gespeichert",
+      "saved": "Gespeichert – gilt ab dem nächsten Regelzyklus",
+      "discard": "Verwerfen",
+      "apply": "Übernehmen",
+      "off": "Aus",
+      "noPlan": "Kein Zeitplan",
+      "failed": "Ausblick gerade nicht verfügbar",
+      "moreSettings": "Weitere Einstellungen",
+      "effect": {
+        "none": "Keine Zeiten in den nächsten 24 h",
+        "off": "Aus – wirkt erst, wenn du sie einschaltest.",
+        "charge": "Lädt {ranges}",
+        "run": "Läuft {ranges}",
+        "duration": "{duration} h",
+        "energy": "{energy} kWh",
+        "price": "Ø {price} ct"
+      }
+    },
+    "lock": {
+      "text": "Wirkt erst, wenn du Schalten erlaubst.",
+      "user": "Nur ein Admin kann das Schalten erlauben.",
+      "toSwitchable": "Zu „Schalten erlauben“"
     },
     "asset": {
-      "title": "Gerät",
       "fn": "Funktion",
       "room": "Raum",
       "circuit": "Stromkreis",
@@ -378,7 +421,6 @@
       "host": "Host",
       "version": "Version",
       "active": "aktiv",
-      "datapoints": "Datenpunkte und Befehle",
       "alsoHere": "Auch an dieser Verbindung:",
       "addAsset": "Weiteres Gerät dieser Verbindung",
       "remove": "Gerät entfernen",
@@ -418,7 +460,6 @@
       "noFunction": "Für diese Verbindung ist keine Funktion mehr frei."
     },
     "who": {
-      "title": "Wer darf schalten",
       "change": "In Benutzer ändern",
       "always": "Admin · immer",
       "granted": "freigegeben",
@@ -447,6 +488,31 @@
       "text": "Der Test hat nur „{detected}“ erkannt. Danach fehlt: {lost}. {assets} misst dann nur; die Erlaubnis zum Schalten wird entzogen.",
       "confirm": "Trotzdem speichern",
       "invalid": "{assets} passt nicht mehr zu dem, was der Test erkannt hat. Ändere zuerst die Funktion."
+    },
+    "house": {
+      "title": "Im Haus",
+      "who": "Darf schalten"
+    },
+    "technik": {
+      "title": "Technik",
+      "show": "Einblenden",
+      "hide": "Ausblenden",
+      "commands": "Befehle senden (Test)",
+      "commandsHint": "Im Modus Smart überschreibt die Regelung einen Befehl im nächsten Zyklus."
+    },
+    "datapoints": {
+      "title": "Messwerte",
+      "label": "Messwert",
+      "value": "Wert",
+      "quality": "Qualität",
+      "time": "Zeit"
+    },
+    "vehicle": {
+      "idle": "Kein Fahrzeug angesteckt",
+      "connected": "Fahrzeug angesteckt",
+      "charging": "Lädt",
+      "complete": "Fertig geladen",
+      "error": "Störung"
     }
   },
   "discovery": {

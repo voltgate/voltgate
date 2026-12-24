@@ -94,12 +94,5 @@
         }
       }
     }
-  ],
-  "views": [
-    {
-      "slot": "consumer.actions",
-      "module": "views/actions.js",
-      "element": "strategy-plan-actions"
-    }
   ]
 }

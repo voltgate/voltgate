@@ -26,15 +26,10 @@
     "gridCharge": "Grid charging: {price} ct/kWh, state of charge {soc} % below {target} %",
     "socAbove": "Battery full enough ({soc} %), on until below {off} %"
   },
-  "summary": {
-    "off": "Not active",
-    "none": "Active, without rules",
-    "hold": "Hold while {names}",
-    "charge": "Grid charging below {limit} ct up to {target} %",
-    "soc": "On from {on} %, off below {off} %"
-  },
   "outlook": {
     "soc": "On from {on} %, off below {off} % state of charge",
-    "hold": "Holds while {consumer} is running"
+    "hold": "Holds while {consumer} is running",
+    "charge": "Grid charging below {limit} ct/kWh up to {goal} %",
+    "chargeHold": "Grid charging below {limit} ct/kWh up to {goal} % · holds while {consumer} is running"
   }
 }

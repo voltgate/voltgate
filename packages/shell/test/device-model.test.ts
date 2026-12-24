@@ -1,9 +1,17 @@
-import type { Asset, ConsumerStatus, EnergyTotals, Floor, Room } from "@voltgate/sdk/schema";
+import type {
+  Asset,
+  ConsumerStatus,
+  EnergyTotals,
+  Floor,
+  Room,
+  StrategyInfo,
+} from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import {
   cardsOf,
   durationText,
   pillOf,
+  strategiesFor,
   subtitleOf,
   todayOf,
 } from "../src/pages/devices/device-model.js";
@@ -97,11 +105,41 @@ describe("todayOf", () => {
 });
 
 describe("cardsOf", () => {
-  it("Verbraucher und Speicher mit Regelung und Strategien, sonst ohne", () => {
-    expect(cardsOf("consumer")).toEqual(["now", "control", "strategies", "asset", "connection"]);
-    expect(cardsOf("storage")).toEqual(cardsOf("consumer"));
+  it("Verbraucher und Speicher mit Strategien: links Vorschau und Strategien, rechts Im Haus und Regelung", () => {
+    const layout = { left: ["outlook", "strategies"], right: ["asset", "control"] };
+    expect(cardsOf("consumer", true)).toEqual(layout);
+    expect(cardsOf("storage", true)).toEqual(layout);
+  });
+
+  it("ohne passende Strategie bleibt links leer", () => {
+    expect(cardsOf("consumer", false)).toEqual({ left: [], right: ["asset", "control"] });
+  });
+
+  it("andere Funktionen nur mit „Im Haus“", () => {
     for (const fn of ["grid", "producer", "measurement", "service"] as const)
-      expect(cardsOf(fn)).toEqual(["now", "asset", "connection"]);
+      expect(cardsOf(fn, true)).toEqual({ left: [], right: ["asset"] });
+  });
+});
+
+describe("strategiesFor", () => {
+  const strategy = (key: string, priority: number, targets: StrategyInfo["targets"]) =>
+    ({ key, priority, targets }) as StrategyInfo;
+  const list = [
+    strategy("strategy-tariff/tariff", 2, ["consumer"]),
+    strategy("strategy-battery/battery", 3, ["storage", "consumer"]),
+    strategy("strategy-plan/plan", 1, ["consumer"]),
+  ];
+  const keys = (fn: Asset["function"]) =>
+    strategiesFor(asset("x", fn), list).map((each) => each.key);
+
+  it("passende Strategien je Funktion in der Reihenfolge des Hauses", () => {
+    expect(keys("consumer")).toEqual([
+      "strategy-plan/plan",
+      "strategy-tariff/tariff",
+      "strategy-battery/battery",
+    ]);
+    expect(keys("storage")).toEqual(["strategy-battery/battery"]);
+    expect(keys("producer")).toEqual([]);
   });
 });
 

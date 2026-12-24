@@ -26,15 +26,10 @@
     "gridCharge": "Netzladen: {price} ct/kWh, Ladestand {soc} % unter {target} %",
     "socAbove": "Speicher voll genug ({soc} %), an bis unter {off} %"
   },
-  "summary": {
-    "off": "Nicht aktiv",
-    "none": "Aktiv, ohne Regeln",
-    "hold": "Halten bei {names}",
-    "charge": "Netzladen unter {limit} ct bis {target} %",
-    "soc": "An ab {on} %, aus unter {off} %"
-  },
   "outlook": {
     "soc": "An ab {on} %, aus unter {off} % Ladestand",
-    "hold": "Hält, solange {consumer} läuft"
+    "hold": "Hält, solange {consumer} läuft",
+    "charge": "Netzladen unter {limit} ct/kWh bis {goal} %",
+    "chargeHold": "Netzladen unter {limit} ct/kWh bis {goal} % · hält, solange {consumer} läuft"
   }
 }

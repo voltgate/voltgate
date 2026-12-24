@@ -50,10 +50,16 @@ function targetRoutes(app: App, ctx: CoreContext): void {
   const config = { ...ADMIN, grant: grantParam("node") };
   app.put(TARGET_PATH, { config, schema: putSchema }, async (request) => {
     const target = saveTarget(ctx.strategies, request.params, request.body, ctx.site.get().nodes);
-    ctx.logger.info("strategy target changed", {
-      ...{ strategy: `${target.addon}/${target.strategy}`, node: target.node },
-      ...{ enabled: target.enabled, by: request.auth.actor?.by },
-    });
+    // Der Ausblick des Geräts zeigt sofort den neuen Stand
+    ctx.outlook.forget(target.node);
+    logTarget(ctx, target, request.auth.actor?.by);
     return target;
+  });
+}
+
+function logTarget(ctx: CoreContext, target: StrategyTarget, by: string | undefined): void {
+  ctx.logger.info("strategy target changed", {
+    ...{ strategy: `${target.addon}/${target.strategy}`, node: target.node },
+    ...{ enabled: target.enabled, by },
   });
 }

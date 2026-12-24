@@ -1,11 +1,12 @@
 // Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (`GET /api/v1/assets/:id/outlook`):
 // Begründung jetzt, Einschaltschwelle, Erlaubnis, Speichermodus und je Strategie die geplanten Zeiten
-// der nächsten 24 h (`strategy.outlook`). Erklärung, keine Zusage: Die Regelung entscheidet jeden
-// Zyklus neu.
+// der nächsten 24 h (`strategy.outlook`), dazu Preise, PV-Prognose und erwartete Leistung. Die
+// Vorschau des Gerätedetails (`POST …/outlook/preview`) rechnet dasselbe mit Entwürfen der Ziele.
+// Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
 import Type, { type Static } from "typebox";
 import { BatteryMode, ConsumerMode, DirectiveKind, ManualOverride, Reason } from "./control.js";
 import { NodeId } from "./site.js";
-import { StrategyImage, StrategyTargetInput } from "./strategy.js";
+import { ImageSlot, StrategyImage, StrategyTargetBody, StrategyTargetInput } from "./strategy.js";
 
 /** Geplante Zeit einer Strategie im Format der Vorgaben (`kind` wie `Directive`) */
 export const OutlookSlot = Type.Object(
@@ -23,19 +24,32 @@ export const OutlookSlot = Type.Object(
 );
 export type OutlookSlot = Static<typeof OutlookSlot>;
 
+/** Zeitpunkt, bis zu dem eine Strategie ihr Ziel erreichen will */
+const OutlookDeadline = Type.Optional(
+  Type.Union([Type.Number(), Type.Null()], {
+    description: "Zeitpunkt, bis zu dem die Strategie ihr Ziel erreichen will [ms]",
+  }),
+);
+
 /** Beitrag einer Strategie zum Ausblick eines Knotens */
 export const StrategyOutlook = Type.Object(
   {
     slots: Type.Array(OutlookSlot, { maxItems: 500 }),
     note: Type.Union([Reason, Type.Null()], {
-      description: "Hinweis ohne Zeitplan, z. B. „An ab 90 % Ladestand“",
+      description:
+        "Kurzinfo zur Einstellung samt erwartetem Ergebnis, z. B. „An ab 90 % Ladestand“",
     }),
+    deadline: OutlookDeadline,
   },
   { additionalProperties: false },
 );
 export type StrategyOutlook = Static<typeof StrategyOutlook>;
 
-/** Anfrage `strategy.outlook`: ein aktives Ziel der Strategie mit dem Abbild des letzten Zyklus */
+/**
+ * Anfrage `strategy.outlook`: ein aktives Ziel der Strategie mit dem Abbild des letzten Zyklus. Für
+ * die Vorschau des Gerätedetails kann `target.config` ein noch nicht gespeicherter Entwurf sein und
+ * das Abbild das Gerät so zeigen, wie es mit „Schalten erlauben“ stünde.
+ */
 export const StrategyOutlookRequest = Type.Object({
   strategy: Type.String(),
   target: StrategyTargetInput,
@@ -63,6 +77,7 @@ export const OutlookStrategy = Type.Object({
   state: OutlookState,
   slots: Type.Array(OutlookSlot, { description: "Auf die nächsten 24 h geschnitten, sortiert" }),
   note: Type.Union([Reason, Type.Null()]),
+  deadline: OutlookDeadline,
 });
 export type OutlookStrategy = Static<typeof OutlookStrategy>;
 
@@ -93,6 +108,24 @@ export const OutlookThreshold = Type.Object({
 });
 export type OutlookThreshold = Static<typeof OutlookThreshold>;
 
+/** Zeitreihe im Ausblick (Preise in ct/kWh bzw. PV-Leistung in W), auf 24 h geschnitten */
+export const OutlookSeries = Type.Object({
+  slots: Type.Array(ImageSlot, { maxItems: 200 }),
+  currency: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+});
+export type OutlookSeries = Static<typeof OutlookSeries>;
+
+/** Entwürfe der Ziele je Strategie (`<addon>/<id>`); ohne Eintrag gilt das gespeicherte Ziel */
+export const OutlookPreviewBody = Type.Object(
+  {
+    targets: Type.Record(Type.String({ maxLength: 100 }), StrategyTargetBody, {
+      maxProperties: 50,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type OutlookPreviewBody = Static<typeof OutlookPreviewBody>;
+
 export const AssetOutlook = Type.Object({
   asset: NodeId,
   function: Type.Union([Type.Literal("consumer"), Type.Literal("storage")]),
@@ -113,7 +146,20 @@ export const AssetOutlook = Type.Object({
     description: "Modus des Speichers, solange eine Strategie ihn führt, sonst null",
   }),
   strategies: Type.Array(OutlookStrategy, {
-    description: "Strategien mit aktivem Ziel auf dem Gerät; leer ohne Erlaubnis",
+    description:
+      "Strategien mit aktivem Ziel auf dem Gerät; leer ohne Erlaubnis (Vorschau: auch ohne Erlaubnis, mit Entwürfen)",
   }),
+  prices: Type.Optional(
+    Type.Union([OutlookSeries, Type.Null()], { description: "Preise je Slot aus dem Tarif" }),
+  ),
+  pv: Type.Optional(
+    Type.Union([OutlookSeries, Type.Null()], { description: "PV-Prognose je Slot [W]" }),
+  ),
+  power: Type.Optional(
+    Type.Union([Type.Number(), Type.Null()], {
+      description:
+        "Erwartete Leistung beim Laufen [W]; null beim Speicher bzw. ohne bekannte Leistung",
+    }),
+  ),
 });
 export type AssetOutlook = Static<typeof AssetOutlook>;

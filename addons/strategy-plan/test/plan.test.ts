@@ -321,40 +321,107 @@ describe("strategy-plan: Ausblick", () => {
     ...s,
     value: s.value === 30 ? 0 : s.value,
   }));
+  const TARIFF = hourly(SAT, { 2: 12 }, 24);
+  const quarter = (start: number) => ({
+    ...{ start, end: start + 15 * MIN, kind: "min-power", value: MAX_POWER },
+  });
 
-  it("Netz-Viertelstunden mit Ladeleistung, Hinweis PV/Netz bis zur Deadline", async () => {
-    const { strategy, run } = setup();
-    const tariff = hourly(SAT, { 2: 12 }, 24);
+  it("Netz-Viertelstunden mit Ladeleistung, Kurzinfo und Deadline aus der Config", async () => {
+    const { ctx, strategy, run } = setup();
     const config = { energyKwh: 20, deadline: "18:00" };
-    const scene = { now: at(0, 1), forecast: PV_FORECAST, tariff };
+    const scene = { now: at(0, 1), forecast: PV_FORECAST, tariff: TARIFF };
     await run(scene, config);
-    const outlook = strategy.outlook(target(config), image(scene), at(0, 2, 20));
+    const outlook = await strategy.outlook(target(config), image(scene), scene.now, ctx);
     expect(outlook).toEqual({
-      slots: [at(0, 2, 15), at(0, 2, 30), at(0, 2, 45)].map((start) => ({
-        ...{ start, end: start + 15 * MIN, kind: "min-power", value: MAX_POWER },
-      })),
+      slots: [at(0, 2, 15), at(0, 2, 30), at(0, 2, 45)].map(quarter),
       note: {
         key: "strategy-plan.outlook.expected",
-        params: { pv: 12, grid: 8, deadline: "18:00" },
+        params: { energy: 20, pv: 12, grid: 8, deadline: "18:00" },
       },
+      deadline: at(0, 18),
     });
   });
 
-  it("ohne Zeitplan der Zustand: wartet, Ziel erreicht, vorbei; ohne Plan null", async () => {
-    const { strategy, run, runEvery } = setup();
-    const repeat = { energyKwh: 10, mon: true };
-    const scene = { now: at(0, 20) };
-    expect(strategy.outlook(target(repeat), image(scene), scene.now)).toBeNull();
-    await run(scene, repeat);
-    expect(strategy.outlook(target(repeat), image(scene), scene.now)?.note).toEqual({
-      key: "strategy-plan.outlook.waiting",
+  it("folgt Energie, Uhrzeit und Wochentagen der Config ohne vorheriges evaluate", async () => {
+    const { ctx, strategy } = setup();
+    const scene = { now: at(0, 1), forecast: PV_FORECAST, tariff: TARIFF };
+    const outlookOf = (config: Record<string, unknown>) =>
+      strategy.outlook(target(config), image(scene), scene.now, ctx);
+    const small = await outlookOf({ energyKwh: 20, deadline: "18:00" });
+    expect(small?.slots).toHaveLength(3);
+    const big = await outlookOf({ energyKwh: 30, deadline: "18:00" });
+    expect(big?.note?.params).toMatchObject({ energy: 30, grid: 18 });
+    expect(big?.slots.length).toBeGreaterThan(3);
+    const early = await outlookOf({ energyKwh: 20, deadline: "10:00" });
+    expect(early).toMatchObject({ deadline: at(0, 10), note: { params: { pv: 0, grid: 20 } } });
+    const monday = await outlookOf({ energyKwh: 20, deadline: "18:00", mon: true });
+    expect(monday).toEqual({
+      slots: [],
+      note: { key: "strategy-plan.outlook.waiting" },
+      deadline: at(2, 18),
     });
+    expect(await outlookOf({ energyKwh: 0 })).toBeNull();
+  });
+
+  it("ändert keinen Stand: evaluate danach wie ohne Ausblick", async () => {
+    const with_ = setup();
+    const without = setup();
+    const config = { energyKwh: 20, deadline: "18:00" };
+    const scene = { now: at(0, 1), forecast: PV_FORECAST, tariff: TARIFF };
+    await with_.run(scene, config);
+    await without.run(scene, config);
+    const later = { ...scene, now: at(0, 2, 20) };
+    await with_.strategy.outlook(
+      target({ energyKwh: 40, deadline: "09:00" }),
+      image(later),
+      later.now,
+      with_.ctx,
+    );
+    await with_.strategy.outlook(target(config), image(later), later.now, with_.ctx);
+    expect(await with_.run(later, config)).toEqual(await without.run(later, config));
+    expect(with_.strategy.status("wallbox")).toEqual(without.strategy.status("wallbox"));
+    expect(with_.strategy.store.get("wallbox")).toEqual(without.strategy.store.get("wallbox"));
+  });
+
+  it("nutzt das Hausprofil auch ohne vorheriges evaluate", async () => {
+    const history = (): HistorySeries => ({
+      resolution: "15m",
+      series: [
+        {
+          key: "home.power",
+          points: [0, 15, 30, 45].map((m) => ({
+            ...{ ts: at(-1, 12, m), avg: 2000, min: null, max: null, energy: null },
+          })),
+        },
+      ],
+    });
+    const { ctx, strategy } = setup({ history });
+    const scene = { now: at(0, 1), forecast: [{ start: at(0, 12), end: at(0, 13), value: 4000 }] };
+    const outlook = await strategy.outlook(
+      target({ energyKwh: 20, deadline: "18:00" }),
+      image(scene),
+      scene.now,
+      ctx,
+    );
+    expect(outlook?.note?.params).toMatchObject({ pv: 2 });
+  });
+
+  it("geladene Energie aus dem Stand nur bei gleicher Deadline; Ziel erreicht, vorbei", async () => {
+    const { ctx, strategy, run, runEvery } = setup();
     const once = { energyKwh: 1, deadline: "07:00" };
     await runEvery(at(0, 5), at(0, 6, 5), { power: MAX_POWER }, once);
-    const done = strategy.outlook(target(once), image({ now: at(0, 6) }), at(0, 6));
-    expect(done).toEqual({ slots: [], note: { key: "strategy-plan.outlook.done" } });
+    const done = await strategy.outlook(target(once), image({ now: at(0, 6) }), at(0, 6), ctx);
+    expect(done).toEqual({
+      slots: [],
+      note: { key: "strategy-plan.outlook.done" },
+      deadline: at(0, 7),
+    });
+    // Andere Energie: neuer einmaliger Plan, also wieder bei 0 Wh
+    const other = { energyKwh: 2, deadline: "07:00" };
+    const fresh = await strategy.outlook(target(other), image({ now: at(0, 6) }), at(0, 6), ctx);
+    expect(fresh?.note?.key).toBe("strategy-plan.outlook.expected");
     await run({ now: at(0, 8) }, once);
-    const closed = strategy.outlook(target(once), image({ now: at(0, 8) }), at(0, 8));
+    const closed = await strategy.outlook(target(once), image({ now: at(0, 8) }), at(0, 8), ctx);
     expect(closed?.note).toEqual({ key: "strategy-plan.outlook.closed" });
   });
 });

@@ -61,6 +61,7 @@ export { VoltgateSortableList, type ReorderDetail } from "./voltgate-sortable-li
 export { VoltgateStepper } from "./voltgate-stepper.js";
 export { VoltgateSteps } from "./voltgate-steps.js";
 export { VoltgateStrategyTarget } from "./voltgate-strategy-target.js";
+export { VoltgateOutlookChart, type OutlookBar } from "./voltgate-outlook-chart.js";
 export { VoltgateTabs, type TabLink } from "./voltgate-tabs.js";
 export { selectStyles } from "./select-styles.js";
 export { tableStyles } from "./table-styles.js";

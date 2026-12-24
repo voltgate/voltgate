@@ -1,6 +1,9 @@
-// Gerätedetail (`#/devices/<id>`, ab Stufe `read`): Seitenkopf mit „Geräte“, Unterzeile, Pille und
-// „Verlauf“; Karten je Funktion (`cardsOf`): links Jetzt, Regelung und Strategien, rechts Gerät und
-// Verbindung. Live über `consumers`, `site.live`, `control` und `datapoints`.
+// Gerätedetail (`#/devices/<id>`, ab Stufe `read`) nach Entwurf F: Seitenkopf mit „Geräte“,
+// Unterzeile, Favorit und „Verlauf“; Statusleiste über die ganze Breite (Kennzahlen, Pille, Modus);
+// darunter Karten je Funktion (`cardsOf`): links Vorschau und Strategien, rechts „Im Haus“ und
+// „Regelung“; unten der ausblendbare Bereich „Technik“ mit Verbindung und Messwerten. Live über
+// `consumers`, `site.live`, `control` und `datapoints`; die Vorschau der Strategien rechnet der
+// `PreviewController` mit dem Entwurf der Karte „Strategien“.
 import type {
   Asset,
   AssetList,
@@ -10,6 +13,7 @@ import type {
   ConsumerList,
   ConsumerStatus,
   ControlSummary,
+  DatapointEntry,
   DatapointList,
   DeviceInfo,
   DeviceList,
@@ -25,8 +29,11 @@ import type {
   StrategyInfo,
   StrategyList,
 } from "@voltgate/sdk/schema";
-import { grantable } from "@voltgate/sdk/view";
+import { hasSwitchOption } from "@voltgate/sdk/internal";
+import { canSetTarget } from "@voltgate/sdk/view";
+import type { NodeOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
+import { currentSession } from "../../access.js";
 import { viewStore } from "../../addon-loader.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
@@ -39,28 +46,45 @@ import { currentTheme, EnvController } from "../../view-context.js";
 import { afterSnapshot, subscribe } from "../../ws.js";
 import "../../slot-host.js";
 import "./asset-card.js";
-import "./who-card.js";
+import type { AssetCard } from "./asset-card.js";
 import "./connection-card.js";
 import "./control-card.js";
-import { cardsOf, pillOf, subtitleOf, todayOf, type CardKind } from "./device-model.js";
+import "./datapoints-card.js";
+import {
+  cardsOf,
+  pillOf,
+  strategiesFor,
+  subtitleOf,
+  todayOf,
+  type CardKind,
+} from "./device-model.js";
 import { FavoritesController } from "./favorites.js";
 import { DatapointCache } from "./device-view.js";
 import "./now-card.js";
 import "./order-dialog.js";
+import { PreviewController } from "./preview-controller.js";
+import "./outlook-card.js";
+import "./strategies-card.js";
+import type { ExtraSlot, PreviewRequest } from "./strategies-card.js";
+import type { LockHint } from "./lock-banner.js";
+import "./technik-section.js";
 import { deviceLabelOf } from "./type-name.js";
 
 const NS = "shell.devices.detail";
-const LEFT: CardKind[] = ["now", "control", "strategies"];
 
 const DETAIL_STYLES = css`
   .columns {
     display: grid;
     gap: var(--voltgate-space-4);
     align-items: start;
+    margin-top: var(--voltgate-space-4);
   }
   @media (min-width: 900px) {
     .columns {
       grid-template-columns: 1.2fr 1fr;
+    }
+    .columns.even {
+      grid-template-columns: 1fr 1fr;
     }
   }
 `;
@@ -90,7 +114,7 @@ export class DevicePage extends LitElement {
   declare capabilities: CapabilityDef[];
   declare strategies: StrategyInfo[];
   declare totals: EnergyTotals | undefined;
-  /** Abgeleiteter Baum für `storage.actions` */
+  /** Abgeleiteter Baum für `storage.actions` und Felder `nodeRef` der Strategien */
   declare site: SiteNode[];
   declare consumers: ConsumerStatus[];
   declare live: LiveNode[];
@@ -101,6 +125,7 @@ export class DevicePage extends LitElement {
   private readonly route = new RouteController(this);
   private readonly cache = new DatapointCache();
   private readonly favorites = new FavoritesController(this);
+  private readonly preview = new PreviewController(this);
   private unsubscribe: (() => void)[] = [];
 
   constructor() {
@@ -112,6 +137,11 @@ export class DevicePage extends LitElement {
     Object.assign(this, { batteries: new Map(), ordering: false, loaded: false, error: "" });
     this.addEventListener("voltgate-devices-changed", () => void this.load());
     this.addEventListener("voltgate-order", () => (this.ordering = true));
+    this.addEventListener("voltgate-preview-request", (event) => {
+      const { body, savedChanged } = (event as CustomEvent<PreviewRequest>).detail;
+      this.preview.request(body, savedChanged);
+    });
+    this.addEventListener("voltgate-focus-switchable", () => this.focusSwitchable());
   }
 
   override connectedCallback(): void {
@@ -151,22 +181,33 @@ export class DevicePage extends LitElement {
     return this.assets.find((asset) => asset.id === this.assetId());
   }
 
+  /** Vorschau nur für Geräte mit passenden Strategien */
+  protected override willUpdate(): void {
+    const asset = this.current();
+    if (!asset || strategiesFor(asset, this.strategies).length === 0) return;
+    this.preview.attach(asset.id, canSetTarget(currentSession(), asset));
+  }
+
   override render() {
     const asset = this.current();
     if (!this.loaded) return this.renderLoading();
     if (!asset || !this.house) return this.renderUnknown();
-    const cards = cardsOf(asset.function);
     return html`${this.renderHeader(asset, this.house)}
-      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <div class="columns">
-        <div class="stack">
-          ${cards.filter((c) => LEFT.includes(c)).map((c) => this.renderCard(c, asset))}
-        </div>
-        <div class="stack">
-          ${cards.filter((c) => !LEFT.includes(c)).map((c) => this.renderCard(c, asset))}
-        </div>
-      </div>
-      ${this.renderOrder()}`;
+    ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+    ${this.renderNow(asset)} ${this.renderColumns(asset)} ${this.renderTechnik(asset)}
+    ${this.renderOrder()}`;
+  }
+
+  /** Zwei Spalten; ohne linke Karten liegen die rechten Karten nebeneinander im Raster */
+  private renderColumns(asset: Asset) {
+    const strategies = strategiesFor(asset, this.strategies).length > 0;
+    const { left, right } = cardsOf(asset.function, strategies);
+    const cards = (kinds: CardKind[]) => kinds.map((kind) => this.renderCard(kind, asset));
+    if (left.length === 0) return html`<div class="columns even">${cards(right)}</div>`;
+    return html`<div class="columns">
+      <div class="stack">${cards(left)}</div>
+      <div class="stack">${cards(right)}</div>
+    </div>`;
   }
 
   private renderLoading() {
@@ -187,8 +228,7 @@ export class DevicePage extends LitElement {
     const device = this.deviceOf(asset);
     const room = house.rooms.find((each) => each.id === asset.room);
     const subtitle = subtitleOf(room, house.floors, deviceLabelOf(device, this.types), t);
-    const extra = html`${this.renderPill(asset)}${this.renderFavorite(asset)}`;
-    return this.renderBackHeader(asset.name, subtitle, extra);
+    return this.renderBackHeader(asset.name, subtitle, this.renderFavorite(asset));
   }
 
   /** „Favorit“ im Seitenkopf, nur mit Sitzung und nicht bei Diensten */
@@ -203,15 +243,6 @@ export class DevicePage extends LitElement {
       ><voltgate-star static size="15" ?pressed=${on}></voltgate-star>${t(
         "shell.devices.favorite.label",
       )}</voltgate-button
-    >`;
-  }
-
-  private renderPill(asset: Asset) {
-    const strategy = this.strategyName(asset);
-    const pill = pillOf(asset, this.consumerOf(asset), strategy, t, store.i18n.locale);
-    if (!pill) return nothing;
-    return html`<voltgate-badge slot="subtitle" variant=${pill.variant} data-testid="pill"
-      >${pill.text}</voltgate-badge
     >`;
   }
 
@@ -232,35 +263,29 @@ export class DevicePage extends LitElement {
 
   private renderCard(kind: CardKind, asset: Asset) {
     switch (kind) {
-      case "now":
-        return this.renderNow(asset);
       case "control":
         return html`<voltgate-device-control-card
           .asset=${asset}
           .consumer=${this.consumerOf(asset)}
           .consumers=${this.consumers}
         ></voltgate-device-control-card>`;
+      case "outlook":
+        return this.renderOutlook(asset);
       case "strategies":
         return this.renderStrategies(asset);
       case "asset":
         return this.renderAsset(asset);
-      case "connection":
-        return this.renderConnection(asset);
     }
   }
 
-  /** „Gerät“ und darunter für den Admin „Wer darf schalten“ (nur bei freigebbaren Geräten) */
+  /** „Im Haus“, für den Admin mit „Darf schalten“ */
   private renderAsset(asset: Asset) {
-    const device = this.deviceOf(asset);
-    const who =
-      store.info?.session.scope === "admin" && grantable(asset.function, device?.provides ?? []);
     return html`<voltgate-asset-card
-        .asset=${asset}
-        .assets=${this.assets}
-        .device=${device}
-        .house=${this.house}
-      ></voltgate-asset-card>
-      ${who ? html`<voltgate-who-card .asset=${asset}></voltgate-who-card>` : nothing}`;
+      .asset=${asset}
+      .assets=${this.assets}
+      .device=${this.deviceOf(asset)}
+      .house=${this.house}
+    ></voltgate-asset-card>`;
   }
 
   private renderNow(asset: Asset) {
@@ -272,40 +297,103 @@ export class DevicePage extends LitElement {
       .batteryMode=${this.batteries.get(asset.id) ?? null}
       .entries=${this.cache.forDevice(asset.device)}
       .capabilities=${this.capabilities}
+      .pill=${pillOf(asset, this.consumerOf(asset), this.strategyName(asset), t, store.i18n.locale)}
     ></voltgate-now-card>`;
   }
 
-  /** Karte „Strategien“: Slot `consumer.actions` bzw. `storage.actions`; ohne Views keine Karte */
+  /** Vorschau der nächsten 24 h, sobald eine aktive Strategie zur Funktion passt */
+  private renderOutlook(asset: Asset) {
+    const strategies = strategiesFor(asset, this.strategies);
+    if (strategies.length === 0) return nothing;
+    const { current, saved, drafted, error } = this.preview;
+    return html`<voltgate-device-outlook
+      .outlook=${current}
+      .saved=${saved}
+      ?drafted=${drafted}
+      .strategies=${strategies}
+      .lock=${this.lockOf(asset)}
+      ?muted=${asset.function === "consumer" && !asset.switchable}
+      error=${error}
+    ></voltgate-device-outlook>`;
+  }
+
+  /** Karte „Strategien“, sobald eine aktive Strategie zur Funktion passt (auch ohne Erlaubnis) */
   private renderStrategies(asset: Asset) {
+    const strategies = strategiesFor(asset, this.strategies);
+    if (strategies.length === 0) return nothing;
+    return html`<voltgate-device-strategies
+      .asset=${asset}
+      .strategies=${strategies}
+      .nodes=${this.nodeOptions()}
+      .outlook=${this.preview.current}
+      ?readonly=${!canSetTarget(currentSession(), asset)}
+      ?admin=${this.admin()}
+      .lock=${this.lockOf(asset)}
+      .extra=${this.extraSlot(asset)}
+    ></voltgate-device-strategies>`;
+  }
+
+  /**
+   * Hinweis bei Verbrauchern ohne „Schalten erlauben“: Admin mit Knopf zum Schalter, sonst Text;
+   * ohne Schalter am Gerät gibt es nichts zu erlauben
+   */
+  private lockOf(asset: Asset): LockHint {
+    if (asset.function !== "consumer" || asset.switchable) return null;
+    if (!hasSwitchOption(asset.function, this.deviceOf(asset)?.provides ?? [])) return null;
+    return this.admin() ? "admin" : "user";
+  }
+
+  /** Slot für Views fremder Addons; Speicher mit Knoten des Baums, Verbraucher mit Status */
+  private extraSlot(asset: Asset): ExtraSlot | null {
     const storage = asset.function === "storage";
-    // Ohne „Schalten erlauben“ verwirft die Regelung Vorgaben; Strategien haben hier nichts zu tun
-    if (!storage && !asset.switchable) return nothing;
-    const slot = storage ? "storage.actions" : "consumer.actions";
-    if (viewStore.forSlot(slot).length === 0) return nothing;
     const props = storage
       ? { storage: this.site.find((node) => node.id === asset.id) }
       : { consumer: this.consumerOf(asset) };
-    if (Object.values(props)[0] === undefined) return nothing;
-    return html`<voltgate-card
-      heading=${t("shell.devices.strategies.title")}
-      data-testid="strategies"
-    >
-      <span slot="actions" class="hint">${t("shell.devices.strategies.from")}</span>
-      <voltgate-slot name=${slot} .props=${props}></voltgate-slot>
-    </voltgate-card>`;
+    if (Object.values(props)[0] === undefined) return null;
+    return { name: storage ? "storage.actions" : "consumer.actions", props };
   }
 
-  private renderConnection(asset: Asset) {
+  private nodeOptions(): NodeOption[] {
+    return this.site.map((node) => ({ value: node.id, label: node.name, type: node.type }));
+  }
+
+  private admin(): boolean {
+    return store.info?.session.scope === "admin";
+  }
+
+  private focusSwitchable(): void {
+    this.renderRoot.querySelector<AssetCard>("voltgate-asset-card")?.focusSwitchable();
+  }
+
+  /** Bereich „Technik“ mit Verbindung und Messwerten; ohne Verbindung (Addon entfernt) nichts */
+  private renderTechnik(asset: Asset) {
     const device = this.deviceOf(asset);
     if (!device || !this.house) return nothing;
+    const entries = this.cache.forDevice(device.id);
+    return html`<voltgate-device-technik data-testid="technik">
+      ${this.renderConnection(asset, device, this.house, entries)}
+      <voltgate-device-datapoints
+        .device=${device}
+        .capabilities=${this.capabilities}
+        .entries=${entries}
+      ></voltgate-device-datapoints>
+    </voltgate-device-technik>`;
+  }
+
+  private renderConnection(
+    asset: Asset,
+    device: DeviceInfo,
+    house: HouseInfo,
+    entries: DatapointEntry[],
+  ) {
     return html`<voltgate-connection-card
       .device=${device}
       .asset=${asset}
       .assets=${this.assets}
-      .house=${this.house}
+      .house=${house}
       .types=${this.types}
       .capabilities=${this.capabilities}
-      .entries=${this.cache.forDevice(device.id)}
+      .entries=${entries}
     ></voltgate-connection-card>`;
   }
 
