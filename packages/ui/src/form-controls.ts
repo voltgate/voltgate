@@ -34,6 +34,8 @@ export interface ControlContext {
   invalid: boolean;
   /** Nur lesen: Felder gesperrt, keine Änderung */
   disabled?: boolean;
+  /** Kompakt: Zahlen mit −/+ und schmalem Feld */
+  compact?: boolean;
   devices: DeviceOption[];
   nodes: NodeOption[];
   t: Translate;
@@ -48,7 +50,8 @@ const CONTROLS: { [T in SettingField["type"]]: Control<FieldOf<T>> } = {
     field.generate
       ? generatedInput(field.generate, ctx, field.maxLength)
       : textInput(ctx, { maxLength: field.maxLength }),
-  number: (field, ctx) => numberInput(ctx, field, field.unit),
+  number: (field, ctx) =>
+    ctx.compact ? stepperInput(field, ctx) : numberInput(ctx, field, field.unit),
   boolean: (field, ctx) => toggleInput(field, ctx),
   select: (field, ctx) => selectInput(field, ctx),
   secret: (_field, ctx) => secretInput(ctx),
@@ -138,6 +141,60 @@ function numberInput(
       @input=${(event: Event) => ctx.set(numberOf(event))}
     />${unit ? html`<span class="unit">${unit}</span>` : nothing}
   </span>`;
+}
+
+/** Zahlenfeld mit −/+ links und rechts (kompaktes Formular) */
+function stepperInput(field: FieldOf<"number">, ctx: ControlContext) {
+  const value = typeof ctx.value === "number" ? ctx.value : null;
+  const label = ctx.t(field.label);
+  const button = (direction: 1 | -1, icon: string, text: string) =>
+    html`<button
+      type="button"
+      class="step"
+      aria-label=${ctx.t(text, { label })}
+      ?disabled=${ctx.disabled === true}
+      @click=${() => ctx.set(steppedValue(value, direction, field))}
+    >
+      <voltgate-icon name=${icon} size="14" stroke="2"></voltgate-icon>
+    </button>`;
+  return html`<span class="with-unit">
+    <span class="stepper">
+      ${button(-1, "minus", "core.form.decrease")}${numberInput(ctx, field)}${button(1, "plus", "core.form.increase")}
+    </span>
+    ${field.unit ? html`<span class="unit">${field.unit}</span>` : nothing}
+  </span>`;
+}
+
+/**
+ * Nächster Wert für −/+: um `step` (sonst 1) weiter, auf das Raster gerundet und in den Grenzen;
+ * ein leeres Feld beginnt bei `default`, sonst `min`, sonst 0
+ */
+export function steppedValue(
+  value: number | null,
+  direction: 1 | -1,
+  field: { min?: number; max?: number; step?: number; default?: number },
+): number {
+  const clamp = (n: number) => Math.min(field.max ?? n, Math.max(field.min ?? n, n));
+  if (value === null) return clamp(field.default ?? field.min ?? 0);
+  const step = field.step ?? 1;
+  const next = Math.round((value + direction * step) / step) * step;
+  return clamp(Number(next.toFixed(6)));
+}
+
+/** Chip statt Schalter (`display: "chip"`); das Formular stellt aufeinanderfolgende in eine Zeile */
+export function chipInput(field: FieldOf<"boolean">, ctx: ControlContext) {
+  const on = ctx.value === true;
+  return html`<button
+    type="button"
+    class="chip"
+    id=${ctx.id}
+    data-key=${field.key}
+    aria-pressed=${on ? "true" : "false"}
+    ?disabled=${ctx.disabled === true}
+    @click=${() => ctx.set(!on)}
+  >
+    ${ctx.t(field.label)}
+  </button>`;
 }
 
 /** Leeres oder ungültiges Zahlenfeld ergibt `null` */

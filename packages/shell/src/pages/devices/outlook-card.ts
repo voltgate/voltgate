@@ -1,7 +1,8 @@
-// Karte „Vorschau · nächste 24 h“ im Gerätedetail: Kennzahlen (Lädt, Dauer, Energie, Ø Preis,
-// Kosten), 96 Viertelstundenbalken (`voltgate-outlook-chart`) und Legende. Folgt dem Entwurf der
-// Karte „Strategien“ (Ausblick von der Seite); mit Entwurf gestrichelt der gespeicherte Stand.
-// Hinweise ohne „Schalten erlauben“, im Modus Aus/An und bei Fehlern.
+// Karte „Vorschau · nächste 24 h“ im Gerätedetail (über die ganze Breite): rechts im Kopf ein Hinweis
+// zum Entwurf, Kennzahlen (Lädt, Dauer, Energie, Ø Preis, Kosten; ohne Zeiten mit „–“), 96
+// Viertelstundenbalken (`voltgate-outlook-chart`) und Legende. Folgt dem Entwurf der Karte
+// „Strategien“ (Ausblick von der Seite); mit Entwurf gestrichelt der gespeicherte Stand. Hinweise
+// ohne „Schalten erlauben“, im Modus Aus/An und bei Fehlern.
 import type { AssetOutlook, StrategyInfo } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { cardStyles } from "../../card-styles.js";
@@ -18,6 +19,7 @@ export class OutlookCard extends LitElement {
     outlook: { attribute: false },
     saved: { attribute: false },
     drafted: { type: Boolean },
+    editable: { type: Boolean },
     strategies: { attribute: false },
     lock: { attribute: false },
     muted: { type: Boolean },
@@ -30,16 +32,27 @@ export class OutlookCard extends LitElement {
       .stats {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--voltgate-space-2) var(--voltgate-space-4);
+        gap: var(--voltgate-space-2) 36px;
         margin: 0 0 var(--voltgate-space-3);
       }
       .stats div {
         display: flex;
         flex-direction: column;
       }
+      .stats dt {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
       .stats dd {
         margin: 0;
-        font-weight: 600;
+        font-size: 20px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .head-hint {
+        font-size: var(--voltgate-font-size-hint);
       }
       .legend {
         display: flex;
@@ -70,6 +83,8 @@ export class OutlookCard extends LitElement {
   declare saved: AssetOutlook | null;
   /** Es gibt einen Entwurf */
   declare drafted: boolean;
+  /** Die Sitzung darf die Strategien ändern (Hinweis im Kopf) */
+  declare editable: boolean;
   /** Passende Strategien des Geräts in der Reihenfolge des Hauses (Farben 1…4) */
   declare strategies: StrategyInfo[];
   declare lock: LockHint;
@@ -82,12 +97,13 @@ export class OutlookCard extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { outlook: null, saved: null, drafted: false, strategies: [] });
+    Object.assign(this, { editable: false });
     Object.assign(this, { lock: null, muted: false, error: "" });
   }
 
   override render() {
     return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="outlook">
-      ${lockBanner(this.lock, "outlook-locked", this)} ${this.renderMode()}
+      ${this.renderHint()} ${lockBanner(this.lock, "outlook-locked", this)} ${this.renderMode()}
       ${
         this.error
           ? html`<voltgate-banner variant="warning">${t(`${NS}.failed`)}</voltgate-banner>`
@@ -111,6 +127,15 @@ export class OutlookCard extends LitElement {
       ${this.renderLegend(outlook)}`;
   }
 
+  /** Rechts im Kopf: mit Entwurf „zeigt deine ungespeicherten Änderungen“, sonst wie man ändert */
+  private renderHint() {
+    if (!this.drafted && !this.editable) return nothing;
+    const text = t(`${NS}.${this.drafted ? "hintDraft" : "hintEdit"}`);
+    return html`<span slot="actions" class="head-hint muted" data-testid="outlook-hint"
+      >${text}</span
+    >`;
+  }
+
   /** Im Modus Aus/An: „Gerade fest Aus. Im Modus Smart gilt:“ */
   private renderMode() {
     const mode = this.outlook?.mode;
@@ -119,12 +144,12 @@ export class OutlookCard extends LitElement {
     return html`<p class="note" data-testid="outlook-mode">${text}</p>`;
   }
 
+  /** Kennzahlen, ohne geplante Zeiten mit „–“ und Hinweis darunter */
   private renderStats(stats: OutlookStats) {
-    if (stats.verb === null)
-      return html`<p class="hint" data-testid="outlook-stats">${t(`${NS}.empty`)}</p>`;
     return html`<dl class="stats" data-testid="outlook-stats">
-      ${statTexts(stats, store.i18n.locale).map(([key, text]) => this.stat(key, text))}
-    </dl>`;
+        ${statTexts(stats, store.i18n.locale).map(([key, text]) => this.stat(key, text))}
+      </dl>
+      ${stats.verb === null ? html`<p class="hint">${t(`${NS}.empty`)}</p>` : nothing}`;
   }
 
   private stat(key: string, text: string) {

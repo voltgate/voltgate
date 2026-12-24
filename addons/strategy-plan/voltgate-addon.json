@@ -18,6 +18,7 @@
       "targets": ["consumer"],
       "config": {
         "consumer": {
+          "groups": [{ "id": "repeat", "label": "strategy-plan.group.repeat" }],
           "fields": [
             {
               "type": "number",
@@ -42,42 +43,56 @@
               "type": "boolean",
               "key": "mon",
               "label": "strategy-plan.day.mon",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {
               "type": "boolean",
               "key": "tue",
               "label": "strategy-plan.day.tue",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {
               "type": "boolean",
               "key": "wed",
               "label": "strategy-plan.day.wed",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {
               "type": "boolean",
               "key": "thu",
               "label": "strategy-plan.day.thu",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {
               "type": "boolean",
               "key": "fri",
               "label": "strategy-plan.day.fri",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {
               "type": "boolean",
               "key": "sat",
               "label": "strategy-plan.day.sat",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {
               "type": "boolean",
               "key": "sun",
               "label": "strategy-plan.day.sun",
+              "group": "repeat",
+              "display": "chip",
               "default": false
             },
             {

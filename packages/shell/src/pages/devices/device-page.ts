@@ -73,15 +73,18 @@ import { deviceLabelOf } from "./type-name.js";
 const NS = "shell.devices.detail";
 
 const DETAIL_STYLES = css`
+  .detail {
+    display: grid;
+    gap: var(--voltgate-space-4);
+  }
   .columns {
     display: grid;
     gap: var(--voltgate-space-4);
     align-items: start;
-    margin-top: var(--voltgate-space-4);
   }
   @media (min-width: 900px) {
     .columns {
-      grid-template-columns: 1.2fr 1fr;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     }
     .columns.even {
       grid-template-columns: 1fr 1fr;
@@ -193,21 +196,24 @@ export class DevicePage extends LitElement {
     if (!this.loaded) return this.renderLoading();
     if (!asset || !this.house) return this.renderUnknown();
     return html`${this.renderHeader(asset, this.house)}
-    ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-    ${this.renderNow(asset)} ${this.renderColumns(asset)} ${this.renderTechnik(asset)}
-    ${this.renderOrder()}`;
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      <div class="detail">
+        ${this.renderNow(asset)} ${this.renderColumns(asset)} ${this.renderTechnik(asset)}
+      </div>
+      ${this.renderOrder()}`;
   }
 
-  /** Zwei Spalten; ohne linke Karten liegen die rechten Karten nebeneinander im Raster */
+  /** Vorschau über die ganze Breite, dann zwei Spalten; ohne linke Karten liegen die rechten nebeneinander */
   private renderColumns(asset: Asset) {
     const strategies = strategiesFor(asset, this.strategies).length > 0;
-    const { left, right } = cardsOf(asset.function, strategies);
+    const { top, left, right } = cardsOf(asset.function, strategies);
     const cards = (kinds: CardKind[]) => kinds.map((kind) => this.renderCard(kind, asset));
     if (left.length === 0) return html`<div class="columns even">${cards(right)}</div>`;
-    return html`<div class="columns">
-      <div class="stack">${cards(left)}</div>
-      <div class="stack">${cards(right)}</div>
-    </div>`;
+    return html`${cards(top)}
+      <div class="columns">
+        <div class="stack">${cards(left)}</div>
+        <div class="stack">${cards(right)}</div>
+      </div>`;
   }
 
   private renderLoading() {
@@ -310,6 +316,7 @@ export class DevicePage extends LitElement {
       .outlook=${current}
       .saved=${saved}
       ?drafted=${drafted}
+      ?editable=${canSetTarget(currentSession(), asset)}
       .strategies=${strategies}
       .lock=${this.lockOf(asset)}
       ?muted=${asset.function === "consumer" && !asset.switchable}
@@ -387,6 +394,7 @@ export class DevicePage extends LitElement {
     entries: DatapointEntry[],
   ) {
     return html`<voltgate-connection-card
+      data-testid="connection"
       .device=${device}
       .asset=${asset}
       .assets=${this.assets}

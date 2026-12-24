@@ -81,8 +81,17 @@ export const NumberField = Type.Object(
   { additionalProperties: false },
 );
 
+/**
+ * Ja/Nein; `display: "chip"` zeigt einen Chip statt eines Schalters, aufeinanderfolgende Chips
+ * stehen in einer Zeile (z. B. Wochentage)
+ */
 export const BooleanField = Type.Object(
-  { type: Type.Literal("boolean"), ...common, default: Type.Optional(Type.Boolean()) },
+  {
+    type: Type.Literal("boolean"),
+    ...common,
+    default: Type.Optional(Type.Boolean()),
+    display: Type.Optional(Type.Literal("chip")),
+  },
   { additionalProperties: false },
 );
 

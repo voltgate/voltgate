@@ -24,6 +24,9 @@
     "sat": "Sa",
     "sun": "So"
   },
+  "group": {
+    "repeat": "Wiederholen"
+  },
   "reason": {
     "gridSlot": "Ladeplan: {energy} kWh bis {deadline}"
   },

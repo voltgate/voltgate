@@ -1,6 +1,8 @@
 // Gemeinsamer Entwurf aller Strategien eines Geräts (Karte „Strategien“): je Strategie
 // (`<addon>/<id>`) der gespeicherte Stand des Servers und der Entwurf. Unveränderlich; jede
-// Änderung liefert einen neuen Entwurf. Rein, ohne DOM und API.
+// Änderung liefert einen neuen Entwurf. Verglichen wird mit den Standardwerten des Schemas: Das
+// Formular liefert alle Felder, der Server nur gesetzte. Rein, ohne DOM und API.
+import { defaultsOf } from "@voltgate/sdk/internal";
 import type {
   OutlookPreviewBody,
   SettingValues,
@@ -11,6 +13,8 @@ import type {
 interface Entry {
   saved: StrategyTargetBody;
   current: StrategyTargetBody;
+  /** Standardwerte des Schemas; ein fehlendes Feld zählt wie sein Standard */
+  defaults: SettingValues;
 }
 
 /** Schlüssel einer Strategie wie im Ausblick */
@@ -25,7 +29,8 @@ export class StrategyDraft {
   static from(targets: readonly StrategyTarget[]): StrategyDraft {
     const entries = targets.map((target) => {
       const body = bodyOf(target);
-      return [targetKey(target), { saved: body, current: body }] as const;
+      const defaults = defaultsOf(target.schema);
+      return [targetKey(target), { saved: body, current: body, defaults }] as const;
     });
     return new StrategyDraft(new Map(entries));
   }
@@ -46,7 +51,7 @@ export class StrategyDraft {
   /** Schlüssel, deren Entwurf vom gespeicherten Stand abweicht, in der Reihenfolge von `from` */
   changed(): string[] {
     return [...this.entries]
-      .filter(([, entry]) => !sameBody(entry.saved, entry.current))
+      .filter(([, entry]) => !sameBody(entry.saved, entry.current, entry.defaults))
       .map(([key]) => key);
   }
 
@@ -59,8 +64,10 @@ export class StrategyDraft {
 
   /** Nach dem Speichern: Stand des Servers ist gespeichert und Entwurf zugleich */
   markSaved(key: string, target: StrategyTarget): StrategyDraft {
+    const entry = this.entries.get(key);
+    if (!entry) return this;
     const body = bodyOf(target);
-    return this.with(key, { saved: body, current: body });
+    return this.with(key, { ...entry, saved: body, current: body });
   }
 
   /** Alle Änderungen verwerfen */
@@ -80,14 +87,18 @@ function bodyOf(target: StrategyTarget): StrategyTargetBody {
   return { enabled: target.enabled, config: target.config };
 }
 
-/** Gleicher Inhalt; leere Werte (`null`) zählen wie fehlende, die Reihenfolge der Felder nicht */
-function sameBody(a: StrategyTargetBody, b: StrategyTargetBody): boolean {
-  return a.enabled === b.enabled && canonical(a.config) === canonical(b.config);
+/**
+ * Gleicher Inhalt; leere Werte (`null`) zählen wie fehlende, fehlende wie ihr Standard, die
+ * Reihenfolge der Felder nicht
+ */
+function sameBody(a: StrategyTargetBody, b: StrategyTargetBody, defaults: SettingValues): boolean {
+  return a.enabled === b.enabled && canonical(a.config, defaults) === canonical(b.config, defaults);
 }
 
-function canonical(config: SettingValues): string {
-  const entries = Object.entries(config)
-    .filter(([, value]) => value !== null && value !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b));
+function canonical(config: SettingValues, defaults: SettingValues): string {
+  const set = Object.entries(config).filter(([, value]) => value !== null && value !== undefined);
+  const entries = Object.entries({ ...defaults, ...Object.fromEntries(set) }).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   return JSON.stringify(entries);
 }

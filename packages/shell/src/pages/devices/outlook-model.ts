@@ -82,7 +82,7 @@ export function statTexts(stats: OutlookStats, locale: string): [string, string]
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const value = (n: number | null, text: (n: number) => string) => (n === null ? "–" : text(n));
   return [
-    [`stats.${stats.verb ?? "charge"}`, stats.ranges.join(", ")],
+    [`stats.${stats.verb ?? "planned"}`, stats.ranges.join(", ") || "–"],
     ["stats.duration", `${hoursText(stats.durationMs)} h`],
     ["stats.energy", value(stats.energyWh, (n) => `${number.format(n / 1000)} kWh`)],
     ["stats.price", value(stats.avgPrice, (n) => `${number.format(n)} ct`)],
@@ -239,4 +239,13 @@ function merged(
     else result.push({ start, end });
   }
   return result;
+}
+
+/** Alter einer Messung: „vor 2 s“, „vor 3 min“, „vor 2 h“ */
+export function ageText(ms: number, t: Translate): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return t("shell.devices.datapoints.age", { age: `${seconds} s` });
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return t("shell.devices.datapoints.age", { age: `${minutes} min` });
+  return t("shell.devices.datapoints.age", { age: `${Math.round(minutes / 60)} h` });
 }

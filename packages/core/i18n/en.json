@@ -128,7 +128,9 @@
     "seconds": "s",
     "noDevices": "No matching devices yet.",
     "noNodes": "No matching nodes in the site yet.",
-    "none": "– none –"
+    "none": "– none –",
+    "decrease": "Decrease {label}",
+    "increase": "Increase {label}"
   },
   "addon": {
     "state": {

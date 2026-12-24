@@ -3,6 +3,7 @@ import type { AssetFunction } from "@voltgate/sdk/schema";
 import { expect, test } from "../helpers/fixtures.js";
 import { createAsset, createDevice, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
+import { openStrategy } from "../helpers/strategies.js";
 
 /** Winternacht 01:45 Ortszeit (Berlin); 1 s echte Zeit = 1 min Core-Zeit */
 test.use({ coreArgs: ["--time-scale", "60", "--start-time", "2026-01-10T01:45:00+01:00"] });
@@ -70,8 +71,8 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   expect(await datapoint(api, ids.heater, "switch@1", "on")).toBe(false);
   await page.goto(`${core.url}/#/devices/heizstab`);
   const tariff = tariffRow(page);
-  await tariff.locator("button.open").click();
-  await tariff.getByLabel("Preisgrenze").fill("10");
+  await openStrategy(tariff);
+  await tariff.getByLabel("Preisgrenze", { exact: true }).fill("10");
   await tariff.getByTestId("strategy-toggle").click();
   const footer = page.getByTestId("strategy-footer");
   await expect(footer).toContainText("Ungespeichert: Strompreis");
@@ -133,8 +134,8 @@ test("Entwurf: Änderung verwerfen und übernehmen", async ({ page, core }) => {
   await expect(footer).toContainText("Alles gespeichert");
 
   // Formular auch bei ausgeschalteter Strategie; Änderung nur im Entwurf
-  await tariff.locator("button.open").click();
-  await tariff.getByLabel("Sollzeit pro Tag").fill("1");
+  await openStrategy(tariff);
+  await tariff.getByLabel("Sollzeit pro Tag", { exact: true }).fill("1");
   await expect(tariff.getByTestId("strategy-effect")).toHaveText(
     "Aus – wirkt erst, wenn du sie einschaltest.",
   );
@@ -152,7 +153,7 @@ test("Entwurf: Änderung verwerfen und übernehmen", async ({ page, core }) => {
     "aria-checked",
     "false",
   );
-  await expect(tariff.getByLabel("Sollzeit pro Tag")).toHaveValue("0");
+  await expect(tariff.getByLabel("Sollzeit pro Tag", { exact: true })).toHaveValue("0");
 
   // Übernehmen speichert
   await tariff.getByTestId("strategy-toggle").click();

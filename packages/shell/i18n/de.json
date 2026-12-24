@@ -357,7 +357,8 @@
         "duration": "Dauer",
         "energy": "Energie",
         "price": "Ø Preis",
-        "cost": "Kosten"
+        "cost": "Kosten",
+        "planned": "Geplant"
       },
       "legend": {
         "saved": "bisher gespeichert",
@@ -365,7 +366,9 @@
       },
       "modeFixed": "Gerade fest {mode}. Im Modus Smart gilt:",
       "failed": "Vorschau gerade nicht verfügbar",
-      "empty": "Keine geplanten Zeiten in den nächsten 24 h"
+      "empty": "Keine geplanten Zeiten in den nächsten 24 h",
+      "hintEdit": "Ändere unten eine Strategie – die Vorschau rechnet sofort mit",
+      "hintDraft": "Zeigt deine ungespeicherten Änderungen"
     },
     "strategies": {
       "title": "Strategien",
@@ -419,7 +422,6 @@
       "addon": "Addon",
       "type": "Typ",
       "host": "Host",
-      "version": "Version",
       "active": "aktiv",
       "alsoHere": "Auch an dieser Verbindung:",
       "addAsset": "Weiteres Gerät dieser Verbindung",
@@ -498,14 +500,12 @@
       "show": "Einblenden",
       "hide": "Ausblenden",
       "commands": "Befehle senden (Test)",
-      "commandsHint": "Im Modus Smart überschreibt die Regelung einen Befehl im nächsten Zyklus."
+      "commandsHint": "Im Modus Smart überschreibt die Regelung einen Befehl im nächsten Zyklus.",
+      "hint": "Wie voltgate das Gerät erreicht – Addon, Adresse, rohe Messwerte. Für Einrichtung und Fehlersuche."
     },
     "datapoints": {
       "title": "Messwerte",
-      "label": "Messwert",
-      "value": "Wert",
-      "quality": "Qualität",
-      "time": "Zeit"
+      "age": "vor {age}"
     },
     "vehicle": {
       "idle": "Kein Fahrzeug angesteckt",

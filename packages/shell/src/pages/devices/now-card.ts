@@ -1,7 +1,8 @@
-// Statusleiste im Gerätedetail (über beiden Spalten): Leistung und „Heute“, bei Wallboxen der
-// Fahrzeugstatus, die Pille und beim Verbraucher rechts der Modus-Schalter (ab `control` und mit
-// Erlaubnis); darunter Begründung, Vorgabe einer Strategie und Handschaltung mit „Jetzt Smart“, ohne
-// Erlaubnis der Hinweis „Nur Messen“. Speicher mit Ladestand und Batteriemodus, Netz mit Bezug und
+// Statusleiste im Gerätedetail (Entwurf F, über die ganze Breite): eine flache Zeile mit der Leistung
+// groß, „Heute“ klein, bei Wallboxen dem Fahrzeugstatus, der Pille und beim Verbraucher rechts dem
+// Modus (ab `control` und mit Erlaubnis); darunter in kleiner Schrift Begründung (nicht, wenn sie
+// dasselbe sagt wie der Fahrzeugstatus), Vorgabe einer Strategie und Handschaltung mit „Jetzt
+// Smart“, ohne Erlaubnis „Nur Messen“. Speicher mit Ladestand und Batteriemodus, Netz mit Bezug und
 // Einspeisung, Dienste mit ihren Werten.
 import type {
   Asset,
@@ -53,32 +54,45 @@ export class NowCard extends LitElement {
     pageStyles,
     cardStyles,
     css`
+      .now {
+        display: grid;
+        gap: 6px;
+      }
       .bar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: var(--voltgate-space-3) 22px;
+        gap: var(--voltgate-space-2) 20px;
       }
-      .figures {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 22px;
-      }
-      .figure b {
-        display: block;
-        font-size: 26px;
+      .power {
+        font-size: 18px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
+      }
+      .figure {
+        font-size: var(--voltgate-font-size-sm);
+        font-variant-numeric: tabular-nums;
+      }
+      .figure .hint {
+        margin-right: 4px;
+      }
+      .vehicle {
+        font-size: var(--voltgate-font-size-sm);
       }
       .bar .mode {
         margin-left: auto;
       }
-      .manual {
+      .sub {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: 4px 8px;
+        margin: 0;
+        font-size: var(--voltgate-font-size-sm);
+        color: var(--voltgate-color-muted);
+      }
+      .sub b {
+        color: var(--voltgate-color-text);
       }
     `,
   ];
@@ -109,7 +123,7 @@ export class NowCard extends LitElement {
   override render() {
     const service = this.asset.function === "service";
     return html`<voltgate-card data-testid="now">
-      <div class="stack">
+      <div class="now">
         ${service ? this.renderValues() : this.renderBar()}
         ${this.asset.function === "consumer" ? this.renderConsumer() : nothing}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -117,10 +131,11 @@ export class NowCard extends LitElement {
     </voltgate-card>`;
   }
 
-  /** Kennzahlen, Fahrzeugstatus und Pille; rechts der Modus-Schalter */
+  /** Leistung, Kennzahlen, Fahrzeugstatus und Pille; rechts der Modus-Schalter */
   private renderBar() {
     return html`<div class="bar">
-      <div class="figures">${this.renderFigures()} ${this.renderVehicle()}</div>
+      <span class="power" data-testid="power">${power(this.node?.power)}</span>
+      ${this.renderFigures()} ${this.renderVehicle()}
       ${
         this.pill
           ? html`<voltgate-badge variant=${this.pill.variant} data-testid="pill"
@@ -132,8 +147,9 @@ export class NowCard extends LitElement {
     </div>`;
   }
 
+  /** Weitere Kennzahlen klein mit Bezeichnung, z. B. „Heute 27,3 kWh“ */
   private renderFigures() {
-    const figures = [[t("shell.devices.now.power"), power(this.node?.power)]];
+    const figures: string[][] = [];
     const today = this.today;
     if (today?.kind === "energy") figures.push([t("shell.devices.now.today"), energy(today.wh)]);
     if (today?.kind === "grid")
@@ -144,16 +160,20 @@ export class NowCard extends LitElement {
     if (this.asset.function === "storage") figures.push(...this.storageFigures());
     return figures.map(
       ([label, value]) =>
-        html`<div class="figure"><span class="hint">${label}</span><b>${value}</b></div>`,
+        html`<span class="figure"><span class="hint">${label}</span>${value}</span>`,
     );
   }
 
   /** Wallbox: Status des Fahrzeugs aus `charger@1.status` */
   private renderVehicle() {
-    const status = this.entries.find((e) => e.capability === "charger@1" && e.key === "status");
-    const text = vehicleText(status?.value, t);
+    const text = this.vehicle();
     if (text === null) return nothing;
-    return html`<span class="hint" data-testid="vehicle">${text}</span>`;
+    return html`<span class="vehicle" data-testid="vehicle">${text}</span>`;
+  }
+
+  private vehicle(): string | null {
+    const status = this.entries.find((e) => e.capability === "charger@1" && e.key === "status");
+    return vehicleText(status?.value, t);
   }
 
   private storageFigures(): string[][] {
@@ -180,21 +200,27 @@ export class NowCard extends LitElement {
   private renderConsumer() {
     const consumer = this.consumer;
     if (!this.asset.switchable || !consumer || consumer.kind === "meter")
-      return html`<voltgate-lock-note heading=${t("shell.devices.now.measureTitle")}
-        >${t("shell.devices.now.measureText")}</voltgate-lock-note
-      >`;
+      return html`<p class="sub" data-testid="measure-only">
+        <b>${t("shell.devices.now.measureTitle")}</b>${t("shell.devices.now.measureText")}
+      </p>`;
     const directive = directiveText(consumer, t, store.i18n.locale);
-    return html`<p class="note" data-testid="reason">
-        <voltgate-icon name="info" size="16"></voltgate-icon><span>${reasonText(consumer, t)}</span>
-      </p>
-      ${directive ? html`<p class="hint" data-testid="directive">${directive}</p>` : nothing}
-      ${this.renderManual(consumer)}`;
+    return html`${this.renderReason(consumer)}
+    ${directive ? html`<p class="sub" data-testid="directive">${directive}</p>` : nothing}
+    ${this.renderManual(consumer)}`;
+  }
+
+  /** Begründung der Regelung; entfällt ohne Begründung und wenn sie nur den Fahrzeugstatus wiederholt */
+  private renderReason(consumer: ConsumerStatus) {
+    if (!consumer.reason) return nothing;
+    const reason = reasonText(consumer, t);
+    if (reason === this.vehicle()) return nothing;
+    return html`<p class="sub" data-testid="reason">${reason}</p>`;
   }
 
   private renderManual(consumer: ConsumerStatus) {
     const text = manualText(consumer, t, store.i18n.locale);
     if (text === null) return nothing;
-    return html`<p class="manual" data-testid="manual">
+    return html`<p class="sub" data-testid="manual">
       <span>${text}</span>
       ${
         canSwitchAsset(this.asset)

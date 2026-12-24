@@ -31,6 +31,10 @@ export const formStyles = css`
     align-items: center;
     color: var(--voltgate-color-primary);
   }
+  /* Geschlossen kein Abstand zum leeren Inhaltsbereich unter der Zusammenfassung */
+  details:not([open]) {
+    gap: 0;
+  }
   details[open] > summary {
     margin-bottom: var(--voltgate-space-3);
   }
@@ -185,6 +189,91 @@ export const formStyles = css`
     color: var(--voltgate-color-danger);
     cursor: pointer;
     white-space: nowrap;
+  }
+  /* Kompakt: Gruppen ohne Rahmen, Überschrift wie ein Feldname, schmale Felder */
+  :host([compact]) fieldset {
+    padding: 0;
+    border: none;
+  }
+  :host([compact]) legend {
+    padding: 0;
+    margin-bottom: var(--voltgate-space-1);
+    font-size: var(--voltgate-font-size-label);
+  }
+  :host([compact]) input[type="text"],
+  :host([compact]) select {
+    max-width: 16rem;
+  }
+  .stepper {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--voltgate-color-border);
+    border-radius: var(--voltgate-radius-control);
+    overflow: hidden;
+    background: var(--voltgate-color-surface);
+  }
+  .stepper input {
+    width: 6.5rem;
+    border: none;
+    border-left: 1px solid var(--voltgate-color-border);
+    border-right: 1px solid var(--voltgate-color-border);
+    border-radius: 0;
+    text-align: center;
+    font-weight: var(--voltgate-font-weight-bold);
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+  }
+  .stepper input::-webkit-inner-spin-button,
+  .stepper input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  button.step {
+    display: grid;
+    place-items: center;
+    min-width: 38px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--voltgate-color-text);
+    cursor: pointer;
+  }
+  button.step:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--voltgate-space-1);
+  }
+  button.chip {
+    font: inherit;
+    font-size: var(--voltgate-font-size-sm);
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--voltgate-color-border);
+    border-radius: var(--voltgate-radius-full);
+    background: var(--voltgate-color-surface);
+    color: var(--voltgate-color-text);
+    cursor: pointer;
+  }
+  button.chip[aria-pressed="true"] {
+    border-color: var(--voltgate-color-primary);
+    background: var(--voltgate-color-tint-primary);
+    color: var(--voltgate-color-primary);
+    font-weight: var(--voltgate-font-weight-bold);
+  }
+  button.chip:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  @media (pointer: coarse) {
+    button.chip,
+    button.step {
+      min-height: var(--voltgate-layout-touch);
+      min-width: var(--voltgate-layout-touch);
+    }
   }
   .hint {
     font-size: var(--voltgate-font-size-hint);

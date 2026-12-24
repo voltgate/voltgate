@@ -1,13 +1,17 @@
 // Formular aus einem Settings-Schema: Gruppen, „Erweitert“ eingeklappt, `visibleIf`, Fehler pro Feld;
-// leere Felder mit `generate` bekommen beim Anzeigen einen zufälligen Wert. Mit `readonly` sind alle
-// Felder gesperrt und es gibt kein `voltgate-change`.
+// leere Felder mit `generate` bekommen beim Anzeigen einen zufälligen Wert. Ja/Nein-Felder mit
+// `display: "chip"` stehen als Chips in einer Zeile. Mit `readonly` sind alle Felder gesperrt und es
+// gibt kein `voltgate-change`; mit `compact` (z. B. Strategien im Gerätedetail) haben Zahlen −/+,
+// Felder sind schmal und Gruppen ohne Rahmen.
 import { checkSettingValues, isFieldVisible, type FieldError } from "@voltgate/sdk/internal";
 import type { SettingField, SettingsSchema, SettingValues } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { defineElement } from "./define.js";
 import {
+  chipInput,
   isMasked,
   renderControl,
+  type ControlContext,
   type DeviceOption,
   type FormValue,
   type NodeOption,
@@ -28,6 +32,7 @@ export class VoltgateForm extends LitElement {
     nodes: { attribute: false },
     t: { attribute: false },
     readonly: { type: Boolean, reflect: true },
+    compact: { type: Boolean, reflect: true },
     current: { state: true },
   };
   static override styles = formStyles;
@@ -42,6 +47,8 @@ export class VoltgateForm extends LitElement {
   declare t: Translate;
   /** Nur lesen: alle Felder gesperrt, keine Änderungen */
   declare readonly: boolean;
+  /** Kompakt: Zahlen mit −/+, schmale Felder, Gruppen ohne Rahmen */
+  declare compact: boolean;
   declare current: Record<string, FormValue>;
 
   constructor() {
@@ -53,6 +60,7 @@ export class VoltgateForm extends LitElement {
     this.nodes = [];
     this.t = (key) => key;
     this.readonly = false;
+    this.compact = false;
     this.current = {};
   }
 
@@ -112,35 +120,57 @@ export class VoltgateForm extends LitElement {
     const groups = (this.schema.groups ?? [])
       .map((group) => ({ group, fields: fields.filter((field) => field.group === group.id) }))
       .filter((entry) => entry.fields.length > 0);
-    return html`${loose.map((field) => this.renderField(field))}
+    return html`${this.renderFields(loose)}
     ${groups.map(
       (entry) =>
         html`<fieldset data-group=${entry.group.id}>
           <legend>${this.t(entry.group.label)}</legend>
-          ${entry.fields.map((field) => this.renderField(field))}
+          ${this.renderFields(entry.fields)}
         </fieldset>`,
     )}`;
   }
 
+  /** Felder in Reihenfolge; aufeinanderfolgende Chips in einer Zeile */
+  private renderFields(fields: SettingField[]) {
+    return chipRuns(fields).map((run) =>
+      Array.isArray(run) ? this.renderChips(run) : this.renderField(run),
+    );
+  }
+
+  private renderChips(fields: ChipField[]) {
+    const help = fields.find((field) => field.help)?.help;
+    return html`<div class="field" data-keys=${fields.map((field) => field.key).join(" ")}>
+      <div class="chips" role="group">
+        ${fields.map((field) => chipInput(field, this.controlContext(field)))}
+      </div>
+      ${help ? html`<small class="hint">${this.t(help)}</small>` : nothing}
+    </div>`;
+  }
+
   private renderField(field: SettingField) {
-    const id = `field-${field.key}`;
+    const ctx = this.controlContext(field);
     const error = this.errors[field.key];
     return html`<div class="field" data-key=${field.key}>
-      ${field.type === "boolean" ? nothing : this.renderLabel(field, id)}
-      ${renderControl(field, {
-        id,
-        value: this.current[field.key],
-        initial: this.values[field.key],
-        invalid: error !== undefined,
-        disabled: this.readonly,
-        devices: this.devices,
-        nodes: this.nodes,
-        t: this.t,
-        set: (value) => this.setValue(field.key, value),
-      })}
+      ${field.type === "boolean" ? nothing : this.renderLabel(field, ctx.id)}
+      ${renderControl(field, ctx)}
       ${field.help ? html`<small class="hint">${this.t(field.help)}</small>` : nothing}
       ${error ? this.renderError(error) : nothing}
     </div>`;
+  }
+
+  private controlContext(field: SettingField): ControlContext {
+    return {
+      id: `field-${field.key}`,
+      value: this.current[field.key],
+      initial: this.values[field.key],
+      invalid: this.errors[field.key] !== undefined,
+      disabled: this.readonly,
+      compact: this.compact,
+      devices: this.devices,
+      nodes: this.nodes,
+      t: this.t,
+      set: (value) => this.setValue(field.key, value),
+    };
   }
 
   private renderLabel(field: SettingField, id: string) {
@@ -171,6 +201,23 @@ export class VoltgateForm extends LitElement {
     }
     return values;
   }
+}
+
+type ChipField = Extract<SettingField, { type: "boolean" }>;
+
+function isChip(field: SettingField): field is ChipField {
+  return field.type === "boolean" && field.display === "chip";
+}
+
+/** Felder, aufeinanderfolgende Chips als Liste zusammengefasst */
+export function chipRuns(fields: readonly SettingField[]): (SettingField | ChipField[])[] {
+  const runs: (SettingField | ChipField[])[] = [];
+  for (const field of fields) {
+    const last = runs.at(-1);
+    if (isChip(field) && Array.isArray(last)) last.push(field);
+    else runs.push(isChip(field) ? [field] : field);
+  }
+  return runs;
 }
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {

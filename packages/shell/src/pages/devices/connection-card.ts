@@ -1,9 +1,10 @@
-// Karte „Verbindung“ im Bereich „Technik“ des Gerätedetails: Addon, Typ, Host (Admin), Version,
-// Kennung (→ ADR-009) mit Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, Zustand, Schalter „aktiv“
-// (Admin), „Auch an dieser Verbindung“, bei einer unvollständig eingeordneten Verbindung der Hinweis
-// „kann noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot `device.detail`, aufklappbar
-// „Befehle senden (Test)“ (ab `control`, steuernde nur mit Erlaubnis), „+ Weiteres Gerät dieser
-// Verbindung“, „Bearbeiten“ (bisheriger Editor) und „Gerät entfernen“. Messwerte: `datapoints-card.ts`.
+// Linke Spalte im Bereich „Technik“ des Gerätedetails (Entwurf F): Karte „Verbindung“ mit Addon und
+// Version, Typ, Host (Admin), Kennung (→ ADR-009) mit Hinweis „vorläufig“ bzw. Warnung „anderes
+// Gerät“, Zustand, Schalter „aktiv“ (Admin), „Auch an dieser Verbindung“, bei einer unvollständig
+// eingeordneten Verbindung „kann noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot
+// `device.detail`, „+ Weiteres Gerät dieser Verbindung“ und „Bearbeiten“; darunter die Karte
+// „Befehle senden (Test)“ (ab `control`, steuernde nur mit Erlaubnis) und „Gerät entfernen“.
+// Messwerte: `datapoints-card.ts`.
 import { controlOwner, missingSuggested, openFunctions } from "@voltgate/sdk/internal";
 import type {
   AddonList,
@@ -55,11 +56,13 @@ export class ConnectionCard extends LitElement {
     pageStyles,
     cardStyles,
     css`
+      :host {
+        display: grid;
+        gap: var(--voltgate-space-4);
+        align-content: start;
+      }
       .row {
         margin-top: 8px;
-      }
-      details {
-        margin-top: 10px;
       }
       summary {
         cursor: pointer;
@@ -90,6 +93,9 @@ export class ConnectionCard extends LitElement {
         flex-wrap: wrap;
         gap: 8px;
         margin-top: 12px;
+      }
+      details > .hint {
+        margin: 8px 0 0;
       }
     `,
   ];
@@ -124,16 +130,17 @@ export class ConnectionCard extends LitElement {
   }
 
   override render() {
-    return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="connection">
-      ${this.admin() && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
-      ${this.renderIdentityNote()} ${this.renderState()} ${this.renderSiblings()}
-      ${this.renderOpen()}
-      <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
-      ${this.renderCommandList()} ${this.admin() ? this.renderActions() : nothing}
-      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      ${this.renderDialog()}
-      <voltgate-confirm-dialog></voltgate-confirm-dialog>
-    </voltgate-card>`;
+    const admin = this.admin();
+    return html`<voltgate-card heading=${t(`${NS}.title`)}>
+        ${admin && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
+        ${this.renderIdentityNote()} ${this.renderState()} ${this.renderSiblings()}
+        ${this.renderOpen()}
+        <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
+        ${admin ? this.renderAddAsset() : nothing}
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      </voltgate-card>
+      ${this.renderCommandList()} ${admin ? this.renderRemove() : nothing} ${this.renderDialog()}
+      <voltgate-confirm-dialog></voltgate-confirm-dialog>`;
   }
 
   private renderEditButton() {
@@ -147,12 +154,12 @@ export class ConnectionCard extends LitElement {
   }
 
   private renderFacts() {
+    const addon = this.addon ? `${t(this.addon.name)} ${this.addon.version}` : this.device.addon;
     const facts: [string, string][] = [
-      [t(`${NS}.addon`), this.addon ? t(this.addon.name) : this.device.addon],
+      [t(`${NS}.addon`), addon],
       [t(`${NS}.type`), typeFactOf(this.device, this.types)],
     ];
     if (this.host) facts.push([t(`${NS}.host`), this.host]);
-    if (this.addon) facts.push([t(`${NS}.version`), this.addon.version]);
     const identity = this.identityFact();
     if (identity) facts.push([t(`${NS}.identity`), identity]);
     return html`<dl class="dl">
@@ -224,11 +231,13 @@ export class ConnectionCard extends LitElement {
       .map((capability) => (capability ? this.renderCommands(capability) : nothing))
       .filter((section) => section !== nothing);
     if (sections.length === 0) return nothing;
-    return html`<details data-testid="commands">
-      <summary>${t("shell.devices.technik.commands")}</summary>
-      <p class="hint">${t("shell.devices.technik.commandsHint")}</p>
-      ${sections}
-    </details>`;
+    return html`<voltgate-card>
+      <details data-testid="commands">
+        <summary>${t("shell.devices.technik.commands")}</summary>
+        <p class="hint">${t("shell.devices.technik.commandsHint")}</p>
+        ${sections}
+      </details>
+    </voltgate-card>`;
   }
 
   /** Befehle nach `commandAccess`; ohne Erlaubnis an der Verbindung ein Hinweis */
@@ -328,11 +337,17 @@ export class ConnectionCard extends LitElement {
     return fn ? t(`${NS}.open`, { fn: t(`shell.devices.fn.${fn}`) }) : t(`${NS}.unused`);
   }
 
-  private renderActions() {
+  private renderAddAsset() {
     return html`<div class="actions">
       <voltgate-button size="sm" icon="plus" @click=${() => (this.dialog = "asset")}
         >${t(`${NS}.addAsset`)}</voltgate-button
       >
+    </div>`;
+  }
+
+  /** „Gerät entfernen“ als eigener Knopf unter den Karten */
+  private renderRemove() {
+    return html`<div>
       <voltgate-button size="sm" variant="danger" icon="trash" @click=${this.removeAsset}
         >${t(`${NS}.remove`)}</voltgate-button
       >

@@ -1,5 +1,6 @@
-// Bereich „Technik“ unter den Spalten des Gerätedetails: Linie, Überschrift und „Einblenden“ bzw.
-// „Ausblenden“; zeigt seine Kinder (Verbindung und Messwerte) in zwei Spalten, mobil untereinander.
+// Bereich „Technik“ unter den Spalten des Gerätedetails (Entwurf F): Linie, Überschrift mit
+// Erklärung und „Einblenden“ bzw. „Ausblenden“; zeigt seine Kinder (Verbindung samt Befehlen und
+// Messwerte) in zwei Spalten, mobil untereinander.
 // Startet ausgeblendet; der Zustand gilt je Browser (`technikOpen` in `preferences.ts`).
 import { css, html, LitElement } from "lit";
 import { setTechnikOpen, technikOpen } from "../../preferences.js";
@@ -12,38 +13,38 @@ export class TechnikSection extends LitElement {
   static override styles = css`
     :host {
       display: block;
+      margin-top: var(--voltgate-space-3);
+      padding-top: 20px;
+      border-top: 1px solid var(--voltgate-color-border);
     }
     .head {
       display: flex;
-      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
       gap: var(--voltgate-space-3);
-      margin: var(--voltgate-space-4) 0 var(--voltgate-space-3);
-    }
-    .head::before,
-    .head::after {
-      content: "";
-      flex: 1;
-      border-top: 1px solid var(--voltgate-color-divider);
-    }
-    .head::before {
-      flex: 0 0 var(--voltgate-space-3);
+      margin-bottom: var(--voltgate-space-4);
     }
     h2 {
       margin: 0;
-      font-size: var(--voltgate-font-size-hint);
-      font-weight: 600;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .hint {
+      margin: 2px 0 0;
+      font-size: var(--voltgate-font-size-sm);
       color: var(--voltgate-color-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
     }
     button {
-      padding: 4px 12px;
+      min-height: 36px;
+      padding: 0 12px;
       border: 1px solid var(--voltgate-color-border);
       border-radius: var(--voltgate-radius-control);
       background: var(--voltgate-color-surface);
       color: var(--voltgate-color-text);
       font: inherit;
-      font-size: var(--voltgate-font-size-hint);
+      font-size: var(--voltgate-font-size-sm);
+      font-weight: 600;
       cursor: pointer;
     }
     button:focus-visible {
@@ -57,7 +58,7 @@ export class TechnikSection extends LitElement {
     }
     @media (min-width: 900px) {
       .body {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
       }
     }
   `;
@@ -71,7 +72,10 @@ export class TechnikSection extends LitElement {
 
   override render() {
     return html`<div class="head">
-        <h2 id="technik-title">${t(`${NS}.title`)}</h2>
+        <div>
+          <h2 id="technik-title">${t(`${NS}.title`)}</h2>
+          <p class="hint">${t(`${NS}.hint`)}</p>
+        </div>
         <button
           type="button"
           aria-expanded=${this.open ? "true" : "false"}

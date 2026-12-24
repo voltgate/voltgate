@@ -105,19 +105,19 @@ describe("todayOf", () => {
 });
 
 describe("cardsOf", () => {
-  it("Verbraucher und Speicher mit Strategien: links Vorschau und Strategien, rechts Im Haus und Regelung", () => {
-    const layout = { left: ["outlook", "strategies"], right: ["asset", "control"] };
+  it("Verbraucher und Speicher mit Strategien: oben Vorschau, links Strategien, rechts Im Haus und Regelung", () => {
+    const layout = { top: ["outlook"], left: ["strategies"], right: ["asset", "control"] };
     expect(cardsOf("consumer", true)).toEqual(layout);
     expect(cardsOf("storage", true)).toEqual(layout);
   });
 
   it("ohne passende Strategie bleibt links leer", () => {
-    expect(cardsOf("consumer", false)).toEqual({ left: [], right: ["asset", "control"] });
+    expect(cardsOf("consumer", false)).toEqual({ top: [], left: [], right: ["asset", "control"] });
   });
 
   it("andere Funktionen nur mit „Im Haus“", () => {
     for (const fn of ["grid", "producer", "measurement", "service"] as const)
-      expect(cardsOf(fn, true)).toEqual({ left: [], right: ["asset"] });
+      expect(cardsOf(fn, true)).toEqual({ top: [], left: [], right: ["asset"] });
   });
 });
 

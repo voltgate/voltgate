@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.59"
+    "version": "1.0.0-beta.60"
   },
   "components": {
     "securitySchemes": {
@@ -9843,6 +9843,12 @@
                                   },
                                   "default": {
                                     "type": "boolean"
+                                  },
+                                  "display": {
+                                    "type": "string",
+                                    "enum": [
+                                      "chip"
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
@@ -11212,6 +11218,12 @@
                                   },
                                   "default": {
                                     "type": "boolean"
+                                  },
+                                  "display": {
+                                    "type": "string",
+                                    "enum": [
+                                      "chip"
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
@@ -17117,6 +17129,12 @@
                                         },
                                         "default": {
                                           "type": "boolean"
+                                        },
+                                        "display": {
+                                          "type": "string",
+                                          "enum": [
+                                            "chip"
+                                          ]
                                         }
                                       },
                                       "additionalProperties": false
@@ -21050,6 +21068,12 @@
                                   },
                                   "default": {
                                     "type": "boolean"
+                                  },
+                                  "display": {
+                                    "type": "string",
+                                    "enum": [
+                                      "chip"
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
@@ -34715,6 +34739,12 @@
                                             },
                                             "default": {
                                               "type": "boolean"
+                                            },
+                                            "display": {
+                                              "type": "string",
+                                              "enum": [
+                                                "chip"
+                                              ]
                                             }
                                           },
                                           "additionalProperties": false
@@ -35812,6 +35842,12 @@
                                             },
                                             "default": {
                                               "type": "boolean"
+                                            },
+                                            "display": {
+                                              "type": "string",
+                                              "enum": [
+                                                "chip"
+                                              ]
                                             }
                                           },
                                           "additionalProperties": false
@@ -37190,6 +37226,12 @@
                                             },
                                             "default": {
                                               "type": "boolean"
+                                            },
+                                            "display": {
+                                              "type": "string",
+                                              "enum": [
+                                                "chip"
+                                              ]
                                             }
                                           },
                                           "additionalProperties": false
@@ -38287,6 +38329,12 @@
                                             },
                                             "default": {
                                               "type": "boolean"
+                                            },
+                                            "display": {
+                                              "type": "string",
+                                              "enum": [
+                                                "chip"
+                                              ]
                                             }
                                           },
                                           "additionalProperties": false
@@ -39668,6 +39716,12 @@
                                   },
                                   "default": {
                                     "type": "boolean"
+                                  },
+                                  "display": {
+                                    "type": "string",
+                                    "enum": [
+                                      "chip"
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
@@ -41188,6 +41242,12 @@
                                   },
                                   "default": {
                                     "type": "boolean"
+                                  },
+                                  "display": {
+                                    "type": "string",
+                                    "enum": [
+                                      "chip"
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false

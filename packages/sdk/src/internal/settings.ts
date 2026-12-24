@@ -105,7 +105,8 @@ export function isEmpty(value: SettingValue | undefined): boolean {
   );
 }
 
-function defaultsOf(schema: SettingsSchema): SettingValues {
+/** Werte aus `default` der Felder */
+export function defaultsOf(schema: SettingsSchema): SettingValues {
   const values: SettingValues = {};
   for (const field of schema.fields) {
     if ("default" in field && field.default !== undefined) values[field.key] = field.default;

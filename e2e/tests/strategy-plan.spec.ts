@@ -6,6 +6,7 @@ import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { expect, test } from "../helpers/fixtures.js";
 import { createDevice, login } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
+import { openStrategy } from "../helpers/strategies.js";
 
 /** Winternacht 03:40 Ortszeit (Berlin), kaum PV; 1 s echte Zeit = 2 min Core-Zeit */
 test.use({ coreArgs: ["--time-scale", "120", "--start-time", "2026-01-10T03:40:00+01:00"] });
@@ -99,8 +100,8 @@ test("Vorschau folgt dem Entwurf", async ({ page, core }) => {
 
   // Mehr Energie im Entwurf: längere Dauer, gestrichelt der gespeicherte Stand
   const row = page.getByTestId("strategies").locator('[data-strategy="strategy-plan/plan"]');
-  await row.locator("button.open").click();
-  await row.getByLabel("Energie").fill("15");
+  await openStrategy(row);
+  await row.getByLabel("Energie", { exact: true }).fill("15");
   await expect(outlook.getByTestId("outlook-saved")).toBeVisible();
   await expect.poll(() => previewMinutes(page)).toBeGreaterThan(before);
 
@@ -108,4 +109,13 @@ test("Vorschau folgt dem Entwurf", async ({ page, core }) => {
   await page.getByTestId("strategy-footer").getByRole("button", { name: "Verwerfen" }).click();
   await expect(outlook.getByTestId("outlook-saved")).toHaveCount(0);
   await expect.poll(() => previewMinutes(page)).toBe(before);
+
+  // Wochentage als Chips: an und wieder aus ist keine Änderung
+  const footer = page.getByTestId("strategy-footer");
+  const monday = row.getByRole("button", { name: "Mo", exact: true });
+  await expect(monday).toHaveAttribute("aria-pressed", "false");
+  await monday.click();
+  await expect(footer).toContainText("Ungespeichert: Ladeplan");
+  await monday.click();
+  await expect(footer).toContainText("Alles gespeichert");
 });

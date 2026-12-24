@@ -1,6 +1,7 @@
 import type { SettingsSchema } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import "../src/index.js";
+import { steppedValue } from "../src/form-controls.js";
 import type { VoltgateForm } from "../src/voltgate-form.js";
 import type { VoltgateToggle } from "../src/voltgate-toggle.js";
 
@@ -251,5 +252,101 @@ describe("voltgate-form", () => {
     form.values = { topic: "mein-thema" };
     await form.updateComplete;
     expect(form.value.topic).toBe("mein-thema");
+  });
+});
+
+describe("voltgate-form: Chips und kompakt", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  const DAYS: SettingsSchema = {
+    groups: [{ id: "repeat", label: "demo.group.repeat" }],
+    fields: [
+      {
+        type: "number",
+        key: "energy",
+        label: "demo.energy",
+        unit: "kWh",
+        min: 0,
+        max: 20,
+        step: 0.5,
+        default: 10,
+      },
+      { type: "number", key: "limit", label: "demo.limit", min: 5 },
+      ...["mon", "tue", "wed"].map((key) => ({
+        type: "boolean" as const,
+        key,
+        label: `demo.${key}`,
+        group: "repeat",
+        display: "chip" as const,
+        default: false,
+      })),
+    ],
+  };
+
+  async function mountDays(attrs: { compact?: boolean; readonly?: boolean } = {}) {
+    const form = document.createElement("voltgate-form") as VoltgateForm;
+    form.schema = DAYS;
+    form.values = { energy: 10, mon: true };
+    form.t = (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key);
+    form.compact = attrs.compact ?? false;
+    form.readonly = attrs.readonly ?? false;
+    document.body.append(form);
+    await form.updateComplete;
+    return form;
+  }
+
+  it("aufeinanderfolgende Chips stehen in einer Zeile und schalten mit einem Klick", async () => {
+    const form = await mountDays();
+    const chips = form.shadowRoot!.querySelectorAll<HTMLButtonElement>(".chips button.chip");
+    expect([...chips].map((chip) => chip.textContent?.trim())).toEqual([
+      "demo.mon",
+      "demo.tue",
+      "demo.wed",
+    ]);
+    expect([...chips].map((chip) => chip.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+    expect(form.shadowRoot!.querySelectorAll("voltgate-toggle")).toHaveLength(0);
+    chips[1].click();
+    await form.updateComplete;
+    expect(form.value).toMatchObject({ mon: true, tue: true });
+  });
+
+  it("kompakt: −/+ in Schritten und Grenzen, leeres Feld beginnt bei default bzw. min", async () => {
+    const form = await mountDays({ compact: true });
+    const steps = (key: string) =>
+      field(form, key)!.querySelectorAll<HTMLButtonElement>("button.step");
+    expect(steps("energy")[1].getAttribute("aria-label")).toBe(
+      'core.form.increase:{"label":"demo.energy"}',
+    );
+    steps("energy")[1].click();
+    await form.updateComplete;
+    expect(form.value.energy).toBe(10.5);
+    steps("limit")[0].click();
+    await form.updateComplete;
+    expect(form.value.limit).toBe(5);
+  });
+
+  it("nur lesen: Chips und −/+ gesperrt", async () => {
+    const form = await mountDays({ compact: true, readonly: true });
+    const buttons = form.shadowRoot!.querySelectorAll<HTMLButtonElement>(
+      "button.chip, button.step",
+    );
+    expect(buttons.length).toBe(7);
+    expect([...buttons].every((button) => button.disabled)).toBe(true);
+  });
+});
+
+describe("steppedValue", () => {
+  it("rundet auf das Raster und bleibt in den Grenzen", () => {
+    const field = { min: 0, max: 1, step: 0.1 };
+    expect(steppedValue(0.2, 1, field)).toBe(0.3);
+    expect(steppedValue(1, 1, field)).toBe(1);
+    expect(steppedValue(0, -1, field)).toBe(0);
+    expect(steppedValue(null, 1, { default: 7 })).toBe(7);
+    expect(steppedValue(null, -1, {})).toBe(0);
+    expect(steppedValue(4, 1, {})).toBe(5);
   });
 });

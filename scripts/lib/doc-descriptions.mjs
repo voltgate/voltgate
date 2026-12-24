@@ -110,7 +110,8 @@ export const DESCRIPTIONS = {
     string:
       "Text; mit `generate` trägt das Formular in ein leeres Feld einen zufälligen Wert ein (`prefix`?: i18n-Schlüssel, übersetzt vorangestellt; `length`: 8–32 Zeichen aus a–z und 0–9) und zeigt „Neu generieren“, z. B. für ntfy-Themen",
     number: "Zahl mit Einheit und Grenzen",
-    boolean: "Schalter",
+    boolean:
+      'Schalter; mit `display: "chip"` ein Chip, aufeinanderfolgende Chips stehen in einer Zeile (z. B. Wochentage)',
     select: "Auswahl; Wert ist `value` der Option",
     secret: 'Verschlüsselt gespeichert, in API-Antworten als `{"set": true}` maskiert',
     host: "Hostname, IPv4 oder IPv6 ohne Schema und Port",

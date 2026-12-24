@@ -31,6 +31,20 @@ describe("StrategyDraft", () => {
     expect(base.changed()).toEqual([]);
   });
 
+  it("Formular mit allen Feldern: Standardwerte zählen wie fehlende Felder", () => {
+    const schema = {
+      fields: [
+        { type: "number", key: "energyKwh", label: "p.e", default: 10 },
+        { type: "boolean", key: "mon", label: "p.mon", default: false },
+      ],
+    } as StrategyTarget["schema"];
+    const base = StrategyDraft.from([{ ...target("plan", true, {}), schema }]);
+    // Ein Tag an und wieder aus: das Formular liefert danach alle Felder samt Standard
+    const touched = base.set(PLAN, { config: { energyKwh: 10, mon: true } });
+    expect(touched.changed()).toEqual([PLAN]);
+    expect(touched.set(PLAN, { config: { energyKwh: 10, mon: false } }).changed()).toEqual([]);
+  });
+
   it("gleicher Inhalt zählt nicht als Änderung (Reihenfolge, leere Felder)", () => {
     const same = draft().set(PLAN, { config: { deadline: "07:00", energyKwh: 10, power: null } });
     expect(same.changed()).toEqual([]);

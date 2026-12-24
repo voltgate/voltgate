@@ -8,6 +8,7 @@ import {
   hoursText,
   rangesOf,
   statsOf,
+  ageText,
   statTexts,
   vehicleText,
 } from "../src/pages/devices/outlook-model.js";
@@ -133,6 +134,10 @@ describe("Texte", () => {
       ["stats.price", "18 ct"],
       ["stats.cost", "1,26\u00a0€"],
     ]);
+    expect(statTexts(statsOf(outlook([]), TZ), "de").slice(0, 2)).toEqual([
+      ["stats.planned", "–"],
+      ["stats.duration", "0:00 h"],
+    ]);
     expect(statTexts(statsOf(outlook([plan], { power: null }), TZ), "de").slice(2)).toEqual([
       ["stats.energy", "7 kWh"],
       ["stats.price", "–"],
@@ -195,5 +200,14 @@ describe("vehicleText", () => {
     ]);
     expect(vehicleText("weird", (key) => key)).toBeNull();
     expect(vehicleText(undefined, (key) => key)).toBeNull();
+  });
+});
+
+describe("ageText", () => {
+  it("Sekunden, Minuten, Stunden", () => {
+    expect(ageText(2_400, t)).toBe("age(2 s)");
+    expect(ageText(-5, t)).toBe("age(0 s)");
+    expect(ageText(185_000, t)).toBe("age(3 min)");
+    expect(ageText(2 * H, t)).toBe("age(2 h)");
   });
 });

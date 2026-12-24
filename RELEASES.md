@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- Gerätedetail näher am Entwurf: Die Vorschau der nächsten 24 h steht über die ganze Breite, darunter links die Strategien und rechts „Im Haus“ und „Regelung“. Von den Strategien ist immer nur eine aufgeklappt, jede mit ihrer Farbe aus der Vorschau. Zahlen stellst du mit − und + ein, die Wochentage des Ladeplans tippst du als Chips an. Die Statusleiste ist eine flache Zeile und wiederholt den Fahrzeugstatus nicht mehr als Begründung. „Technik“ erklärt, wofür der Bereich da ist; „Befehle senden (Test)“ ist eine eigene Karte, und die Messwerte zeigen, wie alt die letzte Messung ist
+- Gerätedetail: „Ungespeichert“ verschwindet wieder, wenn du eine Änderung an einer Strategie zurücknimmst
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.60`: Ja/Nein-Felder im Settings-Schema haben das optionale Feld `display: "chip"`. Aufeinanderfolgende Chips stehen in einer Zeile (z. B. Wochentage). Ältere Cores lehnen das Feld ab; wer es nutzt, hebt `engines.voltgate` auf `>=1.0.0-beta.60`. `voltgate-form` in `@voltgate/ui` hat das neue Attribut `compact` (Zahlen mit −/+, schmale Felder, Gruppen ohne Rahmen)
+
 ## 0.23.0 (24.12.2026)
 
 - Übersicht: Das Popup „Verhalten im Modus Smart“ zeigt jetzt die Zeiten deiner gespeicherten Einstellungen des Ladeplans und der Sollzeiten, auch direkt nach dem Speichern. Unter dem Namen jeder Strategie steht eine Kurzinfo, etwa „20 kWh bis 07:00 · erwartet 12 kWh PV, 8 kWh Netz“, „Unter 22 ct/kWh · 2 h täglich bis 06:00“ oder „Netzladen unter 15 ct/kWh bis 80 %“

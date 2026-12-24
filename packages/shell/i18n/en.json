@@ -357,7 +357,8 @@
         "duration": "Duration",
         "energy": "Energy",
         "price": "Avg. price",
-        "cost": "Cost"
+        "cost": "Cost",
+        "planned": "Planned"
       },
       "legend": {
         "saved": "previously saved",
@@ -365,7 +366,9 @@
       },
       "modeFixed": "Currently fixed {mode}. In Smart mode:",
       "failed": "Preview currently unavailable",
-      "empty": "No planned times in the next 24 h"
+      "empty": "No planned times in the next 24 h",
+      "hintEdit": "Change a strategy below – the preview updates right away",
+      "hintDraft": "Shows your unsaved changes"
     },
     "strategies": {
       "title": "Strategies",
@@ -419,7 +422,6 @@
       "addon": "Add-on",
       "type": "Type",
       "host": "Host",
-      "version": "Version",
       "active": "active",
       "alsoHere": "Also on this connection:",
       "addAsset": "Another device on this connection",
@@ -498,14 +500,12 @@
       "show": "Show",
       "hide": "Hide",
       "commands": "Send commands (test)",
-      "commandsHint": "In Smart mode, control overrides a command in the next cycle."
+      "commandsHint": "In Smart mode, control overrides a command in the next cycle.",
+      "hint": "How voltgate reaches the device – addon, address, raw readings. For setup and troubleshooting."
     },
     "datapoints": {
       "title": "Readings",
-      "label": "Reading",
-      "value": "Value",
-      "quality": "Quality",
-      "time": "Time"
+      "age": "{age} ago"
     },
     "vehicle": {
       "idle": "No vehicle plugged in",

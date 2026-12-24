@@ -276,6 +276,7 @@ export declare const AddonSettings: Type.TObject<{
             type: Type.TLiteral<"number">;
         }>, Type.TObject<{
             default: Type.TOptional<Type.TBoolean>;
+            display: Type.TOptional<Type.TLiteral<"chip">>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -695,6 +696,7 @@ export declare const DeviceTypeInfo: Type.TObject<{
             type: Type.TLiteral<"number">;
         }>, Type.TObject<{
             default: Type.TOptional<Type.TBoolean>;
+            display: Type.TOptional<Type.TLiteral<"chip">>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -875,6 +877,7 @@ export declare const DeviceTypeList: Type.TObject<{
                 type: Type.TLiteral<"number">;
             }>, Type.TObject<{
                 default: Type.TOptional<Type.TBoolean>;
+                display: Type.TOptional<Type.TLiteral<"chip">>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -1190,6 +1193,7 @@ export declare const DeviceConfig: Type.TObject<{
             type: Type.TLiteral<"number">;
         }>, Type.TObject<{
             default: Type.TOptional<Type.TBoolean>;
+            display: Type.TOptional<Type.TLiteral<"chip">>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -4833,6 +4837,7 @@ export declare const DeviceTypeDef: Type.TObject<{
             type: Type.TLiteral<"number">;
         }>, Type.TObject<{
             default: Type.TOptional<Type.TBoolean>;
+            display: Type.TOptional<Type.TLiteral<"chip">>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -5025,6 +5030,7 @@ export declare const StrategyDef: Type.TObject<{
                 type: Type.TLiteral<"number">;
             }>, Type.TObject<{
                 default: Type.TOptional<Type.TBoolean>;
+                display: Type.TOptional<Type.TLiteral<"chip">>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -5191,6 +5197,7 @@ export declare const StrategyDef: Type.TObject<{
                 type: Type.TLiteral<"number">;
             }>, Type.TObject<{
                 default: Type.TOptional<Type.TBoolean>;
+                display: Type.TOptional<Type.TLiteral<"chip">>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -5426,6 +5433,7 @@ export declare const AddonManifest: Type.TObject<{
                 type: Type.TLiteral<"number">;
             }>, Type.TObject<{
                 default: Type.TOptional<Type.TBoolean>;
+                display: Type.TOptional<Type.TLiteral<"chip">>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -5642,6 +5650,7 @@ export declare const AddonManifest: Type.TObject<{
                     type: Type.TLiteral<"number">;
                 }>, Type.TObject<{
                     default: Type.TOptional<Type.TBoolean>;
+                    display: Type.TOptional<Type.TLiteral<"chip">>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -5808,6 +5817,7 @@ export declare const AddonManifest: Type.TObject<{
                     type: Type.TLiteral<"number">;
                 }>, Type.TObject<{
                     default: Type.TOptional<Type.TBoolean>;
+                    display: Type.TOptional<Type.TLiteral<"chip">>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -5992,6 +6002,7 @@ export declare const AddonManifest: Type.TObject<{
             type: Type.TLiteral<"number">;
         }>, Type.TObject<{
             default: Type.TOptional<Type.TBoolean>;
+            display: Type.TOptional<Type.TLiteral<"chip">>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -6990,8 +7001,13 @@ export declare const NumberField: Type.TObject<{
     }>>;
     type: Type.TLiteral<"number">;
 }>;
+/**
+ * Ja/Nein; `display: "chip"` zeigt einen Chip statt eines Schalters, aufeinanderfolgende Chips
+ * stehen in einer Zeile (z. B. Wochentage)
+ */
 export declare const BooleanField: Type.TObject<{
     default: Type.TOptional<Type.TBoolean>;
+    display: Type.TOptional<Type.TLiteral<"chip">>;
     key: Type.TString;
     label: Type.TString;
     help: Type.TOptional<Type.TString>;
@@ -7174,6 +7190,7 @@ export declare const SettingField: Type.TUnion<[Type.TObject<{
     type: Type.TLiteral<"number">;
 }>, Type.TObject<{
     default: Type.TOptional<Type.TBoolean>;
+    display: Type.TOptional<Type.TLiteral<"chip">>;
     key: Type.TString;
     label: Type.TString;
     help: Type.TOptional<Type.TString>;
@@ -7346,6 +7363,7 @@ export declare const SettingsSchema: Type.TObject<{
         type: Type.TLiteral<"number">;
     }>, Type.TObject<{
         default: Type.TOptional<Type.TBoolean>;
+        display: Type.TOptional<Type.TLiteral<"chip">>;
         key: Type.TString;
         label: Type.TString;
         help: Type.TOptional<Type.TString>;
@@ -7791,6 +7809,7 @@ export declare const StrategyInfo: Type.TObject<{
                 type: Type.TLiteral<"number">;
             }>, Type.TObject<{
                 default: Type.TOptional<Type.TBoolean>;
+                display: Type.TOptional<Type.TLiteral<"chip">>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -7957,6 +7976,7 @@ export declare const StrategyInfo: Type.TObject<{
                 type: Type.TLiteral<"number">;
             }>, Type.TObject<{
                 default: Type.TOptional<Type.TBoolean>;
+                display: Type.TOptional<Type.TLiteral<"chip">>;
                 key: Type.TString;
                 label: Type.TString;
                 help: Type.TOptional<Type.TString>;
@@ -8139,6 +8159,7 @@ export declare const StrategyList: Type.TObject<{
                     type: Type.TLiteral<"number">;
                 }>, Type.TObject<{
                     default: Type.TOptional<Type.TBoolean>;
+                    display: Type.TOptional<Type.TLiteral<"chip">>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -8305,6 +8326,7 @@ export declare const StrategyList: Type.TObject<{
                     type: Type.TLiteral<"number">;
                 }>, Type.TObject<{
                     default: Type.TOptional<Type.TBoolean>;
+                    display: Type.TOptional<Type.TLiteral<"chip">>;
                     key: Type.TString;
                     label: Type.TString;
                     help: Type.TOptional<Type.TString>;
@@ -8496,6 +8518,7 @@ export declare const StrategyTarget: Type.TObject<{
             type: Type.TLiteral<"number">;
         }>, Type.TObject<{
             default: Type.TOptional<Type.TBoolean>;
+            display: Type.TOptional<Type.TLiteral<"chip">>;
             key: Type.TString;
             label: Type.TString;
             help: Type.TOptional<Type.TString>;
@@ -8952,6 +8975,7 @@ export declare class FakeCore {
                     in?: (string | number | boolean)[] | undefined;
                     field: string;
                 } | undefined;
+                display?: "chip" | undefined;
                 type: "boolean";
                 key: string;
                 label: string;

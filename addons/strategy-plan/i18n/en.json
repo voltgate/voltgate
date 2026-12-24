@@ -24,6 +24,9 @@
     "sat": "Sat",
     "sun": "Sun"
   },
+  "group": {
+    "repeat": "Repeat"
+  },
   "reason": {
     "gridSlot": "Charging plan: {energy} kWh by {deadline}"
   },

@@ -128,7 +128,9 @@
     "seconds": "s",
     "noDevices": "Noch keine passenden Geräte.",
     "noNodes": "Noch keine passenden Knoten in der Anlage.",
-    "none": "– keine Auswahl –"
+    "none": "– keine Auswahl –",
+    "decrease": "{label} verringern",
+    "increase": "{label} erhöhen"
   },
   "addon": {
     "state": {

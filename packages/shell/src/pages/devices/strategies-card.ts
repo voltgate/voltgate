@@ -1,7 +1,8 @@
 // Karte „Strategien“ im Gerätedetail: je passende Strategie eine Zeile (`strategy-row.ts`) in der
-// Reihenfolge des Hauses, ein gemeinsamer Entwurf (`StrategyDraft`) mit „Verwerfen“/„Übernehmen“
-// (der Reihe nach `PUT …/targets/:node`), Hinweis ohne „Schalten erlauben“ und Views fremder Addons
-// unter „Weitere Einstellungen“. Ohne `canSetTarget` nur lesend. Die Vorschau rechnet die Seite:
+// Reihenfolge des Hauses als Akkordeon (eine Zeile offen, anfangs die erste eingeschaltete), ein
+// gemeinsamer Entwurf (`StrategyDraft`) mit „Verwerfen“/„Übernehmen“ (der Reihe nach
+// `PUT …/targets/:node`), Hinweis ohne „Schalten erlauben“ und Views fremder Addons unter „Weitere
+// Einstellungen“. Ohne `canSetTarget` nur lesend. Die Vorschau rechnet die Seite:
 // Änderungen gehen als `voltgate-preview-request` hinaus, der Ausblick kommt als `outlook` zurück.
 import type {
   Asset,
@@ -50,6 +51,7 @@ export class StrategiesCard extends LitElement {
     lock: { attribute: false },
     extra: { attribute: false },
     targets: { state: true },
+    open: { state: true },
     draft: { state: true },
     errors: { state: true },
     failures: { state: true },
@@ -74,8 +76,11 @@ export class StrategiesCard extends LitElement {
       .foot .muted {
         flex: 1;
       }
+      .foot .unsaved {
+        color: var(--voltgate-color-warning);
+      }
       .order {
-        margin: var(--voltgate-space-2) 0 0;
+        font-size: var(--voltgate-font-size-hint);
       }
     `,
   ];
@@ -90,6 +95,8 @@ export class StrategiesCard extends LitElement {
   declare lock: LockHint;
   declare extra: ExtraSlot | null;
   declare targets: Map<string, StrategyTarget>;
+  /** Aufgeklappte Zeile */
+  declare open: string | null;
   declare draft: StrategyDraft;
   /** Fehler je Feld und Strategie (Prüfung im Browser bzw. 422 `settings-invalid`) */
   declare errors: Record<string, FormErrors>;
@@ -106,7 +113,7 @@ export class StrategiesCard extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { strategies: [], nodes: [], outlook: null, readonly: false });
-    Object.assign(this, { admin: false, lock: null, extra: null, targets: new Map() });
+    Object.assign(this, { admin: false, lock: null, extra: null, targets: new Map(), open: null });
     Object.assign(this, { draft: StrategyDraft.from([]), errors: {}, failures: {} });
     Object.assign(this, { invalid: new Set(), saving: false, saved: false, error: "" });
   }
@@ -120,16 +127,17 @@ export class StrategiesCard extends LitElement {
 
   override render() {
     return html`<voltgate-card heading=${t(`${NS}.title`)} data-testid="strategies">
-      ${lockBanner(this.lock, "strategy-locked", this)}
+      ${this.renderOrder()} ${lockBanner(this.lock, "strategy-locked", this)}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <div @voltgate-draft-change=${this.onDraft}>
-        ${this.strategies.map((s) => this.renderRow(s))}
+      <div @voltgate-draft-change=${this.onDraft} @voltgate-row-open=${this.onOpen}>
+        ${this.strategies.map((s, index) => this.renderRow(s, index))}
       </div>
-      ${this.renderOrder()} ${this.readonly ? nothing : this.renderFoot()} ${this.renderExtra()}
+      ${this.readonly ? nothing : this.renderFoot()} ${this.renderExtra()}
     </voltgate-card>`;
   }
 
-  private renderRow(strategy: StrategyInfo) {
+  /** Farbe wie in der Vorschau: Position unter den Strategien des Geräts */
+  private renderRow(strategy: StrategyInfo, index: number) {
     const target = this.targets.get(strategy.key);
     const body = this.draft.get(strategy.key);
     if (!target || !body) return nothing;
@@ -137,6 +145,8 @@ export class StrategiesCard extends LitElement {
       data-strategy=${strategy.key}
       .strategy=${strategy}
       .body=${body}
+      ?expanded=${this.open === strategy.key}
+      color="var(--voltgate-color-strategy-${(index % 4) + 1})"
       .schema=${target.schema}
       .outlook=${this.outlook}
       .errors=${this.errors[strategy.key] ?? {}}
@@ -150,24 +160,21 @@ export class StrategiesCard extends LitElement {
     const link = this.admin
       ? html` · <a href="#/addons/strategies">${t(`${NS}.changeOrder`)}</a>`
       : nothing;
-    return html`<p class="order muted">${t(`${NS}.order`)}${link}</p>`;
+    return html`<span slot="actions" class="order muted">${t(`${NS}.order`)}${link}</span>`;
   }
 
   private renderFoot() {
     const changed = this.draft.changed();
     const blocked = changed.length === 0 || this.invalid.size > 0 || this.saving;
+    const unsaved = changed.length > 0 ? "unsaved" : "";
     return html`<div class="foot" data-testid="strategy-footer">
-      <span class="muted" role="status">${this.footText(changed)}</span>
-      ${
-        changed.length === 0
-          ? nothing
-          : html`<voltgate-button ?disabled=${this.saving} @click=${this.discard}
-                >${t(`${NS}.discard`)}</voltgate-button
-              >
-              <voltgate-button variant="primary" ?disabled=${blocked} @click=${this.apply}
-                >${t(`${NS}.apply`)}</voltgate-button
-              >`
-      }
+      <span class="muted ${unsaved}" role="status">${this.footText(changed)}</span>
+      <voltgate-button ?disabled=${changed.length === 0 || this.saving} @click=${this.discard}
+        >${t(`${NS}.discard`)}</voltgate-button
+      >
+      <voltgate-button variant="primary" ?disabled=${blocked} @click=${this.apply}
+        >${t(`${NS}.apply`)}</voltgate-button
+      >
     </div>`;
   }
 
@@ -189,6 +196,10 @@ export class StrategiesCard extends LitElement {
     const names = keys.map((key) => this.strategies.find((each) => each.key === key)?.name ?? key);
     return names.map((name) => t(name)).join(", ");
   }
+
+  private readonly onOpen = (event: CustomEvent<{ key: string; open: boolean }>) => {
+    this.open = event.detail.open ? event.detail.key : null;
+  };
 
   private readonly onDraft = (event: CustomEvent<DraftChange>) => {
     const { key, patch, valid, errors } = event.detail;
@@ -266,6 +277,8 @@ export class StrategiesCard extends LitElement {
         this.strategies.map((each) => api<StrategyTarget>(this.path(each.key))),
       );
       this.targets = new Map(list.map((target) => [targetKey(target), target]));
+      const first = list.find((target) => target.enabled);
+      this.open = first ? targetKey(first) : null;
       Object.assign(this, { draft: StrategyDraft.from(list), errors: {}, failures: {} });
       Object.assign(this, { invalid: new Set(), saved: false });
     });

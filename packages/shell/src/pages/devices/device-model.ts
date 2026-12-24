@@ -84,18 +84,23 @@ export function todayOf(asset: Asset, totals: EnergyTotals, assets: readonly Ass
 export type CardKind = "outlook" | "strategies" | "asset" | "control";
 
 export interface DetailLayout {
+  /** Über die ganze Breite */
+  top: CardKind[];
   left: CardKind[];
   right: CardKind[];
 }
 
 /**
- * Aufbau nach Funktion: links Vorschau und Strategien (nur mit passender Strategie), rechts „Im Haus“
- * und bei Verbrauchern und Speichern „Regelung“; ist links leer, gibt es nur eine Spalte
+ * Aufbau nach Funktion (Entwurf F): mit passender Strategie oben die Vorschau, links die
+ * Strategien; rechts „Im Haus“ und bei Verbrauchern und Speichern „Regelung“. Ist links leer, gibt
+ * es nur eine Spalte
  */
 export function cardsOf(fn: Asset["function"], strategies: boolean): DetailLayout {
   const controlled = fn === "consumer" || fn === "storage";
+  const planned = controlled && strategies;
   return {
-    left: controlled && strategies ? ["outlook", "strategies"] : [],
+    top: planned ? ["outlook"] : [],
+    left: planned ? ["strategies"] : [],
     right: controlled ? ["asset", "control"] : ["asset"],
   };
 }
