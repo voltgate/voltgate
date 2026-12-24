@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.23.0 (24.12.2026)
+
 - Übersicht: Das Popup „Verhalten im Modus Smart“ zeigt jetzt die Zeiten deiner gespeicherten Einstellungen des Ladeplans und der Sollzeiten, auch direkt nach dem Speichern. Unter dem Namen jeder Strategie steht eine Kurzinfo, etwa „20 kWh bis 07:00 · erwartet 12 kWh PV, 8 kWh Netz“, „Unter 22 ct/kWh · 2 h täglich bis 06:00“ oder „Netzladen unter 15 ct/kWh bis 80 %“
 - Gerätedetail: Strategien zeigen alle Einstellungen sofort, auch wenn eine Strategie aus ist oder „Schalten erlauben“ fehlt. Änderungen an mehreren Strategien übernimmst oder verwirfst du gemeinsam, und jede Zeile zeigt schon vor dem Speichern, was die Einstellung bewirkt, etwa „Lädt 03:00–04:45 · 1:45 h · 7,2 kWh · Ø 18,4 ct“
 - Gerätedetail: Die neue Vorschau der nächsten 24 h zeigt je Viertelstunde, wann geladen wird oder ein Gerät läuft, wie lange, wie viel Energie und zu welchem Preis, samt Kosten, PV-Prognose und „Fertig bis“. Sie rechnet auch noch nicht übernommene Änderungen mit; gestrichelt siehst du dann den bisher gespeicherten Stand. Ohne „Schalten erlauben“ ist sie grau und zeigt, was mit Erlaubnis passieren würde
