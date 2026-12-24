@@ -60,10 +60,24 @@ async function createProject(template: Template): Promise<{ dir: string; id: str
   return { dir: join(parent, id), id };
 }
 
+/**
+ * npm install zuerst aus dem Cache; findet npm dort eine Version nicht (ETARGET, veraltete Metadaten
+ * im Cache), einmal mit frischen Metadaten aus der Registry
+ */
+async function install(dir: string) {
+  const args = ["install", "--no-audit", "--no-fund"];
+  try {
+    await run(dir, "npm", [...args, "--prefer-offline"]);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("ETARGET")) throw error;
+    await run(dir, "npm", [...args, "--prefer-online"]);
+  }
+}
+
 /** Erzeugt, installiert, testet, prüft und packt ein Projekt */
 async function preparedProject(template: Template) {
   const project = await createProject(template);
-  await run(project.dir, "npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"]);
+  await install(project.dir);
   await run(project.dir, "npm", ["test"]);
   await run(project.dir, "npm", ["run", "lint"]);
   await run(project.dir, "npm", ["run", "package"]);
