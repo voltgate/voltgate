@@ -20,6 +20,7 @@ import { I18nRegistry } from "./i18n/registry.js";
 import { type CoreLogger, createLogger, LogRing, type LogSink } from "./logger.js";
 import { type AppOptions, createApp } from "./server/app.js";
 import { EventHub } from "./server/events.js";
+import { closeHttp } from "./server/shutdown.js";
 import type { App } from "./server/types.js";
 import { SiteService } from "./site/service.js";
 import { AssetRepo } from "./assets/asset-repo.js";
@@ -403,7 +404,9 @@ async function startAddons(ctx: CoreContext): Promise<void> {
 
 async function stopCore(ctx: CoreContext, app: App): Promise<void> {
   try {
-    await app.close();
+    // Echtzeit: Das Limit gilt auch im Zeitraffer; ein Fehler oder Hängen hält die Regelung nicht
+    // vom Zurücksetzen der Speicher ab (→ ADR-015)
+    await closeHttp(app, ctx.logger, createClock(1));
     ctx.eventSources.stop();
     ctx.logLevel.stop();
     ctx.marketplace.stop();

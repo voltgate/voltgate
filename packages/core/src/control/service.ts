@@ -26,6 +26,7 @@ import type {
   SiteNode,
   ShadowStatus,
 } from "@voltgate/sdk/schema";
+import { within } from "../clock.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import { COMMAND_TIMEOUT_MS } from "../devices/commands.js";
 import type { DeviceManager } from "../devices/device-registry.js";
@@ -179,15 +180,16 @@ export class ControlService {
    */
   async shutdown(): Promise<void> {
     this.stop();
-    const timeoutMs = realFloor(this.opts.clock, COMMAND_TIMEOUT_MS);
+    const { clock } = this.opts;
+    const timeoutMs = realFloor(clock, COMMAND_TIMEOUT_MS);
     try {
-      await this.within(this.writer.idle(), timeoutMs);
+      await within(clock, this.writer.idle(), timeoutMs);
       if (this.store.settings().dryRun) return;
       const nodes = this.opts.site.get().nodes;
       const candidates = normalizeCandidates(nodes, this.freshImage(nodes));
       this.opts.logger.info("control shutdown", { batteries: candidates.length });
       const sent = candidates.map((node) => this.shutdownBattery(node.id, node.device));
-      if (!(await this.within(Promise.allSettled(sent), timeoutMs)))
+      if (!(await within(clock, Promise.allSettled(sent), timeoutMs)))
         this.opts.logger.warn("control shutdown unconfirmed", { error: "timeout" });
     } catch (err) {
       this.opts.logger.error("control shutdown failed", { error: errorMessage(err) });
@@ -200,17 +202,6 @@ export class ControlService {
     } catch (err) {
       this.opts.logger.warn("control shutdown unconfirmed", { node, error: errorMessage(err) });
     }
-  }
-
-  /** `true`, wenn `promise` innerhalb von `ms` (Uhr) endet */
-  private within(promise: Promise<unknown>, ms: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      const timer = this.opts.clock.setTimeout(() => resolve(false), ms);
-      void promise.finally(() => {
-        timer.cancel();
-        resolve(true);
-      });
-    });
   }
 
   /** Nach jedem Zyklus (z. B. Historie); Fehler eines Listeners stören die Regelung nicht */

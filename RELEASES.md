@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Update und Neustart gehen schneller: Ist voltgate in einem Browser offen, etwa auf einem Handy im Standby, wartet das Beenden nicht mehr bis zu 30 Sekunden auf ihn
+- Beim Beenden setzt voltgate die Speicher auch dann zuverlässig zurück auf normal, wenn sich die Weboberfläche nicht sofort schließen lässt
+
 ## 0.25.0 (25.12.2026)
 
 - Speicher halten, solange z. B. die Wallbox lädt, stellst du jetzt am Speicher selbst ein: Gerätedetail → Regelung → Bearbeiten → „Halten, solange läuft“. Das wirkt immer, auch ohne Strategie. Nach dem Ende hält der Speicher noch eine Minute

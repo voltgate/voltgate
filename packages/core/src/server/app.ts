@@ -11,7 +11,9 @@ import Fastify, {
   LogController,
 } from "fastify";
 import { readFileSync } from "node:fs";
+import { createClock } from "../clock.js";
 import type { CoreContext } from "../context.js";
+import type { CoreLogger } from "../logger.js";
 import { API_VERSION } from "../version.js";
 import { toFastifyLogger } from "./fastify-logger.js";
 import { registerAuth } from "./plugins/auth.js";
@@ -38,6 +40,7 @@ import { viewRoutes } from "./routes/views.js";
 import { systemRoutes, systemHealth } from "./routes/system.js";
 import { platformRoutes } from "./routes/platform.js";
 import type { App } from "./types.js";
+import { closeSocketsOnShutdown } from "./shutdown.js";
 import { registerAddonFiles, registerShell, registerVendor } from "./static.js";
 import { wsRoutes } from "./ws.js";
 
@@ -52,7 +55,7 @@ export interface AppOptions {
 /** Baut die App mit allen Routen; `listen` macht der Aufrufer */
 export async function createApp(ctx: CoreContext, options: AppOptions = {}): Promise<App> {
   const app = createFastify(ctx);
-  await registerPlugins(app);
+  await registerPlugins(app, ctx.logger);
   registerSecurityHeaders(app);
   registerAuth(app, ctx.auth, (id) => ctx.assets.repo.find(id));
   registerOriginCheck(app);
@@ -87,10 +90,12 @@ function readHttps(https: { cert: string; key: string }) {
   return { cert: readFileSync(https.cert, "utf8"), key: readFileSync(https.key, "utf8") };
 }
 
-async function registerPlugins(app: App): Promise<void> {
+async function registerPlugins(app: App, logger: CoreLogger): Promise<void> {
   await app.register(cookie);
   await app.register(swagger, { openapi: OPENAPI });
-  await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+  // Frist für den Close-Frame in Echtzeit, unabhängig von `timeScale`
+  const preClose = closeSocketsOnShutdown(createClock(1), logger);
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 }, preClose });
   app.addHook("onResponse", async (request, reply) => {
     const fields = {
       method: request.method,

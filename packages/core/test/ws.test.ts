@@ -1,16 +1,27 @@
+import { connect as connectTcp } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { PLATFORM_API_VERSION } from "@voltgate/sdk/internal";
 import { setupAdmin, startTestCore, userSession, type TestCore } from "./helpers.js";
 
 let core: TestCore;
+/** Der Test hat den Core schon gestoppt; ein zweites `stop` scheitert an `closeDatabases` */
+let stopped = false;
 let address: string | undefined;
 const sockets: WebSocket[] = [];
 afterEach(async () => {
   sockets.forEach((s) => s.terminate());
-  await core?.stop();
+  if (!stopped) await core?.stop();
+  stopped = false;
   address = undefined;
 });
+
+async function stopCore(): Promise<number> {
+  const started = performance.now();
+  stopped = true;
+  await core.stop();
+  return performance.now() - started;
+}
 
 async function connect(headers: Record<string, string> = {}) {
   address ??= await core.app.listen({ host: "127.0.0.1", port: 0 });
@@ -118,4 +129,58 @@ describe("/api/v1/ws", () => {
       expect(messages[2]).toMatchObject({ type: "event", topic: "discovery" });
     });
   });
+
+  describe("Herunterfahren", () => {
+    it("schließt mit 1001 und dem Grund shutdown", async () => {
+      core = await startTestCore();
+      await setupAdmin(core);
+      const { socket, status } = await connect();
+      expect(status).toBe(101);
+      const closed = new Promise<[number, string]>((resolve) =>
+        socket.on("close", (code, reason) => resolve([code, reason.toString("utf8")])),
+      );
+      await stopCore();
+      expect(await closed).toEqual([1001, "shutdown"]);
+    });
+
+    it("ein stummer Client hält das Herunterfahren höchstens 1 s auf", async () => {
+      core = await startTestCore();
+      await setupAdmin(core);
+      const raw = await silentClient();
+      try {
+        await until(() => raw.text().includes('"type":"hello"'));
+        expect(raw.text()).toMatch(/^HTTP\/1\.1 101 /);
+        expect(await stopCore()).toBeLessThan(2000);
+        expect(raw.bytes().includes(CLOSE_FRAME)).toBe(true);
+      } finally {
+        raw.destroy();
+      }
+    });
+  });
 });
+
+/** Close-Frame des Servers: FIN + close, Länge 10, Code 1001, Grund `shutdown` */
+const CLOSE_FRAME = Buffer.concat([Buffer.from([0x88, 0x0a, 0x03, 0xe9]), Buffer.from("shutdown")]);
+
+/** Roher TCP-Client: Upgrade ohne Cookie, beantwortet danach nichts, auch keinen Close-Frame */
+async function silentClient() {
+  address ??= await core.app.listen({ host: "127.0.0.1", port: 0 });
+  const { hostname, port } = new URL(address);
+  const socket = connectTcp({ host: hostname, port: Number(port) });
+  const chunks: Buffer[] = [];
+  const errors: Error[] = [];
+  socket.on("data", (chunk: Buffer) => chunks.push(chunk));
+  // Das Trennen durch den Server kann mit ECONNRESET enden; gesammelt, nicht geworfen
+  socket.on("error", (err) => errors.push(err));
+  const request = [
+    "GET /api/v1/ws HTTP/1.1",
+    `Host: ${hostname}:${port}`,
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version: 13",
+  ];
+  socket.write(`${request.join("\r\n")}\r\n\r\n`);
+  const bytes = () => Buffer.concat(chunks);
+  return { bytes, errors, text: () => bytes().toString("latin1"), destroy: () => socket.destroy() };
+}

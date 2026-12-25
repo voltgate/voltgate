@@ -24,6 +24,22 @@ function handle<T>(clear: (timer: T) => void, timer: T): TimerHandle {
   return { cancel: () => clear(timer) };
 }
 
+/**
+ * `true`, wenn `promise` innerhalb von `ms` (Uhr) endet, erfüllt oder abgelehnt; der Timer wird
+ * dann aufgehoben. Nach Ablauf `false`, das Promise läuft weiter.
+ */
+export function within(clock: Clock, promise: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = clock.setTimeout(() => resolve(false), ms);
+    const settled = () => {
+      timer.cancel();
+      resolve(true);
+    };
+    // Beide Zweige: eine Ablehnung zählt als Ende und bleibt nicht unbehandelt
+    promise.then(settled, settled);
+  });
+}
+
 /** `timeScale` gilt nur außerhalb von Produktion; sonst 1 */
 export function effectiveTimeScale(configured: number | undefined, env = process.env): number {
   if (configured === undefined || env.NODE_ENV === "production") return 1;
