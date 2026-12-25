@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.24.0 (25.12.2026)
+
 - Neue Strategie „Vorausschauend laden“ für den Speicher (im Addon „Strategie Batterie“): Sie lädt den Speicher zu den günstigsten Zeiten gerade so weit aus dem Netz, dass er deinen erwarteten Verbrauch der nächsten Stunden deckt, und lässt Platz für den Sonnenstrom des nächsten Tages. Den Verbrauch lernt sie aus deinem Verlauf der letzten Wochen, getrennt nach Werktag und Wochenende. Du schaltest sie im Gerätedetail des Speichers unter „Strategien“ ein. Trag unter „Nicht in die Prognose“ Verbraucher wie die Wallbox ein: Sie zählen nicht zum Verbrauch, und solange einer läuft, hält der Speicher. Die Strategie braucht Strompreise, eine PV-Prognose und mindestens 3 Tage Verlauf; fehlt etwas, lädt sie nie aus dem Netz. Die Kurzinfo zeigt, was sie vorhat, etwa „Netzladen 6,2 kWh bis 64 % · Bedarf 11,4 kWh · PV 8,1 kWh“
 - „Vorausschauend laden“ kann den Speicher auch für teure Stunden aufheben: Ist der Strom am Nachmittag günstig und am Abend teuer, hält der Speicher am Nachmittag seinen Stand und bezieht den günstigen Netzstrom, damit seine Energie für den teuren Abend reicht. Halten verliert nichts, anders als Laden aus dem Netz. Die Option „Für teure Stunden aufheben“ ist eingeschaltet; die Kurzinfo nennt, wie lange der Speicher hält, und das Popup „Verhalten im Modus Smart“ zeigt die Zeiten
 - Zahlen in Texten stehen jetzt im Format deiner Sprache, auf Deutsch also mit Komma, etwa „Netzladen 6,2 kWh“ oder „34,5 ct“
