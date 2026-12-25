@@ -4,6 +4,10 @@
 
 - Vorschau im Gerätedetail: Viertelstunden, für die es noch keine Strompreise gibt, sind schraffiert wie in der Strompreiskarte der Übersicht, meist ab Mitternacht, bis die Preise für morgen erscheinen. Vorher sahen sie aus wie die günstigsten Viertelstunden. Die Legende erklärt die Höhe der Säulen („Preis je Viertelstunde“). Die PV-Prognose ist ein schmaler oranger Streifen unter den Säulen: Er zeigt, wann die Sonne Strom liefert. Wie viel, steht im Tooltip, etwa „PV-Prognose 1,8 kW“
 
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.62`: `pendingHatch` in `@voltgate/ui` ist die Schraffur für Zeiträume ohne bekannte Preise (`background: ${pendingHatch}`), wie in der Strompreiskarte und der Vorschau im Gerätedetail
+
 ## 0.24.0 (25.12.2026)
 
 - Neue Strategie „Vorausschauend laden“ für den Speicher (im Addon „Strategie Batterie“): Sie lädt den Speicher zu den günstigsten Zeiten gerade so weit aus dem Netz, dass er deinen erwarteten Verbrauch der nächsten Stunden deckt, und lässt Platz für den Sonnenstrom des nächsten Tages. Den Verbrauch lernt sie aus deinem Verlauf der letzten Wochen, getrennt nach Werktag und Wochenende. Du schaltest sie im Gerätedetail des Speichers unter „Strategien“ ein. Trag unter „Nicht in die Prognose“ Verbraucher wie die Wallbox ein: Sie zählen nicht zum Verbrauch, und solange einer läuft, hält der Speicher. Die Strategie braucht Strompreise, eine PV-Prognose und mindestens 3 Tage Verlauf; fehlt etwas, lädt sie nie aus dem Netz. Die Kurzinfo zeigt, was sie vorhat, etwa „Netzladen 6,2 kWh bis 64 % · Bedarf 11,4 kWh · PV 8,1 kWh“
