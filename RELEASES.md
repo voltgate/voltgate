@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.24.1 (25.12.2026)
+
 - Vorschau im Gerätedetail: Viertelstunden, für die es noch keine Strompreise gibt, sind schraffiert wie in der Strompreiskarte der Übersicht, meist ab Mitternacht, bis die Preise für morgen erscheinen. Vorher sahen sie aus wie die günstigsten Viertelstunden. Die Legende erklärt die Höhe der Säulen („Preis je Viertelstunde“). Die PV-Prognose ist ein schmaler oranger Streifen unter den Säulen: Er zeigt, wann die Sonne Strom liefert. Wie viel, steht im Tooltip, etwa „PV-Prognose 1,8 kW“
 
 ### Für Addon-Autoren
