@@ -170,6 +170,19 @@ describe("quarterBars", () => {
     expect(bars[8].pv).toBe(1500);
   });
 
+  it("angebrochene erste Viertelstunde: Preis und PV ab jetzt, wie der Core sie schneidet", () => {
+    const from = at(12) + 7 * 60_000;
+    const now = outlook([], {
+      from,
+      to: from + 24 * H,
+      prices: { slots: [{ start: from, end: at(13), value: 20 }], currency: "EUR" },
+      pv: { slots: [{ start: from, end: at(13), value: 900 }] },
+    });
+    const [first, second] = quarterBars(now, null, KEYS, TZ);
+    expect(first).toMatchObject({ start: at(12), time: "12:00", price: 20, pv: 900 });
+    expect(second).toMatchObject({ start: at(12.25), price: 20, pv: 900 });
+  });
+
   it("Farbe bleibt, wenn eine Strategie im Entwurf fehlt; gespeicherter Stand je Viertelstunde", () => {
     const draft = outlook([tariff]);
     const saved = outlook([plan]);

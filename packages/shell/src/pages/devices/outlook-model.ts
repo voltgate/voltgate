@@ -124,10 +124,20 @@ export function quarterBars(
     const owner = owners.findIndex((slots) => overlaps(slots, start));
     return {
       ...{ start, time: timeOfDay(start, timezone), owner: owner < 0 ? null : owner },
-      ...{ price: priceAt(outlook.prices?.slots ?? [], start) },
-      ...{ pv: priceAt(outlook.pv?.slots ?? [], start), saved: overlaps(savedSlots, start) },
+      ...seriesAt(outlook, start),
+      saved: overlaps(savedSlots, start),
     };
   });
+}
+
+/** Preis und PV der Viertelstunde ab `start`; der Core schneidet beide ab „jetzt“, die angebrochene
+ * erste Viertelstunde liest deshalb ab `from` */
+function seriesAt(outlook: AssetOutlook, start: number): Pick<OutlookBar, "price" | "pv"> {
+  const at = Math.max(start, outlook.from);
+  return {
+    price: priceAt(outlook.prices?.slots ?? [], at),
+    pv: priceAt(outlook.pv?.slots ?? [], at),
+  };
 }
 
 /** Erste Deadline in der Reihenfolge der Strategien innerhalb der 24 h; sonst `null` */
