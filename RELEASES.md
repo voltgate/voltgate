@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.25.0 (25.12.2026)
+
 - Speicher halten, solange z. B. die Wallbox lädt, stellst du jetzt am Speicher selbst ein: Gerätedetail → Regelung → Bearbeiten → „Halten, solange läuft“. Das wirkt immer, auch ohne Strategie. Nach dem Ende hält der Speicher noch eine Minute
 - Kapazität, Reserve und Ladeleistung aus dem Netz stehen jetzt am Speicher: Gerätedetail → Regelung → Bearbeiten → Erweitert. Lässt du ein Feld leer, gilt der Wert, den der Speicher meldet („vom Gerät“). Deine Werte aus „Vorausschauend laden“ sind übernommen. Den Wirkungsgrad musst du nicht mehr angeben, die Strategie rechnet mit 85 %
 - Simulator: Der Speicher hat eine einstellbare Reserve und entlädt nicht darunter
