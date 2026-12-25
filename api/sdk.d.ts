@@ -9860,6 +9860,62 @@ export declare function chargerMinPower(image: StrategyImage, node: string): num
  */
 export declare function chargerMaxPower(image: StrategyImage, node: string): number | null;
 
+// ── worker/load-profile.d.ts ──
+import type { HistorySeries } from "../schema/history.js";
+import type { AddonContext } from "../worker.js";
+/** Höchstens 30 Tage: 31 Tage über den Herbst-Zeitwechsel lehnt der Core ab (> 31 × 24 h) */
+export declare const LOAD_PROFILE_MAX_DAYS = 30;
+export interface LoadProfileOptions {
+    /** Tage vor heute (1–30); heute zählt nicht mit */
+    days: number;
+    /** Halbwertszeit des Gewichts in Tagen (Alter ab Beginn des heutigen Tages); ohne gleich gewichtet */
+    halfLifeDays?: number;
+    /** Werktag (Mo–Fr) und Wochenende (Sa–So) getrennt; Standard `false` */
+    splitWeekend?: boolean;
+    /**
+     * Summierte Reihen (Standard `["home.power"]`). Eine Viertelstunde zählt nur mit Wert der ersten
+     * Reihe; fehlende Werte der übrigen zählen 0.
+     */
+    keys?: readonly string[];
+}
+/** Ausgewertetes Profil */
+export interface LoadProfileTable {
+    /** Erwartete Leistung [W] in der Viertelstunde von `ts`; ohne Werte 0 */
+    powerAt(ts: number): number;
+    /** Tage mit mindestens 48 Viertelstunden mit Wert */
+    readonly daysWithData: number;
+}
+/** Profil aus Reihen der Historie (rein); `now` legt den heutigen Tag für die Gewichte fest */
+export declare function buildLoadProfile(series: HistorySeries, timezone: string, now: number, options: LoadProfileOptions): LoadProfileTable;
+/**
+ * Lädt und hält ein Profil. Neu geladen wird bei einem neuen Tag oder anderen Optionen bzw.
+ * Zeitzone; nach einem Fehler (Log `warn`, der alte Stand bleibt) erst nach einer Stunde. Es läuft
+ * höchstens eine Abfrage zur Zeit; `refresh` und `request` teilen sie.
+ */
+export declare class LoadProfile {
+    private table;
+    private loaded;
+    private pending;
+    private failure;
+    /** Eine Abfrage läuft */
+    get loading(): boolean;
+    /** Die letzte Abfrage ist fehlgeschlagen */
+    get failed(): boolean;
+    get daysWithData(): number;
+    /** Ein Stand mit genau diesen Optionen und dieser Zeitzone ist da (auch vom Vortag) */
+    ready(timezone: string, options: LoadProfileOptions): boolean;
+    /** Erwartete Leistung [W] zur Zeit `ts`; ohne Stand 0 */
+    powerAt(ts: number): number;
+    /** Lädt bei Bedarf und wartet darauf */
+    refresh(ctx: AddonContext, now: number, timezone: string, options: LoadProfileOptions): Promise<void>;
+    /** Startet das Laden bei Bedarf im Hintergrund und kehrt sofort zurück */
+    request(ctx: AddonContext, now: number, timezone: string, options: LoadProfileOptions): void;
+    private start;
+    private load;
+}
+/** Schlüssel in Gruppen, deren kommagetrennte Liste höchstens `max` Zeichen lang ist */
+export declare function keyGroups(keys: readonly string[], max?: number): string[][];
+
 // ── worker/log-state.d.ts ──
 import type { Logger } from "../logger.js";
 /** Änderbarer Level, den der Logger und alle `child` teilen */
@@ -9967,6 +10023,7 @@ export { failureLog, type FailureLog } from "./worker/failure-log.js";
 export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt, valueOf, } from "./worker/image.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
+export { buildLoadProfile, LoadProfile, type LoadProfileOptions, type LoadProfileTable, } from "./worker/load-profile.js";
 export { addDays, atLocalTime, dayOf, endOfDay, parseTimeOfDay, startOfDay, timeOfDay, weekday, } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
 export interface AddonSettings {

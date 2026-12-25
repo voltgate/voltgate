@@ -64,6 +64,12 @@ export {
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
 export {
+  buildLoadProfile,
+  LoadProfile,
+  type LoadProfileOptions,
+  type LoadProfileTable,
+} from "./worker/load-profile.js";
+export {
   addDays,
   atLocalTime,
   dayOf,

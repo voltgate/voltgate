@@ -6,7 +6,6 @@ import {
 } from "@voltgate/sdk/testing";
 import type { HistorySeries, ImageSlot, StrategyTargetInput } from "@voltgate/sdk/worker";
 import { describe, expect, it } from "vitest";
-import { profileOf } from "../src/house.js";
 import { nextRepeat } from "../src/schedule.js";
 import { PlanStrategy } from "../src/strategy.js";
 
@@ -288,31 +287,6 @@ describe("strategy-plan: Grenzen der Wallbox aus dem Abbild", () => {
     const img = testStrategyImage({ ts: at(0, 1), timezone: TZ, consumers });
     await strategy.evaluate(img, [target({ energyKwh: 10 })], at(0, 1), ctx);
     expect(strategy.status("wallbox")?.powerW).toBe(11_000);
-  });
-});
-
-describe("strategy-plan: Hausprofil", () => {
-  it("mittelt je Viertelstunde des Tages", () => {
-    const point = (ts: number, avg: number | null) => ({
-      ts,
-      avg,
-      min: null,
-      max: null,
-      energy: null,
-    });
-    const profile = profileOf(
-      {
-        resolution: "15m",
-        series: [
-          {
-            key: "home.power",
-            points: [point(at(-2, 12), 1000), point(at(-1, 12), 3000), point(at(-1, 13), null)],
-          },
-        ],
-      },
-      TZ,
-    );
-    expect(profile).toEqual(new Map([[12 * 60, 2000]]));
   });
 });
 

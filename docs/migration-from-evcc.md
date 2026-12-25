@@ -53,7 +53,7 @@ Danach in voltgate:
   soll. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der Import
   später die richtige Zuordnung vor. Priorität, Regelparameter und Strategien stehen auf der Seite
   des Geräts.
-- Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery`,
+- Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery` (auch „Vorausschauend laden“),
   `strategy-plan`; mitgeliefert, unter **Verwaltung → Addons → Strategien** aktivieren) und `notify` für
   Benachrichtigungen (Marketplace).
 - Unter **Einstellungen → Regelung** bleibt „Schattenbetrieb (nur lesend)“ eingeschaltet. voltgate liest dann

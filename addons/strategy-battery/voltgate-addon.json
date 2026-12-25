@@ -81,6 +81,100 @@
           ]
         }
       }
+    },
+    {
+      "id": "forecast",
+      "name": "strategy-battery.forecast.name",
+      "description": "strategy-battery.forecast.description",
+      "uses": ["battery.control@1", "forecast.pv@1", "tariff.prices@1"],
+      "targets": ["storage"],
+      "config": {
+        "storage": {
+          "fields": [
+            {
+              "type": "number",
+              "key": "maxSoc",
+              "label": "strategy-battery.forecast.field.maxSoc",
+              "help": "strategy-battery.forecast.help.maxSoc",
+              "unit": "%",
+              "min": 10,
+              "max": 100,
+              "default": 90
+            },
+            {
+              "type": "nodeRef",
+              "key": "exclude",
+              "label": "strategy-battery.forecast.field.exclude",
+              "help": "strategy-battery.forecast.help.exclude",
+              "nodeType": "consumer",
+              "multiple": true
+            },
+            {
+              "type": "boolean",
+              "key": "saveForLater",
+              "label": "strategy-battery.forecast.field.saveForLater",
+              "help": "strategy-battery.forecast.help.saveForLater",
+              "default": true
+            },
+            {
+              "type": "number",
+              "key": "reserveSoc",
+              "label": "strategy-battery.forecast.field.reserveSoc",
+              "help": "strategy-battery.forecast.help.reserveSoc",
+              "unit": "%",
+              "min": 0,
+              "max": 90,
+              "default": 10,
+              "advanced": true
+            },
+            {
+              "type": "number",
+              "key": "chargePower",
+              "label": "strategy-battery.forecast.field.chargePower",
+              "help": "strategy-battery.forecast.help.chargePower",
+              "unit": "W",
+              "min": 100,
+              "max": 50000,
+              "step": 100,
+              "default": 3000,
+              "advanced": true
+            },
+            {
+              "type": "number",
+              "key": "capacity",
+              "label": "strategy-battery.forecast.field.capacity",
+              "help": "strategy-battery.forecast.help.capacity",
+              "unit": "kWh",
+              "min": 0.5,
+              "max": 500,
+              "step": 0.5,
+              "advanced": true
+            },
+            {
+              "type": "number",
+              "key": "efficiency",
+              "label": "strategy-battery.forecast.field.efficiency",
+              "help": "strategy-battery.forecast.help.efficiency",
+              "unit": "%",
+              "min": 50,
+              "max": 100,
+              "default": 85,
+              "advanced": true
+            },
+            {
+              "type": "number",
+              "key": "historyDays",
+              "label": "strategy-battery.forecast.field.historyDays",
+              "help": "strategy-battery.forecast.help.historyDays",
+              "unit": "d",
+              "min": 7,
+              "max": 30,
+              "default": 28,
+              "advanced": true
+            }
+          ]
+        }
+      }
     }
   ]
 }

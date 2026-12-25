@@ -4,18 +4,19 @@
 import {
   chargerMaxPower,
   consumerOf,
+  LoadProfile,
   nodeOf,
   timeOfDay,
   type AddonContext,
   type Directive,
   type ImageConsumer,
+  type LoadProfileOptions,
   type PlannedSlot,
   type Strategy,
   type StrategyImage,
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
 import { configOf, isRepeating, onceKey, type PlanConfig } from "./config.js";
-import { HouseProfile } from "./house.js";
 import { planOutlook } from "./outlook.js";
 import { planCharge, type ChargePlan } from "./planner.js";
 import { isActive, nextOnce, nextRepeat } from "./schedule.js";
@@ -44,10 +45,12 @@ interface Delivered {
 }
 
 const NO_PLAN: ChargePlan = { pvWh: 0, gridWh: 0, slots: [] };
+/** Hausprofil: `home.power` der letzten 7 Tage, gleich gewichtet */
+const HOUSE_PROFILE: LoadProfileOptions = { days: 7 };
 
 export class PlanStrategy implements Strategy {
   readonly store = new PlanStore();
-  readonly house = new HouseProfile();
+  readonly house = new LoadProfile();
   private readonly statuses = new Map<string, PlanStatus>();
 
   async evaluate(
@@ -56,7 +59,7 @@ export class PlanStrategy implements Strategy {
     now: number,
     ctx: AddonContext,
   ): Promise<Directive[]> {
-    await this.house.refresh(ctx, now, image.timezone);
+    await this.house.refresh(ctx, now, image.timezone, HOUSE_PROFILE);
     const directives: Directive[] = [];
     for (const target of targets) {
       const consumer = consumerOf(image, target.node);
@@ -78,7 +81,7 @@ export class PlanStrategy implements Strategy {
    * eines Entwurfs); ändert keinen Stand der Planung, lädt nur bei Bedarf das Hausprofil
    */
   async outlook(target: StrategyTargetInput, image: StrategyImage, now: number, ctx: AddonContext) {
-    await this.house.refresh(ctx, now, image.timezone);
+    await this.house.refresh(ctx, now, image.timezone, HOUSE_PROFILE);
     const consumer = consumerOf(image, target.node);
     if (!consumer || consumer.kind === "meter") return null;
     const status = this.previewStatus(image, consumer, configOf(target.config), now);

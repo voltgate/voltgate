@@ -17,6 +17,26 @@ describe("translate", () => {
     expect(translate(catalog, "fr", "core.hello", { name: "x" })).toBe("Hello x");
   });
 
+  it("schreibt Zahlen im Format der Sprache, ohne Tausendertrenner und ohne Runden", () => {
+    const texts = {
+      de: { "core.kwh": "{a} kWh, {b}, {c}" },
+      en: { "core.kwh": "{a} kWh, {b}, {c}" },
+    };
+    const params = { a: 6.2, b: 2026, c: -0.125 };
+    expect(translate(texts, "de", "core.kwh", params)).toBe("6,2 kWh, 2026, -0,125");
+    expect(translate(texts, "en", "core.kwh", params)).toBe("6.2 kWh, 2026, -0.125");
+    expect(translate(texts, "de-CH", "core.kwh", { ...params, a: 6.25 })).toBe(
+      "6.25 kWh, 2026, -0.125",
+    );
+    expect(translate(texts, "de", "core.kwh", { a: "6.2", b: true, c: 0 })).toBe(
+      "6.2 kWh, true, 0",
+    );
+  });
+
+  it("fällt bei einer ungültigen Sprachkennung auf das Zahlenformat von en zurück", () => {
+    expect(interpolate("{a}", { a: 1.5 }, "xx-invalid-tag-!!")).toBe("1.5");
+  });
+
   it("liefert den Schlüssel, wenn kein Text existiert", () => {
     expect(translate(catalog, "de", "core.missing")).toBe("core.missing");
   });

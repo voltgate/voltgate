@@ -74,7 +74,7 @@ export class I18nRegistry {
   translate(lang: string, key: string, params: MessageParams = {}): string {
     for (const locale of localeChain(lang)) {
       const text = this.message(locale, key);
-      if (text !== undefined) return interpolate(text, params);
+      if (text !== undefined) return interpolate(text, params, lang);
     }
     return key;
   }

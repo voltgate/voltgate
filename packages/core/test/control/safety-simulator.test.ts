@@ -146,6 +146,31 @@ describe("Sicherheit mit dem Simulator: Speicher", () => {
   }, 30_000);
 });
 
+describe("Sicherheit mit dem Simulator: Vorausschauend laden", () => {
+  it("ohne Verlauf bleibt der Speicher normal und lädt nie aus dem Netz", async () => {
+    const { core: c, api } = await scaledCore();
+    const ids = await plant(api);
+    await api("POST", "/api/v1/devices", sim("sim-forecast", "Prognose"));
+    await api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+    const commands = vi.spyOn(c.ctx.devices, "command");
+    await api("PUT", "/api/v1/addons/strategy-battery/enabled", { enabled: true, confirm: true });
+    const path = "/api/v1/strategies/strategy-battery/forecast/targets/speicher";
+    await api("PUT", path, { enabled: true, config: {} });
+    type Target = { directive: { value: string; reason: { key: string } } | null };
+    const directive = async () => (await api<Target>("GET", path)).directive;
+    await waitFor(
+      async () => (await directive())?.reason.key === "strategy-battery.forecast.reason.tooLittle",
+      10_000,
+    );
+    expect((await directive())?.value).toBe("normal");
+    const cycles = c.ctx.control.health().cycle.count;
+    await waitFor(() => c.ctx.control.health().cycle.count > cycles + 5, 5000);
+    expect(await modeOf(api, ids.battery)).toBe("normal");
+    const charge = commands.mock.calls.filter(([, body]) => isSetMode(body, "charge"));
+    expect(charge).toEqual([]);
+  }, 30_000);
+});
+
 describe("Sicherheit mit dem Simulator: Handschaltung „ignorieren“", () => {
   /** Netz und eine Steckdose ohne Überschuss (Smart bleibt aus), Handschaltung „ignorieren“ */
   async function ignoring() {

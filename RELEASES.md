@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- Neue Strategie „Vorausschauend laden“ für den Speicher (im Addon „Strategie Batterie“): Sie lädt den Speicher zu den günstigsten Zeiten gerade so weit aus dem Netz, dass er deinen erwarteten Verbrauch der nächsten Stunden deckt, und lässt Platz für den Sonnenstrom des nächsten Tages. Den Verbrauch lernt sie aus deinem Verlauf der letzten Wochen, getrennt nach Werktag und Wochenende. Du schaltest sie im Gerätedetail des Speichers unter „Strategien“ ein. Trag unter „Nicht in die Prognose“ Verbraucher wie die Wallbox ein: Sie zählen nicht zum Verbrauch, und solange einer läuft, hält der Speicher. Die Strategie braucht Strompreise, eine PV-Prognose und mindestens 3 Tage Verlauf; fehlt etwas, lädt sie nie aus dem Netz. Die Kurzinfo zeigt, was sie vorhat, etwa „Netzladen 6,2 kWh bis 64 % · Bedarf 11,4 kWh · PV 8,1 kWh“
+- „Vorausschauend laden“ kann den Speicher auch für teure Stunden aufheben: Ist der Strom am Nachmittag günstig und am Abend teuer, hält der Speicher am Nachmittag seinen Stand und bezieht den günstigen Netzstrom, damit seine Energie für den teuren Abend reicht. Halten verliert nichts, anders als Laden aus dem Netz. Die Option „Für teure Stunden aufheben“ ist eingeschaltet; die Kurzinfo nennt, wie lange der Speicher hält, und das Popup „Verhalten im Modus Smart“ zeigt die Zeiten
+- Zahlen in Texten stehen jetzt im Format deiner Sprache, auf Deutsch also mit Komma, etwa „Netzladen 6,2 kWh“ oder „34,5 ct“
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.61`: neues `LoadProfile` in `@voltgate/sdk/worker`, ein Verbrauchsprofil je Viertelstunde des Tages aus der Historie. Es kann jüngere Tage stärker gewichten (`halfLifeDays`), Werktag und Wochenende trennen (`splitWeekend`) und mehrere Reihen summieren (`keys`, z. B. `home.power` plus Verbraucher), über höchstens 30 Tage. `refresh` wartet auf das Laden, `request` lädt im Hintergrund, damit `evaluate` nie auf die Historie wartet. `buildLoadProfile` rechnet dasselbe ohne Laden, etwa für Tests
+- Zahlen in den Parametern von Texten (`{energy}` u. a.) setzen Shell und Core im Format der Sprache ein (Dezimalkomma auf Deutsch, ohne Tausendertrenner, ohne Runden). Gerundet wird weiter im Addon; wer einen Wert unverändert zeigen will, übergibt ihn als Zeichenkette
+
 ## 0.23.1 (24.12.2026)
 
 - Gerätedetail näher am Entwurf: Die Vorschau der nächsten 24 h steht über die ganze Breite, darunter links die Strategien und rechts „Im Haus“ und „Regelung“. Von den Strategien ist immer nur eine aufgeklappt, jede mit ihrer Farbe aus der Vorschau. Zahlen stellst du mit − und + ein, die Wochentage des Ladeplans tippst du als Chips an. Die Statusleiste ist eine flache Zeile und wiederholt den Fahrzeugstatus nicht mehr als Begründung. „Technik“ erklärt, wofür der Bereich da ist; „Befehle senden (Test)“ ist eine eigene Karte, und die Messwerte zeigen, wie alt die letzte Messung ist

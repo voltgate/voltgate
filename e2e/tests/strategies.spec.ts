@@ -113,14 +113,16 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   // Reihenfolge der Strategien unter Addons → Strategien, Vorgaben im Entscheidungs-Log
   await page.goto(`${core.url}/#/addons/strategies`);
   const strategies = page.getByTestId("strategies");
-  await expect(strategies.locator("[data-strategy]")).toHaveCount(2);
+  // Strompreis, Batterie und Vorausschauend laden
+  await expect(strategies.locator("[data-strategy]")).toHaveCount(3);
   await expect(strategies.locator("[data-strategy]").first()).toContainText("Ziele aktiv");
   // Schalter „aktiv“: das Addon geht aus, seine Zeile bleibt als „Addon inaktiv“
-  await strategies.getByRole("switch", { name: "Strategie Batterie aktiv" }).click();
+  // Beide Strategien des Addons haben einen Schalter; er schaltet das ganze Addon
+  await strategies.getByRole("switch", { name: "Strategie Batterie aktiv" }).first().click();
   await expect(strategies.locator("[data-strategy]")).toHaveCount(1);
   await expect(strategies.locator("[data-addon=strategy-battery]")).toContainText("Addon inaktiv");
   await strategies.getByRole("switch", { name: "Strategie Batterie aktiv" }).click();
-  await expect(strategies.locator("[data-strategy]")).toHaveCount(2);
+  await expect(strategies.locator("[data-strategy]")).toHaveCount(3);
   await page.goto(`${core.url}/#/settings/decisions`);
   await expect(page.getByTestId("decisions")).toContainText("Vorgabe Strompreis für Heizstab");
 });
