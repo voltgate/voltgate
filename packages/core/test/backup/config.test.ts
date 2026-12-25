@@ -231,6 +231,106 @@ describe("Backup der Konfiguration", () => {
     expect(backup.strategyTargets).toEqual([]);
   });
 
+  it("„Halten, solange läuft“ verliert Verbraucher nicht installierter Addons", async () => {
+    const a = await adminCore();
+    for (const [name, type, fn] of [
+      ["Akku", "sim-battery", "storage"],
+      ["Wallbox", "sim-charger", "consumer"],
+    ]) {
+      const device = { addon: "simulator", type, name, config: {} };
+      const res = await a.api("POST", "/api/v1/assets", {
+        device,
+        assets: [{ function: fn, name }],
+      });
+      expect(res.statusCode, res.body).toBe(201);
+    }
+    const exported = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const plug = { ...simDevice("plugdev", "hello-plug"), addon: "hello-worker" };
+    const assets = (exported.assets ?? []).map((asset) =>
+      asset.id === "akku" ? { ...asset, settings: { holdWhile: ["wallbox", "plug"] } } : asset,
+    );
+    const foreign = { ...assets[1], id: "plug", device: "plugdev", name: "Plug" };
+    const backup = {
+      ...exported,
+      devices: [...exported.devices, plug],
+      assets: [...assets, foreign],
+    };
+    const b = await adminCore(a.core.ctx.config.dataDir);
+    const imported = await b.api("POST", "/api/v1/backup/config", backup);
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(await b.login("admin", "geheim123")).toBe(200);
+    const akku = (await b.api("GET", "/api/v1/assets/akku")).json();
+    expect(akku.settings).toEqual({ holdWhile: ["wallbox"] });
+  });
+
+  it("älteres Backup: Reserve aus „Netzladen nach Prognose“ kommt an den Speicher", async () => {
+    const a = await adminCore();
+    const device = { addon: "simulator", type: "sim-battery", name: "Akku", config: {} };
+    const res = await a.api("POST", "/api/v1/assets", {
+      device,
+      assets: [{ function: "storage", name: "Akku" }],
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const exported = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const old = {
+      ...{ addon: "strategy-battery", strategy: "forecast", node: "akku", enabled: true },
+      config: { maxSoc: 80, reserveSoc: 25, efficiency: 90 },
+    };
+    const b = await adminCore(a.core.ctx.config.dataDir);
+    const backup = { ...exported, strategyTargets: [old] };
+    const imported = await b.api("POST", "/api/v1/backup/config", backup);
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(await b.login("admin", "geheim123")).toBe(200);
+    const after = (await b.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    expect(after.assets?.find((each) => each.id === "akku")?.settings).toEqual({ reserveSoc: 25 });
+    expect(after.strategyTargets).toEqual([{ ...old, config: { maxSoc: 80 } }]);
+  });
+
+  it("älteres Backup: Liste von „Batterie“ an den Speicher, Verbraucher-Ziel wird socSwitch, Log", async () => {
+    const a = await adminCore();
+    for (const [type, name, fn] of [
+      ["sim-battery", "Akku", "storage"],
+      ["sim-charger", "Wallbox", "consumer"],
+    ] as const) {
+      const device = { addon: "simulator", type, name, config: {} };
+      const res = await a.api("POST", "/api/v1/assets", {
+        device,
+        assets: [{ function: fn, name }],
+      });
+      expect(res.statusCode, res.body).toBe(201);
+    }
+    const exported = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const old = (node: string, config: object) => ({
+      ...{ addon: "strategy-battery", strategy: "battery", node, enabled: true, config },
+    });
+    const backup = {
+      ...exported,
+      addons: exported.addons.map((addon) =>
+        addon.id === "strategy-battery" ? { ...addon, enabled: true } : addon,
+      ),
+      strategyTargets: [
+        old("akku", { holdWhile: ["wallbox"], priceLimit: 10 }),
+        old("wallbox", { onAboveSoc: 80 }),
+      ],
+    };
+    const b = await adminCore(a.core.ctx.config.dataDir);
+    const imported = await b.api("POST", "/api/v1/backup/config", backup);
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(imported.json()).not.toHaveProperty("notes");
+    expect(b.core.logs.join("\n")).toMatch(/msg="hold list moved" storage=akku consumers=wallbox/);
+    expect(await b.login("admin", "geheim123")).toBe(200);
+    const after = (await b.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    expect(after.assets?.find((each) => each.id === "akku")?.settings).toEqual({
+      holdWhile: ["wallbox"],
+    });
+    expect(after.strategyTargets).toEqual(
+      expect.arrayContaining([
+        old("akku", { priceLimit: 10 }),
+        { ...old("wallbox", { onAboveSoc: 80 }), strategy: "socSwitch" },
+      ]),
+    );
+  });
+
   it("Vorschau: fehlende Addons und fremder Schlüssel", async () => {
     const a = await adminCore();
     await a.installHello();

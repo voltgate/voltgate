@@ -1,12 +1,15 @@
 {
   "name": "Strategie Batterie",
-  "description": "Hält den Speicher, solange z. B. die Wallbox lädt, lädt ihn bei günstigem Strom aus dem Netz und gibt Verbraucher ab einem Ladestand frei. „Vorausschauend laden“ lädt nach Verbrauchsprofil, PV-Prognose und Preisen",
+  "description": "Lädt den Speicher bei günstigem Strom aus dem Netz, schaltet Verbraucher nach dem Ladestand des Speichers und lädt nach Verbrauchsprofil, PV-Prognose und Preisen",
   "strategy": {
-    "name": "Batterie",
-    "description": "Speicher halten, Netzladen und Freigabe nach Ladestand"
+    "name": "Netzladen nach Preis",
+    "description": "Lädt den Speicher aus dem Netz, solange der Strom günstiger ist als deine Grenze"
+  },
+  "socSwitch": {
+    "name": "Schalten nach Ladestand",
+    "description": "Schaltet den Verbraucher ein, wenn der Speicher voll genug ist, und aus, wenn er leerer wird"
   },
   "field": {
-    "holdWhile": "Halten, solange läuft",
     "priceLimit": "Netzladen unter",
     "targetSoc": "Netzladen bis",
     "onAboveSoc": "Einschalten ab Ladestand",
@@ -14,7 +17,6 @@
     "storage": "Speicher"
   },
   "help": {
-    "holdWhile": "Solange einer dieser Verbraucher lädt bzw. läuft, entlädt der Speicher nicht",
     "priceLimit": "Unter diesem Strompreis wird aus dem Netz geladen. Leer = aus",
     "targetSoc": "Bis zu diesem Ladestand wird aus dem Netz geladen",
     "onAboveSoc": "Ab diesem Ladestand darf der Verbraucher aus dem Speicher laufen",
@@ -22,43 +24,29 @@
     "storage": "Leer = Mittelwert aller Speicher"
   },
   "reason": {
-    "hold": "Speicher halten: {consumer} läuft",
     "gridCharge": "Netzladen: {price} ct/kWh, Ladestand {soc} % unter {target} %",
     "socAbove": "Speicher voll genug ({soc} %), an bis unter {off} %"
   },
   "outlook": {
     "soc": "An ab {on} %, aus unter {off} % Ladestand",
-    "hold": "Hält, solange {consumer} läuft",
-    "charge": "Netzladen unter {limit} ct/kWh bis {goal} %",
-    "chargeHold": "Netzladen unter {limit} ct/kWh bis {goal} % · hält, solange {consumer} läuft"
+    "charge": "Netzladen unter {limit} ct/kWh bis {goal} %"
   },
   "forecast": {
-    "name": "Vorausschauend laden",
+    "name": "Netzladen nach Prognose",
     "description": "Lädt den Speicher zu den günstigsten Zeiten gerade so weit aus dem Netz, dass er deinen erwarteten Verbrauch deckt, und lässt Platz für Sonnenstrom",
     "field": {
       "maxSoc": "Netzladen höchstens bis",
-      "exclude": "Nicht in die Prognose",
-      "reserveSoc": "Reserve",
-      "chargePower": "Ladeleistung aus dem Netz",
-      "capacity": "Kapazität",
-      "efficiency": "Wirkungsgrad",
       "historyDays": "Verlauf",
       "saveForLater": "Für teure Stunden aufheben"
     },
     "help": {
       "maxSoc": "Aus dem Netz lädt der Speicher höchstens bis zu diesem Ladestand; den Rest füllt die PV",
-      "exclude": "Verbraucher, die aus dem Netz laden oder nur bei PV-Überschuss laufen, z. B. Wallbox oder Heizstab. Solange einer läuft, hält der Speicher",
-      "reserveSoc": "Untergrenze für die Rechnung, stell sie wie die Entladegrenze deines Speichers ein",
-      "chargePower": "Startwert, bis die Strategie die echte Ladeleistung gelernt hat",
-      "capacity": "Leer = Kapazität, die der Speicher meldet",
-      "efficiency": "Anteil der Energie aus dem Netz, der im Speicher ankommt und wieder herauskommt",
       "historyDays": "So viele Tage Verlauf gehen in das Verbrauchsprofil ein; jüngere Tage zählen mehr",
       "saveForLater": "Der Speicher hält in günstigen Stunden, damit seine Energie für teurere reicht"
     },
     "reason": {
       "charge": "Netzladen bis {soc} % für {from}–{to} ({price} ct statt {versus} ct)",
       "chargeHeld": "Netzladen bis {soc} % (geplant für diese Viertelstunde)",
-      "hold": "Speicher halten: {consumer} läuft (nicht in der Prognose)",
       "covered": "Eigenverbrauch: Prognose deckt den Bedarf",
       "planned": "Eigenverbrauch, Netzladen ab {time}",
       "notWorth": "Kein Netzladen: lohnt sich nicht (Preisabstand zu klein)",
@@ -66,7 +54,7 @@
       "noTariff": "Kein Netzladen: keine Strompreise",
       "noForecast": "Kein Netzladen: keine PV-Prognose",
       "noSoc": "Kein Netzladen: Ladestand unbekannt",
-      "noCapacity": "Kein Netzladen: Kapazität unbekannt",
+      "noCapacity": "Kein Netzladen: Kapazität unbekannt – trag sie am Speicher unter Regelung ein",
       "loading": "Kein Netzladen: Verlauf wird geladen",
       "tooLittle": "Kein Netzladen: noch zu wenig Verlauf ({days} von {min} Tagen)",
       "saved": "Aufheben für {time} ({versus} ct statt {price} ct)",
@@ -81,7 +69,7 @@
       "noTariff": "Keine Strompreise",
       "noForecast": "Keine PV-Prognose",
       "noSoc": "Ladestand unbekannt",
-      "noCapacity": "Kapazität unbekannt",
+      "noCapacity": "Kapazität unbekannt – trag sie am Speicher unter Regelung ein",
       "loading": "Verlauf wird geladen",
       "tooLittle": "Noch zu wenig Verlauf ({days} von {min} Tagen)",
       "chargeHold": "Netzladen {energy} kWh bis {soc} % · Bedarf {demand} kWh · PV {pv} kWh · hält {hold} h",

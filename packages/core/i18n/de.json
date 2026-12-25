@@ -179,6 +179,7 @@
     "phases": "Phasen",
     "soc": "Ladestand",
     "capacity": "Kapazität",
+    "reserveSoc": "Reserve",
     "mode": "Modus",
     "slots": "Zeitfenster",
     "currency": "Währung",
@@ -276,7 +277,9 @@
     "manualRevertLimit": "Erneut am Gerät geschaltet – voltgate schaltet nicht wieder zurück, Modus bis {time}",
     "manualDryRun": "Handschaltung (Schattenbetrieb: nur protokolliert)",
     "batteryNormal": "Keine Vorgabe: Speicher im Normalbetrieb",
-    "batteryDirectiveMissing": "Vorgabe fehlt seit {seconds} s – der Modus bleibt kurz bestehen"
+    "batteryDirectiveMissing": "Vorgabe fehlt seit {seconds} s – der Modus bleibt kurz bestehen",
+    "batteryHoldWhile": "Speicher halten: {consumer} läuft",
+    "batteryHoldAfter": "Speicher halten: {consumer} lief bis vor {seconds} s"
   },
   "control": {
     "field": {
@@ -296,6 +299,16 @@
       "minPowerHelp": "Wallbox: Freigabe erst ab dieser Leistung",
       "maxPower": "Höchstleistung",
       "maxPowerHelp": "Wallbox: begrenzt den Ladestrom",
+      "priorityUntilSoc": "Vorrang bis Ladestand",
+      "priorityUntilSocHelp": "Bis zu diesem Ladestand geht PV-Überschuss zuerst in den Speicher.",
+      "holdWhile": "Halten, solange läuft",
+      "holdWhileHelp": "Solange einer dieser Verbraucher lädt bzw. läuft, entlädt der Speicher nicht; danach hält er noch 60 s. Bei mehreren Speichern trag die Verbraucher an jedem ein.",
+      "capacity": "Kapazität",
+      "capacityHelp": "Nutzbare Kapazität des Speichers. Leer = Kapazität, die der Speicher meldet",
+      "reserveSoc": "Reserve",
+      "reserveSocHelp": "Entladegrenze deines Speichers; „Netzladen nach Prognose“ rechnet damit. Leer = Wert, den der Speicher meldet, sonst 10 %",
+      "chargePower": "Ladeleistung aus dem Netz",
+      "chargePowerHelp": "Startwert, bis „Netzladen nach Prognose“ die Ladeleistung gelernt hat",
       "cycleInterval": "Takt der Regelung",
       "dryRun": "Schattenbetrieb (nur lesend)",
       "dryRunHelp": "Die Regelung entscheidet und protokolliert, sendet aber keine Befehle an die Geräte",

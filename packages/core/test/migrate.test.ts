@@ -9,6 +9,10 @@ import { currentVersion, migrate } from "../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../src/db/migrations/voltgate/index.js";
 import { HouseRepo } from "../src/house/house-repo.js";
 
+/** Versionen ab `from` bis zur neuesten Migration */
+const versionsFrom = (from: number) =>
+  VOLTGATE_MIGRATIONS.map((m) => m.version).filter((version) => version >= from);
+
 describe("migrate", () => {
   it("legt die Grundtabellen an und ist wiederholbar", () => {
     const db = openDatabase(":memory:");
@@ -52,7 +56,7 @@ describe("migrate", () => {
       `INSERT INTO devices (id, addon, type, name, config, enabled, created)
        VALUES ('plug', 'shelly', 'shelly', 'Plug', '{"host":"1.2.3.4"}', 1, 42)`,
     ).run();
-    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([9, 10, 11]);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual(versionsFrom(9));
     expect(db.prepare("SELECT * FROM devices").all()).toEqual([
       {
         ...{ id: "plug", addon: "shelly", type: "shelly", name: "Plug" },
@@ -75,7 +79,7 @@ describe("migrate", () => {
       `INSERT INTO devices (id, addon, type, name, config, enabled, created, provides, model)
        VALUES ('plug', 'shelly', 'shelly', 'Plug', '{"host":"1.2.3.4"}', 1, 42, '["switch@1"]', 'S')`,
     ).run();
-    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([11]);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual(versionsFrom(11));
     expect(db.prepare("SELECT * FROM devices").all()).toEqual([
       {
         ...{ id: "plug", addon: "shelly", type: "shelly", name: "Plug" },
@@ -248,7 +252,7 @@ describe("migrate", () => {
     db.prepare("INSERT INTO settings (key, value) VALUES ('dashboard.order', ?)").run(
       JSON.stringify(["tibber/tibber-card", "forecast-solar/forecast-card"]),
     );
-    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([10, 11]);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual(versionsFrom(10));
     const rows = db.prepare("SELECT user_id, layout FROM user_dashboard ORDER BY user_id").all();
     const cards = ["lead", "tibber/tibber-card", "forecast-solar/forecast-card"];
     expect(rows.map((row) => [row.user_id, JSON.parse(String(row.layout))])).toEqual([
@@ -292,7 +296,7 @@ describe("migrate", () => {
 
     it("macht User 1 zum Admin „Admin“ (`admin`), behält Sitzung und Token", () => {
       const db = schema7();
-      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual([8, 9, 10, 11]);
+      expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual(versionsFrom(8));
       expect(db.prepare("SELECT * FROM users").all()).toEqual([
         {
           ...{ id: 1, password_hash: "scrypt$x", created: 5, login: "admin", name: "Admin" },

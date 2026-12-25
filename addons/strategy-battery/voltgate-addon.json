@@ -15,18 +15,10 @@
       "name": "strategy-battery.strategy.name",
       "description": "strategy-battery.strategy.description",
       "uses": ["battery.control@1"],
-      "targets": ["storage", "consumer"],
+      "targets": ["storage"],
       "config": {
         "storage": {
           "fields": [
-            {
-              "type": "nodeRef",
-              "key": "holdWhile",
-              "label": "strategy-battery.field.holdWhile",
-              "help": "strategy-battery.help.holdWhile",
-              "nodeType": "consumer",
-              "multiple": true
-            },
             {
               "type": "number",
               "key": "priceLimit",
@@ -47,7 +39,16 @@
               "default": 80
             }
           ]
-        },
+        }
+      }
+    },
+    {
+      "id": "socSwitch",
+      "name": "strategy-battery.socSwitch.name",
+      "description": "strategy-battery.socSwitch.description",
+      "uses": ["battery@1"],
+      "targets": ["consumer"],
+      "config": {
         "consumer": {
           "fields": [
             {
@@ -102,64 +103,11 @@
               "default": 90
             },
             {
-              "type": "nodeRef",
-              "key": "exclude",
-              "label": "strategy-battery.forecast.field.exclude",
-              "help": "strategy-battery.forecast.help.exclude",
-              "nodeType": "consumer",
-              "multiple": true
-            },
-            {
               "type": "boolean",
               "key": "saveForLater",
               "label": "strategy-battery.forecast.field.saveForLater",
               "help": "strategy-battery.forecast.help.saveForLater",
               "default": true
-            },
-            {
-              "type": "number",
-              "key": "reserveSoc",
-              "label": "strategy-battery.forecast.field.reserveSoc",
-              "help": "strategy-battery.forecast.help.reserveSoc",
-              "unit": "%",
-              "min": 0,
-              "max": 90,
-              "default": 10,
-              "advanced": true
-            },
-            {
-              "type": "number",
-              "key": "chargePower",
-              "label": "strategy-battery.forecast.field.chargePower",
-              "help": "strategy-battery.forecast.help.chargePower",
-              "unit": "W",
-              "min": 100,
-              "max": 50000,
-              "step": 100,
-              "default": 3000,
-              "advanced": true
-            },
-            {
-              "type": "number",
-              "key": "capacity",
-              "label": "strategy-battery.forecast.field.capacity",
-              "help": "strategy-battery.forecast.help.capacity",
-              "unit": "kWh",
-              "min": 0.5,
-              "max": 500,
-              "step": 0.5,
-              "advanced": true
-            },
-            {
-              "type": "number",
-              "key": "efficiency",
-              "label": "strategy-battery.forecast.field.efficiency",
-              "help": "strategy-battery.forecast.help.efficiency",
-              "unit": "%",
-              "min": 50,
-              "max": 100,
-              "default": 85,
-              "advanced": true
             },
             {
               "type": "number",

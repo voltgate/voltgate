@@ -533,3 +533,54 @@ describe("ControlService: Schutzzeiten über einen Neustart", () => {
     expect(set.mock.calls.filter(([key]) => key === "control.consumerTimes")).toEqual([]);
   });
 });
+
+describe("ControlService: Halten am Speicher", () => {
+  const NORMAL = { capability: "battery.control@1", name: "setMode", args: { mode: "normal" } };
+
+  /** Speicher `speicher` (Gerät `akku`) mit „Halten, solange läuft“ für den Trockner, ohne Strategie */
+  function withStorage() {
+    const t = setup();
+    const storage = node("speicher", "storage", {
+      ...{ device: "akku", capability: "battery@1" },
+      settings: { holdWhile: ["trockner"] },
+    });
+    t.site.nodes = [...NODES, storage];
+    const base = t.datapoints.entries;
+    const akku = (capability?: string): DatapointEntry[] => {
+      const entry = (key: string, value: unknown) => ({
+        ...{ device: "akku", capability: capability ?? "", key, value },
+        ...{ ts: t.clock.now(), quality: "good" as const },
+      });
+      if (capability === "battery.control@1") return [entry("mode", "hold")];
+      return capability === "battery@1" ? [entry("soc", 60), entry("power", 0)] : [];
+    };
+    t.datapoints.entries = (query) =>
+      query.device === "akku" ? akku(query.capability) : base(query);
+    t.service.saveSettings({ dryRun: false });
+    return t;
+  }
+
+  const normalized = (command: ReturnType<typeof setup>["command"]) =>
+    command.mock.calls.filter((call) => (call as unknown[])[0] === "akku");
+
+  it("normalisiert einen nicht geführten Speicher nicht, solange er hält, danach schon", async () => {
+    const { service, datapoints, command, cycle, warmUp, logged } = withStorage();
+    datapoints.grid = () => 500;
+    datapoints.switches.set("steckdose", true);
+    await warmUp();
+    await cycle();
+    expect(service.batteryDecision("speicher")).toEqual({
+      mode: "hold",
+      reason: { key: "core.reason.batteryHoldWhile", params: { consumer: "trockner" } },
+    });
+    datapoints.switches.set("steckdose", false);
+    for (let i = 0; i < 5; i++) await cycle();
+    expect(service.batteryDecision("speicher")?.reason.key).toBe("core.reason.batteryHoldAfter");
+    expect(normalized(command)).toEqual([]);
+    await cycle();
+    await cycle();
+    expect(service.batteryDecision("speicher")).toBeNull();
+    expect(normalized(command)).toEqual([["akku", NORMAL, CONTROL]]);
+    expect(logged(`"battery set to normal"`)[0]).toContain("cause=untargeted");
+  });
+});

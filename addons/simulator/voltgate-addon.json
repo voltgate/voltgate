@@ -181,6 +181,17 @@
             "step": 1
           },
           {
+            "type": "number",
+            "key": "reserveSoc",
+            "label": "simulator.field.reserveSoc",
+            "help": "simulator.help.reserveSoc",
+            "default": 0,
+            "unit": "%",
+            "min": 0,
+            "max": 90,
+            "step": 1
+          },
+          {
             "type": "select",
             "key": "fault",
             "label": "simulator.field.fault",
@@ -274,6 +285,17 @@
             "unit": "%",
             "min": 0,
             "max": 100,
+            "step": 1
+          },
+          {
+            "type": "number",
+            "key": "reserveSoc",
+            "label": "simulator.field.reserveSoc",
+            "help": "simulator.help.reserveSoc",
+            "default": 0,
+            "unit": "%",
+            "min": 0,
+            "max": 90,
             "step": 1
           },
           {

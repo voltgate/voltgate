@@ -10,7 +10,7 @@ const messages = {
   ...loadViewMessages(ADDON, "view-overview"),
   "strategy-tariff.strategy.name": "Strompreis",
   "strategy-plan.strategy.name": "Ladeplan",
-  "strategy-battery.strategy.name": "Batterie",
+  "strategy-battery.strategy.name": "Netzladen nach Preis",
   "strategy-tariff.outlook.limit": "Unter {limit} ct/kWh",
 };
 const H = 3_600_000;
@@ -104,7 +104,7 @@ describe("Popup: Zeitleisten der Strategien", () => {
     const view = await render([none, failed]);
     expect(sections(view.root).map(({ name, line, timeline }) => [name, line, timeline])).toEqual([
       ["Ladeplan", "Kein Zeitplan", null],
-      ["Batterie", "Ausblick gerade nicht verfügbar", null],
+      ["Netzladen nach Preis", "Ausblick gerade nicht verfügbar", null],
     ]);
     expect(view.query('[data-testid="outlook-next"]')).toBeNull();
   });

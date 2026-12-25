@@ -342,8 +342,7 @@
       "editTitle": "Control: {name}",
       "save": "Save",
       "saved": "Saved.",
-      "priorityUntilSoc": "Priority up to state of charge",
-      "priorityUntilSocHelp": "Up to this state of charge, PV surplus goes to the storage first."
+      "fromDevice": "{value} (from device)"
     },
     "outlook": {
       "title": "Preview · next 24 h",

@@ -342,8 +342,7 @@
       "editTitle": "Regelung: {name}",
       "save": "Speichern",
       "saved": "Gespeichert.",
-      "priorityUntilSoc": "Vorrang bis Ladestand",
-      "priorityUntilSocHelp": "Bis zu diesem Ladestand geht PV-Überschuss zuerst in den Speicher."
+      "fromDevice": "{value} (vom Gerät)"
     },
     "outlook": {
       "title": "Vorschau · nächste 24 h",

@@ -274,6 +274,8 @@ export class DevicePage extends LitElement {
           .asset=${asset}
           .consumer=${this.consumerOf(asset)}
           .consumers=${this.consumers}
+          .nodes=${this.nodeOptions()}
+          .readings=${this.batteryReadings(asset)}
         ></voltgate-device-control-card>`;
       case "outlook":
         return this.renderOutlook(asset);
@@ -358,6 +360,13 @@ export class DevicePage extends LitElement {
       : { consumer: this.consumerOf(asset) };
     if (Object.values(props)[0] === undefined) return null;
     return { name: storage ? "storage.actions" : "consumer.actions", props };
+  }
+
+  /** Gemeldete Werte von `battery@1` eines Speichers (`<capability>/<key>`) aus dem Cache */
+  private batteryReadings(asset: Asset): Record<string, unknown> {
+    if (asset.function !== "storage") return {};
+    const entries = this.cache.forDevice(asset.device).filter((e) => e.capability === "battery@1");
+    return Object.fromEntries(entries.map((e) => [`${e.capability}/${e.key}`, e.value]));
   }
 
   private nodeOptions(): NodeOption[] {

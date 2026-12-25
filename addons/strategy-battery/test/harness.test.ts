@@ -80,6 +80,35 @@ describe("strategy-battery/forecast im Worker-Harness", () => {
     expect(harness.problems).toEqual([]);
   });
 
+  it("meldet drei Strategien; Netzladen nach Preis und Schalten nach Ladestand ohne Verstöße", async () => {
+    harness = await createWorkerHarness(ADDON, { clock: new FakeClock(NOW), history });
+    const plant = testStrategyImage({
+      ...{ ts: NOW, tariff: [{ start: NOW, end: NOW + H, value: 10 }] },
+      nodes: [
+        {
+          id: "speicher",
+          type: "storage",
+          readings: { "battery@1/soc": 95, "battery.control@1/mode": "normal" },
+        },
+        { id: "heizstab" },
+      ],
+      consumers: [{ id: "heizstab", kind: "switch", power: 0 }],
+    });
+    const price = harness.strategy("battery");
+    const charge = { node: "speicher", config: { priceLimit: 20, targetSoc: 100 } };
+    expect(await price.evaluate(plant, [charge], NOW)).toEqual([
+      expect.objectContaining({ kind: "battery-mode", value: "charge" }),
+    ]);
+    const soc = harness.strategy("socSwitch");
+    expect(await soc.evaluate(plant, [{ node: "heizstab" }], NOW)).toEqual([
+      expect.objectContaining({ target: "heizstab", kind: "force-on" }),
+    ]);
+    expect((await soc.outlook(plant, { node: "heizstab" }, NOW)).note?.key).toBe(
+      "strategy-battery.outlook.soc",
+    );
+    expect(harness.problems).toEqual([]);
+  });
+
   it("sichert die gelernte Ladeleistung beim Stoppen im KV", async () => {
     harness = await createWorkerHarness(ADDON, { clock: new FakeClock(NOW), history });
     const forecast = harness.strategy("forecast");

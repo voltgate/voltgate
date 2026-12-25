@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { testStrategyImage } from "../../src/testing/index.js";
-import { chargerMaxPower, chargerMinPower } from "../../src/worker.js";
+import { chargerMaxPower, chargerMinPower, storageOf } from "../../src/worker.js";
 
 const NODE = { id: "wallbox" };
 const charger = (readings: Record<string, unknown>) => ({ ...NODE, readings });
@@ -47,5 +47,47 @@ describe("chargerMinPower/chargerMaxPower", () => {
     expect(testStrategyImage({ consumers: [{ id: "x" }] }).consumers[0]).not.toHaveProperty(
       "charger",
     );
+  });
+});
+
+describe("storageOf", () => {
+  it("Felder am Speicher gehen vor; Kapazität in Wh", () => {
+    const image = testStrategyImage({
+      nodes: [
+        {
+          ...{ id: "speicher", type: "storage" },
+          readings: { "battery@1/capacity": 10_000, "battery@1/reserveSoc": 20 },
+          settings: {
+            ...{ holdWhile: ["wallbox"], capacity: 7.5, reserveSoc: 15 },
+            ...{ chargePower: 4000, priorityUntilSoc: 30 },
+          },
+        },
+      ],
+    });
+    expect(storageOf(image, "speicher")).toEqual({
+      ...{ holdWhile: ["wallbox"], capacityWh: 7500, reserveSoc: 15 },
+      ...{ chargePower: 4000, priorityUntilSoc: 30 },
+    });
+  });
+
+  it("ohne Felder die Werte des Geräts (nur good), sonst die Defaults", () => {
+    const reported = testStrategyImage({
+      nodes: [
+        {
+          ...{ id: "speicher", type: "storage" },
+          readings: { "battery@1/capacity": 10_000, "battery@1/reserveSoc": 20 },
+        },
+      ],
+    });
+    expect(storageOf(reported, "speicher")).toEqual({
+      ...{ holdWhile: [], capacityWh: 10_000, reserveSoc: 20 },
+      ...{ chargePower: 3000, priorityUntilSoc: 50 },
+    });
+    const stale = { value: 20, quality: "stale", ts: 0 } as const;
+    const nothing = testStrategyImage({
+      nodes: [{ id: "speicher", type: "storage", readings: { "battery@1/reserveSoc": stale } }],
+    });
+    expect(storageOf(nothing, "speicher")).toMatchObject({ capacityWh: null, reserveSoc: 10 });
+    expect(storageOf(nothing, "weg")).toMatchObject({ holdWhile: [], capacityWh: null });
   });
 });

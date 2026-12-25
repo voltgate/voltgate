@@ -26,7 +26,7 @@ import type { DeviceManager, PreparedDevice } from "../devices/device-registry.j
 import { DeviceError } from "../devices/errors.js";
 import type { HouseRepo } from "../house/house-repo.js";
 import type { CoreLogger } from "../logger.js";
-import { checkAsset, type AssetCheck } from "./asset-check.js";
+import { checkAsset, storedSettings, type AssetCheck } from "./asset-check.js";
 import { AssetRepo, type AssetRecord } from "./asset-repo.js";
 import { forgetNodes } from "./forget.js";
 import { nextNodeSort, uniqueNodeId } from "./node-ids.js";
@@ -99,7 +99,11 @@ export class AssetService {
     const wanted = asset.switchable && fn === asset.function;
     const switchable = storedSwitchable(fn, wanted, this.providesOf(asset.device));
     const next = { ...asset, ...normalized(body), switchable };
-    this.repo.update(next);
+    transaction(this.opts.db, () => {
+      this.repo.update(next);
+      // Kein Verbraucher mehr: aus „Halten, solange läuft“ aller Speicher nehmen
+      if (asset.function === "consumer" && fn !== "consumer") this.repo.removeFromHoldLists([id]);
+    });
     this.changed();
     this.opts.logger.info("asset changed", { asset: id });
     return this.get(id);
@@ -278,6 +282,7 @@ export class AssetService {
       hasGrid: all.some((asset) => asset.function === "grid"),
       rooms: new Set(this.opts.house.rooms().map((room) => room.id)),
       circuits: new Set(this.opts.house.circuits().map((circuit) => circuit.id)),
+      consumers: new Set(all.filter((a) => a.function === "consumer").map((asset) => asset.id)),
     };
   }
 
@@ -311,7 +316,7 @@ function normalized(body: AssetUpdateBody) {
   return {
     ...{ function: body.function, name: body.name, icon: body.icon ?? null },
     ...{ room: body.room ?? null, circuit: inTree ? (body.circuit ?? null) : null },
-    settings: body.settings ?? {},
+    settings: storedSettings(body.function, body.settings),
   };
 }
 

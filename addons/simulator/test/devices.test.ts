@@ -18,10 +18,17 @@ async function startEss(config: SettingValues) {
 
 describe("sim-ess", () => {
   it("meldet PV-Leistung und Batteriewerte über eine Verbindung", async () => {
-    const config = { kwp: 8, profile: "sunny", capacity: 12000, soc: 40, maxPower: 4000 };
+    const config = {
+      kwp: 8,
+      profile: "sunny",
+      capacity: 12000,
+      soc: 40,
+      maxPower: 4000,
+      reserveSoc: 15,
+    };
     const { simulation, ctx, handle } = await startEss(config);
     expect(ctx.latest("meter.power@1").power).toBeGreaterThan(0);
-    expect(ctx.latest("battery@1")).toMatchObject({ soc: 40, capacity: 12000 });
+    expect(ctx.latest("battery@1")).toMatchObject({ soc: 40, capacity: 12000, reserveSoc: 15 });
     expect(ctx.latest("battery.control@1")).toEqual({ mode: "normal" });
     // PV und Batterie sind zwei Mitglieder der Anlage, die PV zählt für die Prognose
     expect(simulation.plant.size).toBe(2);

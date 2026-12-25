@@ -57,6 +57,10 @@ interface Scene {
   forecast?: ImageSlot[] | null;
   wallbox?: string;
   extraStorage?: number;
+  /** Einstellungen des Speichers (`ImageNode.settings`) */
+  settings?: Record<string, unknown>;
+  /** Reserve, die der Speicher meldet (`battery@1/reserveSoc`) */
+  reserve?: number;
 }
 
 function image(scene: Scene = {}) {
@@ -64,11 +68,13 @@ function image(scene: Scene = {}) {
   const storage = (id: string, wh: number | null) => ({
     id,
     type: "storage" as const,
+    ...(scene.settings ? { settings: scene.settings } : {}),
     readings: {
       "battery@1/soc": soc,
       "battery@1/power": 0,
       "battery.control@1/mode": "normal",
       ...(wh === null ? {} : { "battery@1/capacity": wh }),
+      ...(scene.reserve === undefined ? {} : { "battery@1/reserveSoc": scene.reserve }),
     },
   });
   return testStrategyImage({
@@ -168,26 +174,27 @@ describe("strategy-battery/forecast: Netzladen", () => {
     expect(modeOf(await run({ now: at(6), soc: 14 }, { maxSoc: 12 }))).toEqual(["normal"]);
   });
 
-  it("hält, solange ein ausgenommener Verbraucher läuft", async () => {
-    const { run, warm } = setup();
-    const config = { exclude: ["wallbox"] };
-    await warm(config);
-    expect((await run({ wallbox: "charging" }, config))[0]).toMatchObject({
-      value: "hold",
-      reason: {
-        key: "strategy-battery.forecast.reason.hold",
-        params: { consumer: "wallbox" },
+  it("Verbraucher der Halte-Liste des Speichers fehlen im Profil; kein hold bei laufender Wallbox", async () => {
+    const queries: AddonHistoryQuery[] = [];
+    const respond = history(28, EVENING);
+    const ctx = createTestAddonContext({
+      clock: new FakeClock(NOW),
+      history: (query) => {
+        queries.push(query);
+        return respond(query);
       },
     });
-    expect(modeOf(await run({}, config))).toEqual(["normal"]);
-  });
-
-  it("ausgenommene Verbraucher fehlen in der Schlüsselliste der Abfrage", async () => {
-    const { queries, warm } = setup();
-    await warm({ exclude: ["wallbox"], historyDays: 14 });
+    const strategy = new ForecastStrategy();
+    const settings = { holdWhile: ["wallbox"] };
+    const run = (scene: Scene) =>
+      strategy.evaluate(image({ settings, ...scene }), [target({ historyDays: 14 })], NOW, ctx);
+    await run({});
+    await flushPromises();
     expect(queries).toHaveLength(1);
     expect(queries[0]).toMatchObject({ key: "home.power,consumer:heizstab.power" });
     expect((queries[0].to - queries[0].from) / (24 * H)).toBe(14);
+    // Halten, solange die Wallbox lädt, macht der Core; die Strategie bleibt beim Plan
+    expect(modeOf(await run({ wallbox: "charging" }))).toEqual(["normal"]);
   });
 });
 
@@ -295,11 +302,17 @@ describe("strategy-battery/forecast: Ausblick", () => {
     expect(strategy.outlook(target(), image({ soc: 90 }), NOW, ctx).note).toEqual({
       key: "strategy-battery.forecast.outlook.full",
     });
-    const full = strategy.outlook(target({ reserveSoc: 0 }), image({ soc: 100 }), NOW, ctx);
-    expect(full.note).toEqual({
-      key: "strategy-battery.forecast.outlook.covered",
-      params: { demand: 10 },
-    });
+    const empty = { soc: 100, settings: { reserveSoc: 0 } };
+    const full = strategy.outlook(target(), image(empty), NOW, ctx);
+    const covered = { key: "strategy-battery.forecast.outlook.covered", params: { demand: 10 } };
+    expect(full.note).toEqual(covered);
+    // Ohne Feld am Speicher gilt die Reserve, die der Speicher meldet; das Feld geht vor
+    const reported = strategy.outlook(target(), image({ soc: 100, reserve: 0 }), NOW, ctx);
+    expect(reported.note).toEqual(covered);
+    const field = { soc: 100, reserve: 0, settings: { reserveSoc: 10 } };
+    expect(strategy.outlook(target(), image(field), NOW, ctx).note).toEqual(
+      strategy.outlook(target(), image({ soc: 100 }), NOW, ctx).note,
+    );
   });
 
   it("ändert keinen Zustand: evaluate danach wie ohne Ausblick", async () => {
@@ -316,15 +329,15 @@ describe("strategy-battery/forecast: Ausblick", () => {
 });
 
 describe("strategy-battery/forecast: Für teure Stunden aufheben", () => {
-  /** Nachmittag 12–17 Uhr 20 ct, Abend 17–22 Uhr 40 ct, sonst 45 ct; Bedarf 1000 W von 12 bis 22 Uhr */
+  /** Nachmittag 12–17 Uhr 35 ct, Abend 17–22 Uhr 40 ct, sonst 45 ct; Bedarf 1000 W von 12 bis 22 Uhr */
   const tariff: ImageSlot[] = Array.from({ length: 48 }, (_, i) => ({
     start: at(i),
     end: at(i + 1),
-    value: i % 24 >= 12 && i % 24 < 17 ? 20 : i % 24 >= 17 && i % 24 < 22 ? 40 : 45,
+    value: i % 24 >= 12 && i % 24 < 17 ? 35 : i % 24 >= 17 && i % 24 < 22 ? 40 : 45,
   }));
   const afternoon = (hour: number) => (hour >= 12 && hour < 22 ? 1000 : 0);
-  // Wirkungsgrad 50 %: Laden lohnt sich nicht (20 / 0,5 + 1 > 40), nur Halten
-  const config = { efficiency: 50 };
+  // Wirkungsgrad 85 %: Laden lohnt sich nicht (35 / 0,85 + 1 > 40), nur Halten (35 + 1 < 40)
+  const config = {};
   const scene = { now: at(16, 45), soc: 50, tariff };
 
   it("hält in der günstigen Viertelstunde mit Grund", async () => {
@@ -335,7 +348,7 @@ describe("strategy-battery/forecast: Für teure Stunden aufheben", () => {
         value: "hold",
         reason: {
           key: "strategy-battery.forecast.reason.saved",
-          params: { time: "20:45", price: 20, versus: 40 },
+          params: { time: "20:45", price: 35, versus: 40 },
         },
       }),
     ]);

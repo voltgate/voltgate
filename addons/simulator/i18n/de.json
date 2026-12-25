@@ -10,6 +10,7 @@
     "capacity": "Kapazität",
     "maxPower": "Maximale Leistung",
     "soc": "Ladestand beim Start",
+    "reserveSoc": "Reserve",
     "maxCurrent": "Maximaler Strom",
     "demandKwh": "Bedarf des Autos (kWh)",
     "connected": "Auto angesteckt",
@@ -24,7 +25,8 @@
     "manual": "Erlaubt das Schalten am Gerät über die Route POST /switch/<id> (für Tests der Handschaltung).",
     "prices": "24 Werte in ct/kWh, ab 00:00 (eine Zeile pro Stunde)",
     "forecastKwp": "0 = Leistung aller simulierten PV-Anlagen",
-    "forecastError": "Positiv = Prognose zu hoch, negativ = zu niedrig"
+    "forecastError": "Positiv = Prognose zu hoch, negativ = zu niedrig",
+    "reserveSoc": "Entladegrenze: Darunter entlädt der Speicher im Normalbetrieb nicht. Er meldet sie als Reserve an voltgate."
   },
   "scenario": {
     "scenario": "Wie in den Einstellungen",

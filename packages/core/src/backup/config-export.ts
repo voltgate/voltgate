@@ -9,6 +9,7 @@ import {
   CONFIG_BACKUP_FORMAT,
   CONFIG_BACKUP_VERSION,
   type BackupAddon,
+  type BackupAsset,
   type BackupDevice,
   type BackupStrategyTarget,
   type ConfigBackup,
@@ -17,6 +18,8 @@ import {
 } from "@voltgate/sdk/schema";
 import type { AddonStore } from "../addons/store.js";
 import type { AssetRepo } from "../assets/asset-repo.js";
+import { moveStorageValues, splitBatteryStrategy } from "../control/storage-migration.js";
+import type { MigrationNote } from "../db/migrate.js";
 import type { StrategyRepo } from "../control/strategy-repo.js";
 import { transaction, type Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
@@ -165,8 +168,12 @@ function secretsReadable(backup: ConfigBackup, box: SecretBox): boolean {
 }
 
 /** Ersetzt Haus, Geräte und Verbindungen (nur installierter Addons), Addon-Settings und Einstellungen */
-export function importConfig(target: ImportTarget, backup: ConfigBackup): ConfigImportResult {
+/** Ergebnis des Imports mit den Hinweisen der Umwandlungen (nur fürs Log, nicht in der API) */
+export type ImportOutcome = ConfigImportResult & { notes: MigrationNote[] };
+
+export function importConfig(target: ImportTarget, backup: ConfigBackup): ImportOutcome {
   const { db, repos } = target;
+  const notes: MigrationNote[] = [];
   const preview = previewImport(target, backup);
   // Wie die Vorschau: Addons dieser Installation, nicht nur die im Backup genannten
   const installed = installedAddons(repos);
@@ -180,10 +187,12 @@ export function importConfig(target: ImportTarget, backup: ConfigBackup): Config
     writeStrategyTargets(repos, backup.strategyTargets ?? [], installed);
     replaceSettings(repos, backup.settings);
     writeHouse(target, backup, installed);
+    // Ältere Backups wie die Migrationen 012/013
+    notes.push(...moveStorageValues(db), ...splitBatteryStrategy(db));
     if (kept) restoreUserAssets(repos, kept);
     else importUsers(repos, backup);
   });
-  return { ...preview, applied: true, restartRequired: true };
+  return { ...preview, applied: true, restartRequired: true, notes };
 }
 
 /** Erst Zähler-Verweise lösen, dann Geräte, Kreise, Räume, Etagen und Netzgrenzen löschen */
@@ -221,6 +230,16 @@ function writeHouseV2(repos: ConfigRepos, backup: ConfigBackup, devices: Set<str
   for (const circuit of circuits.filter((c) => c.meter !== null && imported.has(c.meter)))
     house.updateCircuit(circuit);
   house.setGrid(grid);
+  repo.removeFromHoldLists(missingHoldTargets(assets));
+}
+
+/** IDs aus „Halten, solange läuft“, die keine importierten Verbraucher sind (Addon fehlt) */
+function missingHoldTargets(assets: readonly BackupAsset[]): string[] {
+  const consumers = new Set(assets.filter((a) => a.function === "consumer").map((a) => a.id));
+  const listed = assets.flatMap((asset) =>
+    Array.isArray(asset.settings.holdWhile) ? asset.settings.holdWhile.map(String) : [],
+  );
+  return listed.filter((id) => !consumers.has(id));
 }
 
 /** Nur installierte Addons */

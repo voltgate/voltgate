@@ -19,6 +19,7 @@ function plantWithEverything() {
   const battery = plant.add<BatteryMember>({
     ...base("battery"),
     ...{ kind: "battery", capacity: 10_000, maxPower: 5000, soc: 50, mode: "normal" },
+    reserveSoc: 0,
   });
   const charger = plant.add<ChargerMember>({
     ...base("charger"),
@@ -73,10 +74,27 @@ describe("Anlagenmodell", () => {
     const battery = plant.add<BatteryMember>({
       ...base("b"),
       ...{ kind: "battery", capacity: 1000, maxPower: 3000, soc: 1, mode: "normal" },
+      reserveSoc: 0,
     });
     plant.add({ ...base("h"), kind: "house", baseLoad: 5000 });
     const balance = plant.step(new Date(2026, 5, 21, 2, 0).getTime(), 60);
     expect(balance.battery).toBeCloseTo(600, 6);
     expect(battery.soc).toBeCloseTo(0, 6);
+  });
+
+  it("entlädt im Normalbetrieb nicht unter die Reserve", () => {
+    const plant = new Plant();
+    const battery = plant.add<BatteryMember>({
+      ...base("b"),
+      ...{ kind: "battery", capacity: 10_000, maxPower: 5000, soc: 21, mode: "normal" },
+      reserveSoc: 20,
+    });
+    plant.add({ ...base("h"), kind: "house", baseLoad: 5000 });
+    const night = new Date(2026, 5, 21, 2, 0).getTime();
+    plant.step(night, 3600);
+    expect(battery.soc).toBeCloseTo(20, 6);
+    plant.step(night + 3_600_000, 3600);
+    expect(battery.soc).toBeCloseTo(20, 6);
+    expect(battery.power).toBe(0);
   });
 });

@@ -68,8 +68,39 @@ describe("GET /api/v1/assets/:id/outlook", () => {
   });
 });
 
+describe("GET /api/v1/assets/:id/outlook: Halten am Speicher", () => {
+  it("Speicher mit Liste und laufendem Verbraucher: hold mit batteryHoldWhile, ohne Strategie", async () => {
+    const { api, core: c } = await setup();
+    const create = async (device: object, asset: object) => {
+      const response = await api("POST", "/api/v1/assets", { device, assets: [asset] });
+      expect(response.statusCode, response.body).toBe(201);
+      return response.json<{ assets: { device: string }[] }>().assets[0]?.device ?? "";
+    };
+    await create(sim("sim-grid", "Netz"), { function: "grid", name: "Netz" });
+    await create(sim("sim-battery", "Akku"), { function: "storage", name: "Akku" });
+    const heater = { ...sim("sim-switch", "Heizstab"), config: { manual: true } };
+    const device = await create(heater, { function: "consumer", name: "Heizstab" });
+    const settings = { holdWhile: ["heizstab"] };
+    const put = await api("PUT", "/api/v1/assets/akku", {
+      function: "storage",
+      name: "Akku",
+      settings,
+    });
+    expect(put.statusCode, put.body).toBe(200);
+    const on = await api("POST", `/api/v1/addons/simulator/routes/switch/${device}`, { on: true });
+    expect(on.statusCode, on.body).toBe(200);
+    await waitFor(() => c.ctx.devices.datapoints.values(device, "meter.power@1").power === 2000);
+    for (let i = 0; i < 3; i++) await c.ctx.control.runCycle();
+    const outlook = (await api("GET", "/api/v1/assets/akku/outlook")).json();
+    expect(outlook.battery).toEqual({
+      mode: "hold",
+      reason: { key: "core.reason.batteryHoldWhile", params: { consumer: "Heizstab" } },
+    });
+  });
+});
+
 const PREVIEW = "/api/v1/assets/trockner/outlook/preview";
-const BATTERY = "strategy-battery/battery";
+const SOC_SWITCH = "strategy-battery/socSwitch";
 
 /** Wie `setup`, dazu Lampe ohne Erlaubnis und `strategy-battery` aktiv, ein Zyklus gelaufen */
 async function previewSetup() {
@@ -96,7 +127,9 @@ function as(c: TestCore, headers: Record<string, string>) {
     c.app.inject({ method: "POST", url, headers: { ...SAME_ORIGIN, ...headers }, payload });
 }
 
-const draft = (config: object, enabled = true) => ({ targets: { [BATTERY]: { enabled, config } } });
+const draft = (config: object, enabled = true) => ({
+  targets: { [SOC_SWITCH]: { enabled, config } },
+});
 
 describe("POST /api/v1/assets/:id/outlook/preview", () => {
   it("Admin: Entwurf rechnet mit der Strategie, ohne zu speichern; gültige Antwort", async () => {
@@ -107,13 +140,13 @@ describe("POST /api/v1/assets/:id/outlook/preview", () => {
     expect(schemaIssues(AssetOutlook, outlook)).toEqual([]);
     expect(outlook.strategies).toEqual([
       expect.objectContaining({
-        ...{ key: BATTERY, state: "ok" },
+        ...{ key: SOC_SWITCH, state: "ok" },
         note: { key: "strategy-battery.outlook.soc", params: { on: 70, off: 60 } },
       }),
     ]);
     const saved = await api("POST", PREVIEW, { targets: {} });
     expect(saved.json().strategies).toEqual([]);
-    const target = await api("GET", `/api/v1/strategies/${BATTERY}/targets/trockner`);
+    const target = await api("GET", `/api/v1/strategies/${SOC_SWITCH}/targets/trockner`);
     expect(target.json().enabled).toBe(false);
     expect(c.logs.join("")).not.toMatch(/strategy target changed/);
   });
@@ -124,9 +157,12 @@ describe("POST /api/v1/assets/:id/outlook/preview", () => {
     const preview = await api("POST", `${url}/preview`, draft({}));
     expect(preview.json()).toMatchObject({
       switching: "not-allowed",
-      strategies: [expect.objectContaining({ key: BATTERY, state: "ok" })],
+      strategies: [expect.objectContaining({ key: SOC_SWITCH, state: "ok" })],
     });
-    await api("PUT", `/api/v1/strategies/${BATTERY}/targets/lampe`, { enabled: true, config: {} });
+    await api("PUT", `/api/v1/strategies/${SOC_SWITCH}/targets/lampe`, {
+      enabled: true,
+      config: {},
+    });
     expect((await api("GET", url)).json().strategies).toEqual([]);
   });
 
@@ -134,7 +170,7 @@ describe("POST /api/v1/assets/:id/outlook/preview", () => {
     const { api } = await previewSetup();
     const url = "/api/v1/assets/trockner/outlook";
     expect((await api("GET", url)).json().strategies).toEqual([]);
-    const put = await api("PUT", `/api/v1/strategies/${BATTERY}/targets/trockner`, {
+    const put = await api("PUT", `/api/v1/strategies/${SOC_SWITCH}/targets/trockner`, {
       ...{ enabled: true, config: {} },
     });
     expect(put.statusCode).toBe(200);

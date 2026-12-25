@@ -25,7 +25,7 @@ const CORE: Record<string, string> = {
   "core.control.mode.smart": "Smart",
   "core.control.mode.on": "An",
   "core.control.mode.off": "Aus",
-  "strategy-battery.reason.hold": "Speicher halten: {consumer} läuft",
+  "core.reason.batteryHoldWhile": "Speicher halten: {consumer} läuft",
   "strategy-battery.note.on": "An ab {on} % Ladestand",
   "strategy-tariff.name": "Strompreis",
   "strategy-plan.name": "Ladeplan",
@@ -118,7 +118,7 @@ describe("outlook-model", () => {
     expect(batteryText({ battery: null }, t)).toBe(
       "Normalbetrieb: Der Speicher regelt selbst (Eigenverbrauch).",
     );
-    const hold = { mode: "hold" as const, reason: { key: "strategy-battery.reason.hold" } };
+    const hold = { mode: "hold" as const, reason: { key: "core.reason.batteryHoldWhile" } };
     expect(
       batteryText(
         { battery: { ...hold, reason: { ...hold.reason, params: { consumer: "Wallbox" } } } },

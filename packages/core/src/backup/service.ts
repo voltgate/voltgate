@@ -49,8 +49,10 @@ export class BackupService {
   /** Mit `preview` nur prüfen und zählen, sonst ersetzen (alle Sitzungen enden, Neustart nötig) */
   importConfig(backup: ConfigBackup, preview: boolean): ConfigImportResult {
     if (preview) return previewImport(this.target, backup);
-    const result = importConfig(this.target, backup);
+    const { notes, ...result } = importConfig(this.target, backup);
     const { assets, circuits, devices, missingAddons, users, tokens } = result;
+    // Hinweise der Umwandlungen älterer Backups wie die Migrationen beim Start
+    for (const note of notes) this.deps.logger[note.level](note.msg, note.fields);
     this.deps.logger.warn("config imported, restart required", {
       ...{ assets, circuits, devices, missingAddons: missingAddons.length, users, tokens },
       dropped: result.dropped.length,

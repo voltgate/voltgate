@@ -61,6 +61,19 @@ export class AssetRepo {
     this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
   }
 
+  /** Nimmt die IDs aus „Halten, solange läuft“ (`settings.holdWhile`) aller Speicher; leere Listen entfallen */
+  removeFromHoldLists(ids: readonly string[]): void {
+    for (const asset of this.list().filter((each) => each.function === "storage")) {
+      const list = asset.settings.holdWhile;
+      if (!Array.isArray(list) || !list.some((id) => ids.includes(String(id)))) continue;
+      const settings = { ...asset.settings };
+      const kept = list.filter((id) => !ids.includes(String(id)));
+      if (kept.length > 0) settings.holdWhile = kept;
+      else delete settings.holdWhile;
+      this.update({ ...asset, settings });
+    }
+  }
+
   /** Alle Geräte (Backup-Import; vorher `HouseRepo.clearMeters`) */
   deleteAll(): void {
     this.db.prepare("DELETE FROM assets").run();

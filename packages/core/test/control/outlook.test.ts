@@ -177,7 +177,7 @@ describe("OutlookService", () => {
   });
 
   it("Speicher mit und ohne Entscheidung einer Strategie", async () => {
-    const hold = { mode: "hold" as const, reason: { key: "strategy-battery.reason.hold" } };
+    const hold = { mode: "hold" as const, reason: { key: "core.reason.batteryHoldWhile" } };
     expect(await setup({ battery: hold }).outlook("speicher")).toMatchObject({
       ...{ function: "storage", mode: null, reason: null, threshold: null, battery: hold },
     });

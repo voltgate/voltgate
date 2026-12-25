@@ -59,7 +59,9 @@ export {
   nodeOf,
   readingOf,
   slotAt,
+  storageOf,
   valueOf,
+  type StorageParams,
 } from "./worker/image.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";

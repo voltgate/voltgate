@@ -148,6 +148,72 @@ describe("Geräte-API (Assets)", () => {
     expect(more[0]?.id).toBe("new-2");
   });
 
+  it("„Halten, solange läuft“ am Speicher: nur Verbraucher, Fehler je Feld", async () => {
+    const { api } = await adminCore();
+    await createAssets(api, sim("sim-battery", "Speicher"), [
+      { function: "storage", name: "Akku" },
+    ]);
+    await createAssets(api, sim("sim-charger", "Box"), [{ function: "consumer", name: "Wallbox" }]);
+    await createAssets(api, sim("sim-pv", "PV"), [{ function: "producer", name: "Dach" }]);
+    const put = (settings: object) =>
+      api("PUT", "/api/v1/assets/akku", { function: "storage", name: "Akku", settings });
+    const ok = await put({ priorityUntilSoc: 40, holdWhile: ["wallbox"] });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().settings).toEqual({ priorityUntilSoc: 40, holdWhile: ["wallbox"] });
+    for (const holdWhile of [["weg"], ["dach"], ["wallbox", 3]]) {
+      const invalid = await put({ holdWhile });
+      expect(invalid.statusCode).toBe(422);
+      expect(invalid.json()).toMatchObject({
+        code: "settings-invalid",
+        details: { fields: { holdWhile: {} } },
+      });
+    }
+    const foreign = await put({ efficiency: 90 });
+    expect(foreign.statusCode).toBe(422);
+    expect(foreign.json().details.fields).toEqual({ efficiency: { code: "unknown" } });
+    const range = await put({ priorityUntilSoc: 120 });
+    expect(range.json().details.fields).toEqual({
+      priorityUntilSoc: { code: "max", params: { max: 100 } },
+    });
+    const properties = await put({ capacity: 9.5, reserveSoc: 20, chargePower: 3500 });
+    expect(properties.statusCode, properties.body).toBe(200);
+    expect(properties.json().settings).toEqual({
+      capacity: 9.5,
+      reserveSoc: 20,
+      chargePower: 3500,
+    });
+    const invalid = await put({ capacity: 9.3, reserveSoc: 95, chargePower: 50 });
+    expect(Object.keys(invalid.json().details.fields).sort()).toEqual([
+      "capacity",
+      "chargePower",
+      "reserveSoc",
+    ]);
+  });
+
+  it("Entfernen und Funktionswechsel eines Verbrauchers bereinigen die Listen der Speicher", async () => {
+    const { api } = await adminCore();
+    await createAssets(api, sim("sim-battery", "Speicher"), [
+      { function: "storage", name: "Akku" },
+    ]);
+    await createAssets(api, sim("sim-charger", "Box"), [{ function: "consumer", name: "Wallbox" }]);
+    await createAssets(api, sim("sim-switch", "Plug"), [
+      { function: "consumer", name: "Heizstab" },
+    ]);
+    await api("PUT", "/api/v1/assets/akku", {
+      ...{ function: "storage", name: "Akku" },
+      settings: { holdWhile: ["wallbox", "heizstab"] },
+    });
+    const settings = async () => (await api("GET", "/api/v1/assets/akku")).json().settings;
+    expect((await api("DELETE", "/api/v1/assets/wallbox")).statusCode).toBe(200);
+    expect(await settings()).toEqual({ holdWhile: ["heizstab"] });
+    const changed = await api("PUT", "/api/v1/assets/heizstab", {
+      function: "measurement",
+      name: "Heizstab",
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(await settings()).toEqual({});
+  });
+
   it("Verbraucher ohne Erlaubnis: kein Modus und kein Befehl, auch nicht mit Token control", async () => {
     const { api, token } = await adminCore();
     await createAssets(api, sim("sim-switch", "Plug"), [{ function: "consumer", name: "Plug" }]);

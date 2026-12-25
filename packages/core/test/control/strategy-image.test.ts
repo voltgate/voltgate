@@ -89,3 +89,22 @@ describe("strategyImage: Tarif", () => {
     ]);
   });
 });
+
+describe("strategyImage: Knoten", () => {
+  it("Settings nur bei Speichern", () => {
+    const settings = { holdWhile: ["wallbox"], capacity: 10 };
+    const image = strategyImage({
+      nodes: [
+        { id: "speicher", type: "storage", name: "Speicher", parent: "netz", settings },
+        { id: "netz", type: "grid", name: "Netz", parent: null, settings: { maxPower: 1 } },
+      ],
+      image: { ts: 0, nodes: new Map() },
+      consumers: [],
+      siteWide: () => [],
+      timezone: "Europe/Berlin",
+      dryRun: false,
+    });
+    expect(image.nodes[0]?.settings).toEqual(settings);
+    expect(image.nodes[1]).not.toHaveProperty("settings");
+  });
+});

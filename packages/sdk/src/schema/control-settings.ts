@@ -135,6 +135,44 @@ export const CONTROL_SETTINGS_SCHEMA: SettingsSchema = {
 /** Unterhalb dieses SoC hat die Batterie Vorrang (Settings des Speicher-Knotens) */
 export const PRIORITY_UNTIL_SOC_DEFAULT = 50;
 
+/** Reserve eines Speichers [%], wenn weder das Feld noch das Gerät (`battery@1/reserveSoc`) sie nennt */
+export const RESERVE_SOC_DEFAULT = 10;
+/** Ladeleistung aus dem Netz [W], bis eine Strategie sie gelernt hat */
+export const CHARGE_POWER_DEFAULT = 3000;
+
+/**
+ * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
+ * (→ ADR-039), unter „Weitere Einstellungen“ Kapazität, Reserve und Ladeleistung aus dem Netz
+ * (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und das Formular der Karte
+ * „Regelung“.
+ */
+export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
+  fields: [
+    {
+      ...{ type: "number", key: "priorityUntilSoc", label: label("priorityUntilSoc"), unit: "%" },
+      ...{ default: PRIORITY_UNTIL_SOC_DEFAULT, min: 0, max: 100, step: 1 },
+      help: label("priorityUntilSocHelp"),
+    },
+    {
+      ...{ type: "nodeRef", key: "holdWhile", label: label("holdWhile"), nodeType: "consumer" },
+      ...{ multiple: true, help: label("holdWhileHelp") },
+    },
+    {
+      ...{ type: "number", key: "capacity", label: label("capacity"), unit: "kWh" },
+      ...{ min: 0.5, max: 500, step: 0.5, advanced: true, help: label("capacityHelp") },
+    },
+    {
+      ...{ type: "number", key: "reserveSoc", label: label("reserveSoc"), unit: "%" },
+      ...{ min: 0, max: 90, step: 1, advanced: true, help: label("reserveSocHelp") },
+    },
+    {
+      ...{ type: "number", key: "chargePower", label: label("chargePower"), unit: "W" },
+      ...{ default: CHARGE_POWER_DEFAULT, min: 100, max: 50_000, step: 100, advanced: true },
+      help: label("chargePowerHelp"),
+    },
+  ],
+};
+
 /** Nennspannung für die Umrechnung von Strom in Leistung */
 export const NOMINAL_VOLTAGE = 230;
 

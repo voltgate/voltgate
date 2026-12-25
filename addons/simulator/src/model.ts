@@ -58,6 +58,8 @@ export interface BatteryMember extends Base {
   capacity: number;
   maxPower: number;
   soc: number;
+  /** Entladegrenze [%]: darunter entlädt der Speicher nicht */
+  reserveSoc: number;
   mode: BatteryMode;
 }
 
@@ -182,7 +184,9 @@ export function stepBattery(member: BatteryMember, residual: number, dtS: number
   const stored = (member.soc / 100) * member.capacity;
   const hours = dtS / 3600;
   if (hours <= 0) return limited;
-  const maxDischarge = stored / hours;
+  // Entladen höchstens bis zur Reserve; liegt der Ladestand darunter, gar nicht
+  const reserve = (member.reserveSoc / 100) * member.capacity;
+  const maxDischarge = Math.max(0, stored - reserve) / hours;
   const maxCharge = (member.capacity - stored) / hours;
   const power = Math.max(-maxCharge, Math.min(maxDischarge, limited));
   member.soc = ((stored - power * hours) / member.capacity) * 100;

@@ -40,7 +40,13 @@ import {
   type AllocConsumer,
   type AllocResult,
 } from "./allocator.js";
-import { batteryDecisions, normalizeCandidates, trackDirectives } from "./battery.js";
+import {
+  batteryDecisions,
+  managedStorages,
+  normalizeCandidates,
+  trackDirectives,
+} from "./battery.js";
+import { holdsOf, holdStorages, trackHolds, type Hold, type LastRunning } from "./battery-hold.js";
 import { limitLoads, limitNames } from "./circuits.js";
 import {
   applyDecision,
@@ -50,6 +56,7 @@ import {
   type ConsumerState,
 } from "./consumer-state.js";
 import { consumersOf, kindOf, type ControlConsumer } from "./consumers.js";
+import { isRunning } from "./consumer-running.js";
 import { ControlStore, type ConsumerTimes } from "./control-store.js";
 import {
   allocationConsumers,
@@ -118,6 +125,8 @@ export class ControlService {
   private readonly batteryModes = new Map<string, BatteryMode>();
   /** Zeit der letzten Vorgabe je geführtem Speicher */
   private readonly lastDirective = new Map<string, number>();
+  /** Zuletzt laufender Verbraucher aus „Halten, solange läuft“ je Speicher (nur im Speicher) */
+  private readonly lastRunning = new Map<string, LastRunning>();
   /** Speicher, deren Haltezeit ohne Vorgabe schon geloggt ist */
   private readonly keptLogged = new Set<string>();
   /** Wechsel in den Schattenbetrieb: alle Speicher einmal auf `normal` */
@@ -320,7 +329,7 @@ export class ControlService {
     return chargerBounds({ params: consumer.params, learnedPower, charger });
   }
 
-  /** Modus und Begründung eines Speichers im letzten Zyklus; `null`, solange ihn keine Strategie führt */
+  /** Modus und Begründung eines Speichers im letzten Zyklus; `null`, solange er nicht geführt ist */
   batteryDecision(id: string): Pick<BatteryDecision, "mode" | "reason"> | null {
     const found = this.summary?.batteries.find((battery) => battery.storage === id);
     return found ? { mode: found.mode, reason: found.reason } : null;
@@ -378,11 +387,12 @@ export class ControlService {
     const directives = await this.collectDirectives(cycle);
     const result = this.decide(cycle, directives);
     const targeted = this.targetedStorages(cycle, directives);
+    const holds = this.storageHolds(cycle);
     const batteries =
       result.active && !result.normalizeAll
-        ? this.decideBatteries(cycle, directives, targeted)
+        ? this.decideBatteries(cycle, directives, { targeted, holds })
         : [];
-    this.apply(cycle, result, { batteries, targeted });
+    this.apply(cycle, result, { batteries, managed: managedStorages(targeted, holds) });
     this.record(cycle, result, { directives, batteries });
     this.persistTimes(cycle);
     this.notifyCycle();
@@ -453,14 +463,26 @@ export class ControlService {
     return targeted;
   }
 
+  /** Halten je Speicher mit Liste aus dem Laufzustand der Verbraucher (→ ADR-039) */
+  private storageHolds(cycle: CycleState): Map<string, Hold> {
+    const running = new Set(
+      cycle.consumers
+        .filter((c) => isRunning(c, cycle.image, this.states.get(c.node.id)?.on ?? null))
+        .map((consumer) => consumer.node.id),
+    );
+    const storages = holdStorages(cycle.nodes);
+    trackHolds(this.lastRunning, storages, running, cycle.image.ts);
+    return holdsOf(storages, this.lastRunning, running, cycle.image.ts);
+  }
+
   private decideBatteries(
     cycle: CycleState,
     directives: AppliedDirective[],
-    targeted: ReadonlySet<string>,
+    storages: { targeted: ReadonlySet<string>; holds: ReadonlyMap<string, Hold> },
   ): BatteryDecision[] {
     const { nodes, image } = cycle;
     return batteryDecisions({
-      ...{ nodes, image, directives, targeted },
+      ...{ nodes, image, directives, ...storages },
       ...{ virtual: this.batteryModes, lastDirective: this.lastDirective },
       dryRun: cycle.settings.dryRun,
     });
@@ -568,7 +590,7 @@ export class ControlService {
     this.preview.reset();
     this.writer.write(result.decisions, cycle.consumers, cycle.image);
     this.writer.writeBatteries(storages.batteries, cycle.nodes);
-    this.normalizeBatteries(cycle, result, storages.targeted);
+    this.normalizeBatteries(cycle, result, storages.managed);
   }
 
   /**
@@ -580,7 +602,7 @@ export class ControlService {
     const decisions = result.active ? result.decisions : result.decisions.filter((d) => d.changed);
     this.preview.consumers(decisions, cycle.consumers, image);
     this.preview.batteries(storages.batteries, nodes, image);
-    const only = result.normalizeAll ? undefined : untargetedOf(nodes, storages.targeted);
+    const only = result.normalizeAll ? undefined : unmanagedOf(nodes, storages.managed);
     this.preview.normalize(nodes, image, only);
   }
 
@@ -588,14 +610,14 @@ export class ControlService {
   private normalizeBatteries(
     cycle: CycleState,
     result: SafetyResult,
-    targeted: ReadonlySet<string>,
+    managed: ReadonlySet<string>,
   ): void {
     if (result.normalizeAll) {
       const cause = result.safe ? "safe" : "noGrid";
       this.writer.normalizeBatteries(cycle.nodes, cycle.image, { cause });
       return;
     }
-    const only = untargetedOf(cycle.nodes, targeted);
+    const only = unmanagedOf(cycle.nodes, managed);
     this.writer.normalizeBatteries(cycle.nodes, cycle.image, { only, cause: "untargeted" });
   }
 
@@ -779,7 +801,8 @@ export class ControlService {
 
 interface CycleStorages {
   batteries: BatteryDecision[];
-  targeted: ReadonlySet<string>;
+  /** Speicher mit aktivem Strategie-Ziel oder aktivem Halten */
+  managed: ReadonlySet<string>;
 }
 
 const NORMAL_MODE: CommandBody = {
@@ -788,10 +811,10 @@ const NORMAL_MODE: CommandBody = {
   args: { mode: "normal" },
 };
 
-/** Speicher ohne aktive Strategie */
-function untargetedOf(nodes: readonly SiteNode[], targeted: ReadonlySet<string>): Set<string> {
+/** Speicher ohne aktive Strategie und ohne aktives Halten */
+function unmanagedOf(nodes: readonly SiteNode[], managed: ReadonlySet<string>): Set<string> {
   return new Set(
-    nodes.filter((n) => n.type === "storage" && !targeted.has(n.id)).map((node) => node.id),
+    nodes.filter((n) => n.type === "storage" && !managed.has(n.id)).map((node) => node.id),
   );
 }
 

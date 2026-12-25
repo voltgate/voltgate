@@ -1,13 +1,14 @@
-// Strategie `forecast` („Vorausschauend laden“): lädt den Speicher in den günstigsten Viertelstunden
+// Strategie `forecast` („Netzladen nach Prognose“): lädt den Speicher in den günstigsten Viertelstunden
 // gerade so weit aus dem Netz, dass er den erwarteten Bedarf der nächsten Stunden deckt, und lässt
 // Platz für PV-Überschuss (Planung rein in forecast-plan.ts). Der Plan entsteht jeden Zyklus neu.
 // Ohne Laden gibt sie ausdrücklich `normal` vor (sofortiges Ende statt 60 s Haltezeit im Core); fehlt
-// eine Eingabe, nie Netzladen (→ ADR-015). Das Verbrauchsprofil lädt im Hintergrund.
+// eine Eingabe, nie Netzladen (→ ADR-015). Das Verbrauchsprofil lädt im Hintergrund. Halten, solange
+// ein Verbraucher läuft, macht der Core am Speicher (→ ADR-039); hier hält nur der Plan.
 import {
   LoadProfile,
-  nodeOf,
   QUARTER_MS,
   readingOf,
+  storageOf,
   timeOfDay,
   valueOf,
   type AddonContext,
@@ -18,14 +19,9 @@ import {
   type StrategyImage,
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
-import { DIRECTIVE_TTL_MS, isRunning } from "./battery.js";
 import { ChargePowerStore } from "./charge-power.js";
-import {
-  capacityOf,
-  forecastConfigOf,
-  profileKeys,
-  type ForecastConfig,
-} from "./forecast-config.js";
+import { DIRECTIVE_TTL_MS } from "./directive.js";
+import { forecastConfigOf, profileKeys, type ForecastConfig } from "./forecast-config.js";
 import { forecastOutlook } from "./forecast-outlook.js";
 import { planForecast, type Assignment, type ForecastPlan } from "./forecast-plan.js";
 
@@ -102,8 +98,8 @@ export class ForecastStrategy implements Strategy {
     ctx: AddonContext,
   ): Prepared {
     const config = forecastConfigOf(target.config);
-    const profile = this.profileFor(image, config, now, ctx);
-    const missing = missingOf(image, target.node, now, config, profile);
+    const profile = this.profileFor(image, target.node, config, now, ctx);
+    const missing = missingOf(image, target.node, now, profile);
     if (missing) return { ok: false, config, missing };
     return this.ready(image, target.node, now, config, profile.profile);
   }
@@ -116,15 +112,15 @@ export class ForecastStrategy implements Strategy {
     config: ForecastConfig,
     profile: LoadProfile,
   ): Ready {
-    const capacityWh = capacityOf(image, node, config) ?? 0;
+    const storage = storageOf(image, node);
+    const capacityWh = storage.capacityWh ?? 0;
     const soc = valueOf(image, node, "battery@1", "soc") ?? 0;
     const learned = this.chargePower.learned(node);
     const plan = planForecast({
       ...{ now, tariff: image.tariff?.slots ?? [], forecast: image.forecast?.slots ?? [] },
       ...{ demandAt: (ts: number) => profile.powerAt(ts), share: this.shares.get(node) ?? 1 },
-      ...{ capacityWh, soc, reserveSoc: config.reserveSoc, maxSoc: config.maxSoc },
-      ...{ efficiency: config.efficiency, chargePowerW: learned ?? config.chargePower },
-      saveForLater: config.saveForLater,
+      ...{ capacityWh, soc, reserveSoc: storage.reserveSoc, maxSoc: config.maxSoc },
+      ...{ chargePowerW: learned ?? storage.chargePower, saveForLater: config.saveForLater },
     });
     return { ok: true, config, plan, capacityWh, energyWh: (soc / 100) * capacityWh, learned };
   }
@@ -147,7 +143,7 @@ export class ForecastStrategy implements Strategy {
     if (this.charging(target.node, prepared, now)) {
       return this.chargeDirective(target, prepared, image, until);
     }
-    return holdOrNormal(image, target.node, prepared, until);
+    return holdOrNormal(image.timezone, target.node, prepared, until);
   }
 
   /**
@@ -187,10 +183,7 @@ export class ForecastStrategy implements Strategy {
   /** Anteil nach Kapazität über alle Speicher mit Ziel dieser Strategie (ohne Kapazität kein Anteil) */
   private updateShares(image: StrategyImage, targets: readonly StrategyTargetInput[]): void {
     const capacities = targets
-      .map((target) => ({
-        node: target.node,
-        wh: capacityOf(image, target.node, forecastConfigOf(target.config)),
-      }))
+      .map((target) => ({ node: target.node, wh: storageOf(image, target.node).capacityWh }))
       .filter((entry): entry is { node: string; wh: number } => entry.wh !== null);
     const total = capacities.reduce((sum, entry) => sum + entry.wh, 0);
     this.shares.clear();
@@ -198,10 +191,16 @@ export class ForecastStrategy implements Strategy {
   }
 
   /** Profil je Schlüsselsatz und Tagen; lädt im Hintergrund, höchstens eine Abfrage zur Zeit */
-  private profileFor(image: StrategyImage, config: ForecastConfig, now: number, ctx: AddonContext) {
+  private profileFor(
+    image: StrategyImage,
+    node: string,
+    config: ForecastConfig,
+    now: number,
+    ctx: AddonContext,
+  ) {
     const options: LoadProfileOptions = {
       ...{ days: config.historyDays, halfLifeDays: HALF_LIFE_DAYS, splitWeekend: true },
-      keys: profileKeys(image, config.exclude),
+      keys: profileKeys(image, node),
     };
     const key = JSON.stringify([options.days, options.keys]);
     const profile = this.profiles.get(key) ?? new LoadProfile();
@@ -219,40 +218,23 @@ function missingOf(
   image: StrategyImage,
   node: string,
   now: number,
-  config: ForecastConfig,
   { ready, profile }: { ready: boolean; profile: LoadProfile },
 ): Missing | null {
   if (!image.tariff?.slots.some((slot) => slot.end > now)) return { key: "noTariff" };
   if (!image.forecast?.slots.some((slot) => slot.end > now)) return { key: "noForecast" };
   if (valueOf(image, node, "battery@1", "soc") === null) return { key: "noSoc" };
-  if (capacityOf(image, node, config) === null) return { key: "noCapacity" };
+  if (storageOf(image, node).capacityWh === null) return { key: "noCapacity" };
   if (!ready) return { key: "loading" };
   const days = profile.daysWithData;
   if (days < MIN_HISTORY_DAYS) return { key: "tooLittle", params: { days, min: MIN_HISTORY_DAYS } };
   return null;
 }
 
-/**
- * `hold`, solange ein ausgenommener Verbraucher läuft oder der Plan jetzt Halten vorsieht; sonst
- * `normal` mit Grund aus dem Plan
- */
-function holdOrNormal(
-  image: StrategyImage,
-  node: string,
-  prepared: Ready,
-  until: number,
-): Directive {
-  const running = prepared.config.exclude
-    .map((id) => image.consumers.find((consumer) => consumer.id === id))
-    .find((consumer) => consumer !== undefined && isRunning(image, consumer));
-  if (running) {
-    const consumer = nodeOf(image, running.id)?.name ?? running.id;
-    const reason = { key: `${NS}.hold`, params: { consumer } };
-    return { target: node, kind: "battery-mode", value: "hold", until, reason };
-  }
-  const saved = savedFor(prepared.plan, image.timezone);
+/** `hold`, wenn der Plan jetzt Halten vorsieht; sonst `normal` mit Grund aus dem Plan */
+function holdOrNormal(timezone: string, node: string, prepared: Ready, until: number): Directive {
+  const saved = savedFor(prepared.plan, timezone);
   if (saved) return { target: node, kind: "battery-mode", value: "hold", until, reason: saved };
-  return normal(node, until, normalReason(prepared.plan, image.timezone));
+  return normal(node, until, normalReason(prepared.plan, timezone));
 }
 
 /** „Aufheben für 19:00 (34,0 ct statt 18,4 ct)“, wenn der Plan jetzt Halten vorsieht */

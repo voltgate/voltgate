@@ -179,6 +179,7 @@
     "phases": "Phases",
     "soc": "State of charge",
     "capacity": "Capacity",
+    "reserveSoc": "Reserve",
     "mode": "Mode",
     "slots": "Time slots",
     "currency": "Currency",
@@ -276,7 +277,9 @@
     "manualRevertLimit": "Switched at the device again – voltgate does not switch back again, mode until {time}",
     "manualDryRun": "Switched manually (shadow mode: logged only)",
     "batteryNormal": "No directive: storage in normal mode",
-    "batteryDirectiveMissing": "Directive missing for {seconds} s – the mode is kept for a moment"
+    "batteryDirectiveMissing": "Directive missing for {seconds} s – the mode is kept for a moment",
+    "batteryHoldWhile": "Holding battery: {consumer} is running",
+    "batteryHoldAfter": "Holding battery: {consumer} stopped {seconds} s ago"
   },
   "control": {
     "field": {
@@ -296,6 +299,16 @@
       "minPowerHelp": "Charger: enable only from this power",
       "maxPower": "Maximum power",
       "maxPowerHelp": "Charger: limits the charging current",
+      "priorityUntilSoc": "Priority up to state of charge",
+      "priorityUntilSocHelp": "Up to this state of charge, PV surplus goes to the storage first.",
+      "holdWhile": "Hold while running",
+      "holdWhileHelp": "While one of these consumers charges or runs, the battery does not discharge; afterwards it holds for another 60 s. With several batteries, add the consumers to each of them.",
+      "capacity": "Capacity",
+      "capacityHelp": "Usable capacity of the battery. Empty = capacity reported by the battery",
+      "reserveSoc": "Reserve",
+      "reserveSocHelp": "Discharge limit of your battery; “Grid charging by forecast” plans with it. Empty = value reported by the battery, otherwise 10 %",
+      "chargePower": "Grid charging power",
+      "chargePowerHelp": "Starting value until “Grid charging by forecast” has learned the charging power",
       "cycleInterval": "Control interval",
       "dryRun": "Shadow mode (read-only)",
       "dryRunHelp": "Control decides and logs, but sends no commands to devices",

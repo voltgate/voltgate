@@ -1,12 +1,7 @@
 // Config einer Strategie für einen Zielknoten lesen, speichern und als Entwurf prüfen: Knoten
 // passend zu `targets`, Werte gegen das Schema `config.<art>` geprüft, `nodeRef` nur auf vorhandene
 // Knoten
-import {
-  checkSettingValues,
-  HttpError,
-  resolveSettings,
-  type FieldError,
-} from "@voltgate/sdk/internal";
+import { checkSettingValues, HttpError, resolveSettings } from "@voltgate/sdk/internal";
 import type {
   SettingsSchema,
   SettingValues,
@@ -16,6 +11,7 @@ import type {
   StrategyTargetInput,
   StrategyTargetType,
 } from "@voltgate/sdk/schema";
+import { nodeRefErrors } from "./node-refs.js";
 import { targetTypeOf, type ActiveStrategy, type StrategyService } from "./strategies.js";
 
 export function readTarget(
@@ -99,21 +95,4 @@ function validConfig(
   throw new HttpError(422, "settings-invalid", `Invalid settings: ${keys.join(", ")}`, {
     fields: errors,
   });
-}
-
-/** `nodeRef`: jede ID muss ein Knoten des geforderten Typs sein */
-function nodeRefErrors(
-  schema: SettingsSchema,
-  values: SettingValues,
-  nodes: readonly SiteNode[],
-): Record<string, FieldError> {
-  const errors: Record<string, FieldError> = {};
-  for (const field of schema.fields) {
-    if (field.type !== "nodeRef" || values[field.key] === undefined) continue;
-    const value = values[field.key];
-    const ids = Array.isArray(value) ? value : [value];
-    const known = (id: unknown) => nodes.some((n) => n.id === id && n.type === field.nodeType);
-    if (!ids.every(known)) errors[field.key] = { code: "option" };
-  }
-  return errors;
 }

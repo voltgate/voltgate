@@ -1,57 +1,51 @@
 import { testStrategyImage } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
-import { capacityOf, forecastConfigOf, profileKeys } from "../src/forecast-config.js";
+import { forecastConfigOf, profileKeys } from "../src/forecast-config.js";
 
 describe("forecastConfigOf", () => {
   it("Defaults ohne Werte", () => {
     expect(forecastConfigOf({})).toEqual({
-      ...{ maxSoc: 90, exclude: [], reserveSoc: 10, chargePower: 3000 },
-      ...{ capacityWh: null, efficiency: 0.85, historyDays: 28, saveForLater: true },
+      ...{ maxSoc: 90, historyDays: 28, saveForLater: true },
     });
   });
 
-  it("begrenzt die Werte und rechnet kWh in Wh", () => {
+  it("begrenzt die Werte; Eigenschaften des Speichers und alte Felder gehören nicht zur Config", () => {
     const config = forecastConfigOf({
-      ...{ maxSoc: 120, reserveSoc: -5, chargePower: 10, efficiency: 30, historyDays: 45 },
-      ...{ capacity: 9.5, exclude: ["wallbox"] },
+      ...{ maxSoc: 120, historyDays: 45, exclude: ["wallbox"] },
+      ...{ reserveSoc: 30, capacity: 9.5, efficiency: 50, holdWhile: ["wallbox"] },
     });
-    expect(config).toMatchObject({
-      ...{ maxSoc: 100, reserveSoc: 0, chargePower: 100, efficiency: 0.5, historyDays: 30 },
-      ...{ capacityWh: 9500, exclude: ["wallbox"] },
+    expect(config).toEqual({
+      ...{ maxSoc: 100, historyDays: 30, saveForLater: true },
     });
-  });
-});
-
-describe("capacityOf", () => {
-  const image = testStrategyImage({
-    nodes: [
-      { id: "speicher", type: "storage", readings: { "battery@1/capacity": 10_000 } },
-      { id: "ohne", type: "storage" },
-    ],
-  });
-
-  it("Feld vor dem Wert des Geräts, ohne beides null", () => {
-    expect(capacityOf(image, "speicher", forecastConfigOf({}))).toBe(10_000);
-    expect(capacityOf(image, "speicher", forecastConfigOf({ capacity: 5 }))).toBe(5000);
-    expect(capacityOf(image, "ohne", forecastConfigOf({}))).toBeNull();
   });
 });
 
 describe("profileKeys", () => {
-  it("home.power und alle Verbraucher außer den ausgenommenen, sortiert", () => {
-    const image = testStrategyImage({
+  const nodes = (settings?: Record<string, unknown>) =>
+    testStrategyImage({
       nodes: [
         { id: "wallbox" },
         { id: "heizstab" },
         { id: "boiler" },
-        { id: "speicher", type: "storage" },
+        { id: "speicher", type: "storage", ...(settings ? { settings } : {}) },
         { id: "pv", type: "producer" },
       ],
     });
-    expect(profileKeys(image, ["wallbox"])).toEqual([
+
+  it("home.power und alle Verbraucher außer denen aus „Halten, solange läuft“, sortiert", () => {
+    expect(profileKeys(nodes({ holdWhile: ["wallbox"] }), "speicher")).toEqual([
       "home.power",
       "consumer:boiler.power",
       "consumer:heizstab.power",
+    ]);
+  });
+
+  it("ohne Liste am Speicher (oder bei älteren Cores ohne settings) alle Verbraucher", () => {
+    expect(profileKeys(nodes(), "speicher")).toEqual([
+      "home.power",
+      "consumer:boiler.power",
+      "consumer:heizstab.power",
+      "consumer:wallbox.power",
     ]);
   });
 });

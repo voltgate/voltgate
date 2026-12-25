@@ -14,6 +14,8 @@ export interface TestNodeInput {
   parent?: string | null;
   /** z. B. `{ "battery@1/soc": 55 }`; ein `ImageReading` setzt Qualität und Zeit selbst */
   readings?: Record<string, unknown>;
+  /** Nur Speicher: Einstellungen wie `ImageNode.settings`, z. B. `{ holdWhile: ["wallbox"] }` */
+  settings?: Record<string, unknown>;
 }
 
 export interface TestImageInput {
@@ -44,7 +46,8 @@ function testNode(node: TestNodeInput, ts: number): ImageNode {
     readings[key] = isReading(value) ? value : { value, quality: "good", ts };
   }
   const { id, type = "consumer", parent = null } = node;
-  return { id, type, name: id, parent, capability: null, readings };
+  const base = { id, type, name: id, parent, capability: null, readings };
+  return node.settings ? { ...base, settings: node.settings } : base;
 }
 
 function isReading(value: unknown): value is ImageReading {

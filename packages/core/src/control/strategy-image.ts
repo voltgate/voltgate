@@ -1,5 +1,5 @@
-// Prozessabbild für Strategien (`StrategyImage`): Knoten mit Werten, Verbraucher, Tarif und
-// PV-Prognose. Der Tarif kommt vom ersten Gerät mit der Capability ohne Qualität `error` (ein
+// Prozessabbild für Strategien (`StrategyImage`): Knoten mit Werten (Speicher mit ihren Settings),
+// Verbraucher, Tarif und PV-Prognose. Der Tarif kommt vom ersten Gerät mit der Capability ohne Qualität `error` (ein
 // älterer Abruf mit `stale` bleibt für seine Slots richtig, → ADR-015 „im Zweifel nicht aus dem Netz
 // laden“), die Prognose ist die Summe aller Geräte mit `forecast.pv@1` ohne `error` (z. B. mehrere
 // Dachflächen).
@@ -43,7 +43,9 @@ function imageNode(node: SiteNode, image: ProcessImage): ImageNode {
     readings[key] = { value: reading.value, quality: reading.quality, ts: reading.ts };
   }
   const { id, type, name, parent } = node;
-  return { id, type, name, parent, capability: node.capability ?? null, readings };
+  const base = { id, type, name, parent, capability: node.capability ?? null, readings };
+  // Speicher mit ihren Einstellungen (Liste „Halten, solange läuft“, Kapazität, Reserve, Ladeleistung)
+  return type === "storage" ? { ...base, settings: { ...node.settings } } : base;
 }
 
 function tariffOf(entries: DatapointEntry[]): StrategyImage["tariff"] {

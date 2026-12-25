@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+- Speicher halten, solange z. B. die Wallbox lädt, stellst du jetzt am Speicher selbst ein: Gerätedetail → Regelung → Bearbeiten → „Halten, solange läuft“. Das wirkt immer, auch ohne Strategie. Nach dem Ende hält der Speicher noch eine Minute
+- Kapazität, Reserve und Ladeleistung aus dem Netz stehen jetzt am Speicher: Gerätedetail → Regelung → Bearbeiten → Erweitert. Lässt du ein Feld leer, gilt der Wert, den der Speicher meldet („vom Gerät“). Deine Werte aus „Vorausschauend laden“ sind übernommen. Den Wirkungsgrad musst du nicht mehr angeben, die Strategie rechnet mit 85 %
+- Simulator: Der Speicher hat eine einstellbare Reserve und entlädt nicht darunter
+- Die Strategien heißen jetzt „Netzladen nach Preis“, „Schalten nach Ladestand“ (für Verbraucher, vorher Teil von „Batterie“) und „Netzladen nach Prognose“ (vorher „Vorausschauend laden“). Deine Einstellungen sind übernommen
+- „Halten, solange läuft“ und „Nicht in die Prognose“ stehen jetzt gemeinsam als „Halten, solange läuft“ am Speicher. Wirksame Listen sind übernommen. War eine Strategie oder ihr Ziel ausgeschaltet, ist die Liste nicht übernommen: Prüf die Karte „Regelung“ deines Speichers
+- Läuft ein Verbraucher aus der Liste, während günstig aus dem Netz geladen wird, lädt der Speicher weiter
+
+### Für Addon-Autoren
+
+- Plattform-API `1.0.0-beta.63`: Speicher mit „Halten, solange läuft“ hält der Core selbst; solange ein Verbraucher aus der Liste läuft, wird dabei aus `normal` deiner Strategie `hold`. `StorageSettings` hat dafür das Feld `holdWhile`
+- Plattform-API `1.0.0-beta.64`: `battery@1` meldet optional `reserveSoc` (Entladegrenze in %). Speicher im Abbild tragen ihre Einstellungen in `ImageNode.settings`; lies Kapazität, Reserve und Ladeleistung über `storageOf(image, node)` aus `@voltgate/sdk/worker`, mit Rückfall auf die Werte des Geräts und die Defaults
+
 ## 0.24.1 (25.12.2026)
 
 - Vorschau im Gerätedetail: Viertelstunden, für die es noch keine Strompreise gibt, sind schraffiert wie in der Strompreiskarte der Übersicht, meist ab Mitternacht, bis die Preise für morgen erscheinen. Vorher sahen sie aus wie die günstigsten Viertelstunden. Die Legende erklärt die Höhe der Säulen („Preis je Viertelstunde“). Die PV-Prognose ist ein schmaler oranger Streifen unter den Säulen: Er zeigt, wann die Sonne Strom liefert. Wie viel, steht im Tooltip, etwa „PV-Prognose 1,8 kW“

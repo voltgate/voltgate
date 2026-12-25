@@ -1,12 +1,15 @@
 {
   "name": "Battery strategy",
-  "description": "Holds the battery while e.g. the charger runs, charges it from the grid when power is cheap and releases consumers above a state of charge. “Predictive charging” charges by consumption profile, solar forecast and prices",
+  "description": "Charges the battery from the grid when power is cheap, switches consumers by the battery's state of charge and charges by consumption profile, solar forecast and prices",
   "strategy": {
-    "name": "Battery",
-    "description": "Hold the battery, grid charging and release by state of charge"
+    "name": "Grid charging by price",
+    "description": "Charges the battery from the grid while power is cheaper than your limit"
+  },
+  "socSwitch": {
+    "name": "Switching by state of charge",
+    "description": "Switches the consumer on when the battery is full enough and off when it gets emptier"
   },
   "field": {
-    "holdWhile": "Hold while running",
     "priceLimit": "Grid charging below",
     "targetSoc": "Grid charging up to",
     "onAboveSoc": "Switch on from state of charge",
@@ -14,7 +17,6 @@
     "storage": "Battery"
   },
   "help": {
-    "holdWhile": "While one of these consumers charges or runs, the battery does not discharge",
     "priceLimit": "Below this price the battery charges from the grid. Empty = off",
     "targetSoc": "Grid charging stops at this state of charge",
     "onAboveSoc": "From this state of charge the consumer may run from the battery",
@@ -22,43 +24,29 @@
     "storage": "Empty = average of all batteries"
   },
   "reason": {
-    "hold": "Holding battery: {consumer} is running",
     "gridCharge": "Grid charging: {price} ct/kWh, state of charge {soc} % below {target} %",
     "socAbove": "Battery full enough ({soc} %), on until below {off} %"
   },
   "outlook": {
     "soc": "On from {on} %, off below {off} % state of charge",
-    "hold": "Holds while {consumer} is running",
-    "charge": "Grid charging below {limit} ct/kWh up to {goal} %",
-    "chargeHold": "Grid charging below {limit} ct/kWh up to {goal} % · holds while {consumer} is running"
+    "charge": "Grid charging below {limit} ct/kWh up to {goal} %"
   },
   "forecast": {
-    "name": "Predictive charging",
+    "name": "Grid charging by forecast",
     "description": "Charges the battery from the grid at the cheapest times just enough to cover your expected consumption, and leaves room for solar power",
     "field": {
       "maxSoc": "Grid charging at most up to",
-      "exclude": "Not in the forecast",
-      "reserveSoc": "Reserve",
-      "chargePower": "Grid charging power",
-      "capacity": "Capacity",
-      "efficiency": "Efficiency",
       "historyDays": "History",
       "saveForLater": "Save for expensive hours"
     },
     "help": {
       "maxSoc": "Grid charging stops at this state of charge; solar fills the rest",
-      "exclude": "Consumers that charge from the grid or only run on solar surplus, e.g. charger or heating rod. While one of them runs, the battery holds",
-      "reserveSoc": "Lower limit for the calculation, set it like the discharge limit of your battery",
-      "chargePower": "Starting value until the strategy has learned the real charging power",
-      "capacity": "Empty = capacity reported by the battery",
-      "efficiency": "Share of the grid energy that goes into the battery and comes out again",
       "historyDays": "Days of history used for the consumption profile; recent days count more",
       "saveForLater": "The battery holds in cheap hours so its energy lasts for more expensive ones"
     },
     "reason": {
       "charge": "Grid charging up to {soc} % for {from}–{to} ({price} ct instead of {versus} ct)",
       "chargeHeld": "Grid charging up to {soc} % (planned for this quarter hour)",
-      "hold": "Holding battery: {consumer} is running (not in the forecast)",
       "covered": "Self-consumption: the forecast covers the demand",
       "planned": "Self-consumption, grid charging from {time}",
       "notWorth": "No grid charging: not worth it (price difference too small)",
@@ -66,7 +54,7 @@
       "noTariff": "No grid charging: no electricity prices",
       "noForecast": "No grid charging: no solar forecast",
       "noSoc": "No grid charging: state of charge unknown",
-      "noCapacity": "No grid charging: capacity unknown",
+      "noCapacity": "No grid charging: capacity unknown – enter it at the battery under Control",
       "loading": "No grid charging: loading history",
       "tooLittle": "No grid charging: not enough history yet ({days} of {min} days)",
       "saved": "Saving for {time} ({versus} ct instead of {price} ct)",
@@ -81,7 +69,7 @@
       "noTariff": "No electricity prices",
       "noForecast": "No solar forecast",
       "noSoc": "State of charge unknown",
-      "noCapacity": "Capacity unknown",
+      "noCapacity": "Capacity unknown – enter it at the battery under Control",
       "loading": "Loading history",
       "tooLittle": "Not enough history yet ({days} of {min} days)",
       "chargeHold": "Grid charging {energy} kWh up to {soc} % · demand {demand} kWh · solar {pv} kWh · holds {hold} h",

@@ -838,6 +838,30 @@ Bevor der Schattenbetrieb (`dryRun`) zum ersten Mal ausgeschaltet wird, soll sic
 
 ---
 
+## ADR-039: Halten am Speicher
+
+**Status:** Vorgeschlagen
+**Datum:** 2026-12-25
+
+**Kontext:**
+„Speicher halten, solange die Wallbox lädt“ stand bisher als Liste `holdWhile` in der Strategie `battery` und als `exclude` in der Strategie `forecast`. Die Regel beschreibt aber das Haus („dieses Gerät nie aus dem Speicher“), nicht eine Strategie: Sie wirkte nur, solange die Strategie aktiv war, hing an der Reihenfolge der Strategien und fehlte beim reinen PV-Überschussladen. ADR-015 setzt jeden Speicher, den keine aktive Strategie führt, auf `normal`.
+
+**Entscheidung:**
+
+- Die Liste „Halten, solange läuft“ steht je Speicher in seinen Settings (`StorageSettings.holdWhile`, IDs von Verbrauchern). Bei mehreren Speichern trägt man die Verbraucher an jedem ein.
+- Der Core wertet sie in jedem Zyklus aus, auch ohne führende Strategie. Läuft ein Verbraucher aus der Liste, wird aus `normal` (Basis ohne Strategie bzw. Vorgabe `normal` einer Strategie) `hold`; `charge` und `hold` einer Strategie bleiben (`charge` entlädt nicht).
+- „Läuft“: Eine Wallbox meldet `charger@1/status = charging` mit Qualität `good`; andere Verbraucher bei gemessener Leistung > 100 W (`good`), ohne Messwert gilt der Schaltzustand der Regelung `on === true`. Nicht erreichbar heißt „läuft nicht“. Das gilt auch für Verbraucher ohne „Schalten erlauben“.
+- Nach dem Stopp des letzten Verbrauchers hält der Speicher noch fest 60 s (`HOLD_AFTER_MS`); läuft in dieser Zeit wieder einer an, bleibt `hold` ohne Unterbrechung. Der Zeitpunkt liegt nur im Speicher des Core; nach einem Neustart gibt es keinen Nachlauf.
+- Im sicheren Zustand, ohne Netzanschluss, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden gehen alle Speicher auf `normal` wie in ADR-015.
+
+**Konsequenzen:**
+
+- Ein Speicher mit Liste ist während des Haltens (samt Nachlauf) „geführt“: Die Rückkehr auf `normal` nach ADR-015 lässt ihn aus und setzt ihn erst danach zurück.
+- Strategien bekommen bei laufendem Verbraucher aus der Liste statt ihrer Vorgabe `normal` ein `hold`; sie brauchen keine eigene Halte-Liste mehr.
+- `HOLD_AFTER_MS` und die Leistungsgrenze 100 W gehören zu den festen Schutzgrenzen in `docs/architecture.md`.
+
+---
+
 ## Template für neue ADRs
 
 ```markdown

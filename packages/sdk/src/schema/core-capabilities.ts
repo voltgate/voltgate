@@ -57,6 +57,7 @@ export const CORE_CAPABILITIES: readonly CapabilityDef[] = [
     num("soc", "%", { min: 0, max: 100 }),
     num("power", "W"),
     num("capacity", "Wh", { min: 0, optional: true }),
+    num("reserveSoc", "%", { min: 0, max: 100, optional: true }),
   ]),
   capability(
     "battery.control@1",

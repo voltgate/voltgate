@@ -1,14 +1,18 @@
 // Karte „Regelung“ im Gerätedetail. Verbraucher: Priorität („Nr. 2 von 7“, „Reihenfolge ändern“ →
 // `voltgate-order`), Einschalten ab, Mindestlaufzeit, Ohne Messwerte, Handschaltung und Grenzen auf
-// dem Pfad; „Bearbeiten“ (Admin) mit den Regelparametern. Speicher: nur „Vorrang bis Ladestand“.
-import type {
-  Asset,
-  AssetUpdateBody,
-  ConsumerDetail,
-  ConsumerStatus,
-  SettingValues,
+// dem Pfad; „Bearbeiten“ (Admin) mit den Regelparametern. Speicher: Settings aus
+// `STORAGE_SETTINGS_SCHEMA` (Vorrang bis Ladestand, Halten, solange läuft, unter „Weitere
+// Einstellungen“ Kapazität, Reserve, Ladeleistung), Lesansicht aus `storage-model.ts` mit den
+// Werten des Geräts, „Bearbeiten“ über `voltgate-form`.
+import {
+  STORAGE_SETTINGS_SCHEMA,
+  type Asset,
+  type AssetUpdateBody,
+  type ConsumerDetail,
+  type ConsumerStatus,
+  type SettingValues,
 } from "@voltgate/sdk/schema";
-import { formatValue, type FormErrors, type VoltgateForm } from "@voltgate/ui";
+import { formatValue, type FormErrors, type NodeOption, type VoltgateForm } from "@voltgate/ui";
 import { html, LitElement, nothing } from "lit";
 import { api, type ApiError } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
@@ -18,6 +22,7 @@ import { pageStyles } from "../../styles.js";
 import { formValues, settingsSchema, switchOnThreshold } from "./consumer-model.js";
 import { durationText } from "./device-model.js";
 import { controlledConsumers } from "./order-dialog.js";
+import { storageRows } from "./storage-model.js";
 
 const NS = "shell.devices.control";
 
@@ -31,6 +36,8 @@ export class DeviceControlCard extends LitElement {
     asset: { attribute: false },
     consumer: { attribute: false },
     consumers: { attribute: false },
+    nodes: { attribute: false },
+    readings: { attribute: false },
     settings: { state: true },
     editing: { state: true },
     errors: { state: true },
@@ -40,6 +47,10 @@ export class DeviceControlCard extends LitElement {
   declare asset: Asset;
   declare consumer: ConsumerStatus | undefined;
   declare consumers: ConsumerStatus[];
+  /** Knoten des Baums für „Halten, solange läuft“ (das Formular zeigt nur Verbraucher) */
+  declare nodes: NodeOption[];
+  /** Gemeldete Werte des Speichers (`battery@1/capacity`, `battery@1/reserveSoc`) */
+  declare readings: Record<string, unknown>;
   declare settings: SettingValues | undefined;
   declare editing: boolean;
   declare errors: FormErrors;
@@ -50,6 +61,8 @@ export class DeviceControlCard extends LitElement {
     new StoreController(this);
     Object.assign(this, {
       consumers: [],
+      nodes: [],
+      readings: {},
       settings: undefined,
       editing: false,
       errors: {},
@@ -87,10 +100,16 @@ export class DeviceControlCard extends LitElement {
   }
 
   private renderStorage() {
-    const soc = this.asset.settings.priorityUntilSoc;
+    const names = new Map(this.nodes.map((node) => [node.value, node.label]));
+    const { settings } = this.asset;
+    const view = { settings, names, readings: this.readings, t, locale: store.i18n.locale };
+    const rows = storageRows(view);
     return html`<dl class="dl">
-      <dt>${t(`${NS}.priorityUntilSoc`)}</dt>
-      <dd>${typeof soc === "number" ? `${soc} %` : "–"}</dd>
+      ${rows.map(
+        (row) =>
+          html`<dt>${row.label}</dt>
+            <dd data-testid=${row.key}>${row.value}</dd>`,
+      )}
     </dl>`;
   }
 
@@ -179,18 +198,13 @@ export class DeviceControlCard extends LitElement {
   }
 
   private renderStorageForm() {
-    const soc = this.asset.settings.priorityUntilSoc;
-    return html`<label
-        >${t(`${NS}.priorityUntilSoc`)}
-        <input
-          name="priorityUntilSoc"
-          type="number"
-          min="0"
-          max="100"
-          step="1"
-          .value=${typeof soc === "number" ? String(soc) : ""}
-      /></label>
-      <p class="hint">${t(`${NS}.priorityUntilSocHelp`)}</p>`;
+    return html`<voltgate-form
+      .schema=${STORAGE_SETTINGS_SCHEMA}
+      .values=${this.asset.settings}
+      .nodes=${this.nodes}
+      .errors=${this.errors}
+      .t=${t}
+    ></voltgate-form>`;
   }
 
   private readonly save = () =>
@@ -204,25 +218,31 @@ export class DeviceControlCard extends LitElement {
       const detail = await api<ConsumerDetail>(this.path(), { method: "PUT", body });
       Object.assign(this, { settings: detail.settings, errors: {}, editing: false, error: "" });
     } catch (err) {
-      const { code, details } = err as Partial<ApiError>;
-      if (code === "settings-invalid") this.errors = (details?.fields ?? {}) as FormErrors;
-      this.error = errorText(err);
+      this.showError(err);
     }
   }
 
-  /** „Vorrang bis Ladestand“ in den Settings des Speichers; alle anderen Felder bleiben */
-  private saveStorage(): Promise<void> {
-    return guarded(this, async () => {
-      const input = this.renderRoot.querySelector<HTMLInputElement>("input[name=priorityUntilSoc]");
-      const soc = Number(input?.value ?? "");
-      const { function: fn, name, icon, room, circuit } = this.asset;
-      const settings = { ...this.asset.settings, priorityUntilSoc: soc };
-      const body: AssetUpdateBody = { function: fn, name, room, circuit, settings };
-      if (icon !== null) body.icon = icon as AssetUpdateBody["icon"];
+  /** Settings des Speichers aus dem Formular; Name, Raum und Kreis bleiben */
+  private async saveStorage(): Promise<void> {
+    const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
+    if (!form?.validate()) return;
+    const { function: fn, name, icon, room, circuit } = this.asset;
+    const body: AssetUpdateBody = { function: fn, name, room, circuit, settings: form.value };
+    if (icon !== null) body.icon = icon as AssetUpdateBody["icon"];
+    try {
       await api(`/api/v1/assets/${this.asset.id}`, { method: "PUT", body });
-      this.editing = false;
+      Object.assign(this, { errors: {}, editing: false, error: "" });
       this.dispatchEvent(new Event("voltgate-devices-changed", { bubbles: true, composed: true }));
-    });
+    } catch (err) {
+      this.showError(err);
+    }
+  }
+
+  /** 422 `settings-invalid` zeigt die Fehler je Feld im Formular */
+  private showError(err: unknown): void {
+    const { code, details } = err as Partial<ApiError>;
+    if (code === "settings-invalid") this.errors = (details?.fields ?? {}) as FormErrors;
+    this.error = errorText(err);
   }
 
   private path(): string {

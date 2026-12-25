@@ -57,7 +57,7 @@ async function plant(page: Page, core: StartedCore) {
   return { api, ids };
 }
 
-test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wallbox-Ladung", async ({
+test("Strategien: Heizstab zur günstigen Stunde, Netzladen nach Preis, Wallbox nach Ladestand", async ({
   page,
   core,
 }) => {
@@ -65,7 +65,7 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   const { api, ids } = await plant(page, core);
   await api.put("/api/v1/strategies/strategy-battery/battery/targets/speicher", {
     enabled: true,
-    config: { holdWhile: ["wallbox"] },
+    config: { priceLimit: 10 },
   });
   // Heizstab: Preisgrenze über die Karte „Strategien“ (Zeile öffnen, Schalter, „Übernehmen“)
   expect(await datapoint(api, ids.heater, "switch@1", "on")).toBe(false);
@@ -88,41 +88,46 @@ test("Strategien: Heizstab zur günstigen Stunde, Speicher hält während der Wa
   await expect(heater.getByTestId("directive")).toContainText("Vorgabe: Strompreis");
   await expect(page.getByTestId("pill")).toHaveText("Smart · an");
 
-  // Speicher: Kurzinfo der Batterie-Strategie, Pille mit der Strategie
+  // Speicher: Kurzinfo von „Netzladen nach Preis“, Pille mit der Strategie, Netzladen bei 5 ct/kWh
   await page.goto(`${core.url}/#/devices/speicher`);
   const battery = page
     .getByTestId("strategies")
     .locator('[data-strategy="strategy-battery/battery"]');
-  await expect(battery.getByTestId("strategy-summary")).toContainText("Wallbox");
-  await expect(page.getByTestId("pill")).toHaveText("Smart · Batterie");
+  await expect(battery.getByTestId("strategy-summary")).toContainText("Netzladen unter 10 ct/kWh");
+  await expect(page.getByTestId("pill")).toHaveText("Smart · Netzladen nach Preis");
+  await expect
+    .poll(() => datapoint(api, ids.battery, "battery.control@1", "mode"), { timeout: 15_000 })
+    .toBe("charge");
 
-  // Speicher: normal, bis die Wallbox lädt; dann halten
-  expect(await datapoint(api, ids.battery, "battery.control@1", "mode")).toBe("normal");
-  await api.put("/api/v1/consumers/wallbox/mode", { mode: "on" });
+  // Wallbox: „Schalten nach Ladestand“ schaltet ein, weil der Speicher voll genug ist
+  await api.put("/api/v1/strategies/strategy-battery/socSwitch/targets/wallbox", {
+    enabled: true,
+    config: { onAboveSoc: 50, offBelowSoc: 20 },
+  });
+  await page.goto(`${core.url}/#/devices/wallbox`);
+  const soc = page
+    .getByTestId("strategies")
+    .locator('[data-strategy="strategy-battery/socSwitch"]');
+  await expect(soc.getByTestId("strategy-summary")).toHaveText(
+    "An ab 50 %, aus unter 20 % Ladestand",
+  );
   await expect
     .poll(() => datapoint(api, ids.wallbox, "charger@1", "status"), { timeout: 15_000 })
     .toBe("charging");
-  await expect
-    .poll(() => datapoint(api, ids.battery, "battery.control@1", "mode"), { timeout: 15_000 })
-    .toBe("hold");
-  await api.put("/api/v1/consumers/wallbox/mode", { mode: "off" });
-  await expect
-    .poll(() => datapoint(api, ids.battery, "battery.control@1", "mode"), { timeout: 15_000 })
-    .toBe("normal");
 
   // Reihenfolge der Strategien unter Addons → Strategien, Vorgaben im Entscheidungs-Log
   await page.goto(`${core.url}/#/addons/strategies`);
   const strategies = page.getByTestId("strategies");
-  // Strompreis, Batterie und Vorausschauend laden
-  await expect(strategies.locator("[data-strategy]")).toHaveCount(3);
+  // Strompreis, Netzladen nach Preis, Schalten nach Ladestand und Netzladen nach Prognose
+  await expect(strategies.locator("[data-strategy]")).toHaveCount(4);
   await expect(strategies.locator("[data-strategy]").first()).toContainText("Ziele aktiv");
   // Schalter „aktiv“: das Addon geht aus, seine Zeile bleibt als „Addon inaktiv“
-  // Beide Strategien des Addons haben einen Schalter; er schaltet das ganze Addon
+  // Alle Strategien des Addons haben einen Schalter; er schaltet das ganze Addon
   await strategies.getByRole("switch", { name: "Strategie Batterie aktiv" }).first().click();
   await expect(strategies.locator("[data-strategy]")).toHaveCount(1);
   await expect(strategies.locator("[data-addon=strategy-battery]")).toContainText("Addon inaktiv");
   await strategies.getByRole("switch", { name: "Strategie Batterie aktiv" }).click();
-  await expect(strategies.locator("[data-strategy]")).toHaveCount(3);
+  await expect(strategies.locator("[data-strategy]")).toHaveCount(4);
   await page.goto(`${core.url}/#/settings/decisions`);
   await expect(page.getByTestId("decisions")).toContainText("Vorgabe Strompreis für Heizstab");
 });

@@ -146,7 +146,61 @@ describe("Sicherheit mit dem Simulator: Speicher", () => {
   }, 30_000);
 });
 
-describe("Sicherheit mit dem Simulator: Vorausschauend laden", () => {
+describe("Sicherheit mit dem Simulator: Halten am Speicher", () => {
+  /** Ohne Strategie-Addon: Speicher hält, solange die Wallbox lädt (→ ADR-039) */
+  async function holding(clock: Clock = createClock(30, NOON)) {
+    const ctx = await scaledCore(clock);
+    const ids = await plant(ctx.api);
+    await ctx.api("PUT", "/api/v1/assets/speicher", {
+      ...{ function: "storage", name: "Speicher" },
+      settings: { holdWhile: ["wallbox"] },
+    });
+    await ctx.api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+    await waitFor(
+      async () => (await datapoint(ctx.api, ids.wallbox, "charger@1", "status")) === "charging",
+      8000,
+    );
+    await waitFor(async () => (await modeOf(ctx.api, ids.battery)) === "hold", 8000);
+    return { ...ctx, ids };
+  }
+
+  it("Wallbox lädt → hold, Fahrzeug getrennt → nach 60 s normal", async () => {
+    const clock = createClock(30, NOON);
+    const { core: c, api, ids } = await holding(clock);
+    expect(c.logs.join("\n")).toMatch(
+      /battery mode.*storage=speicher.*mode=hold.*batteryHoldWhile/,
+    );
+    await api("POST", `/api/v1/addons/simulator/routes/charger/${ids.wallbox}`, {
+      connected: false,
+    });
+    const stopped = clock.now();
+    await waitFor(async () => (await modeOf(api, ids.battery)) === "normal", 10_000);
+    // Der Nachlauf zählt ab dem letzten Zyklus, in dem die Wallbox noch lud (Takt 2 s)
+    expect(clock.now() - stopped).toBeGreaterThanOrEqual(58_000);
+    expect(c.logs.join("\n")).toMatch(/battery set to normal.*node=speicher.*cause=untargeted/);
+  }, 30_000);
+
+  it("Netzzähler fällt aus: normal trotz laufender Wallbox (cause=safe)", async () => {
+    const { core: c, api, ids } = await holding();
+    await api("POST", `/api/v1/addons/simulator/routes/fault/${ids.grid}`, { fault: "stale" });
+    await waitFor(async () => (await modeOf(api, ids.battery)) === "normal", 10_000);
+    expect(c.logs.join("\n")).toMatch(/battery set to normal.*node=speicher.*cause=safe/);
+  }, 30_000);
+
+  it("Wechsel in den Schattenbetrieb: genau einmal normal", async () => {
+    const { core: c, api, ids } = await holding();
+    const commands = vi.spyOn(c.ctx.devices, "command");
+    await api("PUT", "/api/v1/control/settings", { dryRun: true });
+    await waitFor(async () => (await modeOf(api, ids.battery)) === "normal", 8000);
+    const cycles = c.ctx.control.health().cycle.count;
+    await waitFor(() => c.ctx.control.health().cycle.count > cycles + 5, 5000);
+    const battery = commands.mock.calls.filter(([device]) => device === ids.battery);
+    expect(battery.map(([, body]) => body.args.mode)).toEqual(["normal"]);
+    expect(await modeOf(api, ids.battery)).toBe("normal");
+  }, 30_000);
+});
+
+describe("Sicherheit mit dem Simulator: Netzladen nach Prognose", () => {
   it("ohne Verlauf bleibt der Speicher normal und lädt nie aus dem Netz", async () => {
     const { core: c, api } = await scaledCore();
     const ids = await plant(api);

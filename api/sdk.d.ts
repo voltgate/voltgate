@@ -3649,6 +3649,17 @@ export declare function defaultManualPolicy(kind: "switch" | "charger" | "meter"
 export declare const CONTROL_SETTINGS_SCHEMA: SettingsSchema;
 /** Unterhalb dieses SoC hat die Batterie Vorrang (Settings des Speicher-Knotens) */
 export declare const PRIORITY_UNTIL_SOC_DEFAULT = 50;
+/** Reserve eines Speichers [%], wenn weder das Feld noch das Gerät (`battery@1/reserveSoc`) sie nennt */
+export declare const RESERVE_SOC_DEFAULT = 10;
+/** Ladeleistung aus dem Netz [W], bis eine Strategie sie gelernt hat */
+export declare const CHARGE_POWER_DEFAULT = 3000;
+/**
+ * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
+ * (→ ADR-039), unter „Weitere Einstellungen“ Kapazität, Reserve und Ladeleistung aus dem Netz
+ * (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und das Formular der Karte
+ * „Regelung“.
+ */
+export declare const STORAGE_SETTINGS_SCHEMA: SettingsSchema;
 /** Nennspannung für die Umrechnung von Strom in Leistung */
 export declare const NOMINAL_VOLTAGE = 230;
 /** Wallbox ohne `charger.phases@1`: Core und Strategien rechnen mit 3 Phasen */
@@ -6179,6 +6190,7 @@ export declare const StrategyOutlookRequest: Type.TObject<{
                 quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
                 ts: Type.TNumber;
             }>>;
+            settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
         }>>;
         consumers: Type.TArray<Type.TObject<{
             id: Type.TString;
@@ -6708,6 +6720,7 @@ export declare const RPC_METHODS: {
                             quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
                             ts: Type.TNumber;
                         }>>;
+                        settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
                     }>>;
                     consumers: Type.TArray<Type.TObject<{
                         id: Type.TString;
@@ -6775,6 +6788,7 @@ export declare const RPC_METHODS: {
                             quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
                             ts: Type.TNumber;
                         }>>;
+                        settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
                     }>>;
                     consumers: Type.TArray<Type.TObject<{
                         id: Type.TString;
@@ -7517,9 +7531,21 @@ export declare const CircuitSettings: Type.TObject<{
     maxPower: Type.TOptional<Type.TNumber>;
 }>;
 export type CircuitSettings = Static<typeof CircuitSettings>;
-/** Speicher: unterhalb von `priorityUntilSoc` [%] (Standard 50) hat die Batterie Vorrang */
+/**
+ * Speicher: unterhalb von `priorityUntilSoc` [%] (Standard 50) hat die Batterie Vorrang; solange ein
+ * Verbraucher aus `holdWhile` läuft, hält der Core den Speicher (→ ADR-039). Kapazität, Reserve und
+ * Ladeleistung sind Eigenschaften des Speichers für Strategien (`storageOf` im SDK). Prüfung und
+ * Formular über `STORAGE_SETTINGS_SCHEMA`.
+ */
 export declare const StorageSettings: Type.TObject<{
     priorityUntilSoc: Type.TOptional<Type.TNumber>;
+    holdWhile: Type.TOptional<Type.TArray<Type.TString>>;
+    /** Nutzbare Kapazität [kWh]; ohne Feld `battery@1/capacity` */
+    capacity: Type.TOptional<Type.TNumber>;
+    /** Entladegrenze [%]; ohne Feld `battery@1/reserveSoc`, sonst 10 */
+    reserveSoc: Type.TOptional<Type.TNumber>;
+    /** Ladeleistung aus dem Netz [W], Startwert bis zum gelernten Wert (Standard 3000) */
+    chargePower: Type.TOptional<Type.TNumber>;
 }>;
 export type StorageSettings = Static<typeof StorageSettings>;
 export declare const SiteNode: Type.TObject<{
@@ -7595,6 +7621,11 @@ export declare const ImageNode: Type.TObject<{
         quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
         ts: Type.TNumber;
     }>>;
+    /**
+     * Nur Speicher: gespeicherte Einstellungen (`StorageSettings`, roh); lesen über `storageOf`. Fehlt
+     * bei Cores vor Plattform-API `1.0.0-beta.64`
+     */
+    settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
 }>;
 export type ImageNode = Static<typeof ImageNode>;
 /**
@@ -7650,6 +7681,11 @@ export declare const StrategyImage: Type.TObject<{
             quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
             ts: Type.TNumber;
         }>>;
+        /**
+         * Nur Speicher: gespeicherte Einstellungen (`StorageSettings`, roh); lesen über `storageOf`. Fehlt
+         * bei Cores vor Plattform-API `1.0.0-beta.64`
+         */
+        settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
     }>>;
     consumers: Type.TArray<Type.TObject<{
         id: Type.TString;
@@ -7708,6 +7744,11 @@ export declare const StrategyEvaluate: Type.TObject<{
                 quality: Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>;
                 ts: Type.TNumber;
             }>>;
+            /**
+             * Nur Speicher: gespeicherte Einstellungen (`StorageSettings`, roh); lesen über `storageOf`. Fehlt
+             * bei Cores vor Plattform-API `1.0.0-beta.64`
+             */
+            settings: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
         }>>;
         consumers: Type.TArray<Type.TObject<{
             id: Type.TString;
@@ -9311,6 +9352,8 @@ export interface TestNodeInput {
     parent?: string | null;
     /** z. B. `{ "battery@1/soc": 55 }`; ein `ImageReading` setzt Qualität und Zeit selbst */
     readings?: Record<string, unknown>;
+    /** Nur Speicher: Einstellungen wie `ImageNode.settings`, z. B. `{ holdWhile: ["wallbox"] }` */
+    settings?: Record<string, unknown>;
 }
 export interface TestImageInput {
     ts?: number;
@@ -9859,6 +9902,24 @@ export declare function chargerMinPower(image: StrategyImage, node: string): num
  * `charger.phases@1` 3) aus Werten mit Qualität `good`. `null`, wenn die Wallbox nicht erreichbar ist.
  */
 export declare function chargerMaxPower(image: StrategyImage, node: string): number | null;
+/** Eigenschaften eines Speichers mit den Fallbacks, wie Strategien sie brauchen */
+export interface StorageParams {
+    /** „Halten, solange läuft“: IDs der Verbraucher */
+    holdWhile: string[];
+    /** Nutzbare Kapazität [Wh]: Feld am Speicher, sonst `battery@1/capacity`; ohne beides `null` */
+    capacityWh: number | null;
+    /** Reserve [%]: Feld am Speicher, sonst `battery@1/reserveSoc`, sonst 10 */
+    reserveSoc: number;
+    /** Ladeleistung aus dem Netz [W]: Feld am Speicher, sonst 3000 */
+    chargePower: number;
+    /** Vorrang bis Ladestand [%]: Feld am Speicher, sonst 50 */
+    priorityUntilSoc: number;
+}
+/**
+ * Einstellungen eines Speichers aus `ImageNode.settings` mit den Fallbacks auf die Werte des Geräts
+ * (Qualität `good`) und die Defaults. Ältere Cores ohne `settings`: nur Gerät und Defaults.
+ */
+export declare function storageOf(image: StrategyImage, node: string): StorageParams;
 
 // ── worker/load-profile.d.ts ──
 import type { HistorySeries } from "../schema/history.js";
@@ -10020,7 +10081,7 @@ export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, S
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
 export { changeLog, type ChangeLog, type ChangeOptions } from "./worker/change-log.js";
 export { failureLog, type FailureLog } from "./worker/failure-log.js";
-export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt, valueOf, } from "./worker/image.js";
+export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt, storageOf, valueOf, type StorageParams, } from "./worker/image.js";
 export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
 export { buildLoadProfile, LoadProfile, type LoadProfileOptions, type LoadProfileTable, } from "./worker/load-profile.js";

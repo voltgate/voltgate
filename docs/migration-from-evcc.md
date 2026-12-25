@@ -53,9 +53,10 @@ Danach in voltgate:
   soll. Die Namen der Verbraucher so wählen wie die Ladepunkte in evcc, dann schlägt der Import
   später die richtige Zuordnung vor. Priorität, Regelparameter und Strategien stehen auf der Seite
   des Geräts.
-- Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery` (auch „Vorausschauend laden“),
+- Strategien wie in evcc einrichten (z. B. `strategy-tariff`, `strategy-battery` mit „Netzladen nach Preis“, „Schalten nach Ladestand“ und „Netzladen nach Prognose“,
   `strategy-plan`; mitgeliefert, unter **Verwaltung → Addons → Strategien** aktivieren) und `notify` für
-  Benachrichtigungen (Marketplace).
+  Benachrichtigungen (Marketplace). „Batterie-Entladung sperren“ (`batteryDischargeControl`) aus evcc
+  ist hier „Halten, solange läuft“ in der Karte **Regelung** des Speichers: die Wallbox anhaken.
 - Unter **Einstellungen → Regelung** bleibt „Schattenbetrieb (nur lesend)“ eingeschaltet. voltgate liest dann
   alle Werte, entscheidet und protokolliert, sendet aber keine Befehle. Die Übersicht zeigt
   solange die Pille „Schattenbetrieb“ und in der Unterzeile „Schattenbetrieb seit N Tagen“, die Seitenleiste

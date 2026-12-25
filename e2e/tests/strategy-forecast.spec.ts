@@ -8,7 +8,7 @@ test.use({ coreArgs: ["--time-scale", "60", "--start-time", "2026-01-10T01:45:00
 
 const sim = (type: string, name: string, config = {}) => ({ type, name, config });
 
-test("Vorausschauend laden: über die Karte „Strategien“ einschalten, ohne Verlauf bleibt der Speicher normal", async ({
+test("Netzladen nach Prognose: über die Karte „Strategien“ einschalten, ohne Verlauf bleibt der Speicher normal", async ({
   page,
   core,
 }) => {
@@ -29,11 +29,21 @@ test("Vorausschauend laden: über die Karte „Strategien“ einschalten, ohne V
   await asset(sim("sim-charger", "Wallbox"), "consumer", true);
   await put("/api/v1/control/settings", { dryRun: false });
 
+  // Kapazität am Speicher: erst der Wert des Geräts, dann der eigene aus dem Dialog
   await page.goto(`${core.url}/#/devices/speicher`);
+  const control = page.getByTestId("control");
+  await expect(control.getByTestId("capacity")).toHaveText("10 kWh (vom Gerät)");
+  await control.getByRole("button", { name: "Bearbeiten" }).click();
+  const dialog = page.getByRole("dialog", { name: "Regelung: Speicher" });
+  await dialog.getByText("Erweitert").click();
+  await dialog.getByLabel("Kapazität").fill("12");
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(control.getByTestId("capacity")).toHaveText("12 kWh");
+
   const row = page.getByTestId("strategies").locator('[data-strategy="strategy-battery/forecast"]');
   await openStrategy(row);
   await expect(row.getByLabel("Netzladen höchstens bis", { exact: true })).toBeVisible();
-  await expect(row.getByText("Nicht in die Prognose")).toBeVisible();
   await row.getByTestId("strategy-toggle").click();
   const footer = page.getByTestId("strategy-footer");
   await footer.getByRole("button", { name: "Übernehmen" }).click();

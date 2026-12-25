@@ -319,7 +319,7 @@ describe("statusOf", () => {
 describe("controlOf", () => {
   const heizstab = ASSETS[0];
   const strategies = [
-    { name: "Strategie Batterie", enabledTargets: ["batterie"] },
+    { name: "Netzladen nach Preis", enabledTargets: ["batterie"] },
   ] as unknown as StrategyInfo[];
 
   const admin = { scope: "admin" as const, switchable: "all" as const };
@@ -357,7 +357,7 @@ describe("controlOf", () => {
     const batterie = ASSETS[1];
     expect(controlOf(batterie, undefined, reader, strategies)).toEqual({
       kind: "strategy",
-      name: "Strategie Batterie",
+      name: "Netzladen nach Preis",
     });
     expect(controlOf(batterie, undefined, reader, [])).toEqual({ kind: "strategy", name: null });
     expect(controlOf(ASSETS[5], undefined, admin, strategies)).toEqual({ kind: "none" });

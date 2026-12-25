@@ -1,5 +1,11 @@
 // Lesehilfen für Strategien: Knoten, Werte und Slots aus dem Prozessabbild (`StrategyImage`)
-import { DEFAULT_CHARGER_PHASES, NOMINAL_VOLTAGE } from "../schema/control-settings.js";
+import {
+  CHARGE_POWER_DEFAULT,
+  DEFAULT_CHARGER_PHASES,
+  NOMINAL_VOLTAGE,
+  PRIORITY_UNTIL_SOC_DEFAULT,
+  RESERVE_SOC_DEFAULT,
+} from "../schema/control-settings.js";
 import type {
   ImageConsumer,
   ImageNode,
@@ -72,4 +78,40 @@ function chargerPower(
   if (current === null) return null;
   const phases = valueOf(image, node, "charger.phases@1", "phases") ?? DEFAULT_CHARGER_PHASES;
   return Math.max(1, Math.round(current * NOMINAL_VOLTAGE * phases));
+}
+
+/** Eigenschaften eines Speichers mit den Fallbacks, wie Strategien sie brauchen */
+export interface StorageParams {
+  /** „Halten, solange läuft“: IDs der Verbraucher */
+  holdWhile: string[];
+  /** Nutzbare Kapazität [Wh]: Feld am Speicher, sonst `battery@1/capacity`; ohne beides `null` */
+  capacityWh: number | null;
+  /** Reserve [%]: Feld am Speicher, sonst `battery@1/reserveSoc`, sonst 10 */
+  reserveSoc: number;
+  /** Ladeleistung aus dem Netz [W]: Feld am Speicher, sonst 3000 */
+  chargePower: number;
+  /** Vorrang bis Ladestand [%]: Feld am Speicher, sonst 50 */
+  priorityUntilSoc: number;
+}
+
+/**
+ * Einstellungen eines Speichers aus `ImageNode.settings` mit den Fallbacks auf die Werte des Geräts
+ * (Qualität `good`) und die Defaults. Ältere Cores ohne `settings`: nur Gerät und Defaults.
+ */
+export function storageOf(image: StrategyImage, node: string): StorageParams {
+  const settings = nodeOf(image, node)?.settings ?? {};
+  const field = (key: string) => {
+    const value = settings[key];
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  };
+  const capacity = field("capacity");
+  const reported = valueOf(image, node, "battery@1", "capacity") ?? 0;
+  return {
+    holdWhile: Array.isArray(settings.holdWhile) ? settings.holdWhile.map(String) : [],
+    capacityWh: capacity !== null ? capacity * 1000 : reported > 0 ? reported : null,
+    reserveSoc:
+      field("reserveSoc") ?? valueOf(image, node, "battery@1", "reserveSoc") ?? RESERVE_SOC_DEFAULT,
+    chargePower: field("chargePower") ?? CHARGE_POWER_DEFAULT,
+    priorityUntilSoc: field("priorityUntilSoc") ?? PRIORITY_UNTIL_SOC_DEFAULT,
+  };
 }

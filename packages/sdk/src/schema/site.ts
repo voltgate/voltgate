@@ -27,9 +27,23 @@ export const CircuitSettings = Type.Object(
 );
 export type CircuitSettings = Static<typeof CircuitSettings>;
 
-/** Speicher: unterhalb von `priorityUntilSoc` [%] (Standard 50) hat die Batterie Vorrang */
+/**
+ * Speicher: unterhalb von `priorityUntilSoc` [%] (Standard 50) hat die Batterie Vorrang; solange ein
+ * Verbraucher aus `holdWhile` läuft, hält der Core den Speicher (→ ADR-039). Kapazität, Reserve und
+ * Ladeleistung sind Eigenschaften des Speichers für Strategien (`storageOf` im SDK). Prüfung und
+ * Formular über `STORAGE_SETTINGS_SCHEMA`.
+ */
 export const StorageSettings = Type.Object(
-  { priorityUntilSoc: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })) },
+  {
+    priorityUntilSoc: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+    holdWhile: Type.Optional(Type.Array(NodeId, { maxItems: 100, uniqueItems: true })),
+    /** Nutzbare Kapazität [kWh]; ohne Feld `battery@1/capacity` */
+    capacity: Type.Optional(Type.Number({ minimum: 0.5, maximum: 500 })),
+    /** Entladegrenze [%]; ohne Feld `battery@1/reserveSoc`, sonst 10 */
+    reserveSoc: Type.Optional(Type.Number({ minimum: 0, maximum: 90 })),
+    /** Ladeleistung aus dem Netz [W], Startwert bis zum gelernten Wert (Standard 3000) */
+    chargePower: Type.Optional(Type.Number({ minimum: 100, maximum: 50_000 })),
+  },
   { additionalProperties: false },
 );
 export type StorageSettings = Static<typeof StorageSettings>;

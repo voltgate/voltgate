@@ -10,6 +10,7 @@
     "capacity": "Capacity",
     "maxPower": "Maximum power",
     "soc": "State of charge at start",
+    "reserveSoc": "Reserve",
     "maxCurrent": "Maximum current",
     "demandKwh": "Car demand (kWh)",
     "connected": "Car plugged in",
@@ -24,7 +25,8 @@
     "manual": "Allows switching at the device via the route POST /switch/<id> (for testing manual overrides).",
     "prices": "24 values in ct/kWh from 00:00 (one line per hour)",
     "forecastKwp": "0 = power of all simulated PV systems",
-    "forecastError": "Positive = forecast too high, negative = too low"
+    "forecastError": "Positive = forecast too high, negative = too low",
+    "reserveSoc": "Discharge limit: in normal mode the battery does not discharge below it. It reports it to voltgate as reserve."
   },
   "scenario": {
     "scenario": "As in the settings",

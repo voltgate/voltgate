@@ -69,8 +69,10 @@ describe("pillOf", () => {
     expect(pillOf(measured, consumer({ kind: "meter" }), null, t, "de")?.text).toBe(
       "shell.devices.pill.measure",
     );
-    expect(pillOf(asset("akku", "storage", true), undefined, "Batterie", t, "de")).toEqual({
-      text: 'shell.devices.pill.strategy:{"name":"Batterie"}',
+    expect(
+      pillOf(asset("akku", "storage", true), undefined, "Netzladen nach Preis", t, "de"),
+    ).toEqual({
+      text: 'shell.devices.pill.strategy:{"name":"Netzladen nach Preis"}',
       variant: "success",
     });
     expect(pillOf(asset("akku", "storage", true), undefined, null, t, "de")?.text).toBe(
@@ -126,7 +128,8 @@ describe("strategiesFor", () => {
     ({ key, priority, targets }) as StrategyInfo;
   const list = [
     strategy("strategy-tariff/tariff", 2, ["consumer"]),
-    strategy("strategy-battery/battery", 3, ["storage", "consumer"]),
+    strategy("strategy-battery/battery", 3, ["storage"]),
+    strategy("strategy-battery/socSwitch", 4, ["consumer"]),
     strategy("strategy-plan/plan", 1, ["consumer"]),
   ];
   const keys = (fn: Asset["function"]) =>
@@ -136,7 +139,7 @@ describe("strategiesFor", () => {
     expect(keys("consumer")).toEqual([
       "strategy-plan/plan",
       "strategy-tariff/tariff",
-      "strategy-battery/battery",
+      "strategy-battery/socSwitch",
     ]);
     expect(keys("storage")).toEqual(["strategy-battery/battery"]);
     expect(keys("producer")).toEqual([]);

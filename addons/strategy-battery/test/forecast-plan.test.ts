@@ -29,7 +29,7 @@ function plan(input: Partial<ForecastInput>): ForecastPlan {
   return planForecast({
     ...{ now: T0, tariff: hourly([], 30), forecast: hourly([]), demandAt: () => 0 },
     ...{ share: 1, capacityWh: 10_000, soc: 10, reserveSoc: 10, maxSoc: 90 },
-    ...{ chargePowerW: 3000, efficiency: 0.85 },
+    chargePowerW: 3000,
     ...input,
   });
 }
@@ -68,17 +68,22 @@ describe("planForecast", () => {
     expect(result.stats.reason).toBeNull();
   });
 
-  it("kein Netzladen bei zu kleinem Preisabstand (Wirkungsgrad und 1 ct)", () => {
-    const tariff = hourly(
-      [
-        [0, 6, 30],
-        [17, 22, 35],
-      ],
-      50,
-    );
-    const input = { tariff, demandAt: demand([[17, 22, 2000]]) };
-    expect(plan(input).stats).toMatchObject({ storedWh: 0, reason: "notWorth" });
-    expect(plan({ ...input, efficiency: 1 }).stats.storedWh).toBeGreaterThan(0);
+  it("kein Netzladen bei zu kleinem Preisabstand (Wirkungsgrad 85 % und 1 ct)", () => {
+    const tariff = (evening: number) =>
+      hourly(
+        [
+          [0, 6, 30],
+          [17, 22, evening],
+        ],
+        50,
+      );
+    const demandAt = demand([[17, 22, 2000]]);
+    // 30 ct / 0,85 + 1 ct = 36,3 ct: bei 35 ct lohnt es sich nicht, bei 37 ct schon
+    expect(plan({ tariff: tariff(35), demandAt }).stats).toMatchObject({
+      storedWh: 0,
+      reason: "notWorth",
+    });
+    expect(plan({ tariff: tariff(37), demandAt }).stats.storedWh).toBeGreaterThan(0);
   });
 
   it("Speicher schon bis „höchstens bis“ voll: Grund full", () => {
@@ -206,7 +211,8 @@ describe("planForecast: Für teure Stunden aufheben", () => {
     result.quarters.filter((q) => q.hold && q.chargeWh === 0).map((q) => (q.start - T0) / H);
 
   it("hält am günstigen Nachmittag statt zu entladen, wenn der Abend teurer ist", () => {
-    const result = plan({ ...input, tariff: tariff(20), efficiency: 0.5 });
+    // 35 ct / 0,85 + 1 ct liegt über 40 ct: Laden lohnt nicht, Halten (35 + 1 ct) schon
+    const result = plan({ ...input, tariff: tariff(35) });
     expect(holdHours(result).length).toBeGreaterThan(0);
     expect(holdHours(result).every((hour) => hour >= 12 && hour < 17)).toBe(true);
     // Der Speicher hält den ganzen Nachmittag und trägt seine nutzbare Energie (4 kWh) in den Abend
@@ -246,7 +252,7 @@ describe("planForecast: Für teure Stunden aufheben", () => {
   });
 
   it("saveForLater aus: nie Halten", () => {
-    const result = plan({ ...input, tariff: tariff(20), efficiency: 0.5, saveForLater: false });
+    const result = plan({ ...input, tariff: tariff(35), saveForLater: false });
     expect(result.stats.holdMs).toBe(0);
     expect(result.assignments).toEqual([]);
   });

@@ -22,6 +22,11 @@ export const ImageNode = Type.Object({
   parent: Type.Union([NodeId, Type.Null()]),
   capability: Type.Union([Type.String(), Type.Null()]),
   readings: Type.Record(Type.String(), ImageReading),
+  /**
+   * Nur Speicher: gespeicherte Einstellungen (`StorageSettings`, roh); lesen über `storageOf`. Fehlt
+   * bei Cores vor Plattform-API `1.0.0-beta.64`
+   */
+  settings: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
 });
 export type ImageNode = Static<typeof ImageNode>;
 

@@ -8,6 +8,8 @@
 // dem Netz (ohne Verlust), und die Energie bleibt für die teurere Lücke.
 import { quarters, slotEnergy, type ImageSlot } from "@voltgate/sdk/worker";
 
+/** Wirkungsgrad Netz → Speicher (fest, nicht einstellbar) */
+export const GRID_EFFICIENCY = 0.85;
 /** Mindestvorteil [ct/kWh] gegenüber dem Preis der Lücke */
 export const MIN_GAIN_CT = 1;
 /** Kleinere Schritte plant die Rechnung nicht ein (gegen Leerschritte) */
@@ -36,8 +38,6 @@ export interface ForecastInput {
   maxSoc: number;
   /** Ladeleistung aus dem Netz [W] */
   chargePowerW: number;
-  /** Wirkungsgrad Netz → Speicher (0–1) */
-  efficiency: number;
   /** Halten in günstigen Viertelstunden einplanen (Standard aus) */
   saveForLater?: boolean;
 }
@@ -51,7 +51,7 @@ export interface PlanQuarter {
   pvWh: number;
   /** Höchstens aus dem Netz einlagerbar [Wh] */
   maxStoreWh: number;
-  /** Eingeplant eingelagert [Wh]; aus dem Netz kommt `chargeWh / efficiency` */
+  /** Eingeplant eingelagert [Wh]; aus dem Netz kommt `chargeWh / GRID_EFFICIENCY` */
   chargeWh: number;
   /** Halten eingeplant (gilt nur ohne Netzladen in der Viertelstunde) */
   hold: boolean;
@@ -149,7 +149,7 @@ function quartersOf(input: ForecastInput): PlanQuarter[] {
       ...slot,
       demandWh: Math.max(0, input.demandAt(slot.start)) * input.share * hours,
       pvWh: Math.max(0, slotEnergy(input.forecast, slot.start, slot.end)) * input.share,
-      maxStoreWh: input.chargePowerW * hours * input.efficiency,
+      maxStoreWh: input.chargePowerW * hours * GRID_EFFICIENCY,
       chargeWh: 0,
       hold: false,
     };
@@ -161,7 +161,7 @@ function limitsOf(input: ForecastInput): Limits {
   const of = (percent: number) => (Math.min(100, Math.max(0, percent)) / 100) * capacity;
   return {
     ...{ capacity, reserve: of(input.reserveSoc), max: of(input.maxSoc) },
-    ...{ start: of(input.soc), efficiency: input.efficiency },
+    ...{ start: of(input.soc), efficiency: GRID_EFFICIENCY },
     saveForLater: input.saveForLater === true,
   };
 }

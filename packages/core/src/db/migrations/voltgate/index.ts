@@ -11,6 +11,9 @@ import users from "./008_users.sql?raw";
 import deviceDetection from "./009_device_detection.sql?raw";
 import userDashboard from "./010_user_dashboard.sql?raw";
 import deviceIdentity from "./011_device_identity.sql?raw";
+import storageSettings from "./012_storage_settings.sql?raw";
+import strategyBatterySplit from "./013_strategy_battery_split.sql?raw";
+import { moveStorageValues, splitBatteryStrategy } from "../../../control/storage-migration.js";
 import { migrateSite } from "../../../house/migrate-site.js";
 
 export const VOLTGATE_MIGRATIONS: Migration[] = [
@@ -25,4 +28,11 @@ export const VOLTGATE_MIGRATIONS: Migration[] = [
   { version: 9, name: "009_device_detection", sql: deviceDetection },
   { version: 10, name: "010_user_dashboard", sql: userDashboard },
   { version: 11, name: "011_device_identity", sql: deviceIdentity },
+  { version: 12, name: "012_storage_settings", sql: storageSettings, up: moveStorageValues },
+  {
+    version: 13,
+    name: "013_strategy_battery_split",
+    sql: strategyBatterySplit,
+    up: splitBatteryStrategy,
+  },
 ];
