@@ -1,9 +1,12 @@
 // Vorschau über 24 h in Viertelstunden (Gerätedetail): 96 Balken, Höhe nach Preis (ohne Tarif alle
-// gleich hoch), Farbe nach führender Strategie (`--voltgate-color-strategy-N`, mit `muted` grau),
-// darunter das PV-Band und gestrichelt der gespeicherte Stand; senkrechte Linie an der Deadline.
-// Achse alle 3 h, schmal alle 6 h (Container-Query). Tooltip per Zeiger und Pfeiltasten.
+// gleich hoch), Farbe nach führender Strategie (`--voltgate-color-strategy-N`, mit `muted` grau).
+// Viertelstunden ohne bekannten Preis sind schraffiert wie in der Strompreiskarte der Übersicht.
+// Unter der Grundlinie ein Streifen „PV ja/nein“ je Viertelstunde (Entwurf F2) und gestrichelt der
+// gespeicherte Stand; senkrechte Linie an der Deadline. Achse alle 3 h, schmal alle 6 h
+// (Container-Query). Tooltip per Zeiger und Pfeiltasten, mit PV-Leistung.
 import { css, html, LitElement, nothing, svg } from "lit";
 import { defineElement } from "./define.js";
+import { pendingHatch } from "./hatch.js";
 import { uiTexts } from "./texts.js";
 
 /** Eine Viertelstunde der Vorschau */
@@ -27,10 +30,16 @@ const SLOT = 10;
 const BAR_TOP = 4;
 const BAR_H = 72;
 const MIN_H = 8;
-const PV_TOP = 80;
-const PV_H = 14;
-const SAVED_Y = 99;
-const HEIGHT = 102;
+const HEIGHT = BAR_TOP + BAR_H;
+/** Höhe ohne Preis: ohne Tarif alle Balken, mit Tarif die einer Strategie in der Schraffur */
+const NEUTRAL_H = BAR_H * 0.6;
+/** Streifen unter den Balken in px: Grundlinie, PV (5 px), gespeicherter Stand */
+const STRIP_H = 14;
+const PV_Y = 3;
+const PV_H = 5;
+const SAVED_Y = 12;
+/** Text in der Schraffur erst ab 3 h, sonst passt er nicht */
+const PENDING_TEXT_MIN = 12;
 
 export class VoltgateOutlookChart extends LitElement {
   static override properties = {
@@ -60,11 +69,33 @@ export class VoltgateOutlookChart extends LitElement {
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-badge);
     }
+    .plot {
+      position: relative;
+    }
     svg {
+      position: relative;
       display: block;
       width: 100%;
-      height: 120px;
+      height: 90px;
       outline: none;
+    }
+    svg.strip {
+      height: ${STRIP_H}px;
+    }
+    .pending {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 var(--voltgate-space-2);
+      border-radius: var(--voltgate-radius-xs);
+      background: ${pendingHatch};
+      color: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-hint);
+      text-align: center;
+      overflow: hidden;
     }
     svg:focus-visible {
       outline: 3px solid var(--voltgate-color-focus-ring);
@@ -81,9 +112,13 @@ export class VoltgateOutlookChart extends LitElement {
       stroke-width: 1.5;
       vector-effect: non-scaling-stroke;
     }
+    .baseline {
+      stroke: var(--voltgate-color-border);
+      stroke-width: 1;
+      vector-effect: non-scaling-stroke;
+    }
     .pv {
       fill: var(--voltgate-color-pv);
-      opacity: 0.35;
     }
     .saved {
       stroke: var(--voltgate-color-text);
@@ -136,7 +171,15 @@ export class VoltgateOutlookChart extends LitElement {
 
   override render() {
     const width = Math.max(this.bars.length, 1) * SLOT;
-    return html`<svg
+    return html`${this.renderPlot(width)} ${this.renderStrip(width)} ${this.renderAxis()}
+    ${this.renderTip()}`;
+  }
+
+  /** Schraffur ohne Preis, darüber die Balken und die Deadline */
+  private renderPlot(width: number) {
+    return html`<div class="plot">
+      ${this.renderPending()}
+      <svg
         viewBox="0 0 ${width} ${HEIGHT}"
         preserveAspectRatio="none"
         tabindex="0"
@@ -149,16 +192,20 @@ export class VoltgateOutlookChart extends LitElement {
         @focus=${this.onFocus}
         @blur=${this.clear}
       >
-        ${this.renderBars()} ${this.renderPv()} ${this.renderSaved()} ${this.renderDeadline()}
+        ${this.renderBars()} ${this.renderDeadline()}
       </svg>
-      ${this.renderAxis()} ${this.renderTip()}`;
+    </div>`;
   }
 
+  /** Mit Tarif fehlt der Balken einer Viertelstunde ohne Preis und ohne Strategie (Schraffur) */
   private renderBars() {
     const height = this.heightOf();
+    const priced = this.hasPrices();
     return this.bars.map((bar, index) => {
+      if (priced && bar.price === null && bar.owner === null) return nothing;
       const h = height(bar.price);
-      const classes = [bar.owner === null ? "free" : "owned", index === this.active ? "on" : ""];
+      const classes = ["bar", bar.owner === null ? "free" : "owned"];
+      if (index === this.active) classes.push("on");
       return svg`<rect
         class=${classes.join(" ")}
         x=${index * SLOT + 1}
@@ -170,16 +217,30 @@ export class VoltgateOutlookChart extends LitElement {
     });
   }
 
-  /** Höhe je Preis: min…max der 24 h auf `MIN_H`…`BAR_H`; ohne Tarif alle gleich */
+  private hasPrices(): boolean {
+    return this.bars.some((bar) => bar.price !== null);
+  }
+
+  /** Höhe je Preis: min…max der 24 h auf `MIN_H`…`BAR_H`; ohne Preis bzw. ohne Spanne neutral */
   private heightOf(): (price: number | null) => number {
     const prices = this.bars.flatMap((bar) => (bar.price === null ? [] : [bar.price]));
-    if (prices.length === 0) return () => BAR_H * 0.6;
     const [min, max] = [Math.min(...prices), Math.max(...prices)];
     const span = max - min;
     return (price) => {
-      if (price === null || span === 0) return price === null ? MIN_H : BAR_H * 0.6;
+      if (price === null || !(span > 0)) return NEUTRAL_H;
       return MIN_H + ((price - min) / span) * (BAR_H - MIN_H);
     };
+  }
+
+  /** Schraffur je Abschnitt ohne Preis, nur mit Tarif; Text erst ab `PENDING_TEXT_MIN` */
+  private renderPending() {
+    if (!this.hasPrices()) return nothing;
+    const count = this.bars.length;
+    return runs(this.bars.map((bar) => bar.price === null)).map(([from, to]) => {
+      const style = `left: ${(from / count) * 100}%; width: ${((to - from) / count) * 100}%`;
+      const text = to - from >= PENDING_TEXT_MIN ? uiTexts().outlookPending : "";
+      return html`<div class="pending" style=${style} data-testid="pending">${text}</div>`;
+    });
   }
 
   /** Farbe der Strategie; ohne Führung bzw. mit `muted` über die Klassen */
@@ -188,15 +249,27 @@ export class VoltgateOutlookChart extends LitElement {
     return `fill: var(--voltgate-color-strategy-${(bar.owner % 4) + 1})`;
   }
 
-  /** PV-Band als Fläche, skaliert auf den höchsten Wert */
+  /** Streifen unter den Balken in festen px: Grundlinie, PV ja/nein, gespeicherter Stand */
+  private renderStrip(width: number) {
+    return html`<svg
+      class="strip"
+      viewBox="0 0 ${width} ${STRIP_H}"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <line class="baseline" x1="0" x2=${width} y1="0.5" y2="0.5"></line>
+      ${this.renderPv()} ${this.renderSaved()}
+    </svg>`;
+  }
+
+  /** PV ja/nein je Viertelstunde, unter dem Balken (Entwurf F2) */
   private renderPv() {
-    const max = Math.max(0, ...this.bars.map((bar) => bar.pv ?? 0));
-    if (max <= 0) return nothing;
-    const y = (bar: OutlookBar) => PV_TOP + PV_H - ((bar.pv ?? 0) / max) * PV_H;
-    const top = this.bars.map((bar, i) => `${i * SLOT},${y(bar)} ${(i + 1) * SLOT},${y(bar)}`);
-    const width = this.bars.length * SLOT;
-    const points = `0,${PV_TOP + PV_H} ${top.join(" ")} ${width},${PV_TOP + PV_H}`;
-    return svg`<polygon class="pv" data-testid="pv" points=${points}></polygon>`;
+    return this.bars.map((bar, index) =>
+      (bar.pv ?? 0) > 0
+        ? svg`<rect class="pv" data-testid="pv" x=${index * SLOT + 1} y=${PV_Y} width=${SLOT - 2}
+            height=${PV_H} rx="1"></rect>`
+        : nothing,
+    );
   }
 
   /** Gespeicherter Stand: gestrichelte Linie je zusammenhängendem Abschnitt */
@@ -235,14 +308,22 @@ export class VoltgateOutlookChart extends LitElement {
     return html`<div id="tip" class="tip" role="tooltip" style=${left}>${this.tipText(bar)}</div>`;
   }
 
-  /** „03:15 · 18,4 ct/kWh · Ladeplan“ */
+  /** „03:15 · 18,4 ct/kWh · Ladeplan“, mit PV „· PV-Prognose 1,8 kW“ */
   private tipText(bar: OutlookBar): string {
     const texts = uiTexts();
     const number = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 1 });
     const price =
       bar.price === null ? texts.outlookNoPrice : `${number.format(bar.price)} ${texts.priceUnit}`;
     const owner = bar.owner === null ? texts.outlookNone : (this.labels[bar.owner] ?? "");
-    return [bar.time, price, owner].join(" · ");
+    const pv = (bar.pv ?? 0) > 0 ? [`${texts.outlookPv} ${this.power(bar.pv ?? 0)}`] : [];
+    return [bar.time, price, owner, ...pv].join(" · ");
+  }
+
+  /** Leistung unter 1 kW in W, sonst in kW mit einer Nachkommastelle */
+  private power(watts: number): string {
+    if (watts < 1000) return `${Math.round(watts)} W`;
+    const number = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 1 });
+    return `${number.format(watts / 1000)} kW`;
   }
 
   private readonly onPointer = (event: PointerEvent) => {

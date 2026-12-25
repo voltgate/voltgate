@@ -350,6 +350,7 @@
       "chart": "Preview of the next 24 h",
       "none": "no strategy",
       "noPrice": "no price",
+      "pending": "Prices not known yet",
       "priceUnit": "ct/kWh",
       "stats": {
         "charge": "Charges",
@@ -361,6 +362,7 @@
         "planned": "Planned"
       },
       "legend": {
+        "price": "Price per quarter hour (height)",
         "saved": "previously saved",
         "pv": "PV forecast"
       },

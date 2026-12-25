@@ -159,18 +159,15 @@ export class OutlookCard extends LitElement {
     </div>`;
   }
 
-  /** Strategien mit Ausblick in der Reihenfolge, PV und „bisher gespeichert“ nur mit Entwurf */
+  /** Strategien mit Ausblick in der Reihenfolge, Preis und PV mit Daten, „bisher gespeichert“ nur mit Entwurf */
   private renderLegend(outlook: AssetOutlook) {
     const shown = this.strategies
       .map((strategy, index) => ({ strategy, index }))
       .filter(({ strategy }) => outlook.strategies.some((each) => each.key === strategy.key));
     return html`<div class="legend muted" data-testid="outlook-legend">
       ${shown.map(({ strategy, index }) => this.swatch(this.colorOf(index), t(strategy.name)))}
-      ${
-        outlook.pv?.slots.length
-          ? this.swatch("var(--voltgate-color-pv)", t(`${NS}.legend.pv`))
-          : nothing
-      }
+      ${this.seriesSwatch(outlook.prices, "var(--voltgate-color-neutral-strong)", "price")}
+      ${this.seriesSwatch(outlook.pv, "var(--voltgate-color-pv)", "pv")}
       ${
         this.drafted
           ? html`<span data-testid="outlook-saved"
@@ -179,6 +176,11 @@ export class OutlookCard extends LitElement {
           : nothing
       }
     </div>`;
+  }
+
+  /** Eintrag für Preis bzw. PV, nur mit Werten in den 24 h */
+  private seriesSwatch(series: AssetOutlook["pv"], color: string, key: "price" | "pv") {
+    return series?.slots.length ? this.swatch(color, t(`${NS}.legend.${key}`)) : nothing;
   }
 
   private swatch(color: string, label: string) {

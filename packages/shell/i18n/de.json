@@ -350,6 +350,7 @@
       "chart": "Vorschau der nächsten 24 h",
       "none": "keine Strategie",
       "noPrice": "ohne Preis",
+      "pending": "Preise noch nicht bekannt",
       "priceUnit": "ct/kWh",
       "stats": {
         "charge": "Lädt",
@@ -361,6 +362,7 @@
         "planned": "Geplant"
       },
       "legend": {
+        "price": "Preis je Viertelstunde (Höhe)",
         "saved": "bisher gespeichert",
         "pv": "PV-Prognose"
       },

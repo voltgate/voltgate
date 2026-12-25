@@ -26,6 +26,8 @@ const UI_TEXT_KEYS: Record<keyof UiTexts, string> = {
   outlookNone: "shell.devices.outlook.none",
   outlookNoPrice: "shell.devices.outlook.noPrice",
   priceUnit: "shell.devices.outlook.priceUnit",
+  outlookPv: "shell.devices.outlook.legend.pv",
+  outlookPending: "shell.devices.outlook.pending",
 };
 
 /** Texte der Bausteine aus @voltgate/ui in der Sprache der Shell */

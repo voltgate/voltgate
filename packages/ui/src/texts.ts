@@ -30,6 +30,9 @@ export interface UiTexts {
   outlookNone: string;
   outlookNoPrice: string;
   priceUnit: string;
+  /** `voltgate-outlook-chart`: PV im Tooltip und Hinweis in der Schraffur ohne bekannte Preise */
+  outlookPv: string;
+  outlookPending: string;
 }
 
 const texts: UiTexts = {
@@ -52,6 +55,8 @@ const texts: UiTexts = {
   outlookNone: "no strategy",
   outlookNoPrice: "no price",
   priceUnit: "ct/kWh",
+  outlookPv: "PV forecast",
+  outlookPending: "Prices not known yet",
 };
 
 export function uiTexts(): Readonly<UiTexts> {

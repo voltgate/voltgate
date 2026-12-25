@@ -25,7 +25,9 @@ async function mount(props: Partial<VoltgateOutlookChart>): Promise<VoltgateOutl
   return element;
 }
 
-const rects = (element: Element) => [...element.shadowRoot!.querySelectorAll("rect")];
+const rects = (element: Element) => [
+  ...element.shadowRoot!.querySelectorAll<SVGRectElement>("rect.bar"),
+];
 const svgOf = (element: Element) => element.shadowRoot!.querySelector("svg")!;
 
 afterEach(() => document.body.replaceChildren());
@@ -73,7 +75,36 @@ describe("voltgate-outlook-chart", () => {
     ]);
   });
 
-  it("Achse alle 3 h, volle 6 h als `major`; PV-Band und Deadline", async () => {
+  it("ohne Preis schraffiert: Balken ohne Strategie fehlen, Text erst ab 3 h", async () => {
+    const element = await mount({
+      bars: bars((_, i) => ({
+        price: i < 48 ? 20 : i === 58 || i === 59 ? 25 : null,
+        owner: i === 70 ? 0 : null,
+      })),
+    });
+    const pending = [
+      ...element.shadowRoot!.querySelectorAll<HTMLElement>('[data-testid="pending"]'),
+    ];
+    expect(pending.map((each) => each.style.left)).toEqual(["50%", `${(60 / 96) * 100}%`]);
+    expect(pending.map((each) => each.textContent)).toEqual(["", "Prices not known yet"]);
+    // 48 + 2 mit Preis und die Viertelstunde mit Strategie in der Schraffur
+    expect(rects(element)).toHaveLength(51);
+    document.body.replaceChildren();
+    const plain = await mount({ bars: bars() });
+    expect(plain.shadowRoot!.querySelectorAll('[data-testid="pending"]')).toHaveLength(0);
+  });
+
+  it("PV als Streifen ja/nein je Viertelstunde, gleich hoch", async () => {
+    const element = await mount({
+      bars: bars((_, i) => ({ pv: i > 40 && i < 60 ? 2000 + i * 100 : 0 })),
+    });
+    const pv = [...element.shadowRoot!.querySelectorAll('[data-testid="pv"]')];
+    expect(pv).toHaveLength(19);
+    expect(new Set(pv.map((rect) => rect.getAttribute("height")))).toEqual(new Set(["5"]));
+    expect(pv[0].getAttribute("x")).toBe(String(41 * 10 + 1));
+  });
+
+  it("Achse alle 3 h, volle 6 h als `major`; Deadline", async () => {
     const element = await mount({
       bars: bars((_, i) => ({ pv: i > 40 && i < 60 ? 2000 : 0 })),
       deadline: FROM + 7 * 3_600_000,
@@ -83,9 +114,21 @@ describe("voltgate-outlook-chart", () => {
       ...["00", "03", "06", "09", "12", "15", "18", "21"],
     ]);
     expect(element.shadowRoot!.querySelectorAll(".tick.major")).toHaveLength(4);
-    expect(element.shadowRoot!.querySelector('[data-testid="pv"]')).not.toBeNull();
     const deadline = element.shadowRoot!.querySelector('[data-testid="deadline"]')!;
     expect(deadline.getAttribute("x1")).toBe(String(28 * 10));
+  });
+
+  it("Tooltip mit PV-Leistung: unter 1 kW in W, sonst in kW", async () => {
+    const element = await mount({
+      bars: bars((_, i) => ({ price: 20, pv: i === 0 ? 850 : 1840 })),
+    });
+    svgOf(element).dispatchEvent(new Event("focus"));
+    await element.updateComplete;
+    const tip = () => element.shadowRoot!.querySelector('[role="tooltip"]')!.textContent;
+    expect(tip()).toBe("00:00 · 20 ct/kWh · no strategy · PV forecast 850 W");
+    svgOf(element).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    await element.updateComplete;
+    expect(tip()).toBe("00:15 · 20 ct/kWh · no strategy · PV forecast 1,8 kW");
   });
 
   it("Tooltip per Tastatur: Uhrzeit, Preis und Strategie", async () => {
@@ -99,6 +142,9 @@ describe("voltgate-outlook-chart", () => {
     svgOf(element).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     await element.updateComplete;
     expect(tip()!.textContent).toBe("03:15 · 18,4 ct/kWh · Ladeplan");
+    svgOf(element).dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+    await element.updateComplete;
+    expect(tip()!.textContent).toBe("23:45 · no price · Ladeplan");
     svgOf(element).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await element.updateComplete;
     expect(tip()).toBeNull();
