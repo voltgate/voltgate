@@ -3,13 +3,13 @@ import {
   defaultManualPolicy,
   MANUAL_POLICIES,
   PHASE_SWITCH,
-  SAFE_STATES,
   type ConsumerKind,
   type ConsumerMode,
   type ManualOverride,
   type SettingValues,
   type SiteNode,
 } from "@voltgate/sdk/schema";
+import { HttpError, safeStatesOf } from "@voltgate/sdk/internal";
 import type { ConsumerParams } from "./allocator.js";
 import type { ControlStore } from "./control-store.js";
 
@@ -72,10 +72,23 @@ export function paramsOf(values: SettingValues, kind: ConsumerKind = "switch"): 
   };
 }
 
-/** Auswahlfelder mit Defaults; `onManual` je nach Art */
+/** Gespeicherte Werte, wie sie gelten: ein für die Art nicht erlaubter sicherer Zustand ist `off` */
+export function effectiveSettings(values: SettingValues, kind: ConsumerKind): SettingValues {
+  return { ...values, safeState: choices(values, kind).safeState };
+}
+
+/** Lehnt einen sicheren Zustand ab, den die Art nicht kennt (Wallbox: `on`), mit 422 */
+export function assertSafeState(kind: ConsumerKind, values: SettingValues): void {
+  if (values.safeState !== "on" || safeStatesOf(kind).includes("on")) return;
+  throw new HttpError(422, "settings-invalid", "Invalid settings: safeState", {
+    fields: { safeState: { code: "option" } },
+  });
+}
+
+/** Auswahlfelder mit Defaults; `safeState` und `onManual` je nach Art */
 function choices(values: SettingValues, kind: ConsumerKind) {
   return {
-    safeState: oneOf(values.safeState, SAFE_STATES, "off"),
+    safeState: oneOf(values.safeState, safeStatesOf(kind), "off"),
     onManual: oneOf(values.onManual, MANUAL_POLICIES, defaultManualPolicy(kind)),
     phaseSwitch: oneOf(values.phaseSwitch, PHASE_SWITCH, "auto"),
   };

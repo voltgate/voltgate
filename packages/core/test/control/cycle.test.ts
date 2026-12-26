@@ -8,7 +8,7 @@ import {
   allocationInput,
   batteryOf,
   LAST_POWER_MS,
-  unmeasuredConsumers,
+  cycleHeadrooms,
   type CycleState,
 } from "../../src/control/cycle.js";
 import type { NodeReadings, ProcessImage, Reading } from "../../src/control/process-image.js";
@@ -147,12 +147,71 @@ describe("allocationInput", () => {
     expect(input).toMatchObject({ batteries: [], batteryUnmeasured: true });
   });
 
-  it("Verbraucher hinter einem Kreis ohne Messung", () => {
+  it("Kreis ohne gültige Messung und Netzanschluss ohne guten Netzwert sind „ohne Messung“", () => {
     const metered = NODES.map((node) =>
       node.id === "garage" ? { ...node, device: "uv", capability: "meter.power@1" } : node,
     );
     const cycle = { ...cycleOf(charging("good")), nodes: metered };
-    expect(unmeasuredConsumers(cycle)).toEqual(new Map([["wallbox", "Garage"]]));
-    expect(unmeasuredConsumers(cycleOf(charging("good")))).toEqual(new Map());
+    const missing = (state: CycleState, gridGood: boolean) =>
+      [...cycleHeadrooms(state, [], gridGood)].filter(([, r]) => r.unmeasured).map(([id]) => id);
+    expect(missing(cycle, true)).toEqual(["garage"]);
+    expect(missing(cycleOf(charging("good")), true)).toEqual([]);
+    const limited = NODES.map((node) =>
+      node.type === "grid" ? { ...node, settings: { maxCurrent: 35 } } : node,
+    );
+    const grid = { ...cycleOf(charging("good")), nodes: limited };
+    const { id } = limited.find((node) => node.type === "grid")!;
+    expect(missing(grid, true)).toEqual([]);
+    expect(missing(grid, false)).toEqual([id]);
+  });
+});
+
+describe("allocationConsumers: aktuelle Last", () => {
+  const plug: SiteNode = {
+    ...{ id: "plug", type: "consumer", name: "Plug", parent: "netz", device: "plug" },
+    ...{ capability: "switch@1", settings: {} },
+  };
+  /** Last der Steckdose mit Nennleistung 1000 W und gelernten 1500 W */
+  function loadOf(
+    readings: Record<string, Reading>,
+    stateOn = true,
+    learnedPower: number | null = 1500,
+  ) {
+    const consumer: ControlConsumer = { ...charger(), node: plug, kind: "switch" };
+    const cycle = { ...cycleOf({ plug: readings }), consumers: [consumer] };
+    const states = new Map([["plug", { ...initialState(), on: stateOn, learnedPower }]]);
+    return allocationConsumers(cycle, states)[0]?.load;
+  }
+  const on = at(true, "good");
+  const power = (value: number, quality: Reading["quality"], age = 0) => ({
+    "switch@1/on": on,
+    "meter.power@1/power": at(value, quality, age),
+  });
+
+  it("nur, wenn das Gerät selbst „an“ meldet", () => {
+    expect(
+      loadOf({ "switch@1/on": at(false, "good"), "meter.power@1/power": at(1, "good") }),
+    ).toBeNull();
+    expect(loadOf({}, true)).toBeNull();
+  });
+
+  it("guter Messwert, auch 0 W; sonst bis 60 s der letzte, danach der Bedarf", () => {
+    expect(loadOf(power(0, "good"))).toBe(0);
+    expect(loadOf(power(800, "good"))).toBe(800);
+    expect(loadOf(power(800, "stale", LAST_POWER_MS))).toBe(800);
+    expect(loadOf(power(800, "stale", LAST_POWER_MS + 1))).toBe(1500);
+  });
+
+  it("ohne Zähler der höhere Wert aus Nennleistung und gelernter Leistung", () => {
+    expect(loadOf({ "switch@1/on": on })).toBe(1500);
+    expect(loadOf({ "switch@1/on": on }, true, 400)).toBe(1000);
+    expect(loadOf({ "switch@1/on": on }, true, null)).toBe(1000);
+  });
+
+  it("Wallbox ohne Zähler: ihr eingestellter Strom", () => {
+    const readings = charging("good");
+    delete readings.wallbox["meter.power@1/power"];
+    const states = new Map([["wallbox", { ...initialState(), on: true }]]);
+    expect(allocationConsumers(cycleOf(readings), states)[0]?.load).toBe(11_040);
   });
 });

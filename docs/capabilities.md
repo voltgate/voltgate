@@ -88,7 +88,7 @@ Befehle:
 
 Die Ladeleistung meldet die Wallbox zusätzlich über `meter.power@1`.
 
-Ein `setCurrent` außerhalb von `minCurrent`…`maxCurrent` darf das Gerät ablehnen (Fehler des Befehls). Die Regelung erhöht den Strom einer laufenden Wallbox höchstens alle 30 s; senken wirkt sofort.
+Ein `setCurrent` außerhalb von `minCurrent`…`maxCurrent` darf das Gerät ablehnen (Fehler des Befehls). Die Regelung erhöht den Strom einer laufenden Wallbox höchstens alle 30 s; senken wirkt sofort. Unter `minCurrent` setzt sie keinen Strom, sondern pausiert die Wallbox (`enable false`). Liegt die eingestellte Höchstleistung des Verbrauchers unter `minCurrent × 230 V × Phasen`, gibt sie die Wallbox nicht frei.
 
 ### `charger.phases@1` – Phasenumschaltung
 

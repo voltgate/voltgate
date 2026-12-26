@@ -109,6 +109,18 @@ describe("strategy-tariff: Preisgrenze", () => {
     );
     expect(result).toEqual([expect.objectContaining({ kind: "min-power", value: 2000 })]);
   });
+
+  it("Wallbox mit maxPower 0: keine Vorgabe und keine Zeiten im Ausblick", async () => {
+    const tariff = day(JAN10, { 3: 10 });
+    const now = JAN10 + 3 * HOUR;
+    const charger = { phases: 3, minPower: 4140, maxPower: 0 };
+    const consumers = [{ id: "heizstab", kind: "charger" as const, power: 0, charger }];
+    const img = testStrategyImage({ ts: now, timezone: TZ, tariff, consumers });
+    const strategy = new TariffStrategy();
+    const wanted = target("heizstab", { priceLimit: 15, dailyHours: 2 });
+    expect(await strategy.evaluate(img, [wanted], now)).toEqual([]);
+    expect(strategy.outlook(wanted, img, now)?.slots).toEqual([]);
+  });
 });
 
 describe("strategy-tariff: Sollzeiten", () => {

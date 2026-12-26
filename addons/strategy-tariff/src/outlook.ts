@@ -3,6 +3,7 @@
 // wie die Vorgaben; Überlappungen legt der Core zusammen. Dazu die Kurzinfo „Unter 22 ct · 2 h
 // täglich bis 06:00“ und als Deadline das Ende des Sollzeit-Fensters.
 import {
+  chargerMaxPower,
   chargerMinPower,
   consumerOf,
   timeOfDay,
@@ -45,14 +46,22 @@ function deadlineOf(plan: RuntimePlan): string {
   return timeOfDay(plan.window.end, plan.timezone);
 }
 
-/** Art und Wert wie in `onDirective`; Wallbox ohne bekannte Mindestleistung: keine Slots */
+/**
+ * Mindestleistung einer Wallbox [W] für Vorgaben und Zeiten; `null`, wenn sie unbekannt ist oder die
+ * Regelung die Wallbox nicht laden lässt (Höchstleistung 0 W)
+ */
+export function chargerFloor(image: StrategyImage, node: string): number | null {
+  return chargerMaxPower(image, node) === 0 ? null : chargerMinPower(image, node);
+}
+
+/** Art und Wert wie in `onDirective`; Wallbox ohne Mindestleistung (`chargerFloor`): keine Slots */
 function slotShape(
   image: StrategyImage,
   kind: "switch" | "charger",
   node: string,
 ): Pick<OutlookSlot, "kind" | "value"> | null {
   if (kind === "switch") return { kind: "force-on" };
-  const value = chargerMinPower(image, node);
+  const value = chargerFloor(image, node);
   return value === null ? null : { kind: "min-power", value };
 }
 

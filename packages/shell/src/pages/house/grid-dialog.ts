@@ -62,9 +62,7 @@ export class GridDialog extends LitElement {
       @voltgate-close=${this.close}
     >
       <form @submit=${this.submit}>
-        ${this.renderNumber("maxCurrent", t("shell.house.circuit.current"), this.current)}
-        ${this.renderNumber("maxPower", t("shell.house.circuit.powerKw"), this.power)}
-        <p class="hint">${t("shell.house.circuit.gridHint")}</p>
+        ${this.renderFields()}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         <voltgate-button variant="primary" type="submit"
           >${t("shell.house.circuit.save")}</voltgate-button
@@ -72,6 +70,13 @@ export class GridDialog extends LitElement {
         ${submitOnEnter(this.busy)}
       </form>
     </voltgate-dialog>`;
+  }
+
+  private renderFields() {
+    return html`${this.renderNumber("maxCurrent", t("shell.house.circuit.current"), this.current)}
+      <p class="hint">${t("shell.house.circuit.gridPhaseHint")}</p>
+      ${this.renderNumber("maxPower", t("shell.house.circuit.powerKw"), this.power)}
+      <p class="hint">${t("shell.house.circuit.gridHint")}</p>`;
   }
 
   private renderNumber(name: "maxCurrent" | "maxPower", label: string, value: string) {

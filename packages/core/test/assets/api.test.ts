@@ -148,6 +148,34 @@ describe("Geräte-API (Assets)", () => {
     expect(more[0]?.id).toBe("new-2");
   });
 
+  it("sicherer Zustand „An“: für Schaltgeräte erlaubt, für Wallboxen 422 und nie geliefert", async () => {
+    const { core: c, api } = await adminCore();
+    for (const [type, name] of [
+      ["sim-charger", "Wallbox"],
+      ["sim-switch", "Plug"],
+    ] as const)
+      await createAssets(api, sim(type, `${name} V`), [
+        { function: "consumer", name, switchable: true },
+      ]);
+    const put = (id: string, settings: object) =>
+      api("PUT", `/api/v1/consumers/${id}`, { settings });
+    expect((await put("plug", { safeState: "on" })).json().settings.safeState).toBe("on");
+    const invalid = await put("wallbox", { safeState: "on" });
+    expect(invalid.statusCode).toBe(422);
+    expect(invalid.json()).toMatchObject({
+      code: "settings-invalid",
+      details: { fields: { safeState: { code: "option" } } },
+    });
+    // Felder anderer Arten nimmt die API weiter an
+    const hold = await put("wallbox", { safeState: "hold", nominalPower: 1000 });
+    expect(hold.statusCode, hold.body).toBe(200);
+    expect(hold.json().settings.safeState).toBe("hold");
+    // Aus einer früheren Version gespeichert: gilt und erscheint als „Aus“
+    c.ctx.control.store.saveConsumerSettings("wallbox", { safeState: "on" });
+    const stored = await api("GET", "/api/v1/consumers/wallbox");
+    expect(stored.json().settings.safeState).toBe("off");
+  });
+
   it("„Halten, solange läuft“ am Speicher: nur Verbraucher, Fehler je Feld", async () => {
     const { api } = await adminCore();
     await createAssets(api, sim("sim-battery", "Speicher"), [

@@ -14,6 +14,8 @@ export interface PhaseInput {
   switchable: boolean;
   phases: number;
   minCurrent: number;
+  /** 1, wenn die eingestellte Höchstleistung für drei Phasen nicht reicht */
+  maxPhases: Phases;
 }
 
 export interface PhaseTimers {
@@ -41,9 +43,13 @@ export function choosePhases(
   return delayed(wanted, current, input.delay * 1000, now, timers);
 }
 
-/** Fest eingestellt oder nach Überschuss; reicht er für keine Phase, bleibt es */
+/**
+ * Fest eingestellt oder nach Überschuss; reicht er für keine Phase, bleibt es. Lässt die
+ * Höchstleistung nur eine Phase zu, gilt diese unabhängig vom Überschuss.
+ */
 function wantedPhases(input: PhaseInput, available: number, current: Phases): Phases {
   if (input.setting !== "auto") return input.setting === "1" ? 1 : 3;
+  if (input.maxPhases === 1) return 1;
   const perPhase = input.minCurrent * NOMINAL_VOLTAGE;
   if (available >= perPhase * 3) return 3;
   return available >= perPhase ? 1 : current;

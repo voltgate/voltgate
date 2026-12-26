@@ -849,6 +849,7 @@
       "deleteBlocked": "Nimm erst die Geräte und Unterkreise heraus, dann kannst du ihn löschen.",
       "save": "Sichern",
       "gridTitle": "Netzanschluss bearbeiten",
+      "gridPhaseHint": "Meldet dein Netzzähler keine Ströme je Phase, rechnet voltgate vorsichtig: Wallbox auf drei Phasen, alles andere auf einer.",
       "gridHint": "Leer lassen, wenn es keine Grenze gibt."
     }
   },

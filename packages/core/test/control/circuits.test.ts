@@ -142,7 +142,7 @@ describe("limitLoads: Phasen ohne eigenen Zähler", () => {
 describe("headroomsOf und loadOf mit Qualität", () => {
   it("gemessener Knoten nutzt seinen Zähler, Kreis ohne Zähler die Summe der Kinder", () => {
     const img = rawImage({
-      netz: { "meter.power@1/power": good(6900) },
+      netz: { "meter.power@1/power": good(2300) },
       uv: { "meter.power@1/power": good(2300) },
       heizer: { "meter.power@1/power": good(1150) },
     });
@@ -153,6 +153,7 @@ describe("headroomsOf und loadOf mit Qualität", () => {
     expect(rooms.get("netz")?.unmeasured).toBeUndefined();
     expect(capOf(limitPath(TREE, "heizer"), rooms)).toEqual({
       ...{ w: Infinity, a: 5, node: "bad" },
+      measured: { w: Infinity, a: 5, node: "bad" },
       unmeasured: null,
     });
   });
@@ -187,21 +188,104 @@ describe("headroomsOf und loadOf mit Qualität", () => {
     expect(consumerLoad(byId("wallbox"), img)).toEqual({ w: 2300, a: 10 });
   });
 
-  it("`reclaimed` zählt einen Wert, der nicht `good` ist, als 0", () => {
+  it("`reclaimed` zählt einen Wert, der nicht `good` ist, mit der Schätzung, sonst als 0", () => {
     const img = rawImage({ heizer: { "meter.power@1/power": stale(2300) } });
     expect(consumerLoad(byId("heizer"), img)).toEqual({ w: 0, a: 0 });
+    expect(consumerLoad(byId("heizer"), img, { w: 1150, a: 5 })).toEqual({ w: 1150, a: 5 });
     const fresh = rawImage({ heizer: { "meter.power@1/power": good(2300) } });
     expect(consumerLoad(byId("heizer"), fresh)).toEqual({ w: 2300, a: 10 });
   });
 
   it("`unmeasured` kommt von jedem Knoten auf dem Pfad, auch wenn er nicht der engste ist", () => {
     const img = rawImage({
-      netz: { "meter.power@1/power": good(6900) },
+      netz: { "meter.power@1/power": good(2300) },
       uv: { "meter.power@1/power": stale(0) },
       heizer: { "meter.power@1/power": good(0) },
     });
     const cap = capOf(limitPath(TREE, "heizer"), headroomsOf(TREE, img, new Map()));
     expect(cap.node).toBe("bad");
     expect(cap.unmeasured).toBe("uv");
+    expect(cap.measured).toEqual({ w: Infinity, a: 10, node: "bad" });
+  });
+
+  it("`measured` lässt den engsten Kreis aus, wenn er keine gültige Messung hat", () => {
+    const img = rawImage({
+      netz: { "meter.power@1/power": good(2300) },
+      uv: { "meter.power@1/power": good(0) },
+      heizer: { "meter.power@1/power": stale(2070) },
+    });
+    const cap = capOf(limitPath(TREE, "heizer"), headroomsOf(TREE, img, new Map()));
+    expect(cap).toMatchObject({ a: 1, node: "bad", unmeasured: "bad" });
+    expect(cap.measured).toEqual({ w: Infinity, a: 16, node: "uv" });
+  });
+});
+
+describe("Schätzung laufender Verbraucher ohne gültige Messung", () => {
+  /** Netz (35 A) → „uv“ mit Zähler (16 A) → „bad“ ohne Zähler (10 A) → Schalter ohne Zähler */
+  const nodes = TREE.map((each) =>
+    each.id === "heizer" ? { ...each, capability: "switch@1" } : each,
+  );
+  const estimate = new Map([["heizer", { w: 1840, a: 8 }]]);
+  const img = rawImage({
+    netz: { "meter.power@1/power": good(6900) },
+    uv: { "meter.power@1/power": good(2530) },
+    heizer: { "switch@1/on": good(true) },
+  });
+
+  it("zählt im Kreis ohne Zähler als Last, der Zähler darüber geht vor", () => {
+    const bad = nodes.find((each) => each.id === "bad")!;
+    expect(loadOf(bad, nodes, img)).toEqual({ w: 0, a: 0 });
+    expect(loadOf(bad, nodes, img, estimate)).toEqual({ w: 1840, a: 8 });
+    expect(loadOf(byId("uv"), nodes, img, estimate)).toEqual({ w: 2530, a: 11 });
+    const loads = limitLoads(nodes, img, [], estimate);
+    expect(loads.find((each) => each.node === "bad")).toMatchObject({ w: 1840, a: 8 });
+  });
+
+  it("als Last und Abzug heben sie sich auf: der Spielraum enthält den Verbraucher nicht", () => {
+    const rooms = headroomsOf(nodes, img, estimate, estimate);
+    expect(rooms.get("bad")?.a).toBe(10);
+    expect(rooms.get("uv")?.a).toBe(13); // 16 − 11 + 8
+  });
+
+  it("ein Messwert ohne `good` zählt mit der Schätzung, der Kreis bleibt „ohne Messung“", () => {
+    const lost = rawImage({ heizer: { "meter.power@1/power": stale(500) } });
+    expect(loadOf(byId("bad"), TREE, lost, estimate)).toEqual({ w: 1840, a: 8, unmeasured: true });
+  });
+});
+
+describe("Netzanschluss ohne Phasenströme", () => {
+  /** Strom am Netzanschluss bei `w` W Netzbezug und einer Wallbox mit `phases` Phasen */
+  function gridAmps(w: number, box: Record<string, Reading>, currents?: number[]) {
+    const img = rawImage({
+      netz: {
+        "meter.power@1/power": good(w),
+        ...(currents && { "meter.power@1/currents": good(currents) }),
+      },
+      wallbox: { "charger@1/current": good(16), "charger@1/enabled": good(true), ...box },
+    });
+    return loadOf(byId("netz"), TREE, img).a;
+  }
+  const power = (w: number) => ({ "meter.power@1/power": good(w) });
+  const onePhase = { "charger.phases@1/phases": good(1) };
+
+  it("Wallbox auf drei Phasen, alles Übrige auf einer", () => {
+    expect(gridAmps(11_040, power(11_040))).toBeCloseTo(16);
+    expect(gridAmps(14_040, power(11_040))).toBeCloseTo(29, 1);
+    expect(gridAmps(3680, { ...power(3680), ...onePhase })).toBeCloseTo(16);
+  });
+
+  it("Wallbox ohne gültige Leistung zählt mit ihrem Strom, solange sie freigegeben ist", () => {
+    expect(gridAmps(14_040, {})).toBeCloseTo(29, 1);
+    expect(gridAmps(14_040, { "meter.power@1/power": stale(500) })).toBeCloseTo(29, 1);
+    expect(gridAmps(2300, { "charger@1/enabled": good(false) })).toBeCloseTo(10);
+  });
+
+  it("PV deckt einen Teil der Wallbox; bei Einspeisung 0 A", () => {
+    expect(gridAmps(5000, power(11_040))).toBeCloseTo(7.2, 1);
+    expect(gridAmps(-3000, power(11_040))).toBe(0);
+  });
+
+  it("mit Phasenströmen bleibt die höchste Phase maßgeblich", () => {
+    expect(gridAmps(14_040, power(11_040), [20, 18, 22])).toBe(22);
   });
 });

@@ -195,7 +195,7 @@ describe("ControlService", () => {
     await cycle();
     await cycle();
     expect(logged('"circuit limit ok"')).toEqual([
-      expect.stringMatching(/level=info .*consumer=pumpe node=kreis$/),
+      expect.stringMatching(/level=info .*consumer=pumpe node=kreis mode=on$/),
     ]);
     expect(logged('"circuit limit exceeded"')).toHaveLength(1);
   });
@@ -298,7 +298,7 @@ describe("ControlService", () => {
     await cycle();
     expect(summaries.at(-1)?.limits).toEqual([
       {
-        ...{ node: "netz", maxCurrent: 35, maxPower: null, w: 4600, a: 6.7 },
+        ...{ node: "netz", maxCurrent: 35, maxPower: null, w: 4600, a: 20 },
         ...{ currents: null, estimated: false, limiting: false },
       },
     ]);
@@ -582,5 +582,20 @@ describe("ControlService: Halten am Speicher", () => {
     expect(service.batteryDecision("speicher")).toBeNull();
     expect(normalized(command)).toEqual([["akku", NORMAL, CONTROL]]);
     expect(logged(`"battery set to normal"`)[0]).toContain("cause=untargeted");
+  });
+});
+
+describe("ControlService: gelernte Leistung", () => {
+  it("eine neue Nennleistung setzt sie zurück, eine geleerte oder gleiche nicht", async () => {
+    const { service, datapoints, cycle } = setup();
+    const learned = () => service.consumers().consumers[0]?.learnedPower;
+    datapoints.switches.set("steckdose", true);
+    await cycle();
+    expect(learned()).toBe(1000);
+    service.saveConsumerSettings("trockner", { nominalPower: 1000, sunShare: 50 });
+    service.saveConsumerSettings("trockner", { sunShare: 50 });
+    expect(learned()).toBe(1000);
+    service.saveConsumerSettings("trockner", { nominalPower: 1200 });
+    expect(learned()).toBeNull();
   });
 });

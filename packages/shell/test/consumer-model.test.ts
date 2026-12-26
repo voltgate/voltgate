@@ -1,4 +1,5 @@
 // Hilfen für Verbraucher im Gerätedetail (Modi, Begründung, Formularwerte)
+import { consumerSettingsSchema } from "@voltgate/sdk/internal";
 import type { AppliedDirective, ConsumerStatus } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -7,7 +8,6 @@ import {
   manualText,
   modeOptions,
   reasonText,
-  settingsSchema,
   switchOnThreshold,
 } from "../src/pages/devices/consumer-model.js";
 
@@ -47,19 +47,29 @@ describe("consumer-model", () => {
   });
 
   it("wählt Felder je Art und rechnet die Einschaltschwelle", () => {
-    const keys = (kind: ConsumerStatus["kind"]) => settingsSchema(kind).fields.map((f) => f.key);
+    const keys = (kind: ConsumerStatus["kind"]) =>
+      consumerSettingsSchema(kind).fields.map((f) => f.key);
     expect(keys("switch")).toContain("nominalPower");
     expect(keys("switch")).not.toContain("maxPower");
     expect(keys("charger")).not.toContain("nominalPower");
     expect(keys("switch")).not.toContain("phaseSwitch");
     expect(keys("charger")).toContain("phaseSwitch");
     const onManual = (kind: ConsumerStatus["kind"]) =>
-      settingsSchema(kind).fields.find((f) => f.key === "onManual");
+      consumerSettingsSchema(kind).fields.find((f) => f.key === "onManual");
     expect(onManual("charger")).toMatchObject({ default: "keep" });
     expect(onManual("switch")).toMatchObject({ default: "expire" });
     expect(switchOnThreshold({ nominalPower: 1800, sunShare: 80 }, null)).toBe(1440);
     expect(switchOnThreshold({ sunShare: 50 }, 1000)).toBe(500);
     expect(switchOnThreshold({}, null)).toBeNull();
+  });
+
+  it("sicherer Zustand: Wallbox nur „Aus“ und „Halten“, Schaltgerät alle drei", () => {
+    const options = (kind: ConsumerStatus["kind"]) => {
+      const field = consumerSettingsSchema(kind).fields.find((f) => f.key === "safeState");
+      return field?.type === "select" ? field.options.map((option) => option.value) : [];
+    };
+    expect(options("charger")).toEqual(["off", "hold"]);
+    expect(options("switch")).toEqual(["off", "on", "hold"]);
   });
 
   it("beschreibt die Handschaltung mit Ablauf bzw. ohne Ende", () => {

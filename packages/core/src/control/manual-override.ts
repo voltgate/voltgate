@@ -10,6 +10,14 @@ export type Action = "on" | "off";
 /** Abstand zwischen zwei Rückschaltungen je Verbraucher (→ ADR-015) */
 export const REVERT_INTERVAL_MS = 600_000;
 
+/** Diese Entscheidungen hält eine Rückschaltung auf „an“ ein: Grenzen, Sperre, fehlende Messung */
+const NO_REVERT_ON = new Set(
+  [
+    ...["circuitLimit", "circuitLimitHold", "circuitUnmeasured", "batteryUnmeasured"],
+    "chargerBelowMinimum",
+  ].map((key) => reason(key).key),
+);
+
 export type ManualOutcome =
   /** `limited`: „ignorieren“ hat schon zurückgeschaltet, jetzt gilt „Modus mit Ablauf“ */
   | { kind: "set"; override: ManualOverride; limited?: boolean }
@@ -75,8 +83,9 @@ export function expired(override: ManualOverride, now: number): boolean {
 
 /**
  * `ignore`: Zurückschalten, bis das Gerät den Zustand meldet. Nicht erreichbare Verbraucher (etwa im
- * Schutzzustand) schaltet die Regelung nie zurück; ihre Rückschaltung entfällt. Liefert die
- * Entscheidungen und die noch offenen Rückschaltungen.
+ * Schutzzustand) schaltet die Regelung nie zurück; ihre Rückschaltung entfällt. Das gilt auch für
+ * „an“ gegen eine Grenze oder ohne Messung: Bliebe sie offen, schaltete sie nach der Sperre ohne
+ * Überschuss ein. Liefert die Entscheidungen und die noch offenen Rückschaltungen.
  */
 export function applyReverts(
   decisions: readonly Decision[],
@@ -89,6 +98,7 @@ export function applyReverts(
     const action = reverts.get(decision.consumer);
     if (action === undefined || isOn(decision.consumer) === (action === "on")) return decision;
     if (!reachable(decision.consumer)) return decision;
+    if (action === "on" && NO_REVERT_ON.has(decision.reason.key)) return decision;
     open.set(decision.consumer, action);
     const { consumer } = decision;
     return { consumer, action, changed: true, reason: reason("manualIgnored") };

@@ -1,6 +1,5 @@
 // Strategie `tariff`: Preisgrenze und Sollzeiten pro Verbraucher
 import {
-  chargerMinPower,
   consumerOf,
   parseTimeOfDay,
   slotAt,
@@ -13,7 +12,7 @@ import {
   type StrategyTargetInput,
 } from "@voltgate/sdk/worker";
 import type { PlannedSlot } from "@voltgate/sdk/worker";
-import { tariffOutlook } from "./outlook.js";
+import { chargerFloor, tariffOutlook } from "./outlook.js";
 import { deadlineWindow, planSlots, type Window } from "./plan.js";
 import { RuntimeTracker } from "./runtime.js";
 
@@ -179,7 +178,7 @@ function priceDirective(
   });
 }
 
-/** Schalter: `force-on`; Wallbox: `min-power` mit der Mindestleistung */
+/** Schalter: `force-on`; Wallbox: `min-power` mit der Mindestleistung, sonst keine Vorgabe */
 function onDirective(
   image: StrategyImage,
   consumer: ImageConsumer,
@@ -188,7 +187,7 @@ function onDirective(
 ): Directive | null {
   const target = consumer.id;
   if (consumer.kind === "switch") return { target, kind: "force-on", until, reason };
-  const value = chargerMinPower(image, target);
+  const value = chargerFloor(image, target);
   return value === null ? null : { target, kind: "min-power", value, until, reason };
 }
 

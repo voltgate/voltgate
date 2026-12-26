@@ -4,6 +4,7 @@
 // `STORAGE_SETTINGS_SCHEMA` (Vorrang bis Ladestand, Halten, solange läuft, unter „Weitere
 // Einstellungen“ Kapazität, Reserve, Ladeleistung), Lesansicht aus `storage-model.ts` mit den
 // Werten des Geräts, „Bearbeiten“ über `voltgate-form`.
+import { consumerSettingsSchema } from "@voltgate/sdk/internal";
 import {
   STORAGE_SETTINGS_SCHEMA,
   type Asset,
@@ -19,7 +20,7 @@ import { cardStyles } from "../../card-styles.js";
 import { errorText, guarded } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
-import { formValues, settingsSchema, switchOnThreshold } from "./consumer-model.js";
+import { formValues, switchOnThreshold } from "./consumer-model.js";
 import { durationText } from "./device-model.js";
 import { controlledConsumers } from "./order-dialog.js";
 import { storageRows } from "./storage-model.js";
@@ -190,7 +191,7 @@ export class DeviceControlCard extends LitElement {
   private renderConsumerForm() {
     if (!this.consumer || !this.settings) return nothing;
     return html`<voltgate-form
-      .schema=${settingsSchema(this.consumer.kind)}
+      .schema=${consumerSettingsSchema(this.consumer.kind)}
       .values=${formValues(this.consumer.kind, this.settings)}
       .errors=${this.errors}
       .t=${t}

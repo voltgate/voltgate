@@ -22,12 +22,13 @@ const TIMERS = {
     lastPhaseSwitch: null,
     currentRaisedAt: null,
     phaseBlockedUntil: null,
+    limitOffAt: null,
   },
 };
 
 function consumer(id: string, overrides: Partial<AllocConsumer> = {}): AllocConsumer {
   return {
-    ...{ id, kind: "switch", mode: "smart", params: PARAMS, on: false, power: 0 },
+    ...{ id, kind: "switch", mode: "smart", params: PARAMS, on: false, load: null },
     ...{ learnedPower: null, reachable: true, path: [], timers: TIMERS },
     ...overrides,
   };
@@ -49,7 +50,8 @@ function input(overrides: Partial<SafetyInput> = {}): SafetyInput {
     gridName: "Netzzähler",
     holdAfterStaleMs: 60_000,
     started: true,
-    unmeasured: new Map(),
+    headrooms: new Map(),
+    now: 0,
     ...overrides,
   };
 }
@@ -140,22 +142,29 @@ describe("applySafety", () => {
 
   it("sicherer Zustand `on` schaltet hinter einem Kreis ohne Messung nicht ein", () => {
     const consumers = [
-      consumer("bad", { on: false, ...safeState("on") }),
-      consumer("laeuft", { on: true, ...safeState("on") }),
+      consumer("bad", { on: false, path: ["bad"], ...safeState("on") }),
+      consumer("laeuft", { on: true, load: 1000, path: ["bad"], ...safeState("on") }),
     ];
-    const unmeasured = new Map([
-      ["bad", "Bad"],
-      ["laeuft", "Bad"],
-    ]);
-    const result = applySafety(
-      input({ result: null, grid: stale(120_000), consumers, unmeasured }),
-    );
+    const headrooms = new Map([["bad", { name: "Bad", w: 5000, a: 16, unmeasured: true }]]);
+    const result = applySafety(input({ result: null, grid: stale(120_000), consumers, headrooms }));
     expect(result.decisions[0]).toMatchObject({ action: "off", changed: false });
     expect(result.decisions[0]?.reason).toEqual({
       key: "core.reason.circuitUnmeasured",
       params: { circuit: "Bad" },
     });
     expect(result.decisions[1]).toMatchObject({ action: "on", changed: false });
+  });
+
+  it("über der Grenze im sicheren Zustand: Zeiten und Verletzungen kommen mit", () => {
+    const consumers = [consumer("ofen", { mode: "on", on: true, load: 3000, path: ["keller"] })];
+    const headrooms = new Map([["keller", { name: "Keller", w: 2000, a: Infinity }]]);
+    const result = applySafety(
+      input({ result: null, grid: stale(120_000), consumers, headrooms, now: 500_000 }),
+    );
+    expect(result).toMatchObject({ safe: true, active: false, limiting: [] });
+    expect(result.decisions[0]).toMatchObject({ action: "off", changed: true });
+    expect(result.timers.get("ofen")?.limitOffAt).toBe(500_000);
+    expect(result.violations).toEqual([{ consumer: "ofen", node: "keller", mode: "on" }]);
   });
 
   it("im sicheren Zustand bleiben Modus „An“ und nicht erreichbare Verbraucher", () => {

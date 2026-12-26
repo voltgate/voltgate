@@ -1,11 +1,10 @@
 // Reine Hilfen für Verbraucher im Gerätedetail (früher in der Verbraucher-Seite): Modi, Begründung,
 // Felder der Regelparameter je Art, Handschaltung, Vorgabe einer Strategie und Einschaltschwelle
+import { consumerSettingsSchema } from "@voltgate/sdk/internal";
 import {
-  CONSUMER_SETTINGS_SCHEMA,
   defaultManualPolicy,
   type ConsumerKind,
   type ConsumerStatus,
-  type SettingsSchema,
   type SettingValues,
 } from "@voltgate/sdk/schema";
 import { consumerModeButtons, type IconModeOption } from "@voltgate/ui";
@@ -23,33 +22,12 @@ export function reasonText(consumer: ConsumerStatus, t: Translate): string {
   return consumer.reason ? t(consumer.reason.key, consumer.reason.params) : "–";
 }
 
-const CHARGER_ONLY = ["minPower", "maxPower", "phaseSwitch", "phaseSwitchDelay"];
-
-/**
- * Felder je Art: Schaltgeräte ohne Wallbox-Felder, Wallboxen ohne Nennleistung; `onManual` mit dem
- * Default der Art (Wallbox: behalten)
- */
-export function settingsSchema(kind: ConsumerKind): SettingsSchema {
-  const hidden = kind === "charger" ? ["nominalPower"] : CHARGER_ONLY;
-  const fields = CONSUMER_SETTINGS_SCHEMA.fields
-    .filter((field) => !hidden.includes(field.key))
-    .map((field) =>
-      field.type === "select" && field.key === "onManual"
-        ? { ...field, default: defaultManualPolicy(kind) }
-        : field,
-    );
-  const groups = CONSUMER_SETTINGS_SCHEMA.groups?.filter(
-    (group) => kind === "charger" || group.id !== "phases",
-  );
-  return { ...CONSUMER_SETTINGS_SCHEMA, fields, ...(groups ? { groups } : {}) };
-}
-
 /**
  * Werte fürs Formular der Art: Der Core liefert alle Felder mit Defaults, das Formular kennt nur die
  * seiner Art und lehnt die übrigen ab; `onManual` ohne Wert bekommt den Default der Art
  */
 export function formValues(kind: ConsumerKind, settings: SettingValues): SettingValues {
-  const keys = new Set(settingsSchema(kind).fields.map((field) => field.key));
+  const keys = new Set(consumerSettingsSchema(kind).fields.map((field) => field.key));
   const own = Object.entries(settings).filter(([key]) => keys.has(key));
   return { onManual: defaultManualPolicy(kind), ...Object.fromEntries(own) };
 }

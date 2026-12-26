@@ -70,7 +70,13 @@ describe("consumer-state: applyDecision", () => {
 });
 
 describe("consumer-state: restoredState", () => {
-  const stored = { on: true, since: T0 - 30_000, lastOff: T0 - 90_000, lastPhaseSwitch: T0 - 5000 };
+  const stored = {
+    on: true,
+    since: T0 - 30_000,
+    lastOff: T0 - 90_000,
+    lastPhaseSwitch: T0 - 5000,
+    limitOffAt: T0 - 90_000,
+  };
 
   it("behält Zustand und Zeiten, wenn das Gerät denselben Zustand meldet", () => {
     const restored = restoredState(stored, T0);
@@ -94,6 +100,12 @@ describe("consumer-state: restoredState", () => {
       lastOff: T0,
       lastPhaseSwitch: T0,
     });
+  });
+
+  it("Sperre an der Grenze: höchstens jetzt, alte Einträge ohne das Feld gelten als `null`", () => {
+    expect(restoredState({ ...stored, limitOffAt: T0 + HOUR }, T0).limitOffAt).toBe(T0);
+    const old = { on: false, since: null, lastOff: T0 - 1000, lastPhaseSwitch: null };
+    expect(restoredState(old, T0).limitOffAt).toBeNull();
   });
 
   it("ohne Eintrag: aus seit dem Start; eine spätere Meldung „an“ setzt since", () => {

@@ -4,6 +4,7 @@
 import type { Clock, TimerHandle } from "@voltgate/sdk";
 import {
   DEFAULT_CHARGER_PHASES,
+  NOMINAL_VOLTAGE,
   PRIORITY_UNTIL_SOC_DEFAULT,
   type AppliedDirective,
   type ControlSettings,
@@ -12,21 +13,15 @@ import {
   type SiteNode,
 } from "@voltgate/sdk/schema";
 import type { CoreLogger } from "../logger.js";
-import type {
-  AllocConsumer,
-  AllocInput,
-  BatteryInput,
-  ChargerInput,
-  ConsumerTimers,
-} from "./allocator.js";
 import {
-  capOf,
-  consumerLoad,
-  headroomsOf,
-  limitPath,
-  type Headrooms,
-  type Load,
-} from "./circuits.js";
+  limitNeedOf,
+  type AllocConsumer,
+  type AllocInput,
+  type BatteryInput,
+  type ChargerInput,
+  type ConsumerTimers,
+} from "./allocator.js";
+import { consumerLoad, headroomsOf, limitPath, type Headrooms, type Load } from "./circuits.js";
 import type { ConsumerState, DeviceObservation } from "./consumer-state.js";
 import type { ControlConsumer } from "./consumers.js";
 import { numberOf, readingOf, type ProcessImage, type Reading } from "./process-image.js";
@@ -65,13 +60,32 @@ export function isReachable(consumer: ControlConsumer, image: ProcessImage): boo
   return stateReading(consumer, image)?.quality === "good";
 }
 
-/** Leistung; ohne guten Wert 60 s lang der letzte, danach 0 */
-function powerOf(consumer: ControlConsumer, image: ProcessImage): number {
+/** Gemessene Leistung; ohne guten Wert 60 s lang der letzte, danach `null` */
+function powerOf(consumer: ControlConsumer, image: ProcessImage): number | null {
   const reading = readingOf(image, consumer.node.id, "meter.power@1", "power");
-  if (typeof reading?.value !== "number") return 0;
+  if (typeof reading?.value !== "number") return null;
   const fresh = reading.quality === "good" || image.ts - reading.ts <= LAST_POWER_MS;
-  return fresh ? reading.value : 0;
+  return fresh ? reading.value : null;
 }
+
+/**
+ * Aktuelle Last eines Verbrauchers [W]; `null`, solange das Gerät nicht selbst „an“ meldet (auch wenn
+ * es nur im Schattenbetrieb als an gilt). Ohne Messwert zählt bei Schaltgeräten der Bedarf, bei der
+ * Wallbox ihr eingestellter Strom.
+ */
+function loadNow(
+  consumer: ControlConsumer,
+  state: Pick<ConsumerState, "learnedPower">,
+  image: ProcessImage,
+): number | null {
+  if (stateReading(consumer, image)?.value !== true) return null;
+  const measured = powerOf(consumer, image);
+  if (measured !== null) return measured;
+  if (consumer.kind === "charger") return chargerWatts(chargerInput(image, consumer.node.id));
+  return limitNeedOf({ params: consumer.params, learnedPower: state.learnedPower }) ?? 0;
+}
+
+const chargerWatts = (charger: ChargerInput) => charger.current * NOMINAL_VOLTAGE * charger.phases;
 
 /** Geregelte Verbraucher mit Zustand und Vorgabe in Prioritätsreihenfolge */
 export function allocationConsumers(
@@ -101,6 +115,7 @@ export function allocationInput(
   cycle: CycleState,
   consumers: readonly AllocConsumer[],
   grid: number,
+  headrooms: Headrooms = cycleHeadrooms(cycle, consumers, true),
 ): AllocInput {
   const batteries = batteriesOf(cycle);
   const measured = batteries.filter(
@@ -110,28 +125,42 @@ export function allocationInput(
     ...{ now: cycle.image.ts, grid, reserve: cycle.settings.reserve, consumers },
     batteries: measured,
     batteryUnmeasured: measured.length < batteries.length,
-    headrooms: cycleHeadrooms(cycle),
+    headrooms,
   };
 }
 
-/** Spielraum der Grenzen; die Last der geregelten Verbraucher zählt als frei */
-function cycleHeadrooms(cycle: CycleState): Headrooms {
-  const reclaimed = new Map<string, Load>();
-  for (const consumer of cycle.consumers.filter((c) => c.kind !== "meter")) {
-    reclaimed.set(consumer.node.id, consumerLoad(consumer.node, cycle.image));
+/**
+ * Spielraum der Grenzen; die Last der geregelten Verbraucher zählt als frei. Ohne guten Netzwert
+ * (`gridGood`, → `GridWatch`) gilt der Netzanschluss als „ohne Messung“, auch wenn sein letzter Wert
+ * noch Qualität `good` trägt.
+ */
+export function cycleHeadrooms(
+  cycle: CycleState,
+  consumers: readonly AllocConsumer[],
+  gridGood: boolean,
+): Headrooms {
+  const estimates = loadEstimates(consumers);
+  const reclaimed = new Map(estimates);
+  for (const { id } of consumers.filter((consumer) => consumer.charger)) {
+    const node = cycle.nodes.find((each) => each.id === id);
+    if (node) reclaimed.set(id, consumerLoad(node, cycle.image, estimates.get(id)));
   }
-  return headroomsOf(cycle.nodes, cycle.image, reclaimed);
+  const headrooms = headroomsOf(cycle.nodes, cycle.image, reclaimed, estimates);
+  const grid = gridNode(cycle)?.id ?? "";
+  const room = headrooms.get(grid);
+  if (room && !gridGood) headrooms.set(grid, { ...room, unmeasured: true });
+  return headrooms;
 }
 
-/** Verbraucher hinter einem Kreis ohne Messung → Name des Kreises (für den sicheren Zustand) */
-export function unmeasuredConsumers(cycle: CycleState): Map<string, string> {
-  const headrooms = cycleHeadrooms(cycle);
-  const result = new Map<string, string>();
-  for (const consumer of cycle.consumers.filter((c) => c.kind !== "meter")) {
-    const node = capOf(limitPath(cycle.nodes, consumer.node.id), headrooms).unmeasured;
-    if (node !== null) result.set(consumer.node.id, headrooms.get(node)?.name ?? node);
+/** Last der laufenden Verbraucher für die Kreise, in denen ihre Messung fehlt */
+export function loadEstimates(consumers: readonly AllocConsumer[]): Map<string, Load> {
+  const estimates = new Map<string, Load>();
+  for (const { id, load, charger } of consumers) {
+    if (load === null) continue;
+    if (charger) estimates.set(id, { w: chargerWatts(charger), a: charger.current });
+    else estimates.set(id, { w: load, a: Math.max(load, 0) / NOMINAL_VOLTAGE });
   }
-  return result;
+  return estimates;
 }
 
 function allocConsumer(
@@ -144,7 +173,8 @@ function allocConsumer(
   const base = {
     ...{ id, mode: consumer.mode, params: consumer.params, on: state.on },
     ...{ learnedPower: state.learnedPower, timers: timersOf(state) },
-    ...{ power: powerOf(consumer, cycle.image), reachable: isReachable(consumer, cycle.image) },
+    load: loadNow(consumer, state, cycle.image),
+    reachable: isReachable(consumer, cycle.image),
     ...{ path: limitPath(cycle.nodes, id), manual: consumer.manual !== null },
     ...(cycle.mismatched?.has(consumer.node.device) ? { identityMismatch: true } : {}),
   };
@@ -154,10 +184,11 @@ function allocConsumer(
 
 function timersOf(state: ConsumerState): ConsumerTimers {
   const { since, lastOff, pendingOnSince, pendingOffSince } = state;
-  const { phasePendingSince, lastPhaseSwitch, currentRaisedAt, phaseBlockedUntil } = state;
+  const { phasePendingSince, lastPhaseSwitch, currentRaisedAt, phaseBlockedUntil, limitOffAt } =
+    state;
   return {
     ...{ since, lastOff, pendingOnSince, pendingOffSince, phasePendingSince, lastPhaseSwitch },
-    ...{ currentRaisedAt, phaseBlockedUntil },
+    ...{ currentRaisedAt, phaseBlockedUntil, limitOffAt },
   };
 }
 

@@ -32,7 +32,7 @@ export interface PlanStatus extends ChargePlan {
   closed: boolean;
   energyWh: number;
   deliveredWh: number;
-  /** Ladeleistung [W]; `null`, wenn sie unbekannt ist (dann plant das Addon nicht) */
+  /** Ladeleistung [W]; `null`, wenn sie unbekannt ist, 0, wenn Laden nicht geht (dann kein Plan) */
   powerW: number | null;
   /** Geladene Energie im Planfenster (teils) ohne Messwert geschätzt */
   estimated: boolean;
@@ -105,7 +105,7 @@ export class PlanStrategy implements Strategy {
     const same = stored?.deadline === deadline && stored.once === once;
     const fresh = { deadline, wh: 0, last: now, once, closed: false, estimated: false };
     const state = same ? { ...stored } : fresh;
-    const powerW = config.power ?? powerOf(image, consumer);
+    const powerW = plannedPower(image, consumer, config);
     return this.statusOf(image, consumer, config, state, now, powerW);
   }
 
@@ -121,7 +121,7 @@ export class PlanStrategy implements Strategy {
       this.statuses.delete(consumer.id);
       return null;
     }
-    const powerW = config.power ?? powerOf(image, consumer);
+    const powerW = plannedPower(image, consumer, config);
     const state = await this.track({ image, consumer, config, now, ctx, powerW }, deadline);
     const status = this.statusOf(image, consumer, config, state, now, powerW);
     this.statuses.set(consumer.id, status);
@@ -195,7 +195,7 @@ interface TrackInput {
   config: PlanConfig;
   now: number;
   ctx: AddonContext;
-  /** Ladeleistung aus der Config bzw. dem Abbild (`powerOf`) */
+  /** Ladeleistung aus der Config bzw. dem Abbild (`plannedPower`) */
   powerW: number | null;
 }
 
@@ -216,13 +216,26 @@ function count(state: PlanState, now: number, delivered: Delivered, until = now)
   if (delivered.estimated) state.estimated = true;
 }
 
+/**
+ * Ladeleistung für den Plan: Angabe der Strategie vor der des Verbrauchers; 0 W, wenn die Regelung
+ * die Wallbox nicht laden lässt (Höchstleistung unter der kleinsten Ladeleistung)
+ */
+function plannedPower(
+  image: StrategyImage,
+  consumer: ImageConsumer,
+  config: PlanConfig,
+): number | null {
+  const own = powerOf(image, consumer);
+  return consumer.kind === "charger" && own === 0 ? 0 : (config.power ?? own);
+}
+
 /** Wallbox: Höchstleistung; Schalter: gemessene Leistung, solange er läuft */
 function powerOf(image: StrategyImage, consumer: ImageConsumer): number | null {
   if (consumer.kind === "charger") return chargerMaxPower(image, consumer.id);
   return consumer.power !== null && consumer.power > 100 ? consumer.power : null;
 }
 
-/** Vorgabe im aktuellen Netz-Slot */
+/** Vorgabe im aktuellen Netz-Slot; ohne Ladeleistung gibt es keine Slots (`planCharge`) */
 function directiveFor(consumer: ImageConsumer, status: PlanStatus, now: number): Directive | null {
   const slot: PlannedSlot | undefined = status.slots.find((s) => s.start <= now && now < s.end);
   if (!slot || status.powerW === null) return null;

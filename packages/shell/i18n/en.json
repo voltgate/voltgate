@@ -849,6 +849,7 @@
       "deleteBlocked": "Move the devices and sub-circuits out first, then you can delete it.",
       "save": "Save",
       "gridTitle": "Edit grid connection",
+      "gridPhaseHint": "If your grid meter does not report currents per phase, voltgate calculates cautiously: wallbox on three phases, everything else on one.",
       "gridHint": "Leave empty if there is no limit."
     }
   },

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LimitWatch } from "../../src/control/limit-watch.js";
 
-const ofen = { consumer: "ofen", node: "kreis" };
-const wallbox = { consumer: "wallbox", node: "garage" };
+const ofen = { consumer: "ofen", node: "kreis", mode: "on" } as const;
+const wallbox = { consumer: "wallbox", node: "garage", mode: "smart" } as const;
 
 describe("LimitWatch", () => {
   it("meldet Verletzungen beim Beginn und beim Ende, nicht je Aufruf", () => {
@@ -18,7 +18,7 @@ describe("LimitWatch", () => {
   it("unterscheidet Verbraucher und Knoten", () => {
     const watch = new LimitWatch();
     watch.update([ofen]);
-    const other = { consumer: "ofen", node: "netz" };
+    const other = { consumer: "ofen", node: "netz", mode: "on" } as const;
     expect(watch.update([other])).toEqual({ started: [other], ended: [ofen] });
   });
 });

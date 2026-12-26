@@ -128,6 +128,18 @@ describe("ManualSwitches: ignorieren", () => {
     });
   });
 
+  it.each(["circuitLimit", "circuitLimitHold", "circuitUnmeasured", "batteryUnmeasured"])(
+    "schaltet bei `%s` nicht auf „an“ zurück; die Rückschaltung entfällt",
+    (key) => {
+      const { manual, change } = setup();
+      change(false);
+      const never = () => false;
+      const held: Decision[] = [{ ...smartOff[0], reason: { key: `core.reason.${key}` } }];
+      expect(manual.revert(held, never, always)).toEqual(held);
+      expect(manual.revert(smartOff, never, always)).toEqual(smartOff);
+    },
+  );
+
   it("schaltet einen nicht erreichbaren Verbraucher nicht zurück", () => {
     const { manual, change } = setup();
     change(true);

@@ -2,6 +2,7 @@ import { FakeClock } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
   allocate,
+  chargerBounds,
   outlookThreshold,
   switchOnThresholdOf,
   type AllocConsumer,
@@ -38,6 +39,7 @@ const TIMERS = {
   lastPhaseSwitch: null,
   currentRaisedAt: null,
   phaseBlockedUntil: null,
+  limitOffAt: null,
 };
 
 function plug(
@@ -51,7 +53,7 @@ function plug(
     mode: "smart",
     params: { ...PARAMS, nominalPower, ...params },
     on: false,
-    power: 0,
+    load: null,
     learnedPower: null,
     reachable: true,
     path: [],
@@ -88,7 +90,7 @@ class Plant {
   constructor(readonly consumers: AllocConsumer[]) {}
 
   cycle() {
-    const grid = -this.surplus + this.consumers.reduce((sum, c) => sum + c.power, 0);
+    const grid = -this.surplus + this.consumers.reduce((sum, c) => sum + (c.load ?? 0), 0);
     const now = this.clock.now();
     const input = { now, grid, batteries: this.batteries, reserve: this.reserve };
     const batteryUnmeasured = this.batteryUnmeasured;
@@ -130,8 +132,8 @@ class Plant {
     if (consumer.charger && decision.value !== undefined) consumer.charger.current = decision.value;
     if (consumer.charger && decision.phases !== undefined)
       consumer.charger.phases = decision.phases;
-    consumer.power = !on
-      ? 0
+    consumer.load = !on
+      ? null
       : consumer.charger
         ? consumer.charger.current * 230 * consumer.charger.phases
         : (consumer.params.nominalPower ?? 0);
@@ -273,7 +275,7 @@ describe("allocate", () => {
   });
 
   it("hält nicht erreichbare Verbraucher an: keine Änderung, Leistung bleibt belegt", () => {
-    const stale = { ...plug("stale", 1000), on: true, power: 1000, reachable: false };
+    const stale = { ...plug("stale", 1000), on: true, load: 1000, reachable: false };
     const plant = new Plant([stale, plug("zwei", 1000, { onDelay: 0 })]);
     plant.surplus = 1500;
     const result = plant.cycle();
@@ -286,7 +288,7 @@ describe("allocate", () => {
   });
 
   it("anderes Gerät unter der Adresse: wie nicht erreichbar, mit eigener Begründung", () => {
-    const other = { ...plug("anders", 1000), on: true, power: 1000, reachable: false };
+    const other = { ...plug("anders", 1000), on: true, load: 1000, reachable: false };
     const plant = new Plant([{ ...other, identityMismatch: true }]);
     plant.surplus = 1500;
     expect(plant.cycle().decisions[0]).toMatchObject({
@@ -329,7 +331,7 @@ describe("allocate", () => {
     over.headrooms = plant.headrooms;
     const result = over.cycle();
     expect(result.decisions[0]).toMatchObject({ action: "off" });
-    expect(result.violations).toEqual([{ consumer: "ofen", node: "kreis" }]);
+    expect(result.violations).toEqual([{ consumer: "ofen", node: "kreis", mode: "on" }]);
   });
 
   it("schaltet die Phasen erst nach phaseSwitchDelay um", () => {
@@ -430,7 +432,7 @@ describe("allocate mit Vorgaben der Strategien", () => {
   });
 
   it("force-off hält einen laufenden Verbraucher bis zum Ende der Mindestlaufzeit", () => {
-    const heater = { ...plug("heizstab", 2000, { minRuntime: 300 }), on: true, power: 2000 };
+    const heater = { ...plug("heizstab", 2000, { minRuntime: 300 }), on: true, load: 2000 };
     const plant = new Plant([heater]);
     heater.timers = { ...TIMERS, since: plant.clock.now() - 120_000 };
     heater.directive = { kind: "force-off", reason: cheap };
@@ -499,7 +501,7 @@ describe("allocate: Schutzgrenze 60 s (MIN_SWITCH_INTERVAL_MS)", () => {
 
   /** Laufender Verbraucher, seit `seconds` an */
   function runningFor(plant: Plant, consumer: AllocConsumer, seconds: number) {
-    Object.assign(consumer, { on: true, power: consumer.params.nominalPower ?? 0 });
+    Object.assign(consumer, { on: true, load: consumer.params.nominalPower ?? 0 });
     consumer.timers = { ...TIMERS, since: plant.clock.now() - seconds * 1000 };
   }
 
@@ -635,7 +637,7 @@ describe("allocate: Grenzen, die gegriffen haben (limiting)", () => {
     const oven = new Plant([{ ...plug("ofen", 4000), mode: "on" as const, path: ["kreis"] }]);
     oven.headrooms = garage(16);
     const over = oven.cycle();
-    expect(over.violations).toEqual([{ consumer: "ofen", node: "kreis" }]);
+    expect(over.violations).toEqual([{ consumer: "ofen", node: "kreis", mode: "on" }]);
     expect(over.limiting).toEqual(["kreis"]);
   });
 
@@ -691,7 +693,7 @@ describe("allocate ohne Messung", () => {
   });
 
   it("Kreis ohne Messung: An bleibt an, auch ohne Überschuss; die Leistung bleibt belegt", () => {
-    const heater = { ...inBad(plug("heizer", 1000)), on: true, power: 1000 };
+    const heater = { ...inBad(plug("heizer", 1000)), on: true, load: 1000 };
     const plant = new Plant([heater, plug("trockner", 800)]);
     plant.surplus = 900;
     plant.headrooms = unmeasured();
@@ -705,7 +707,7 @@ describe("allocate ohne Messung", () => {
   });
 
   it("Kreis ohne Messung: Die Wallbox erhöht ihren Strom nicht, senkt ihn aber", () => {
-    const car = { ...inBad(wallbox({}, { current: 10 })), on: true, power: 6900 };
+    const car = { ...inBad(wallbox({}, { current: 10 })), on: true, load: 6900 };
     const plant = new Plant([car]);
     plant.surplus = 20_000;
     plant.headrooms = unmeasured();
@@ -725,7 +727,7 @@ describe("allocate ohne Messung", () => {
   });
 
   it("Speicher ohne Messung: nichts wird eingeschaltet, Laufendes bleibt", () => {
-    const plant = new Plant([plug("heizer", 1000), { ...plug("ofen", 500), on: true, power: 500 }]);
+    const plant = new Plant([plug("heizer", 1000), { ...plug("ofen", 500), on: true, load: 500 }]);
     plant.surplus = 5000;
     plant.batteryUnmeasured = true;
     const result = plant.run(10);
@@ -733,6 +735,41 @@ describe("allocate ohne Messung", () => {
     expect(plant.get("ofen").on).toBe(true);
     expect(reasonOf(result, "heizer")).toBe("core.reason.batteryUnmeasured");
     expect(result.limiting).toEqual([]);
+  });
+
+  it("Grenze eines gemessenen Kreises gilt weiter: Laufendes darüber geht aus", () => {
+    const path = ["bad", "keller"];
+    const oven = { ...plug("ofen", 3000), on: true, load: 3000, path, mode: "on" as const };
+    const plant = new Plant([oven]);
+    const now = plant.clock.now();
+    plant.headrooms = unmeasured().set("keller", { name: "Keller", w: 2000, a: Infinity });
+    const result = plant.cycle();
+    expect(result.decisions[0]).toMatchObject({ action: "off", changed: true });
+    expect(result.decisions[0]?.reason).toEqual({
+      key: "core.reason.circuitLimit",
+      params: { circuit: "Keller" },
+    });
+    expect(result.timers.get("ofen")?.limitOffAt).toBe(now);
+    expect(result.violations).toEqual([{ consumer: "ofen", node: "keller", mode: "on" }]);
+    expect(result.limiting).toEqual(["keller"]);
+  });
+
+  it("Wallbox unter `minCurrent`: gemessener Kreis → Pause, Kreis ohne Messung → `minCurrent`", () => {
+    const car = (path: string[]) => ({
+      ...wallbox({}, { current: 10 }),
+      ...{ on: true, load: 6900, path },
+    });
+    const rooms = (): Headrooms =>
+      new Map([
+        ["bad", { name: "Bad", w: Infinity, a: 4, unmeasured: true }],
+        ["keller", { name: "Keller", w: Infinity, a: 4 }],
+      ]);
+    const paused = new Plant([car(["bad", "keller"])]);
+    paused.headrooms = rooms();
+    expect(paused.cycle().decisions[0]).toMatchObject({ action: "off", changed: true });
+    const kept = new Plant([car(["bad"])]);
+    kept.headrooms = rooms();
+    expect(kept.cycle().decisions[0]).toMatchObject({ action: "on", value: 6 });
   });
 
   it("nicht erreichbar geht vor „ohne Messung“", () => {
@@ -745,7 +782,7 @@ describe("allocate ohne Messung", () => {
 describe("allocate: Netztoleranz und Reserve", () => {
   it("`gridTolerance` hält einen laufenden Verbraucher bei kleinem Netzbezug", () => {
     const heater = { ...plug("heizer", 1000, { gridTolerance: 300, offDelay: 0 }), on: true };
-    const plant = new Plant([{ ...heater, power: 1000 }]);
+    const plant = new Plant([{ ...heater, load: 1000 }]);
     plant.surplus = 800;
     plant.run(3);
     expect(plant.get("heizer").on).toBe(true);
@@ -770,7 +807,7 @@ describe("allocate: Netztoleranz und Reserve", () => {
 describe("allocate: Rate des Ladestroms und Sperre der Phasen", () => {
   /** Laufende Wallbox mit 6 A auf 3 Phasen; Zeiten relativ zum Start der Uhr */
   function charging(timers: Partial<AllocConsumer["timers"]> = {}, directive?: ConsumerDirective) {
-    const car = { ...wallbox({}, { current: 6 }), on: true, power: 6 * 690, directive };
+    const car = { ...wallbox({}, { current: 6 }), on: true, load: 6 * 690, directive };
     const plant = new Plant([car]);
     const start = plant.clock.now();
     const shifted = Object.entries(timers).map(([key, ms]) => [
@@ -836,6 +873,63 @@ describe("allocate: Rate des Ladestroms und Sperre der Phasen", () => {
   });
 });
 
+describe("allocate: Höchstleistung unter der kleinsten Ladeleistung", () => {
+  const BLOCKED = {
+    key: "core.reason.chargerBelowMinimum",
+    params: { maxPower: 3000, minPower: 4140 },
+  };
+  /** Laufende Wallbox mit 6 A dreiphasig und `maxPower` 3000 W */
+  const limited = (switchable: boolean, extra: Partial<AllocConsumer> = {}): AllocConsumer => ({
+    ...wallbox({ maxPower: 3000 }, { switchable }),
+    ...{ on: true, load: 4140, ...extra },
+  });
+
+  for (const extra of [
+    { mode: "smart" as const },
+    { mode: "on" as const },
+    { directive: { kind: "force-on" as const, reason: { key: "x" } } },
+  ]) {
+    it(`dreiphasig ohne Umschaltung: aus (${JSON.stringify(extra)})`, () => {
+      const plant = new Plant([limited(false, extra)]);
+      plant.surplus = 20_000;
+      const [decision] = plant.cycle().decisions;
+      expect(decision).toMatchObject({ action: "off", changed: true, reason: BLOCKED });
+    });
+  }
+
+  it("Kreis ohne Messung: ebenfalls aus", () => {
+    const plant = new Plant([limited(true, { path: ["bad"] })]);
+    plant.headrooms = new Map([["bad", { name: "Bad", w: Infinity, a: 32, unmeasured: true }]]);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", reason: BLOCKED });
+  });
+
+  it("umschaltbar: nach `phaseSwitchDelay` eine Phase, auch ohne Überschuss", () => {
+    const plant = new Plant([limited(true)]);
+    plant.run(30); // bis 290 s
+    expect(plant.get("auto").charger?.phases).toBe(3);
+    expect(plant.get("auto").on).toBe(false);
+    expect(plant.cycle().decisions[0]).toMatchObject({ phases: 1 });
+    expect(plant.get("auto").charger?.phases).toBe(1);
+  });
+
+  it("umschaltbar mit `min-power`: erst eine Phase, dann gilt die Vorgabe", () => {
+    const directive = { kind: "min-power" as const, value: 2000, reason: { key: "x" } };
+    const plant = new Plant([limited(true, { directive })]);
+    const reasons = plant.run(30).decisions[0]?.reason;
+    expect(reasons).toEqual(BLOCKED);
+    plant.run(2);
+    const [decision] = plant.run(10).decisions;
+    expect(plant.get("auto").charger?.phases).toBe(1);
+    expect(decision).toMatchObject({ action: "on", value: 9, reason: { key: "x" } });
+  });
+
+  it("`chargerBounds`: 0 W, solange sie blockiert ist, sonst höchstens `maxPower`", () => {
+    expect(chargerBounds(limited(true))).toEqual({ phases: 3, minPower: 4140, maxPower: 0 });
+    const single = wallbox({ maxPower: 3000 }, { phases: 1 });
+    expect(chargerBounds(single)).toEqual({ phases: 1, minPower: 1380, maxPower: 2990 });
+  });
+});
+
 describe("switchOnThresholdOf", () => {
   it("Schalter: Nennleistung × Sonnenanteil, sonst gelernte Leistung, ohne beides null", () => {
     expect(switchOnThresholdOf(plug("a", 1500, { sunShare: 80 }))).toBe(1200);
@@ -860,5 +954,83 @@ describe("switchOnThresholdOf", () => {
       ...{ watts: null, need: null, sunShare: 100, basis: null },
     });
     expect(outlookThreshold(wallbox())).toMatchObject({ watts: 4140, basis: "charger" });
+  });
+});
+
+describe("allocate: Sperre nach einer Abschaltung an der Grenze (LIMIT_OFF_MS)", () => {
+  const cheap = { key: "strategy-tariff.reason.cheapSlot" };
+  const room = (a: number): Headrooms => new Map([["kreis", { name: "Keller", w: Infinity, a }]]);
+  const fast = { onDelay: 0, offDelay: 0 };
+  const held = { key: "core.reason.circuitLimitHold", params: { circuit: "Keller", seconds: 290 } };
+
+  /** Laufender Verbraucher mit 8 A; erst reicht der Spielraum nicht, danach wieder */
+  function exceeded(change: Partial<AllocConsumer>, box = false) {
+    const base = box ? wallbox(fast) : plug("pumpe", 1840, fast);
+    const load = box ? 4140 : 1840;
+    const consumer = { ...base, path: ["kreis"], on: true, load, ...change };
+    const plant = new Plant([consumer]);
+    plant.surplus = 20_000;
+    plant.headrooms = room(5);
+    const over = plant.cycle();
+    expect(over.decisions[0]).toMatchObject({ action: "off", changed: true });
+    expect(over.decisions[0]?.reason.key).toBe("core.reason.circuitLimit");
+    plant.headrooms = room(16);
+    return { plant, consumer };
+  }
+
+  it.each<[string, Partial<AllocConsumer>, boolean]>([
+    ["„An“", { mode: "on" }, false],
+    ["Smart", {}, false],
+    ["`force-on`", { directive: { kind: "force-on", reason: cheap } }, false],
+    ["`min-power`", { directive: { kind: "min-power", value: 4140, reason: cheap } }, true],
+  ])("%s wartet 5 min", (_name, change, box) => {
+    const { plant } = exceeded(change, box);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", reason: held });
+    plant.run(28); // 20 … 290 s
+    expect(plant.consumers[0]?.on).toBe(false);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", changed: true });
+  });
+
+  it("ein längeres `minOffTime` geht vor", () => {
+    const { plant, consumer } = exceeded({ mode: "on" });
+    consumer.params = { ...consumer.params, minOffTime: 600 };
+    plant.run(59);
+    expect(consumer.on).toBe(false);
+    plant.cycle();
+    expect(consumer.on).toBe(true);
+  });
+
+  it("am Gerät von Hand Eingeschaltetes bleibt an, solange die Grenze passt", () => {
+    const { plant, consumer } = exceeded({ mode: "on" });
+    Object.assign(consumer, { on: true, load: 1840 });
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", changed: false });
+    plant.headrooms = room(5);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", changed: true });
+  });
+
+  it("ein Verbraucher, der nie lief, bekommt keine Sperre", () => {
+    const pump = { ...plug("pumpe", 1840), mode: "on" as const, path: ["kreis"] };
+    const plant = new Plant([pump]);
+    plant.headrooms = room(5);
+    plant.cycle();
+    expect(pump.timers.limitOffAt).toBeNull();
+    plant.headrooms = room(16);
+    expect(plant.cycle().decisions[0]?.action).toBe("on");
+  });
+
+  it("ohne Grenze auf dem Pfad gilt die Sperre als Sperrzeit weiter", () => {
+    const { plant } = exceeded({ mode: "on" });
+    plant.headrooms = new Map();
+    expect(plant.cycle().decisions[0]?.reason).toEqual({
+      ...{ key: "core.reason.minOffTime", params: { seconds: 290 } },
+    });
+  });
+
+  it("die Grenze geht auch bei `force-off` über die Mindestlaufzeit", () => {
+    const { consumer } = exceeded({
+      ...{ timers: { ...TIMERS, since: new FakeClock().now() } },
+      directive: { kind: "force-off", reason: cheap },
+    });
+    expect(consumer.on).toBe(false);
   });
 });

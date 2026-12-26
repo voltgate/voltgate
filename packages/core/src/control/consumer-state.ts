@@ -34,6 +34,7 @@ export function initialState(): ConsumerState {
     lastPhaseSwitch: null,
     currentRaisedAt: null,
     phaseBlockedUntil: null,
+    limitOffAt: null,
     learnedPower: null,
     sessionEnergy: 0,
     lastTs: null,
@@ -54,13 +55,15 @@ export function restoredState(stored: ConsumerTimes | undefined, now: number): C
     since: capped(stored.since),
     lastOff: capped(stored.lastOff),
     lastPhaseSwitch: capped(stored.lastPhaseSwitch),
+    // Einträge bis 0.25 kennen die Sperre an der Grenze nicht
+    limitOffAt: capped(stored.limitOffAt ?? null),
   };
 }
 
 /** Teil des Zustands, der einen Neustart übersteht */
 export function timesOf(state: ConsumerState): ConsumerTimes {
-  const { on, since, lastOff, lastPhaseSwitch } = state;
-  return { on, since, lastOff, lastPhaseSwitch };
+  const { on, since, lastOff, lastPhaseSwitch, limitOffAt } = state;
+  return { on, since, lastOff, lastPhaseSwitch, limitOffAt };
 }
 
 /**

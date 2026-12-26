@@ -7,6 +7,7 @@ const AUTO: PhaseInput = {
   switchable: true,
   phases: 3,
   minCurrent: 6,
+  maxPhases: 3,
 };
 const FRESH: PhaseTimers = { phasePendingSince: null, lastPhaseSwitch: null };
 /** Überschuss für 1 Phase (6 A × 230 V = 1380 W), nicht für 3 (4140 W) */
@@ -22,6 +23,17 @@ describe("choosePhases", () => {
     });
     const same = choosePhases({ ...AUTO, setting: "3" }, ONE_PHASE, 1000, FRESH);
     expect(same.phases).toBe(3);
+  });
+
+  it("`maxPhases` 1: bei `auto` nach der Verzögerung eine Phase, bei viel und ohne Überschuss", () => {
+    const limited: PhaseInput = { ...AUTO, maxPhases: 1 };
+    for (const surplus of [20_000, 0]) {
+      const first = choosePhases(limited, surplus, 0, FRESH);
+      expect(first.phases).toBe(3);
+      expect(choosePhases(limited, surplus, 300_000, first.timers).phases).toBe(1);
+      expect(choosePhases({ ...limited, phases: 1 }, surplus, 0, FRESH).phases).toBe(1);
+    }
+    expect(choosePhases({ ...limited, setting: "3" }, 0, 0, FRESH).phases).toBe(3);
   });
 
   it("`auto` wechselt erst nach der Verzögerung", () => {

@@ -20,6 +20,7 @@ import type {
   DecisionQuery,
   ImageCharger,
   ImageConsumer,
+  LimitLoad,
   OutlookThreshold,
   Reason,
   SettingValues,
@@ -48,7 +49,7 @@ import {
   trackDirectives,
 } from "./battery.js";
 import { holdsOf, holdStorages, trackHolds, type Hold, type LastRunning } from "./battery-hold.js";
-import { limitLoads, limitNames } from "./circuits.js";
+import { limitLoads, limitNames, type Headrooms } from "./circuits.js";
 import {
   applyDecision,
   observe,
@@ -56,19 +57,26 @@ import {
   timesOf,
   type ConsumerState,
 } from "./consumer-state.js";
-import { consumersOf, kindOf, type ControlConsumer } from "./consumers.js";
+import {
+  assertSafeState,
+  consumersOf,
+  effectiveSettings,
+  kindOf,
+  type ControlConsumer,
+} from "./consumers.js";
 import { isRunning } from "./consumer-running.js";
 import { ControlStore, type ConsumerTimes } from "./control-store.js";
 import {
   allocationConsumers,
   allocationInput,
   chargerInput,
-  unmeasuredConsumers,
+  cycleHeadrooms,
   cycleInputs,
   CycleTimer,
   gridNode,
   gridReading,
   isReachable,
+  loadEstimates,
   observationOf,
   type CycleState,
 } from "./cycle.js";
@@ -254,7 +262,10 @@ export class ControlService {
 
   consumer(id: string): ConsumerDetail {
     const consumer = this.findStatus(id);
-    return { consumer, settings: this.store.consumerSettings(id) };
+    return {
+      consumer,
+      settings: effectiveSettings(this.store.consumerSettings(id), consumer.kind),
+    };
   }
 
   /**
@@ -351,12 +362,20 @@ export class ControlService {
     this.publishConsumers();
   }
 
+  /** Eine neue Nennleistung verwirft die gelernte; ein geleertes Feld behält sie, weil sie dann gilt */
   saveConsumerSettings(id: string, settings: SettingValues): ConsumerDetail {
-    this.findStatus(id);
-    this.store.saveConsumerSettings(id, settings);
+    assertSafeState(this.findStatus(id).kind, settings);
+    const before = this.store.consumerSettings(id).nominalPower;
+    const { nominalPower } = this.store.saveConsumerSettings(id, settings);
+    if (typeof nominalPower === "number" && nominalPower !== before) this.forgetLearned(id);
     this.opts.logger.info("consumer settings changed", { consumer: id });
     this.publishConsumers();
     return this.consumer(id);
+  }
+
+  private forgetLearned(id: string): void {
+    const state = this.states.get(id);
+    if (state) this.states.set(id, { ...state, learnedPower: null });
   }
 
   /** Prioritäten: alle genannten Verbraucher müssen existieren */
@@ -539,16 +558,22 @@ export class ControlService {
     const grid = this.gridWatch.update(reading, cycle.image.ts);
     const started = this.startup.passed(grid.good);
     const value = grid.good && typeof reading?.value === "number" ? reading.value : null;
+    const headrooms = cycleHeadrooms(cycle, consumers, grid.good);
     return applySafety({
-      result: value === null ? null : this.allocate(cycle, consumers, value),
+      result: value === null ? null : this.allocate(cycle, consumers, value, headrooms),
       ...{ consumers, grid, gridName: this.gridName(cycle), started },
-      unmeasured: unmeasuredConsumers(cycle),
+      ...{ headrooms, now: cycle.image.ts },
       holdAfterStaleMs: cycle.settings.holdAfterStale * 1000,
     });
   }
 
-  private allocate(cycle: CycleState, consumers: AllocConsumer[], grid: number): AllocResult {
-    const result = allocate(allocationInput(cycle, consumers, grid));
+  private allocate(
+    cycle: CycleState,
+    consumers: AllocConsumer[],
+    grid: number,
+    headrooms: Headrooms,
+  ): AllocResult {
+    const result = allocate(allocationInput(cycle, consumers, grid, headrooms));
     const isOn = (id: string) => this.states.get(id)?.on ?? false;
     const reachable = (id: string) => consumers.some((c) => c.id === id && c.reachable);
     return { ...result, decisions: this.manual.revert(result.decisions, isOn, reachable) };
@@ -569,7 +594,7 @@ export class ControlService {
   private apply(cycle: CycleState, result: SafetyResult, storages: CycleStorages): void {
     this.last.clear();
     for (const decision of result.decisions) this.applyOne(cycle, decision, result);
-    if (result.active) this.logLimits(result.violations);
+    if (result.active || result.safe) this.logLimits(result.violations);
     this.applyBatteries(storages.batteries, cycle.settings.dryRun);
     this.logPause(result.pause);
     if (this.store.settings().dryRun) {
@@ -689,11 +714,11 @@ export class ControlService {
     });
   }
 
-  /** Grenzen der Stromkreise (Modus `on`) beim Beginn und beim Ende loggen, nicht je Zyklus */
+  /** Verletzte Grenzen der Stromkreise beim Beginn und beim Ende loggen, nicht je Zyklus */
   private logLimits(violations: SafetyResult["violations"]): void {
     const { started, ended } = this.limitWatch.update(violations);
     for (const violation of started)
-      this.opts.logger.warn("circuit limit exceeded", { ...violation, mode: "on" });
+      this.opts.logger.warn("circuit limit exceeded", { ...violation });
     for (const violation of ended) this.opts.logger.info("circuit limit ok", { ...violation });
   }
 
@@ -719,10 +744,16 @@ export class ControlService {
     const entry = { ...base, inputs, ...strategies, decisions };
     this.log.add(entry);
     if (this.opts.logger.isDebug) logCycle(this.opts.logger, entry, pause);
-    const limits = result.active ? limitLoads(cycle.nodes, cycle.image, result.limiting) : [];
+    const limits = result.active ? this.limitLoads(cycle, result.limiting) : [];
     this.summary = { ...base, inputs, decisions, ...strategies, pause, limits };
     this.opts.events.publish(CONTROL_TOPIC, this.summary);
     this.publishConsumers();
+  }
+
+  /** Auslastung der Grenzen mit denselben Schätzungen wie in der Verteilung */
+  private limitLoads(cycle: CycleState, limiting: readonly string[]): LimitLoad[] {
+    const estimates = loadEstimates(allocationConsumers(cycle, this.states));
+    return limitLoads(cycle.nodes, cycle.image, limiting, estimates);
   }
 
   /** Nur bei Änderung veröffentlichen */

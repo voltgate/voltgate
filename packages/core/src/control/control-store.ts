@@ -31,6 +31,8 @@ export interface ConsumerTimes {
   since: number | null;
   lastOff: number | null;
   lastPhaseSwitch: number | null;
+  /** Letzte Abschaltung an einer Stromkreisgrenze; fehlt in Einträgen bis 0.25 */
+  limitOffAt?: number | null;
 }
 
 /** Standardmodus eines neuen Verbrauchers */

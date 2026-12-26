@@ -288,6 +288,22 @@ describe("strategy-plan: Grenzen der Wallbox aus dem Abbild", () => {
     await strategy.evaluate(img, [target({ energyKwh: 10 })], at(0, 1), ctx);
     expect(strategy.status("wallbox")?.powerW).toBe(11_000);
   });
+
+  it("maxPower 0: weder Slots noch Vorgabe, auch mit eigener Leistung und ohne Messwert", async () => {
+    const ctx = createTestAddonContext({ clock: new FakeClock(SAT) });
+    const strategy = new PlanStrategy();
+    const charger = { phases: 3, minPower: 4140, maxPower: 0 };
+    const consumers = [{ id: "wallbox", kind: "charger" as const, power: null, on: true, charger }];
+    for (const config of [{ energyKwh: 10 }, { energyKwh: 10, power: 5000 }]) {
+      const now = at(0, 6, 50);
+      const img = testStrategyImage({ ts: now, timezone: TZ, consumers });
+      expect(await strategy.evaluate(img, [target(config)], now, ctx)).toEqual([]);
+      const status = strategy.status("wallbox");
+      expect(status).toMatchObject({ powerW: 0, slots: [], pvWh: 0, gridWh: 0, deliveredWh: 0 });
+      const outlook = await strategy.outlook(target(config), img, now, ctx);
+      expect(outlook?.slots).toEqual([]);
+    }
+  });
 });
 
 describe("strategy-plan: Ausblick", () => {
