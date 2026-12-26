@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api.js";
-import { errorText } from "../src/errors.js";
-import { formText } from "../src/form.js";
+import { errorText, guardedOnce } from "../src/errors.js";
+import { formText, ignoreHeldEnter } from "../src/form.js";
 import { permissionItems, permissionTexts } from "../src/pages/addons/permissions.js";
 import { latestDecisions } from "../src/pages/settings/decisions-card.js";
 import { formatUptimeShort } from "../src/pages/settings/system-card.js";
@@ -55,6 +55,31 @@ describe("Shell-Hilfen", () => {
       "Server sagt nein",
     );
     expect(errorText(new Error("kaputt"))).toBe("kaputt");
+  });
+
+  it("führt eine Aktion nicht doppelt aus, nach einem Fehler aber erneut", async () => {
+    const target = { error: "", busy: false };
+    let runs = 0;
+    const fail = () => {
+      runs++;
+      return Promise.reject(new Error("kaputt"));
+    };
+    await Promise.all([guardedOnce(target, fail), guardedOnce(target, fail)]);
+    expect(runs).toBe(1);
+    expect(target).toEqual({ error: "kaputt", busy: false });
+    await guardedOnce(target, () => Promise.resolve());
+    expect(target).toEqual({ error: "", busy: false });
+  });
+
+  it("hält nur wiederholtes Enter auf", () => {
+    const prevented = (key: string, repeat: boolean) => {
+      let stopped = false;
+      ignoreHeldEnter({ key, repeat, preventDefault: () => (stopped = true) } as never);
+      return stopped;
+    };
+    expect(prevented("Enter", true)).toBe(true);
+    expect(prevented("Enter", false)).toBe(false);
+    expect(prevented("a", true)).toBe(false);
   });
 
   it("listet die Berechtigungen eines Addons für den Bestätigungsdialog", () => {

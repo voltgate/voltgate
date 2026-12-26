@@ -3,7 +3,8 @@
 import type { GridLimits } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
+import { submitOnEnter } from "../../form.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -25,6 +26,7 @@ export class GridDialog extends LitElement {
     current: { state: true },
     power: { state: true },
     error: { state: true },
+    busy: { state: true },
   };
   static override styles = pageStyles;
   declare limits: GridLimits;
@@ -32,11 +34,13 @@ export class GridDialog extends LitElement {
   declare current: string;
   declare power: string;
   declare error: string;
+  declare busy: boolean;
   private wasOpen = false;
 
   constructor() {
     super();
     Object.assign(this, { limits: {}, open: false, current: "", power: "", error: "" });
+    this.busy = false;
   }
 
   /** Beim Öffnen die gespeicherten Grenzen übernehmen */
@@ -65,6 +69,7 @@ export class GridDialog extends LitElement {
         <voltgate-button variant="primary" type="submit"
           >${t("shell.house.circuit.save")}</voltgate-button
         >
+        ${submitOnEnter(this.busy)}
       </form>
     </voltgate-dialog>`;
   }
@@ -88,7 +93,7 @@ export class GridDialog extends LitElement {
 
   private readonly submit = (event: Event) => {
     event.preventDefault();
-    void guarded(this, async () => {
+    void guardedOnce(this, async () => {
       const body: GridLimits = {};
       const maxCurrent = numberInput(this.current);
       const maxPower = numberInput(this.power, 1000);

@@ -5,7 +5,8 @@ import { ROOM_ICONS, type Asset, type Floor, type Room, type RoomBody } from "@v
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
+import { ignoreHeldEnter } from "../../form.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel, floorsTopDown } from "./house-model.js";
@@ -24,6 +25,7 @@ export class RoomEditor extends LitElement {
     chosenFloor: { state: true },
     icon: { state: true },
     error: { state: true },
+    busy: { state: true },
   };
   static override styles = [
     pageStyles,
@@ -58,12 +60,14 @@ export class RoomEditor extends LitElement {
   declare chosenFloor: string | null;
   declare icon: string;
   declare error: string;
+  declare busy: boolean;
   private shownRoom: Room | null | undefined;
 
   constructor() {
     super();
     Object.assign(this, { room: null, floor: null, floors: [], assets: [], compact: false });
     Object.assign(this, { name: "", chosenFloor: null, icon: "home", error: "" });
+    this.busy = false;
   }
 
   /** Felder aus dem Raum übernehmen, wenn ein anderer gewählt wird */
@@ -77,7 +81,7 @@ export class RoomEditor extends LitElement {
   }
 
   override render() {
-    return html`<div class="fields">
+    return html`<form @submit=${this.submit} @keydown=${ignoreHeldEnter}>
       <label
         >${t("shell.house.room.name")}
         <input
@@ -89,7 +93,7 @@ export class RoomEditor extends LitElement {
       ${this.renderFloor()} ${this.renderIcons()} ${this.room ? this.renderDevices() : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.renderActions()}
-    </div>`;
+    </form>`;
   }
 
   private floorOptions() {
@@ -180,7 +184,7 @@ export class RoomEditor extends LitElement {
     const label = this.room ? t("shell.house.room.apply") : t("shell.house.room.create");
     return html`<div class="actions">
         ${this.room ? this.renderDelete(blocked) : html`<span></span>`}
-        <voltgate-button variant="primary" size="sm" @click=${this.save}>${label}</voltgate-button>
+        <voltgate-button variant="primary" size="sm" type="submit">${label}</voltgate-button>
       </div>
       ${
         this.room && blocked
@@ -201,8 +205,9 @@ export class RoomEditor extends LitElement {
     >`;
   }
 
-  private readonly save = () =>
-    guarded(this, async () => {
+  private readonly submit = (event: Event) => {
+    event.preventDefault();
+    void guardedOnce(this, async () => {
       const body: RoomBody = {
         name: this.name.trim(),
         floor: this.chosenFloor,
@@ -212,6 +217,7 @@ export class RoomEditor extends LitElement {
       const saved = await api<Room>(path, { method: this.room ? "PUT" : "POST", body });
       this.changed({ room: saved.id });
     });
+  };
 
   private readonly deleteRoom = () =>
     guarded(this, async () => {

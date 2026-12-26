@@ -26,6 +26,7 @@ import { css, html, LitElement, nothing } from "lit";
 import { api, ApiError } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { errorText } from "../../errors.js";
+import { ignoreHeldEnter, submitOnEnter } from "../../form.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel, floorsTopDown } from "../house/house-model.js";
@@ -163,7 +164,7 @@ export class AssetForm extends LitElement {
 
   override render() {
     const next = this.nextBlockFunction();
-    return html`<form @submit=${this.submit} data-testid="asset-form">
+    return html`<form @submit=${this.submit} @keydown=${ignoreHeldEnter} data-testid="asset-form">
       ${this.renderHead()} ${this.blocks.map((block, index) => this.renderBlock(block, index))}
       ${
         next
@@ -173,6 +174,7 @@ export class AssetForm extends LitElement {
           : nothing
       }
       ${this.errorBlock < 0 ? this.renderError() : nothing} ${this.renderActions()}
+      ${submitOnEnter(this.busy)}
     </form>`;
   }
 

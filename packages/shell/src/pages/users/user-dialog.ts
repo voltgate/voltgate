@@ -4,8 +4,8 @@
 import type { UserCreated, UserRole } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { guarded } from "../../errors.js";
-import { formText } from "../../form.js";
+import { guardedOnce } from "../../errors.js";
+import { formText, submitOnEnter } from "../../form.js";
 import { navigate } from "../../router.js";
 import { userPath } from "../../routes.js";
 import { StoreController, t } from "../../store.js";
@@ -21,6 +21,7 @@ export class UserDialog extends LitElement {
     login: { state: true },
     created: { state: true },
     error: { state: true },
+    busy: { state: true },
   };
   static override styles = pageStyles;
   declare open: boolean;
@@ -28,6 +29,7 @@ export class UserDialog extends LitElement {
   declare login: string;
   declare created: UserCreated | undefined;
   declare error: string;
+  declare busy: boolean;
   /** Anmeldename von Hand geändert: dann folgt er dem Namen nicht mehr */
   private loginEdited = false;
 
@@ -35,6 +37,7 @@ export class UserDialog extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { open: false, role: "user", login: "", created: undefined, error: "" });
+    this.busy = false;
   }
 
   override render() {
@@ -59,17 +62,21 @@ export class UserDialog extends LitElement {
       <label @input=${this.onLogin}
         >${t("shell.users.login")} ${loginInput("off", false, this.login)}</label
       >
-      <label
-        >${t("shell.account.role")}
-        <voltgate-mode-switch
-          .options=${roleOptions(t)}
-          value=${this.role}
-          label=${t("shell.account.role")}
-          @voltgate-change=${(e: CustomEvent<{ value: UserRole }>) => (this.role = e.detail.value)}
-        ></voltgate-mode-switch>
-        <small>${t(`shell.users.roleHint.${this.role}`)}</small>
-      </label>
+      ${this.renderRole()} ${submitOnEnter(this.busy)}
     </form>`;
+  }
+
+  private renderRole() {
+    return html`<label
+      >${t("shell.account.role")}
+      <voltgate-mode-switch
+        .options=${roleOptions(t)}
+        value=${this.role}
+        label=${t("shell.account.role")}
+        @voltgate-change=${(e: CustomEvent<{ value: UserRole }>) => (this.role = e.detail.value)}
+      ></voltgate-mode-switch>
+      <small>${t(`shell.users.roleHint.${this.role}`)}</small>
+    </label>`;
   }
 
   private renderCreated(created: UserCreated) {
@@ -109,7 +116,7 @@ export class UserDialog extends LitElement {
     event.preventDefault();
     const data = new FormData(event.target as HTMLFormElement);
     const body = { name: formText(data, "name").trim(), login: this.login.trim(), role: this.role };
-    void guarded(this, async () => {
+    void guardedOnce(this, async () => {
       this.created = await api<UserCreated>("/api/v1/users", { method: "POST", body });
       this.dispatchEvent(new CustomEvent("created"));
     });

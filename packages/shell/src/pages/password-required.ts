@@ -3,7 +3,7 @@
 import { html, LitElement, nothing } from "lit";
 import { api } from "../api.js";
 import { errorText } from "../errors.js";
-import { formText } from "../form.js";
+import { formText, submitOnEnter } from "../form.js";
 import { logout } from "../shell/user-block.js";
 import { store, StoreController, t } from "../store.js";
 import { formPageStyles } from "../styles.js";
@@ -31,6 +31,7 @@ export class PasswordRequiredPage extends LitElement {
         <voltgate-button variant="primary" type="submit" ?disabled=${this.busy}
           >${t("shell.passwordRequired.submit")}</voltgate-button
         >
+        ${submitOnEnter(this.busy)}
       </form>
       <p>
         <voltgate-button variant="link" icon="logout" @click=${this.onLogout}

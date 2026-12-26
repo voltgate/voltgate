@@ -23,3 +23,14 @@ export async function guarded(
     target.error = errorText(err);
   }
 }
+
+/** `guarded` für Formulare: solange eine Anfrage läuft, sendet ein zweites Absenden nichts */
+export async function guardedOnce(
+  target: { error: string; busy: boolean },
+  action: () => Promise<void>,
+): Promise<void> {
+  if (target.busy) return;
+  target.busy = true;
+  await guarded(target, action);
+  target.busy = false;
+}

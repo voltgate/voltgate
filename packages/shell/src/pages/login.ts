@@ -2,7 +2,7 @@
 // Backups mit Benutzern steht oben der Hinweis, voltgate neu zu starten
 import { html, LitElement } from "lit";
 import { api } from "../api.js";
-import { formText } from "../form.js";
+import { formText, submitOnEnter } from "../form.js";
 import { errorText } from "../errors.js";
 import { currentPath, navigate } from "../router.js";
 import { START_PATH } from "../routes.js";
@@ -43,6 +43,7 @@ export class LoginPage extends LitElement {
         <voltgate-button variant="primary" type="submit" ?disabled=${this.busy}
           >${t("shell.login.submit")}</voltgate-button
         >
+        ${submitOnEnter(this.busy)}
       </form>
     </voltgate-card>`;
   }

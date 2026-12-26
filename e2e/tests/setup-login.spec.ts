@@ -8,6 +8,7 @@ import {
   navLink,
   sameOrigin,
   setupAdmin,
+  USER_PASSWORD,
 } from "../helpers/session.js";
 
 const CREDENTIALS_WRONG = "Anmeldename oder Passwort ist falsch.";
@@ -91,6 +92,38 @@ test("Setup, Anmeldung und neues Passwort stehen mittig, auch innerhalb des Rahm
   await page.getByLabel("Passwort").fill(password);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expectCentered(page, "voltgate-password-required", "voltgate-app");
+});
+
+test("Enter sendet Setup, Anmeldung und neues Passwort ab", async ({ page, core, request }) => {
+  await page.goto(core.url);
+  await page.getByLabel("Passwort (mindestens 8 Zeichen)").fill(ADMIN_PASSWORD);
+  await page.getByLabel("Passwort wiederholen").fill(ADMIN_PASSWORD);
+  await page.getByLabel("Passwort wiederholen").press("Enter");
+  await expect(page.getByTestId("no-site")).toBeVisible();
+
+  const credentials = { login: ADMIN_LOGIN, password: ADMIN_PASSWORD };
+  await request.post(`${core.url}/api/v1/auth/login`, sameOrigin(core, credentials));
+  const kim = { name: "Kim", login: "kim", role: "user" };
+  const created = await request.post(`${core.url}/api/v1/users`, sameOrigin(core, kim));
+  const { password } = (await created.json()) as { password: string };
+
+  await page.context().clearCookies();
+  await page.goto(`${core.url}/#/login`);
+  await page.reload();
+  await page.getByLabel("Anmeldename").fill("kim");
+  await page.getByLabel("Passwort").fill("falsches-passwort");
+  await page.getByLabel("Passwort").press("Enter");
+  await expect(page.getByRole("alert")).toHaveText(CREDENTIALS_WRONG);
+  // Auch aus dem ersten Feld
+  await page.getByLabel("Passwort").fill(password);
+  await page.getByLabel("Anmeldename").press("Enter");
+
+  const form = page.locator("voltgate-password-required");
+  await form.locator('input[name="new"]').fill(USER_PASSWORD);
+  await form.locator('input[name="confirm"]').fill(USER_PASSWORD);
+  await form.locator('input[name="confirm"]').press("Enter");
+  await expect(form).toHaveCount(0);
+  await expect(navLink(page, "Übersicht")).toBeVisible();
 });
 
 test("Setup prüft Länge und Wiederholung des Passworts", async ({ page, core }) => {

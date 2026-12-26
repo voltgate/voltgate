@@ -5,7 +5,8 @@ import type { Asset, AssetUpdateBody, Circuit, CircuitBody } from "@voltgate/sdk
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
+import { ignoreHeldEnter, submitOnEnter } from "../../form.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { inputOf, numberInput } from "./grid-dialog.js";
@@ -64,6 +65,7 @@ export class CircuitDialog extends LitElement {
     draft: { state: true },
     pick: { state: true },
     error: { state: true },
+    busy: { state: true },
   };
   static override styles = [
     pageStyles,
@@ -96,12 +98,13 @@ export class CircuitDialog extends LitElement {
   declare draft: CircuitDraft;
   declare pick: string;
   declare error: string;
+  declare busy: boolean;
   private wasOpen = false;
 
   constructor() {
     super();
     Object.assign(this, { circuit: null, circuits: [], assets: [], open: false });
-    Object.assign(this, { draft: draftOf(null), pick: "", error: "" });
+    Object.assign(this, { draft: draftOf(null), pick: "", error: "", busy: false });
   }
 
   protected override willUpdate(): void {
@@ -117,12 +120,12 @@ export class CircuitDialog extends LitElement {
       ? t("shell.house.circuit.titleEdit", { name: this.circuit.name })
       : t("shell.house.circuit.titleNew");
     return html`<voltgate-dialog open width="480" heading=${heading} @voltgate-close=${this.close}>
-      <form @submit=${this.submit}>
+      <form @submit=${this.submit} @keydown=${ignoreHeldEnter}>
         ${this.renderName()} ${this.renderParent()} ${this.renderLimits()} ${this.renderMeter()}
         ${this.renderDevices()}
         <p class="note">${t("shell.house.circuit.note")}</p>
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-        ${this.renderActions()}
+        ${this.renderActions()} ${submitOnEnter(this.busy)}
       </form>
     </voltgate-dialog>`;
   }
@@ -264,7 +267,7 @@ export class CircuitDialog extends LitElement {
 
   private readonly submit = (event: Event) => {
     event.preventDefault();
-    void guarded(this, async () => {
+    void guardedOnce(this, async () => {
       const path = this.circuit
         ? `/api/v1/house/circuits/${this.circuit.id}`
         : "/api/v1/house/circuits";

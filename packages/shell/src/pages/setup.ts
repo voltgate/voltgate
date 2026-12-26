@@ -3,7 +3,7 @@ import { MIN_PASSWORD_LENGTH } from "@voltgate/sdk/internal";
 import type { SetupBody } from "@voltgate/sdk/schema";
 import { html, LitElement } from "lit";
 import { api } from "../api.js";
-import { formText } from "../form.js";
+import { formText, submitOnEnter } from "../form.js";
 import { loginInput } from "./login.js";
 import { errorText } from "../errors.js";
 import { navigate } from "../router.js";
@@ -33,6 +33,7 @@ export class SetupPage extends LitElement {
         <voltgate-button variant="primary" type="submit" ?disabled=${this.busy}
           >${t("shell.setup.submit")}</voltgate-button
         >
+        ${submitOnEnter(this.busy)}
       </form>
     </voltgate-card>`;
   }

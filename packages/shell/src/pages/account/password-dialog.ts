@@ -2,22 +2,27 @@
 // abgemeldet. Meldet `changed` und schließt sich.
 import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
-import { formText } from "../../form.js";
+import { guardedOnce } from "../../errors.js";
+import { formText, submitOnEnter } from "../../form.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { validatePassword } from "../setup.js";
 
 export class PasswordDialog extends LitElement {
-  static override properties = { open: { type: Boolean }, error: { state: true } };
+  static override properties = {
+    open: { type: Boolean },
+    error: { state: true },
+    busy: { state: true },
+  };
   static override styles = pageStyles;
   declare open: boolean;
   declare error: string;
+  declare busy: boolean;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { open: false, error: "" });
+    Object.assign(this, { open: false, error: "", busy: false });
   }
 
   override render() {
@@ -31,6 +36,7 @@ export class PasswordDialog extends LitElement {
         ${this.field("current", "current-password")} ${this.field("new", "new-password")}
         ${this.field("confirm", "new-password")}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${submitOnEnter(this.busy)}
       </form>
       <voltgate-button slot="actions" @click=${this.close}>${t("shell.cancel")}</voltgate-button>
       <voltgate-button slot="actions" variant="primary" @click=${this.submit}
@@ -61,14 +67,12 @@ export class PasswordDialog extends LitElement {
     const password = formText(data, "new");
     this.error = validatePassword(password, formText(data, "confirm"));
     if (this.error) return;
-    try {
+    await guardedOnce(this, async () => {
       const body = { current: formText(data, "current"), password };
       await api("/api/v1/auth/password", { method: "PUT", body });
       this.close();
       this.dispatchEvent(new CustomEvent("changed"));
-    } catch (err) {
-      this.error = errorText(err);
-    }
+    });
   }
 
   private readonly close = () => {

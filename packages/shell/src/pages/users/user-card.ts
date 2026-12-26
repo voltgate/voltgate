@@ -6,7 +6,8 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
+import { submitOnEnter } from "../../form.js";
 import { loginInput } from "../login.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -28,6 +29,7 @@ export class UserCard extends LitElement {
     password: { state: true },
     saved: { state: true },
     error: { state: true },
+    busy: { state: true },
   };
   static override styles = [
     pageStyles,
@@ -58,11 +60,12 @@ export class UserCard extends LitElement {
   declare password: string;
   declare saved: boolean;
   declare error: string;
+  declare busy: boolean;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { admins: 1, password: "", saved: false, error: "" });
+    Object.assign(this, { admins: 1, password: "", saved: false, error: "", busy: false });
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -81,7 +84,7 @@ export class UserCard extends LitElement {
       ${this.renderDelete()}
       <form id="user" @submit=${this.onSave}>
         <div class="fields">${this.renderName()} ${this.renderLogin()}</div>
-        ${this.renderRole()}
+        ${this.renderRole()} ${submitOnEnter(this.busy)}
       </form>
       ${this.renderAdminNote()}
       <slot></slot>
@@ -184,7 +187,7 @@ export class UserCard extends LitElement {
 
   private readonly onSave = (event: SubmitEvent) => {
     event.preventDefault();
-    void guarded(this, () => this.save());
+    void guardedOnce(this, () => this.save());
   };
 
   /** Stammdaten speichern; Freigaben speichert die Karte über das Ereignis `save` selbst */
