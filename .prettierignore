@@ -10,3 +10,5 @@ e2e/.data/
 # Signierte Test-Dateien (minisign): Formatierung würde die Signatur brechen
 packaging/test/fixtures/
 packages/cli/runtime/
+# Generiert mit @cyclonedx/cyclonedx-npm
+sbom.json
