@@ -133,7 +133,7 @@ export class AddonsCatalogs extends LitElement {
         >${t("shell.marketplace.publicKey")} <textarea name="publicKey" required></textarea>
       </label>
       <label class="inline">
-        <input type="checkbox" name="accept" @change=${this.onAccept} />
+        <input type="checkbox" name="accept" required @change=${this.onAccept} />
         ${t("shell.marketplace.acceptCatalog")}
       </label>
       <voltgate-button type="submit" variant="primary" ?disabled=${!this.accepted}
@@ -146,8 +146,10 @@ export class AddonsCatalogs extends LitElement {
     this.accepted = (event.target as HTMLInputElement).checked;
   }
 
+  /** Nur mit Haken: Enter in einem Feld sendet auch bei gesperrtem Knopf ab */
   private add(event: SubmitEvent): void {
     event.preventDefault();
+    if (!this.accepted) return;
     const form = event.target as HTMLFormElement;
     const data = new FormData(form);
     const body = { url: data.get("url"), publicKey: data.get("publicKey"), confirm: true };

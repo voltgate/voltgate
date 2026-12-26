@@ -11,6 +11,7 @@
 - Einstellungen: Startest du ein Update von voltgate, steht in der Karte „Update“ sofort der Text zum neuen Update. Vorher war dort für einige Sekunden noch der Text des letzten zu sehen
 - Anmeldung, Einrichtung und „Neues Passwort festlegen“ stehen auf dem Desktop jetzt in der Mitte statt am linken Rand. Rufst du ohne Anmeldung z. B. die Einstellungen auf, ist das Anmeldeformular nicht mehr über die ganze Breite gezogen. Auf dem Handy nutzt es die Breite des Bildschirms
 - Mit der Eingabetaste schickst du jetzt auch diese Formulare ab: Anmeldung, Einrichtung, „Neues Passwort festlegen“, Passwort ändern, Benutzer anlegen und bearbeiten, Raum, Stromkreis, Netzanschluss und das Einordnen mehrerer Geräte
+- Kataloge: Einen fremden Katalog fügst du nur noch mit Haken bei „Ich vertraue dem Herausgeber dieses Katalogs.“ hinzu. Vorher ging das mit der Eingabetaste auch ohne ihn
 
 ## 0.25.0 (25.12.2026)
 

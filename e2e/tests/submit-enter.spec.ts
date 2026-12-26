@@ -1,5 +1,5 @@
 // Enter sendet Formulare mit mehreren Feldern ab (Konto, Benutzer, Haus, Einordnen); gedrückt gehalten
-// legt es nichts doppelt an
+// legt es nichts doppelt an, und beim Katalog von Dritten ersetzt es die Bestätigung nicht
 import type { Locator, Page } from "@playwright/test";
 import type { Asset, HouseInfo } from "@voltgate/sdk/schema";
 import { voltgateApi } from "@voltgate/sdk/testing/playwright";
@@ -90,4 +90,24 @@ test("Einordnen: Enter legt mehrere Geräte einer Verbindung genau einmal an", a
   await expect(page).toHaveURL(/#\/devices\/wechselrichter-speicher$/);
   const { assets } = await voltgateApi(page, core.url).get<{ assets: Asset[] }>("/api/v1/assets");
   expect(assets.map((each) => each.function).sort()).toEqual(["producer", "storage"]);
+});
+
+test("Katalog von Dritten: Enter ohne Haken sendet nichts", async ({ page, core }) => {
+  await login(page, core, "/addons/catalogs");
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/catalogs"))
+      sent.push(request.postData() ?? "");
+  });
+  const url = page.getByLabel("URL des Index (index.json)");
+  await url.fill("http://127.0.0.1:9/index.json");
+  await page.getByLabel("minisign-Public-Key").fill("RWTest");
+  await url.press("Enter");
+  // Mit Haken geht dieselbe Taste durch: die einzige Anfrage ist die zweite
+  const accept = page.getByLabel("Ich vertraue dem Herausgeber dieses Katalogs.");
+  await expect(accept).not.toBeChecked();
+  expect(sent).toEqual([]);
+  await accept.check();
+  await url.press("Enter");
+  await expect.poll(() => sent.length).toBe(1);
 });
