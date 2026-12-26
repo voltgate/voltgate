@@ -74,9 +74,14 @@ export function defaultVisible(scope: Scope, defs: readonly SeriesDef[]): string
   return scope === "house" ? [...DEFAULT_VISIBLE] : defs.map((def) => def.id);
 }
 
-/** Reihe ein- bzw. ausblenden */
-export function toggleSeries(visible: readonly string[], id: string): string[] {
-  return visible.includes(id) ? visible.filter((each) => each !== id) : [...visible, id];
+/** Ids der sichtbaren Reihen: eigene Auswahl (`choice`), sonst der Standard der Ansicht */
+export function visibleSeries(
+  scope: Scope,
+  defs: readonly SeriesDef[],
+  choice: Readonly<Record<string, boolean>>,
+): string[] {
+  const standard = defaultVisible(scope, defs);
+  return defs.map((def) => def.id).filter((id) => choice[id] ?? standard.includes(id));
 }
 
 /** Schlüssel, die für die sichtbaren Reihen geladen werden müssen (ohne Doppelte) */

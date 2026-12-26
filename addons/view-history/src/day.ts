@@ -1,19 +1,20 @@
 // Tagesdiagramm „Leistung“: Minutenwerte, Reihen über Chips ein- und ausschalten. Beim Haus PV als
 // Fläche und Ladestand gestrichelt auf der Prozent-Achse rechts, bei den Geräten eine Reihe je
-// Verbraucher. Geladen wird nur, wenn sich Zeitraum oder Schlüssel ändern (nicht bei jedem Live-Wert).
+// Verbraucher; die Auswahl der Chips merkt sich der Browser. Geladen wird nur, wenn sich Zeitraum
+// oder Schlüssel ändern (nicht bei jedem Live-Wert).
 import type { ConsumerStatus, EnergyReport, HistorySeries } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import {
   chartData,
-  defaultVisible,
   keysOf,
   seriesDefs,
-  toggleSeries,
+  visibleSeries,
   type ChartData,
   type Scope,
   type SeriesDef,
 } from "./model.js";
+import { loadSeriesChoice, saveSeriesChoice, type SeriesChoice } from "./series-choice.js";
 import { historyStyles } from "./styles.js";
 
 export class HistoryDay extends LitElement {
@@ -22,7 +23,7 @@ export class HistoryDay extends LitElement {
     report: { attribute: false },
     consumers: { attribute: false },
     scope: { attribute: false },
-    visible: { state: true },
+    choice: { state: true },
     data: { state: true },
     error: { state: true },
   };
@@ -31,8 +32,8 @@ export class HistoryDay extends LitElement {
   declare report: EnergyReport;
   declare consumers: ConsumerStatus[];
   declare scope: Scope;
-  /** Ids der sichtbaren Reihen; `null` = Standard der Ansicht */
-  declare visible: string[] | null;
+  /** Selbst ein- und ausgeschaltete Reihen beider Ansichten; für die übrigen gilt der Standard */
+  declare choice: SeriesChoice;
   declare data: ChartData | null;
   declare error: string;
   /** Abfrage und Reihen (Id und Name) der zuletzt geladenen Werte */
@@ -42,13 +43,12 @@ export class HistoryDay extends LitElement {
     super();
     this.consumers = [];
     this.scope = "house";
-    this.visible = null;
+    this.choice = loadSeriesChoice();
     this.data = null;
     this.error = "";
   }
 
-  protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("scope") && changed.get("scope") !== undefined) this.visible = null;
+  protected override willUpdate(_changed: PropertyValues<this>): void {
     const shown = this.shown();
     const query = this.query(shown);
     const key = `${query}#${shown.map((def) => `${def.id}=${def.label}`).join(",")}`;
@@ -70,7 +70,13 @@ export class HistoryDay extends LitElement {
   }
 
   private visibleIds(): string[] {
-    return this.visible ?? defaultVisible(this.scope, this.defs());
+    return visibleSeries(this.scope, this.defs(), this.choice);
+  }
+
+  /** Reihe ein- bzw. ausblenden und im Browser merken */
+  private toggle(id: string): void {
+    this.choice = { ...this.choice, [id]: !this.visibleIds().includes(id) };
+    saveSeriesChoice(this.choice);
   }
 
   /** Sichtbare Reihen */
@@ -100,7 +106,7 @@ export class HistoryDay extends LitElement {
             data-series=${def.id}
             color=${def.color}
             ?selected=${this.visibleIds().includes(def.id)}
-            @click=${() => (this.visible = toggleSeries(this.visibleIds(), def.id))}
+            @click=${() => this.toggle(def.id)}
             >${def.label}</voltgate-chip
           >`,
       )}

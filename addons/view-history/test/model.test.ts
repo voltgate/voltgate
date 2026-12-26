@@ -22,7 +22,7 @@ import {
   sessionQuery,
   shiftDate,
   startText,
-  toggleSeries,
+  visibleSeries,
 } from "../src/model.js";
 
 const t = (key: string, params?: Record<string, string | number>) =>
@@ -69,9 +69,21 @@ describe("Modell der Historie", () => {
     expect(seriesDefs(t, [], "devices")).toEqual([]);
   });
 
-  it("blendet Reihen ein und aus", () => {
-    expect(toggleSeries(DEFAULT_VISIBLE, "soc")).toEqual(["pv", "consumption"]);
-    expect(toggleSeries(["pv"], "grid")).toEqual(["pv", "grid"]);
+  it("sichtbare Reihen: eigene Auswahl vor dem Standard, unbekannte Ids zählen nicht", () => {
+    const house = seriesDefs(t, []);
+    expect(visibleSeries("house", house, {})).toEqual(DEFAULT_VISIBLE);
+    expect(visibleSeries("house", house, { soc: false, grid: true, "consumer:weg": true })).toEqual(
+      ["pv", "consumption", "grid"],
+    );
+    const devices = seriesDefs(
+      t,
+      [
+        { id: "a", name: "A" },
+        { id: "neu", name: "Neu" },
+      ],
+      "devices",
+    );
+    expect(visibleSeries("devices", devices, { "consumer:a": false })).toEqual(["consumer:neu"]);
   });
 
   it("gemeinsame Zeitachse mit Lücken; Verbrauch = Netz + PV + Batterie", () => {

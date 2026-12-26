@@ -1,12 +1,13 @@
 import type { ConsumerList, EnergyReport, HistorySeries, SessionList } from "@voltgate/sdk/schema";
 import type { ViewContext } from "@voltgate/sdk/view";
 import "@voltgate/ui";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // uPlot braucht ein Canvas, das happy-dom nicht hat: Diagramm als leeres Element
 vi.hoisted(() => customElements.define("voltgate-chart", class extends HTMLElement {}));
 import "../src/views/history.js";
 import type { HistoryPage } from "../src/views/history.js";
+import { SERIES_KEY } from "../src/series-choice.js";
 
 const FROM = Date.UTC(2026, 5, 1, 22);
 const totals = {
@@ -120,6 +121,26 @@ async function mount(api = fakeApi()) {
 
 const inner = (el: HistoryPage, selector: string) => el.shadowRoot?.querySelector(selector);
 
+const dayOf = (el: HistoryPage) => inner(el, "view-history-day")?.shadowRoot;
+const selectedSeries = (el: HistoryPage) =>
+  [...(dayOf(el)?.querySelectorAll("voltgate-chip[selected]") ?? [])].map((chip) =>
+    chip.getAttribute("data-series"),
+  );
+
+async function clickSeries(el: HistoryPage, id: string) {
+  (dayOf(el)?.querySelector(`voltgate-chip[data-series="${id}"]`) as HTMLElement).click();
+  await settle(el);
+}
+
+async function showScope(el: HistoryPage, value: string) {
+  const scope = inner(el, '[data-testid="scope"]');
+  scope?.dispatchEvent(new CustomEvent("voltgate-change", { detail: { value } }));
+  await settle(el);
+}
+
+// Die Auswahl der Reihen liegt im Browser und darf nicht in den nächsten Test reichen
+beforeEach(() => localStorage.clear());
+
 describe("Seite Historie", () => {
   it("zeigt Tagesdiagramm mit Standardreihen, Energie und Sitzungen", async () => {
     const { el, api } = await mount();
@@ -191,6 +212,33 @@ describe("Seite Historie", () => {
     );
     el.remove();
   });
+
+  it("merkt sich die Reihen von Haus und Geräten im Browser", async () => {
+    const first = await mount();
+    await clickSeries(first.el, "soc");
+    await clickSeries(first.el, "grid");
+    await showScope(first.el, "devices");
+    await clickSeries(first.el, "consumer:wallbox");
+    await showScope(first.el, "house");
+    expect(selectedSeries(first.el)).toEqual(["pv", "consumption", "grid"]);
+    first.el.remove();
+
+    const again = await mount();
+    expect(selectedSeries(again.el)).toEqual(["pv", "consumption", "grid"]);
+    await showScope(again.el, "devices");
+    expect(selectedSeries(again.el)).toEqual(["consumer:meter"]);
+    again.el.remove();
+  });
+
+  it.each(["{kaputt", "null", '{"pv":"nein"}'])(
+    "zeigt bei unlesbarer Auswahl %s den Standard",
+    async (stored) => {
+      localStorage.setItem(SERIES_KEY, stored);
+      const { el } = await mount();
+      expect(selectedSeries(el)).toEqual(["pv", "consumption", "soc"]);
+      el.remove();
+    },
+  );
 
   it("Verbrauch nach Raum: Räume absteigend und „Übrige“, ohne Räume keine Karte", async () => {
     const { el, api } = await mount();

@@ -5,6 +5,7 @@
 - Update und Neustart gehen schneller: Ist voltgate in einem Browser offen, etwa auf einem Handy im Standby, wartet das Beenden nicht mehr bis zu 30 Sekunden auf ihn
 - Beim Beenden setzt voltgate die Speicher auch dann zuverlässig zurück auf normal, wenn sich die Weboberfläche nicht sofort schließen lässt
 - Verlauf: Im Tagesdiagramm liegen 0 kW und 0 % jetzt immer auf derselben Höhe, auch wenn Werte unter null gehen, etwa beim Einspeisen
+- Verlauf: Der Browser merkt sich, welche Reihen (PV, Verbrauch, Netz und deine Geräte) du im Tagesdiagramm ein- und ausgeschaltet hast. Neue Geräte sind von Anfang an sichtbar
 
 ## 0.25.0 (25.12.2026)
 

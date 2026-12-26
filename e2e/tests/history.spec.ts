@@ -110,6 +110,9 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
   await expect(chip("Netz")).toHaveAttribute("aria-pressed", "false");
   await chip("Netz").click();
   await expect(chip("Netz")).toHaveAttribute("aria-pressed", "true");
+  // Der Browser merkt sich die Auswahl über das Neuladen hinweg
+  await page.reload();
+  await expect(chip("Netz")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("day-chart")).toBeVisible();
   const pv = page.getByTestId("total-pv").locator("dd");
   await expect(pv).toContainText("kWh");
