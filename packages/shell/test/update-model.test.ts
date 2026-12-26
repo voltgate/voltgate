@@ -18,7 +18,7 @@ const status = (state: UpdateStatusSchema["state"]): UpdateStatusSchema => ({
   at: "2026-12-23T10:00:00Z",
 });
 
-const fresh = { observed: false, upToDate: false };
+const fresh = { requested: null, observed: null, upToDate: false };
 
 describe("updateNote", () => {
   it("ohne Update und ohne Suche nichts", () => {
@@ -28,10 +28,26 @@ describe("updateNote", () => {
   it("„Aktualisiert auf …“ nur, wenn die Karte das Update erlebt hat", () => {
     const done = info({ update: status("done") });
     expect(updateNote(done, fresh)).toBeNull();
-    expect(updateNote(done, { observed: true, upToDate: false })).toEqual({
+    expect(updateNote(done, { ...fresh, observed: "u1" })).toEqual({
       kind: "progress",
       status: status("done"),
     });
+    // Erlebt hat die Karte ein anderes Update
+    expect(updateNote(done, { ...fresh, observed: "u0" })).toBeNull();
+  });
+
+  it("offene Anforderung geht vor dem Stand des letzten Updates", () => {
+    const progress = { kind: "progress", status: { state: "downloading", version: "1.6.0" } };
+    for (const state of ["done", "failed", "rolled-back"] as const) {
+      const last = info({ update: status(state) });
+      for (const id of [null, "u2"]) {
+        const requested = { id, version: "1.6.0" };
+        expect(updateNote(last, { ...fresh, requested })).toEqual(progress);
+      }
+    }
+    // Vom Updater übernommen: sein Status gilt
+    const taken = { ...fresh, requested: { id: "u1", version: "1.5.0" } };
+    expect(updateNote(info({ update: status("failed") }), taken)?.kind).toBe("problem");
   });
 
   it("laufendes Update auch beim Öffnen der Seite", () => {
@@ -39,13 +55,13 @@ describe("updateNote", () => {
   });
 
   it("Fehler und Rollback bleiben stehen, auch nach einer Suche", () => {
-    const session = { observed: false, upToDate: true };
+    const session = { ...fresh, upToDate: true };
     expect(updateNote(info({ update: status("failed") }), session)?.kind).toBe("problem");
     expect(updateNote(info({ update: status("rolled-back") }), session)?.kind).toBe("problem");
   });
 
   it("nach einer Suche ohne Update „auf dem neuesten Stand“ statt „Aktualisiert auf …“", () => {
-    const session = { observed: true, upToDate: true };
+    const session = { ...fresh, observed: "u1", upToDate: true };
     expect(updateNote(info({ update: status("done") }), session)).toEqual({ kind: "up-to-date" });
   });
 });

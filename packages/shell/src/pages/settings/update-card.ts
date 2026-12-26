@@ -11,7 +11,13 @@ import { cardStyles } from "../../card-styles.js";
 import { statusLine, statusLineStyles, updateLine } from "../../status-line.js";
 import { pageStyles } from "../../styles.js";
 import "../../release-notes-dialog.js";
-import { installOffered, RUNNING, updateNote } from "./update-model.js";
+import {
+  installOffered,
+  isPending,
+  RUNNING,
+  updateNote,
+  type UpdateRequest,
+} from "./update-model.js";
 
 /** Abfrage während eines Updates; der Dienst startet dabei neu, Fehler sind dann erwartbar */
 const POLL_MS = 3000;
@@ -20,6 +26,7 @@ export class UpdateCard extends LitElement {
   static override properties = {
     info: { state: true },
     busy: { state: true },
+    requested: { state: true },
     checking: { state: true },
     upToDate: { state: true },
     notesOpen: { state: true },
@@ -43,6 +50,8 @@ export class UpdateCard extends LitElement {
   declare info: PlatformInfo | undefined;
   /** Anforderung gesendet oder Update läuft */
   declare busy: boolean;
+  /** Eigene Anforderung, bis der Updater sie übernommen hat */
+  declare requested: UpdateRequest | null;
   /** „Nach Updates suchen“ läuft */
   declare checking: boolean;
   /** „Nach Updates suchen“ fand nichts Neueres; gilt, bis die Seite neu geöffnet wird */
@@ -50,16 +59,15 @@ export class UpdateCard extends LitElement {
   declare notesOpen: boolean;
   declare error: string;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  /** id der eigenen Anforderung, bis der Updater sie übernommen hat */
-  private requested: string | null = null;
-  /** Die Karte hat das Update angefordert oder laufen gesehen: nur dann „Aktualisiert auf …“ */
-  private observed = false;
+  /** id des hier angeforderten oder laufend gesehenen Updates: nur dafür „Aktualisiert auf …“ */
+  observed: string | null = null;
 
   constructor() {
     super();
     new StoreController(this);
     this.info = undefined;
     this.busy = false;
+    this.requested = null;
     this.checking = false;
     this.upToDate = false;
     this.notesOpen = false;
@@ -127,7 +135,7 @@ export class UpdateCard extends LitElement {
   }
 
   private renderStatus(info: PlatformInfo) {
-    const note = updateNote(info, { observed: this.observed, upToDate: this.upToDate });
+    const note = updateNote(info, this);
     if (!note) return nothing;
     if (note.kind === "up-to-date")
       return statusLine({
@@ -193,15 +201,17 @@ export class UpdateCard extends LitElement {
     try {
       this.error = "";
       this.busy = true;
-      this.observed = true;
+      this.requested = { id: null, version };
       const { id } = await api<{ id: string }>("/api/v1/platform/update", {
         method: "POST",
         body: { version },
       });
-      this.requested = id;
+      this.requested = { id, version };
+      this.observed = id;
       this.schedule();
     } catch (err) {
       this.busy = false;
+      this.requested = null;
       this.error = errorText(err);
     }
   };
@@ -221,8 +231,7 @@ export class UpdateCard extends LitElement {
     try {
       this.info = await api<PlatformInfo>(`/api/v1/platform${refresh ? "?refresh=1" : ""}`);
       this.error = "";
-      this.busy = this.isRunning(this.info);
-      if (this.busy) this.observed = true;
+      this.busy = this.trackRun(this.info);
     } catch (err) {
       // Während des Neustarts ist der Dienst kurz nicht erreichbar
       if (!this.busy) this.error = errorText(err);
@@ -230,11 +239,14 @@ export class UpdateCard extends LitElement {
     if (this.busy) this.schedule();
   }
 
-  /** Anforderung noch nicht übernommen oder Updater mitten im Lauf */
-  private isRunning(info: PlatformInfo): boolean {
-    const update = info.update;
-    if (this.requested && update?.id !== this.requested) return true;
-    return update !== null && RUNNING.includes(update.state);
+  /** Anforderung noch nicht übernommen oder Updater mitten im Lauf; merkt sich dessen id */
+  private trackRun(info: PlatformInfo): boolean {
+    if (isPending(info, this.requested)) return true;
+    this.requested = null;
+    const { update } = info;
+    if (update === null || !RUNNING.includes(update.state)) return false;
+    this.observed = update.id;
+    return true;
   }
 
   private schedule(): void {
