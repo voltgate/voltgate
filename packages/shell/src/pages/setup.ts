@@ -9,11 +9,11 @@ import { errorText } from "../errors.js";
 import { navigate } from "../router.js";
 import { START_PATH } from "../routes.js";
 import { store, StoreController, t } from "../store.js";
-import { pageStyles } from "../styles.js";
+import { formPageStyles } from "../styles.js";
 
 export class SetupPage extends LitElement {
   static override properties = { error: { state: true }, busy: { state: true } };
-  static override styles = pageStyles;
+  static override styles = formPageStyles;
   declare error: string;
   declare busy: boolean;
 

@@ -9,6 +9,7 @@
 - iPhone: Liegt voltgate als Web-App auf dem Home-Bildschirm, sitzt die Leiste mit den Reitern jetzt näher am unteren Bildschirmrand
 - Addons: Aktualisierst du ein Addon auf seiner Seite, zeigt die Karte „Version“ mit drehendem Symbol, dass das Update installiert wird, und danach „Aktualisiert auf …“, wie beim Update von voltgate
 - Einstellungen: Startest du ein Update von voltgate, steht in der Karte „Update“ sofort der Text zum neuen Update. Vorher war dort für einige Sekunden noch der Text des letzten zu sehen
+- Anmeldung, Einrichtung und „Neues Passwort festlegen“ stehen auf dem Desktop jetzt in der Mitte statt am linken Rand. Rufst du ohne Anmeldung z. B. die Einstellungen auf, ist das Anmeldeformular nicht mehr über die ganze Breite gezogen. Auf dem Handy nutzt es die Breite des Bildschirms
 
 ## 0.25.0 (25.12.2026)
 

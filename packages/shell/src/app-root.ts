@@ -88,10 +88,14 @@ export class AppRoot extends LitElement {
       box-sizing: border-box;
       padding: var(--voltgate-space-3) var(--voltgate-layout-gap);
     }
+    /* Ohne Rahmen über alle Spalten: die erste ist ab 900 px nur so breit wie die Seitenleiste */
     .center {
-      max-width: 420px;
-      margin: 10vh auto 0;
+      grid-column: 1 / -1;
       padding: var(--voltgate-space-4);
+    }
+    .start {
+      margin: 10vh 0 0;
+      text-align: center;
     }
     .error {
       color: var(--voltgate-color-danger);
@@ -165,10 +169,7 @@ export class AppRoot extends LitElement {
 
   override render() {
     const info = store.info;
-    if (!info)
-      return html`<div class="center">
-        ${this.error ? html`<p role="alert">${this.error}</p>` : t("shell.loading")}
-      </div>`;
+    if (!info) return html`<div class="center">${this.renderStart()}</div>`;
     if (info.setupRequired)
       return html`<div class="center"><voltgate-setup-page></voltgate-setup-page></div>`;
     if (info.session.scope === null || this.route.path === "/login")
@@ -179,6 +180,12 @@ export class AppRoot extends LitElement {
       </div>`;
     if (!viewStore.loaded && !this.error) void this.loadViews();
     return this.renderFrame(this.navModel());
+  }
+
+  /** Bis zur ersten Antwort des Core: „Lade …“ bzw. warum der Start scheiterte */
+  private renderStart() {
+    if (this.error) return html`<p class="start" role="alert">${this.error}</p>`;
+    return html`<p class="start">${t("shell.loading")}</p>`;
   }
 
   override updated(): void {

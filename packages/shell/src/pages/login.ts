@@ -7,7 +7,7 @@ import { errorText } from "../errors.js";
 import { currentPath, navigate } from "../router.js";
 import { START_PATH } from "../routes.js";
 import { store, StoreController, t } from "../store.js";
-import { pageStyles } from "../styles.js";
+import { formPageStyles } from "../styles.js";
 
 /** Merker im Tab (sessionStorage) für den Hinweis nach dem Import */
 const NOTICE_KEY = "voltgate.backupImported";
@@ -18,7 +18,7 @@ export function setLoginNotice(): void {
 
 export class LoginPage extends LitElement {
   static override properties = { error: { state: true }, busy: { state: true } };
-  static override styles = pageStyles;
+  static override styles = formPageStyles;
   declare error: string;
   declare busy: boolean;
   private readonly imported = sessionStorage.getItem(NOTICE_KEY) === "1";

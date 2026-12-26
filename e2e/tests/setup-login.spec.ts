@@ -53,6 +53,46 @@ test("erster Start: Setup-Dialog, danach Übersicht; Abmelden und wieder Anmelde
   await expect(await menuLink(page, "Einstellungen")).toBeVisible();
 });
 
+/** Die Karte steht mittig in `area` und ist weder geschrumpft noch über die ganze Breite gezogen */
+async function expectCentered(page: Page, form: string, area: string) {
+  const card = page.locator(form);
+  await expect(card).toBeVisible();
+  const [inner, outer] = [await card.boundingBox(), await page.locator(area).boundingBox()];
+  if (!inner || !outer) throw new Error(`${form} oder ${area} ohne Maße`);
+  const offset = inner.x + inner.width / 2 - (outer.x + outer.width / 2);
+  expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+  expect(inner.width).toBeGreaterThan(350);
+  expect(inner.width).toBeLessThanOrEqual(420);
+}
+
+test("Setup, Anmeldung und neues Passwort stehen mittig, auch innerhalb des Rahmens", async ({
+  page,
+  core,
+  request,
+}) => {
+  await page.goto(core.url);
+  await expectCentered(page, "voltgate-setup-page", "voltgate-app");
+  await setupAdmin(core);
+  await page.reload();
+  // Lesen ohne Anmeldung: Seiten nur für Angemeldete zeigen das Formular neben der Seitenleiste
+  for (const path of ["settings", "house", "users", "addons", "account"]) {
+    await page.goto(`${core.url}/#/${path}`);
+    await expectCentered(page, `voltgate-${path}-page voltgate-login-page`, "main");
+  }
+  await page.goto(`${core.url}/#/login`);
+  await expectCentered(page, ".center voltgate-login-page", "voltgate-app");
+
+  const credentials = { login: ADMIN_LOGIN, password: ADMIN_PASSWORD };
+  await request.post(`${core.url}/api/v1/auth/login`, sameOrigin(core, credentials));
+  const kim = { name: "Kim", login: "kim", role: "user" };
+  const created = await request.post(`${core.url}/api/v1/users`, sameOrigin(core, kim));
+  const { password } = (await created.json()) as { password: string };
+  await page.getByLabel("Anmeldename").fill("kim");
+  await page.getByLabel("Passwort").fill(password);
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expectCentered(page, "voltgate-password-required", "voltgate-app");
+});
+
 test("Setup prüft Länge und Wiederholung des Passworts", async ({ page, core }) => {
   await page.goto(core.url);
   await page.getByLabel("Passwort (mindestens 8 Zeichen)").fill("kurz");

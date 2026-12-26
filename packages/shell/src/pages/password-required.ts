@@ -6,12 +6,12 @@ import { errorText } from "../errors.js";
 import { formText } from "../form.js";
 import { logout } from "../shell/user-block.js";
 import { store, StoreController, t } from "../store.js";
-import { pageStyles } from "../styles.js";
+import { formPageStyles } from "../styles.js";
 import { validatePassword } from "./setup.js";
 
 export class PasswordRequiredPage extends LitElement {
   static override properties = { error: { state: true }, busy: { state: true } };
-  static override styles = pageStyles;
+  static override styles = formPageStyles;
   declare error: string;
   declare busy: boolean;
 

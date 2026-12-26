@@ -85,3 +85,14 @@ export const pageStyles = css`
   }
   ${selectStyles}
 `;
+
+/** Einzelnes Formular mittig (Anmeldung, Einrichtung, neues Passwort): allein und innerhalb des Rahmens */
+export const formPageStyles = [
+  pageStyles,
+  css`
+    :host {
+      max-width: 420px;
+      margin: 10vh auto 0;
+    }
+  `,
+];
