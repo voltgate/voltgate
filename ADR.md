@@ -313,7 +313,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-015: Sicherheitsverhalten der Regelung
 
-**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18 und 2026-12-22)
+**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18, 2026-12-22 und 2026-12-26)
 **Datum:** 2026-12-13
 
 **Kontext:**
@@ -321,10 +321,11 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 
 **Entscheidung:**
 
-- Fehlende Werte: Bis 60 s nach dem letzten `good`-Netzwert gilt der letzte Zustand, danach der sichere Zustand pro Verbraucher (`off`, `on` oder `hold`, Standard `off`; Wallbox = Pause). Der Modus „An“ bleibt, die Batterie läuft normal.
+- Fehlende Werte (ergänzt am 2026-12-26): Bis `holdAfterStale` (Standard 60 s, höchstens 3600 s) nach dem letzten `good`-Netzwert gilt der letzte Zustand, danach der sichere Zustand pro Verbraucher (`off`, `on` oder `hold`, Standard `off`; Wallbox nur `off` = Pause und `hold`). Auch dann gelten die Grenzen gemessener Stromkreise für alle eingeschalteten Verbraucher. Der Modus „An“ bleibt sonst, die Batterie läuft normal.
 - Eingänge (ergänzt am 2026-12-22): Als guter Netzwert gilt ein Wert mit Qualität `good`, der höchstens 30 s alt ist, unabhängig von `staleAfter` des Addons; danach gilt das Halten bis `holdAfterStale` und der sichere Zustand. Leistung und Ladestand von Speichern nutzt die Regelung nur mit Qualität `good`, sonst bis 60 s den letzten Wert (nur Entladung zählt). Haben ein Stromkreis mit Grenze oder ein Speicher keine gültige Messung, schaltet die Regelung nichts ein, das davon abhängt, auch nicht im Modus „An“ oder im sicheren Zustand `on`; Laufendes bleibt an, eine Wallbox erhöht ihren Strom nicht.
 - Rückkehr der Speicher (ergänzt am 2026-12-22): Speicher mit `battery.control@1`, die keine aktive Strategie führt (Addon oder Ziel abgeschaltet, Ziel gelöscht, Addon entfernt), setzt die Regelung im laufenden Betrieb auf `normal`, bis das Gerät `normal` meldet; nach einem fehlgeschlagenen Befehl frühestens nach 60 s erneut. Das gilt auch ohne Netzanschluss im Baum und in der Startphase; ohne Netzanschluss und im sicheren Zustand gehen auch geführte Speicher auf `normal`. Ein Befehl von Hand (`setMode` über die API) hält ohne führende Strategie damit nur bis zum nächsten Zyklus. Beim Wechsel in den Schattenbetrieb geht jeder Speicher einmal auf `normal`. Ein geführter Speicher ohne Vorgabe wechselt erst nach 60 s auf `normal`. Beim geordneten Beenden des Core gehen Speicher außerhalb des Schattenbetriebs auf `normal` (Wartezeit bis 15 s); Wallboxen und Schalter bleiben, wie sie sind. Nach einem Absturz oder einem Beenden ohne Neustart gilt am Gerät der letzte Zustand. Geräte-Addons melden `battery.control@1/mode` aus dem Zustand des Geräts, nicht aus eigenem Speicher; `normal` und `hold` laden nicht aus dem Netz (Ausnahme: ein kurzer, vom Hersteller bedingter Weckvorgang, den das Addon nennt).
 - Schutz der Geräte (ergänzt am 2026-12-22): Phasenwechsel der Wallbox nur stromlos: Pause, warten bis Status ≠ `charging` und Leistung < 100 W (höchstens 30 s, sonst kein Wechsel und 5 min Sperre), umschalten, 10 s Pause; Strom und Freigabe entscheidet der nächste Zyklus. Die API lehnt `setPhases` bei laufender Ladung mit 409 `charger-busy` ab. Der Strom einer Wallbox steigt nach Überschuss höchstens alle 30 s, sinken darf er sofort. Bei „ignorieren“ schaltet die Regelung je Verbraucher höchstens einmal in 10 min zurück, danach gilt „Modus mit Ablauf“; nicht erreichbare Verbraucher schaltet sie nie zurück. Antwortet unter der Adresse einer Verbindung ein Gerät mit anderer Kennung, sendet der Core keine Befehle (→ ADR-009). Mindestlaufzeit und Sperrzeit eines Verbrauchers wirken für Entscheidungen der Regelung (auch Vorgaben) mindestens 60 s, die Verzögerung automatischer Phasenwechsel ebenso; Modi An/Aus, sicherer Zustand, Stromkreisgrenzen und Rückschaltungen bei „ignorieren“ gehen darüber hinweg. Die Zeitpunkte der letzten Wechsel überstehen einen Neustart (höchstens bis jetzt); ohne gespeicherten Zeitpunkt gilt der Verbraucher als aus seit dem Start.
+- Grenzen (ergänzt am 2026-12-26): Schaltet die Regelung einen Verbraucher wegen einer Stromkreisgrenze aus, schaltet sie ihn frühestens nach 5 min bzw. `minOffTime` wieder ein, auch im Modus „An“ und über einen Neustart hinweg. Die eigene Last eines laufenden Verbrauchers zählt für die Grenze genau einmal, ohne gültige Messung mit seinem Bedarf. Ohne Phasenströme zählt am Netzanschluss eine dreiphasig ladende Wallbox auf drei Phasen, alles Übrige auf einer. Reicht der Spielraum eines gemessenen Kreises nicht für `minCurrent`, pausiert die Wallbox; ohne Messung lädt sie höchstens mit `minCurrent` weiter. Liegt `maxPower` unter ihrer kleinsten Ladeleistung, lädt sie nicht.
 - Handschaltung am Gerät: Standard „Modus mit Ablauf“ (bis zum Gegenzustand oder zur eingestellten Zeit, Standard Mitternacht); wählbar „bleibt“ (Standard für Wallboxen) und „ignorieren“.
 - Nach einem Neustart schaltet die Regelung erst nach 2 vollständigen Zyklen. Gegenläufige Befehle werden 2 s unterdrückt.
 - „Schalten erlauben“ (ergänzt am 2026-12-18): Die Erlaubnis gibt es nur für Verbraucher, deren Verbindung `switch@1` oder `charger@1` hat; voltgate schaltet sie nur mit Erlaubnis. Ohne Erlaubnis misst die Regelung nur (Verbraucher mit `meter.power@1`, Art `meter`) und verwirft Vorgaben von Strategien; Modus und steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`) über die API werden mit 409 `switching-not-allowed` abgewiesen, auch für API-Tokens. Neue Verbraucher starten ohne Erlaubnis, die Migration gibt sie denen, die bisher geschaltet wurden. Wer die Erlaubnis wegnimmt, setzt den Modus auf „Aus“ und beendet die Handschaltung, ohne dass ein Befehl gesendet wird. Speicher dürfen immer geschaltet werden (Batteriemodus der Strategien, Rückkehr auf `normal`); ihre Erlaubnis lässt sich nicht abschalten, damit kein Speicher in einem Modus wie `charge` stehen bleibt.
@@ -339,12 +340,13 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 
 ## ADR-016: Überschuss-Rechnung
 
-**Status:** Akzeptiert (Plan E19)
+**Status:** Akzeptiert (Plan E19, ergänzt am 2026-12-26)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 
 - `available = −grid − batteryTerm + Σ(Leistung der von der Regelung eingeschalteten Smart-Verbraucher) − reserve`
+- Die Leistung eines laufenden Verbrauchers ohne gültige Messung zählt mit seinem Bedarf (höherer Wert aus Nennleistung und gelernter Leistung), damit er sich nach dem Einschalten nicht selbst den Überschuss nimmt (ergänzt am 2026-12-26).
 - `batteryTerm = batteryPower`, wenn SoC ≥ `priorityUntilSoc`, sonst `max(batteryPower, 0)`
 - `need` = `nominalPower` bei Schaltgeräten, `minCurrent × 230 V × Phasen` bei Wallboxen
 - Einschalten: `available ≥ need × sunShare` für `onDelay`; Ausschalten: `available − need × sunShare < −gridTolerance` für `offDelay`; danach belegt der Verbraucher seine Leistung.
@@ -413,7 +415,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-020: Anmeldung, Tokens und Secrets
 
-**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18 und 2026-12-19)
+**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18, 2026-12-19 und 2026-12-26)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -425,6 +427,8 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 - WS-Themen können eine eigene Stufe verlangen; der Core prüft sie beim Abonnieren (403 `forbidden` als `error`-Nachricht). Die Stufe eines Sockets gilt ab dem Verbindungsaufbau; damit ein offener Socket keine Admin-Themen behält, beendet das Herabstufen von `admin` zu `user` die Sitzungen des Benutzers, auch die eigene. Die Discovery (REST und WS-Thema) ist nur für Admins, weil Funde Vorbelegungen der Verbindung enthalten können (2026-12-19).
 - Neue Benutzer und `voltgate reset-password [anmeldename]` bekommen ein Startpasswort, das der Core erzeugt und genau einmal anzeigt. Bis zum eigenen Passwort ist die Sitzung nur lesend; schreibend geht nur der Passwortwechsel. Zurücksetzen, Löschen und Passwortwechsel beenden die Sitzungen des Benutzers, auch offene WebSockets (2026-12-18).
 - Session-Cookie `HttpOnly`, `SameSite=Strict`; Origin-Prüfung bei schreibenden Anfragen statt CSRF-Token.
+- Der Core beantwortet nur Anfragen an erlaubte Hosts: IP-Adressen, `localhost`, den Hostnamen des Systems, Namen ohne Punkt, die Endungen `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` und `.fritz.box` sowie eigene Domains aus den Einstellungen (nur Admins, gilt sofort) oder aus `allowedHosts` in `config.json`; sonst 421 `host-not-allowed`. Das schützt vor DNS-Rebinding, auch Setup, Lesen ohne Anmeldung, statische Dateien und WebSocket (2026-12-26).
+- Laufende Prüfungen eines Passworts zählen für die Sperre wie Fehlversuche. Die Stufe prüft der Core, bevor er den Body liest; nur User-Sitzungen an Routen mit Freigabe danach. Offene WebSockets schließen beim Ende der Sitzung, beim Widerruf des Tokens und beim Abschalten von „Lesen ohne Anmeldung“ (2026-12-26).
 - Sitzungen speichern nur den sha256 des Cookies, dazu Gerät und Browser (aus dem User-Agent beim Login, nicht der rohe User-Agent) und die letzte Aktivität auf 5 min genau. Jeder Benutzer sieht nur seine eigenen Sitzungen, nach außen mit einer Kurzkennung aus dem sha256, und meldet einzelne oder alle anderen ab (2026-12-18).
 - Das Backup der Konfiguration (Version 3) enthält Benutzer, Freigaben, Favoriten und API-Tokens, Passwörter und Tokens nur als Hash, keine Sitzungen. Der Import ersetzt Benutzer und Tokens und beendet alle Sitzungen; ein Backup ohne Admin wird abgewiesen. Ältere Backups lassen Benutzer und Tokens unverändert. Das Backup enthält Hashes von Passwörtern und Tokens; die Datei ist zu schützen (2026-12-18).
 - API-Tokens mit den Scopes `read`, `control`, `admin`; gespeichert wird nur der sha256. Tokens sind Programme des Hauses: Nur Admins legen sie an, sie hängen an keinem Benutzer und bleiben gültig, wenn ihr Urheber gelöscht wird (2026-12-18).
@@ -466,6 +470,7 @@ voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte
 | 405  | Methode an einer Addon-Route nicht erlaubt                       |
 | 409  | Konflikt (existiert schon, Version veraltet, Abhängigkeit)       |
 | 413  | Upload oder KV-Speicher zu groß                                  |
+| 421  | Hostname nicht erlaubt (→ ADR-020)                               |
 | 429  | Sperre nach Fehlversuchen                                        |
 | 501  | Addon bzw. Gerät kann die Methode oder den Befehl nicht          |
 | 502  | Gerät, Addon oder Katalog hat fehlerhaft oder nicht geantwortet  |
@@ -604,7 +609,7 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 
 ## ADR-028: Teststrategie
 
-**Status:** Akzeptiert (2026-12-16)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-26)
 **Datum:** 2026-12-16
 
 **Kontext:**
@@ -619,6 +624,7 @@ Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 - Addon-Worker werden mit `createWorkerHarness` gegen den Fake-Core getestet, Geräteprotokolle gegen HTTP-Fakes, nie gegen echte Hardware.
 - Kryptografie, die ein fremdes Werkzeug oder Protokoll nachbildet (minisign, Tapo KLAP/TPAP), wird gegen Testvektoren geprüft, die das Original erzeugt hat, nicht nur im Roundtrip.
 - Änderungen an `packaging/` oder `packages/updater` laufen zusätzlich durch `npm run test:package`.
+- Ein generischer Test ruft jede geschützte Route aus der OpenAPI-Spezifikation mit jeder zu niedrigen Stufe auf und erwartet 401/403, Routen mit `read` mit abgeschaltetem Lesen ohne Anmeldung. Sicherheitsverhalten der Regelung (→ ADR-015, ADR-039) hat zusätzlich Tests über mehrere Zyklen, die die Befehle je Gerät zählen (ergänzt am 2026-12-26).
 
 **Konsequenzen:**
 
