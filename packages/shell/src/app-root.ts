@@ -33,6 +33,8 @@ import "./toast.js";
 
 /** Liste und Dialog „Gerät hinzufügen“ teilen ein Element (Filter bleiben beim Öffnen erhalten) */
 const devicesPage = () => html`<voltgate-devices-page></voltgate-devices-page>`;
+/** Liste und einzelner Benutzer teilen ein Element: sonst leert der Neuaufbau begonnene Eingaben */
+const usersPage = () => html`<voltgate-users-page></voltgate-users-page>`;
 
 /** Seiten der Shell; die Seiten lesen Unterpfade und Reiter selbst aus der Route */
 const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
@@ -41,8 +43,8 @@ const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
   device: () => html`<voltgate-device-page></voltgate-device-page>`,
   settings: () => html`<voltgate-settings-page></voltgate-settings-page>`,
   house: () => html`<voltgate-house-page></voltgate-house-page>`,
-  users: () => html`<voltgate-users-page></voltgate-users-page>`,
-  user: () => html`<voltgate-users-page></voltgate-users-page>`,
+  users: usersPage,
+  user: usersPage,
   account: () => html`<voltgate-account-page></voltgate-account-page>`,
   addons: () => html`<voltgate-addons-page></voltgate-addons-page>`,
   addon: () => html`<voltgate-addons-page></voltgate-addons-page>`,

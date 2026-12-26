@@ -35,9 +35,6 @@ test("Benutzer: Enter legt an und speichert die Karte", async ({ page, core }) =
   await expect(dialog.getByTestId("start-password")).toBeVisible();
   await dialog.getByRole("button", { name: "Weiter: Geräte freigeben" }).click();
 
-  // Neu laden: der Wechsel zu `#/users/<id>` baut die Seite gerade noch einmal auf und leert Eingaben
-  await expect(page).toHaveURL(/#\/users\/\d+$/);
-  await page.reload();
   const card = page.getByTestId("user-card");
   await expect(card.getByRole("heading", { name: "Jonas Keller" })).toBeVisible();
   await card.getByLabel("Name", { exact: true }).fill("Jonas Berg");

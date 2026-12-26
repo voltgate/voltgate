@@ -4,6 +4,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { ADMIN_PASSWORD, expect, test } from "../helpers/fixtures.js";
+import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { isMobile, login, loginAs, navLink } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
 
@@ -125,6 +126,29 @@ test("Benutzer anlegen, erste Anmeldung mit Startpasswort, Rolle wechseln, Passw
   await expect(card.getByTestId("start-password")).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-\d{4}$/);
   await expect.poll(() => sessionUser(jonas.page, core)).toBeNull();
   await jonas.context.close();
+});
+
+test("Benutzer öffnen baut die Seite nicht neu auf; zurück in der Liste ist sie aktuell", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/login");
+  const api = voltgateApi(page, core.url);
+  await api.post("/api/v1/users", { name: "Jonas Keller", login: "jonas", role: "user" });
+  await page.goto(`${core.url}/#/users`);
+  const users = page.getByTestId("users");
+  const usersPage = page.locator("voltgate-users-page");
+  await expect(users.locator("[data-user=jonas]")).toBeVisible();
+  await usersPage.evaluate((element) => element.setAttribute("data-same", ""));
+  await users.locator("[data-user=jonas]").click();
+  await expect(page.getByTestId("user-card")).toContainText("Jonas Keller");
+  await expect(usersPage).toHaveAttribute("data-same", "");
+
+  // Inzwischen anderswo angelegt: erscheint bei der Rückkehr
+  await api.post("/api/v1/users", { name: "Kim", login: "kim", role: "user" });
+  await page.goBack();
+  await expect(users.locator("[data-user=kim]")).toBeVisible();
+  await expect(usersPage).toHaveAttribute("data-same", "");
 });
 
 test("Backup mit Benutzern: Import meldet ab, die Anmeldung zeigt den Hinweis zum Neustart", async ({

@@ -49,6 +49,7 @@ export class UsersPage extends LitElement {
   declare error: string;
   private readonly route = new RouteController(this);
   private readonly media = new WideController(this);
+  private shownId = this.routeId();
 
   constructor() {
     super();
@@ -60,6 +61,14 @@ export class UsersPage extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     void guarded(this, () => this.load());
+  }
+
+  /** Zurück zur Liste: neu laden; nicht beim Öffnen eines Benutzers, das verwirft begonnene Freigaben */
+  protected override willUpdate(): void {
+    const id = this.routeId();
+    if (id === this.shownId) return;
+    this.shownId = id;
+    if (id === 0) this.reload();
   }
 
   override render() {
