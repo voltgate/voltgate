@@ -1,5 +1,5 @@
 // Einstellungen als Kartenseite (`#/settings`): links Regelung und Entscheidungen, rechts Update, Backup,
-// Historie, System und Karten der Addons (Slot `settings.section`); `#/settings/decisions`
+// Historie, eigene Domain, System und Karten der Addons (Slot `settings.section`); `#/settings/decisions`
 // zeigt das ganze Entscheidungs-Log. Ohne Admin-Anmeldung erscheint die Anmeldung.
 import { css, html, LitElement } from "lit";
 import { RouteController } from "../../router.js";
@@ -13,6 +13,7 @@ import "./backup-card.js";
 import "./control-card.js";
 import "./decision-log.js";
 import "./decisions-card.js";
+import "./hosts-card.js";
 import "./system-card.js";
 import "./system-settings-card.js";
 import "./update-card.js";
@@ -66,6 +67,7 @@ export class SettingsPage extends LitElement {
     return html`<voltgate-update-card></voltgate-update-card>
       <voltgate-backup-card></voltgate-backup-card>
       <voltgate-system-settings-card></voltgate-system-settings-card>
+      <voltgate-hosts-card></voltgate-hosts-card>
       <voltgate-system-card></voltgate-system-card>
       <voltgate-slot name="settings.section"></voltgate-slot>`;
   }

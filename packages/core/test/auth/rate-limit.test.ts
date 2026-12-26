@@ -4,7 +4,7 @@ import { LoginRateLimiter, loginKey, MAX_KEYS } from "../../src/auth/rate-limit.
 
 const lockedFor = (limiter: LoginRateLimiter, keys: string[]) => {
   try {
-    limiter.check(keys);
+    limiter.reserve(keys)();
     return 0;
   } catch (err) {
     return (err as { details: { retryAfter: number } }).details.retryAfter;
@@ -24,6 +24,51 @@ describe("LoginRateLimiter", () => {
     expect(lockedFor(limiter, [name])).toBe(0);
     limiter.recordFailure([name]);
     expect(lockedFor(limiter, ["10.0.0.9", name])).toBe(60);
+  });
+
+  it("laufende Prüfungen: 5 Plätze je Client, 20 je Anmeldename, sonst 429 mit 1 s", () => {
+    for (const [key, places] of [
+      ["10.0.0.1", 5],
+      [loginKey("jonas"), 20],
+    ] as const) {
+      const limiter = new LoginRateLimiter(new FakeClock());
+      const releases = Array.from({ length: places }, () => limiter.reserve([key]));
+      expect(lockedFor(limiter, [key])).toBe(1);
+      expect(lockedFor(limiter, ["10.0.0.2"])).toBe(0);
+      releases[0]?.();
+      releases[0]?.(); // wirkt nur einmal
+      expect(lockedFor(limiter, [key])).toBe(0);
+      const again = limiter.reserve([key]);
+      expect(lockedFor(limiter, [key])).toBe(1);
+      [again, ...releases].forEach((release) => release());
+      expect(limiter.pending).toBe(0);
+    }
+  });
+
+  it("Fehlversuche verkleinern die Plätze, nach einer Sperre ist es einer", () => {
+    const clock = new FakeClock();
+    const limiter = new LoginRateLimiter(clock);
+    for (let i = 0; i < 3; i++) limiter.recordFailure(["a"]);
+    const two = [limiter.reserve(["a"]), limiter.reserve(["a"])];
+    expect(lockedFor(limiter, ["a"])).toBe(1);
+    for (const release of two) {
+      limiter.recordFailure(["a"]);
+      release();
+    }
+    expect(lockedFor(limiter, ["a"])).toBe(60);
+    clock.advance(60_000);
+    const release = limiter.reserve(["a"]);
+    expect(lockedFor(limiter, ["a"])).toBe(1);
+    release();
+    expect(lockedFor(limiter, ["a"])).toBe(0);
+  });
+
+  it("belegt bei einem vollen Schlüssel keinen Platz der übrigen", () => {
+    const limiter = new LoginRateLimiter(new FakeClock());
+    const releases = Array.from({ length: 5 }, () => limiter.reserve(["voll"]));
+    expect(lockedFor(limiter, ["frei", "voll"])).toBe(1);
+    releases.forEach((release) => release());
+    expect(limiter.pending).toBe(0);
   });
 
   it("Erfolg setzt die Schlüssel zurück, nach einer Stunde ohne Fehler beginnt die Zählung neu", () => {

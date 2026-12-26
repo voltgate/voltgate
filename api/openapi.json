@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.64"
+    "version": "1.0.0-beta.65"
   },
   "components": {
     "securitySchemes": {
@@ -6250,12 +6250,32 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "publicRead"
+                    "publicRead",
+                    "allowedHosts",
+                    "configHosts"
                   ],
                   "properties": {
                     "publicRead": {
                       "type": "boolean",
                       "description": "Lesen ohne Anmeldung erlaubt"
+                    },
+                    "allowedHosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+                      },
+                      "description": "Eigene Domains, unter denen voltgate antwortet, in Kleinbuchstaben"
+                    },
+                    "configHosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+                      },
+                      "description": "Weitere Domains aus `allowedHosts` in config.json (nur lesend)"
                     }
                   }
                 }
@@ -6382,13 +6402,19 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "publicRead"
-                ],
                 "properties": {
                   "publicRead": {
-                    "type": "boolean",
-                    "description": "Lesen ohne Anmeldung erlaubt"
+                    "type": "boolean"
+                  },
+                  "allowedHosts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253,
+                      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+                    },
+                    "maxItems": 20,
+                    "description": "Ersetzt die Liste"
                   }
                 }
               }
@@ -6412,12 +6438,32 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "publicRead"
+                    "publicRead",
+                    "allowedHosts",
+                    "configHosts"
                   ],
                   "properties": {
                     "publicRead": {
                       "type": "boolean",
                       "description": "Lesen ohne Anmeldung erlaubt"
+                    },
+                    "allowedHosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+                      },
+                      "description": "Eigene Domains, unter denen voltgate antwortet, in Kleinbuchstaben"
+                    },
+                    "configHosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+                      },
+                      "description": "Weitere Domains aus `allowedHosts` in config.json (nur lesend)"
                     }
                   }
                 }

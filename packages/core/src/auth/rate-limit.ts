@@ -1,5 +1,6 @@
 // Sperre nach Fehlversuchen beim Login, je Schlüssel: Client-IP nach 5 Fehlern, Anmeldename
-// (`login:<name>`) nach 20; dann 60 s, jeder weitere Fehler verdoppelt bis 15 min
+// (`login:<name>`) nach 20; dann 60 s, jeder weitere Fehler verdoppelt bis 15 min. Eine laufende
+// Prüfung belegt je Schlüssel einen Platz, damit parallele Anfragen die Sperre nicht umgehen.
 import type { Clock } from "@voltgate/sdk";
 import { HttpError } from "@voltgate/sdk/internal";
 
@@ -28,17 +29,26 @@ interface Attempts {
 
 export class LoginRateLimiter {
   private readonly attempts = new Map<string, Attempts>();
+  /** Laufende Prüfungen je Schlüssel */
+  private readonly inFlight = new Map<string, number>();
 
   constructor(private readonly clock: Clock) {}
 
-  /** Wirft 429 mit `retryAfter` [s], solange einer der Schlüssel gesperrt ist */
-  check(keys: string[]): void {
+  /**
+   * Belegt je Schlüssel einen Platz für eine Prüfung und liefert die Freigabe (wirkt einmal). Wirft 429
+   * mit `retryAfter` [s], solange einer gesperrt ist, bzw. mit 1 s, wenn kein Platz frei ist. Einen
+   * Fehlversuch vor der Freigabe melden (`recordFailure`).
+   */
+  reserve(keys: string[]): () => void {
     const remaining = Math.max(0, ...keys.map((key) => this.remaining(key)));
-    if (remaining > 0) {
-      throw new HttpError(429, "login-locked", "Too many failed logins", {
-        retryAfter: Math.ceil(remaining / 1000),
-      });
-    }
+    if (remaining > 0) throw locked(Math.ceil(remaining / 1000));
+    if (keys.some((key) => (this.inFlight.get(key) ?? 0) >= this.places(key))) throw locked(1);
+    for (const key of keys) this.occupy(key, 1);
+    let open = true;
+    return () => {
+      if (open) for (const key of keys) this.occupy(key, -1);
+      open = false;
+    };
   }
 
   recordFailure(keys: string[]): void {
@@ -61,6 +71,24 @@ export class LoginRateLimiter {
   /** Anzahl gemerkter Schlüssel (Tests) */
   get size(): number {
     return this.attempts.size;
+  }
+
+  /** Laufende Prüfungen (Tests) */
+  get pending(): number {
+    return this.inFlight.size;
+  }
+
+  /** Plätze: Fehlversuche bis zur Schwelle, nach der ersten Sperre einer */
+  private places(key: string): number {
+    const state = this.attempts.get(key);
+    if (state && state.locks > 0) return 1;
+    return thresholdOf(key) - (state?.failures ?? 0);
+  }
+
+  private occupy(key: string, change: 1 | -1): void {
+    const count = (this.inFlight.get(key) ?? 0) + change;
+    if (count > 0) this.inFlight.set(key, count);
+    else this.inFlight.delete(key);
   }
 
   private remaining(key: string): number {
@@ -92,6 +120,10 @@ export class LoginRateLimiter {
     }
     if (oldest) this.attempts.delete(oldest[0]);
   }
+}
+
+function locked(retryAfter: number): HttpError {
+  return new HttpError(429, "login-locked", "Too many failed logins", { retryAfter });
 }
 
 function thresholdOf(key: string): number {

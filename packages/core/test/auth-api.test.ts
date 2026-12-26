@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { DEFAULT_LIMITS } from "../src/addons/package.js";
 import {
   HELLO_DIST,
   sessionCookie,
@@ -150,6 +151,30 @@ describe("Login-Sperre", () => {
     expect((await login("admin", "geheim123")).json().details.retryAfter).toBe(120);
     core.clock.advance(120_000);
     expect((await login("admin", "geheim123")).statusCode).toBe(200);
+  });
+
+  it("30 parallele Logins mit falschem Passwort: höchstens 5 Prüfungen, danach gesperrt", async () => {
+    core = await startTestCore();
+    await setupAdmin(core, "geheim123");
+    const responses = await Promise.all(
+      Array.from({ length: 30 }, () => login("admin", "falsch123")),
+    );
+    const codes = responses.map((response) => response.statusCode);
+    expect(codes.filter((code) => code === 401)).toHaveLength(5);
+    expect(codes.filter((code) => code === 429)).toHaveLength(25);
+    const locked = await login("admin", "geheim123");
+    expect(locked.statusCode).toBe(429);
+    expect(locked.json().details.retryAfter).toBe(60);
+  });
+
+  it("5 parallele Logins mit richtigem Passwort gehen alle durch", async () => {
+    core = await startTestCore();
+    await setupAdmin(core, "geheim123");
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => login("admin", "geheim123")),
+    );
+    expect(responses.map((response) => response.statusCode)).toEqual([200, 200, 200, 200, 200]);
+    expect(core.ctx.auth.limiter.pending).toBe(0);
   });
 
   it("begrenzt die Sperre auf 15 min und gilt pro Client", async () => {
@@ -325,6 +350,20 @@ describe("Passwort ändern", () => {
     expect((await login("admin", "neuespasswort")).statusCode).toBe(200);
   });
 
+  it("30 parallele Wechsel mit falschem bisherigem Passwort: höchstens 5 Prüfungen", async () => {
+    core = await startTestCore();
+    const cookie = await setupAdmin(core, "geheim123");
+    const wrong = { current: "falsch123", password: "neuespasswort" };
+    const responses = await Promise.all(
+      Array.from({ length: 30 }, () => changePassword(cookie, wrong)),
+    );
+    const invalid = responses.filter((response) => response.statusCode === 403);
+    expect(invalid.map((response) => response.json().code)).toEqual(
+      Array.from({ length: 5 }, () => "invalid-credentials"),
+    );
+    expect(responses.filter((response) => response.statusCode === 429)).toHaveLength(25);
+  });
+
   it("braucht eine Sitzung (anonym und Token → 401)", async () => {
     core = await startTestCore();
     const cookie = await setupAdmin(core);
@@ -403,10 +442,34 @@ describe("Sperre nach einem Startpasswort", () => {
     expect(ping.json().code).toBe("password-change-required");
     const mode = await as("PUT", "/api/v1/consumers/wallbox/mode", { mode: "on" });
     expect(mode.json().code).toBe("password-change-required");
+    // Auch an Addon-Routen kommt die Stufe vor dem Lesen des Bodys
+    const broken = (cookies: Record<string, string>) =>
+      core.app.inject({
+        ...{ method: "POST", url: "/api/v1/addons/hello-worker/routes/counter", cookies },
+        headers: { ...ORIGIN, "content-type": "application/json" },
+        payload: "{kaputt",
+      });
+    expect((await broken({})).statusCode).toBe(401);
+    expect((await broken({ voltgate_session: admin })).statusCode).toBe(400);
     expect((await as("GET", "/api/v1/addons/hello-worker/routes/greeting")).statusCode).toBe(200);
     expect((await as("GET", "/api/v1/assets")).statusCode).toBe(200);
     expect((await as("POST", "/api/v1/auth/logout")).statusCode).toBe(200);
     expect((await info(jonas.cookie)).json().session.authenticated).toBe(false);
+  });
+});
+
+describe("Stufe vor dem Lesen des Bodys", () => {
+  it("zu großes ZIP: ohne Anmeldung 401, erst für den Admin prüft der Parser die Größe", async () => {
+    core = await startTestCore();
+    const admin = await setupAdmin(core);
+    const upload = (cookies: Record<string, string>) =>
+      core.app.inject({
+        ...{ method: "POST", url: "/api/v1/addons", cookies },
+        headers: { ...ORIGIN, "content-type": "application/zip" },
+        payload: Buffer.alloc(DEFAULT_LIMITS.maxBytes + 1),
+      });
+    expect((await upload({})).statusCode).toBe(401);
+    expect((await upload({ voltgate_session: admin })).statusCode).toBe(413);
   });
 });
 
@@ -472,7 +535,7 @@ describe("publicRead und reset-password", () => {
       url: "/api/v1/settings/security",
       cookies: { voltgate_session: cookie },
     });
-    expect(settings.json()).toEqual({ publicRead: false });
+    expect(settings.json()).toEqual({ publicRead: false, allowedHosts: [], configHosts: [] });
   });
 
   it("setzt ein Startpasswort für den ältesten Admin bzw. einen Namen und beendet dessen Sitzungen", async () => {

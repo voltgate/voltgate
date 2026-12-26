@@ -559,10 +559,22 @@ export declare const LoginSessionDeleteQuery: Type.TObject<{
     others: Type.TLiteral<true>;
 }>;
 export type LoginSessionDeleteQuery = Static<typeof LoginSessionDeleteQuery>;
+/** Hostname ohne Schema, Port und Punkt am Ende */
+export declare const HOST_NAME_PATTERN = "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$";
+export declare const HOST_NAME_MAX = 253;
+export declare const HostName: Type.TString;
 export declare const SecuritySettings: Type.TObject<{
     publicRead: Type.TBoolean;
+    allowedHosts: Type.TArray<Type.TString>;
+    configHosts: Type.TArray<Type.TString>;
 }>;
 export type SecuritySettings = Static<typeof SecuritySettings>;
+/** Fehlende Felder bleiben unverändert */
+export declare const SecuritySettingsBody: Type.TObject<{
+    publicRead: Type.TOptional<Type.TBoolean>;
+    allowedHosts: Type.TOptional<Type.TArray<Type.TString>>;
+}>;
+export type SecuritySettingsBody = Static<typeof SecuritySettingsBody>;
 
 // ── schema/api/common.d.ts ──
 import Type, { type Static } from "typebox";

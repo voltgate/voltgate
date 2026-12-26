@@ -6,6 +6,7 @@
     "login-locked": "Too many failed attempts. Please try again in {retryAfter} s.",
     "setup-done": "voltgate is already set up.",
     "setup-required": "Please set up voltgate first.",
+    "host-not-allowed": "voltgate is not enabled for {host}. Open it via its IP address and add the name under “Settings › Custom domain”.",
     "origin-mismatch": "Request from a foreign origin rejected.",
     "validation": "Invalid input.",
     "not-found": "Not found.",

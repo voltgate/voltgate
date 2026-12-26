@@ -82,6 +82,79 @@ describe("/api/v1/ws", () => {
     expect(status).toBe(403);
   });
 
+  describe("Ende der Anmeldung", () => {
+    /** Offener Socket mit seinem Close-Code */
+    async function open(headers: Record<string, string> = {}) {
+      const { socket, status } = await connect(headers);
+      expect(status).toBe(101);
+      const closed: { code?: number; reason?: string } = {};
+      socket.on("close", (code, reason) =>
+        Object.assign(closed, { code, reason: reason.toString() }),
+      );
+      return closed;
+    }
+
+    const token = (name: string) => core.ctx.auth.tokens.create(null, name, "read");
+    const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+
+    /** Je ein Socket mit Sitzung, zwei Tokens und ohne Anmeldung */
+    async function openAll() {
+      core = await startTestCore();
+      const cookie = await setupAdmin(core);
+      address ??= await core.app.listen({ host: "127.0.0.1", port: 0 });
+      const [first, second] = [token("a"), token("b")];
+      return {
+        first,
+        session: await open({ cookie: `voltgate_session=${cookie}`, origin: address }),
+        tokenA: await open(bearer(first.token)),
+        tokenB: await open(bearer(second.token)),
+        anonymous: await open(),
+      };
+    }
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    it("Token widerrufen: nur dessen Sockets schließen mit 4401", async () => {
+      const { first, ...all } = await openAll();
+      core.ctx.auth.revokeToken(first.info.id, "admin");
+      await until(() => all.tokenA.code !== undefined);
+      expect(all.tokenA).toEqual({ code: 4401, reason: "token revoked" });
+      await settle();
+      expect([all.session.code, all.tokenB.code, all.anonymous.code]).toEqual([
+        ...[undefined, undefined, undefined],
+      ]);
+      expect(core.logs.join("\n")).toMatch(/"sockets closed" cause="token revoked" count=1/);
+    });
+
+    it("publicRead aus: nur Sockets ohne Anmeldung schließen; einschalten schließt nichts", async () => {
+      const all = await openAll();
+      core.ctx.auth.publicRead = true;
+      await settle();
+      expect(all.anonymous.code).toBeUndefined();
+      core.ctx.auth.publicRead = false;
+      await until(() => all.anonymous.code !== undefined);
+      expect(all.anonymous).toEqual({ code: 4401, reason: "public read off" });
+      await settle();
+      expect([all.session.code, all.tokenA.code, all.tokenB.code]).toEqual([
+        ...[undefined, undefined, undefined],
+      ]);
+    });
+
+    it("Backup-Import schließt Sitzungen und Tokens, ohne Anmeldung nur bei publicRead aus", async () => {
+      const all = await openAll();
+      const open = core.ctx.backup.exportConfig();
+      core.ctx.backup.importConfig(open, false);
+      await until(() => all.tokenB.code !== undefined && all.session.code !== undefined);
+      expect([all.session.code, all.tokenA.code, all.tokenB.code]).toEqual([4401, 4401, 4401]);
+      await settle();
+      expect(all.anonymous.code).toBeUndefined();
+      const settings = { ...open.settings, "security.publicRead": false };
+      core.ctx.backup.importConfig({ ...open, settings }, false);
+      await until(() => all.anonymous.code !== undefined);
+      expect(all.anonymous.code).toBe(4401);
+    });
+  });
+
   describe("Themen mit eigener Stufe (discovery nur für Admins)", () => {
     async function connectAs(cookie: string | null) {
       address ??= await core.app.listen({ host: "127.0.0.1", port: 0 });

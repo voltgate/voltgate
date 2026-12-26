@@ -34,6 +34,7 @@ import { StrategyService } from "./control/strategies.js";
 import { historyMigrations } from "./db/migrations/history/index.js";
 import { HistoryService } from "./history/service.js";
 import { LogLevelService } from "./settings/log-level.js";
+import { AllowedHosts } from "./settings/allowed-hosts.js";
 import { SystemSettingsService } from "./settings/system-settings.js";
 import { DiscoveryService } from "./devices/discovery.js";
 import { BonjourBrowser, FileMdnsBrowser, type MdnsBrowser } from "./devices/mdns.js";
@@ -259,9 +260,9 @@ function createServices(base: ServiceBase) {
   return { ...services, house, assets, history, discovery, bus };
 }
 
-/** Dienste, die nur Routen nutzen: Favoriten, Anordnung der Übersicht, Backup, Views */
+/** Dienste, die nur der Server nutzt: Favoriten, Anordnung der Übersicht, Backup, Views, Domains */
 function createFrontServices(
-  base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger">,
+  base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger" | "settings">,
   deps: Pick<CoreContext, "auth" | "events" | "assets" | "history" | "addons" | "site" | "devices">,
 ) {
   const { auth, events, assets, addons, site, devices } = deps;
@@ -276,7 +277,8 @@ function createFrontServices(
     devices: () => devices.list(),
   });
   const dashboard = new DashboardService(auth.dashboards);
-  return { favorites, dashboard, backup: createBackup(base, deps), views };
+  const hosts = new AllowedHosts(base.settings, base.config.allowedHosts);
+  return { favorites, dashboard, backup: createBackup(base, deps), views, hosts };
 }
 
 function createBackup(

@@ -18,7 +18,11 @@ export interface StoredToken {
   created: number;
 }
 
+export type TokensRevokedListener = (ids: number[]) => void;
+
 export class TokenStore {
+  private readonly listeners = new Set<TokensRevokedListener>();
+
   constructor(
     private readonly db: Database,
     private readonly clock: Clock,
@@ -71,13 +75,29 @@ export class TokenStore {
     this.insert(token);
   }
 
+  /** Meldet die IDs widerrufener bzw. gelöschter Tokens */
+  onRevoked(listener: TokensRevokedListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Entfernt alle Tokens (Import eines Backups) */
   deleteAll(): void {
+    const ids = this.db.prepare("SELECT id FROM api_tokens").all();
     this.db.prepare("DELETE FROM api_tokens").run();
+    this.revoked(ids.map((row) => Number(row.id)));
   }
 
   /** `false`, wenn es das Token nicht gibt */
   revoke(id: number): boolean {
-    return Number(this.db.prepare("DELETE FROM api_tokens WHERE id = ?").run(id).changes) > 0;
+    const { changes } = this.db.prepare("DELETE FROM api_tokens WHERE id = ?").run(id);
+    if (Number(changes) === 0) return false;
+    this.revoked([id]);
+    return true;
+  }
+
+  private revoked(ids: number[]): void {
+    if (ids.length > 0) this.listeners.forEach((listener) => listener(ids));
   }
 
   private insert(token: StoredToken): number {

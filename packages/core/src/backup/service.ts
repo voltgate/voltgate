@@ -28,7 +28,10 @@ export interface BackupServiceDeps {
   historyDb: Database;
   dataDir: string;
   addons: AddonStore;
-  auth: Pick<AuthService, "users" | "tokens" | "grants" | "favorites" | "dashboards" | "sessions">;
+  auth: Pick<
+    AuthService,
+    "users" | "tokens" | "grants" | "favorites" | "dashboards" | "sessions" | "publicReadChanged"
+  >;
   history: Pick<HistoryService, "flush">;
   clock: { now(): number };
   logger: CoreLogger;
@@ -50,6 +53,8 @@ export class BackupService {
   importConfig(backup: ConfigBackup, preview: boolean): ConfigImportResult {
     if (preview) return previewImport(this.target, backup);
     const { notes, ...result } = importConfig(this.target, backup);
+    // Der Import schreibt `security.publicRead` direkt, nicht über den Setter
+    this.deps.auth.publicReadChanged();
     const { assets, circuits, devices, missingAddons, users, tokens } = result;
     // Hinweise der Umwandlungen älterer Backups wie die Migrationen beim Start
     for (const note of notes) this.deps.logger[note.level](note.msg, note.fields);

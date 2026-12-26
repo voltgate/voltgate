@@ -66,6 +66,15 @@ describe("loadConfig", () => {
     await expect(loadConfig(parseArgs(wrong))).rejects.toThrow(/startTime/);
   });
 
+  it("allowedHosts: Namen in Kleinbuchstaben; Schema, Port oder Pfad sind ein Fehler", async () => {
+    const load = (allowedHosts?: string[]) =>
+      loadConfig(parseArgs(["--config", configFile({ allowedHosts })]));
+    expect((await load()).allowedHosts).toEqual([]);
+    expect((await load(["Voltgate.Example.org"])).allowedHosts).toEqual(["voltgate.example.org"]);
+    for (const wrong of ["https://a.example", "a.example:8080", "a.example/x", "*.example", ""])
+      await expect(load([wrong]), wrong).rejects.toThrow(/allowedHosts/);
+  });
+
   it("Adresssuche und Karte: Standard OSM, leer heißt aus, Kacheln mit Platzhaltern", async () => {
     const defaults = await loadConfig(parseArgs(["--config", configFile({})]));
     expect(defaults).toMatchObject({

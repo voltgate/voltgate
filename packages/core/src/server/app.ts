@@ -17,6 +17,7 @@ import type { CoreLogger } from "../logger.js";
 import { API_VERSION } from "../version.js";
 import { toFastifyLogger } from "./fastify-logger.js";
 import { registerAuth } from "./plugins/auth.js";
+import { registerHostCheck } from "./plugins/host.js";
 import { registerOriginCheck } from "./plugins/origin.js";
 import { registerSecurityHeaders } from "./plugins/security-headers.js";
 import { addonRoutes } from "./routes/addons.js";
@@ -57,6 +58,7 @@ export async function createApp(ctx: CoreContext, options: AppOptions = {}): Pro
   const app = createFastify(ctx);
   await registerPlugins(app, ctx.logger);
   registerSecurityHeaders(app);
+  registerHostCheck(app, ctx);
   registerAuth(app, ctx.auth, (id) => ctx.assets.repo.find(id));
   registerOriginCheck(app);
   app.setErrorHandler((err, request, reply) =>

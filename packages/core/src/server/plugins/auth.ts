@@ -1,5 +1,6 @@
 // Stufe jeder Anfrage ermitteln; `config.scope` schützt die Routen. User-Sitzungen kommen an Routen
 // mit `config.grant` auch mit niedrigerer Stufe durch, wenn sie eines der Geräte schalten dürfen.
+// Geprüft wird vor dem Lesen des Bodys; nur `grant` wartet auf geprüfte Parameter und Body.
 // Nach einem Startpasswort ist jede schreibende Anfrage gesperrt (außer `config.passwordChange`).
 import { canSwitch, type SwitchAsset } from "@voltgate/sdk";
 import { HttpError } from "@voltgate/sdk/internal";
@@ -66,9 +67,14 @@ function protectRoute(route: RouteOptions, assets: AssetLookup): void {
   if (!scope) throw new Error(`Route ${String(route.method)} ${route.url} ohne config.scope`);
   if (scope === "public") return;
   const access: RouteAccess = { ...config, scope };
-  // Nach der Validierung (preHandler), damit `grant` geprüfte Parameter liest
-  const check = async (request: FastifyRequest) => checkScope(request, access, assets);
-  route.preHandler = [check, ...toArray(route.preHandler)];
+  // `grant` liest Parameter und Body: für User-Sitzungen erst nach der Validierung (preHandler)
+  const deferred = (request: FastifyRequest) =>
+    access.grant !== undefined && request.auth.user !== null && !request.auth.mustChange;
+  const check = (late: boolean) => async (request: FastifyRequest) => {
+    if (deferred(request) === late) checkScope(request, access, assets);
+  };
+  route.onRequest = [...toArray(route.onRequest), check(false)];
+  if (access.grant) route.preHandler = [check(true), ...toArray(route.preHandler)];
   route.schema = {
     ...route.schema,
     security: SECURITY,

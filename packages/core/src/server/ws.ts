@@ -1,5 +1,5 @@
 // WebSocket /api/v1/ws: `hello`, `subscribe`/`unsubscribe` und `event`; Auth wie bei REST. Die
-// Anmeldung wird nur beim Upgrade geprüft: Sockets beendeter Sitzungen schließen mit 4401
+// Anmeldung wird nur beim Upgrade geprüft; gilt sie nicht mehr, schließt `SocketRegistry` den Socket
 import { HttpError, errorMessage } from "@voltgate/sdk/internal";
 import { type Scope, WsClientMessage, type WsServerMessage } from "@voltgate/sdk/schema";
 import type { FastifyRequest } from "fastify";
@@ -10,15 +10,14 @@ import { API_VERSION, VERSION } from "../version.js";
 import type { TopicAccess } from "./events.js";
 import { originMatches } from "./plugins/origin.js";
 import type { App } from "./types.js";
+import { SocketRegistry } from "./ws-sockets.js";
 
 /** Größte Nachricht eines Clients */
 const MAX_CLIENT_MESSAGE = 16 * 1024;
-/** Close-Code, wenn die Sitzung des Sockets beendet wurde (Abmelden, Passwort, Löschen) */
-export const WS_SESSION_ENDED = 4401;
 
 export function wsRoutes(app: App, ctx: CoreContext): void {
-  const bySession = new Map<string, Set<WebSocket>>();
-  ctx.auth.sessions.onEnded((hashes) => closeSessions(bySession, hashes));
+  const sockets = new SocketRegistry(ctx.logger);
+  sockets.follow(ctx.auth);
   app.get(
     "/api/v1/ws",
     {
@@ -31,28 +30,10 @@ export function wsRoutes(app: App, ctx: CoreContext): void {
       preHandler: async (request) => checkWsOrigin(request),
     },
     (socket, request) => {
-      track(bySession, socket, request.auth.sessionId);
+      sockets.add(socket, request.auth);
       handleConnection(ctx, socket, request.auth.scope);
     },
   );
-}
-
-/** Merkt sich den Socket unter dem Hash seiner Sitzung, bis er schließt */
-function track(bySession: Map<string, Set<WebSocket>>, socket: WebSocket, hash: string | null) {
-  if (!hash) return;
-  const sockets = bySession.get(hash) ?? new Set<WebSocket>();
-  sockets.add(socket);
-  bySession.set(hash, sockets);
-  socket.on("close", () => {
-    sockets.delete(socket);
-    if (sockets.size === 0) bySession.delete(hash);
-  });
-}
-
-function closeSessions(bySession: Map<string, Set<WebSocket>>, hashes: string[]): void {
-  for (const hash of hashes) {
-    bySession.get(hash)?.forEach((socket) => socket.close(WS_SESSION_ENDED, "session ended"));
-  }
 }
 
 /** Browser senden das Cookie auch bei fremden Seiten mit: dann muss die Origin passen */

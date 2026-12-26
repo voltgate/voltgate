@@ -2,6 +2,7 @@
 import {
   ErrorResponse,
   SecuritySettings,
+  SecuritySettingsBody,
   SystemSettings,
   SystemSettingsBody,
 } from "@voltgate/sdk/schema";
@@ -32,13 +33,26 @@ function systemSettingsRoutes(app: App, ctx: CoreContext): void {
 
 function securityRoutes(app: App, ctx: CoreContext): void {
   const getSchema = { tags: TAGS, response: { 200: SecuritySettings, ...errors } };
-  app.get("/api/v1/settings/security", { config: ADMIN, schema: getSchema }, async () => ({
-    publicRead: ctx.auth.publicRead,
-  }));
-  const putSchema = { ...getSchema, body: SecuritySettings };
+  app.get("/api/v1/settings/security", { config: ADMIN, schema: getSchema }, async () =>
+    securitySettings(ctx),
+  );
+  const putSchema = { ...getSchema, body: SecuritySettingsBody };
   app.put("/api/v1/settings/security", { config: ADMIN, schema: putSchema }, async (request) => {
-    ctx.auth.publicRead = request.body.publicRead;
-    ctx.logger.info("security settings changed", { publicRead: request.body.publicRead });
-    return { publicRead: ctx.auth.publicRead };
+    const { publicRead, allowedHosts } = request.body;
+    if (publicRead !== undefined) ctx.auth.publicRead = publicRead;
+    if (allowedHosts !== undefined) ctx.hosts.save(allowedHosts);
+    const saved = securitySettings(ctx);
+    // Die Domains sind privat: Im Log steht nur ihre Zahl
+    const logged = { publicRead: saved.publicRead, allowedHosts: saved.allowedHosts.length };
+    ctx.logger.info("security settings changed", { ...logged, by: request.auth.actor?.by });
+    return saved;
   });
+}
+
+function securitySettings(ctx: CoreContext): SecuritySettings {
+  const { auth, hosts } = ctx;
+  return {
+    ...{ publicRead: auth.publicRead, allowedHosts: hosts.list() },
+    configHosts: [...hosts.fromConfig],
+  };
 }

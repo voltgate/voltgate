@@ -34,6 +34,11 @@ Bei der Erstinstallation prüft das Paket, ob Port 80 belegt ist. Läuft dort ev
 `"port": 8080` in `/etc/voltgate/config.json`, und voltgate ist unter `http://<pi>:8080` erreichbar. evcc
 selbst bleibt auf Port 7070.
 
+Rufst du evcc heute über eine eigene Domain oder einen Reverse Proxy auf, öffne voltgate zuerst
+über die IP-Adresse und trag die Domain unter **Einstellungen → Eigene Domain** ein. Sie gilt sofort.
+IP-Adresse, `voltgate.local` und Namen deines Routers (`.fritz.box`, `.lan`) gehen ohne Eintrag; andere
+Namen lehnt voltgate mit „nicht freigegeben“ ab.
+
 Danach in voltgate:
 
 - Beim ersten Aufruf den Admin mit Name, Anmeldename (vorbelegt `admin`) und Passwort anlegen. Weitere

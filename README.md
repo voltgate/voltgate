@@ -38,6 +38,21 @@ Für die Adresssuche fragt voltgate Nominatim (OpenStreetMap), die Karte lädt d
 `/etc/voltgate/config.json` umstellen oder abschalten (`"geocodeUrl": ""`, `"tileUrl": ""`); welche
 Dienste außerhalb des Hauses voltgate nutzt, steht in [docs/architecture.md](docs/architecture.md).
 
+voltgate antwortet nur unter Namen, die im Heimnetz üblich sind: IP-Adressen, `localhost`, der Hostname
+des Systems, Namen ohne Punkt (`http://voltgate`) und die Endungen `.local`, `.lan`, `.home.arpa`,
+`.internal`, `.localdomain` und `.fritz.box`. Eine eigene Domain, auch hinter einem Reverse Proxy, trägst
+du unter **Einstellungen → Eigene Domain** ein; öffne voltgate dafür über die IP-Adresse. Sie gilt sofort.
+Geht das nicht, steht der Name (ohne `https://` und Port) alternativ in `/etc/voltgate/config.json`, danach
+voltgate neu starten (`sudo systemctl restart voltgate`):
+
+```json
+{ "port": 80, "allowedHosts": ["voltgate.example.org"] }
+```
+
+Andere Namen lehnt voltgate mit 421 ab, zum Schutz vor DNS-Rebinding. Vor einem Downgrade auf 0.25.0
+oder älter das Feld in `config.json` wieder entfernen, sonst startet voltgate nicht; die Einträge aus den
+Einstellungen stören nicht.
+
 Updates installiert voltgate aus der Oberfläche (Einstellungen → Update), geprüft per
 Signatur und mit automatischem Rollback. Ablauf und Aufbau: [docs/architecture.md](docs/architecture.md).
 

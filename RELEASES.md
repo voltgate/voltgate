@@ -2,12 +2,16 @@
 
 ## Unveröffentlicht
 
+- Rufst du voltgate über eine eigene Domain oder einen Reverse Proxy auf, öffne es nach dem Update einmal über die IP-Adresse und trag die Domain unter **Einstellungen → Eigene Domain** ein. Vorher zeigt voltgate unter der Domain nur einen Hinweis. IP-Adresse, `voltgate.local` und Namen deines Routers funktionieren weiter. Das schützt davor, dass fremde Webseiten über deinen Browser auf voltgate zugreifen. Kommst du nicht über die IP-Adresse heran, trag die Domain nach dem Update in `/etc/voltgate/config.json` ein, z. B. `"allowedHosts": ["voltgate.example.org"]`, und starte voltgate neu. Vor einem Downgrade auf 0.25.0 entfernst du dieses Feld wieder, sonst startet 0.25.0 nicht
 - Geräte an der Grenze eines Stromkreises schalten nicht mehr ständig aus und wieder ein. Nach einer Abschaltung wegen der Grenze bleiben sie mindestens 5 Minuten aus, auch im Modus „An“
 - Schaltest du ein Gerät ohne eigenen Zähler nach Überschuss, rechnet voltgate jetzt mit seiner Nennleistung und schaltet es nicht mehr kurz nach dem Start wieder aus
 - Hast du am Netzanschluss eine Grenze in Ampere eingetragen und meldet dein Netzzähler keine Ströme je Phase, kann sie jetzt früher greifen: voltgate rechnet vorsichtig mit der Wallbox auf drei Phasen und allem anderen auf einer. Vorher verteilte es alles auf drei Phasen, eine einzelne Phase konnte so überlastet sein
 - Fällt dein Netzzähler aus, gelten die Grenzen der Stromkreise weiter: Geräte gehen aus, wenn ein Stromkreis mit eigenem Zähler überlastet ist. Der sichere Zustand „An“ schaltet nur noch ein, wenn das Gerät in alle Stromkreise passt
 - Wallbox: Beim sicheren Zustand gibt es „An“ nicht mehr, nur „Aus“ und „Halten“. Hattest du „An“ gewählt, gilt jetzt „Aus“
 - Wallbox: Die eingestellte Höchstleistung wird immer eingehalten. Reicht sie nicht für die kleinste Ladeleistung, lädt die Wallbox nicht, und das Gerätedetail nennt den Grund. Kann sie die Phasen umschalten, wechselt sie im Modus „Smart“ auf eine Phase
+- Anmeldung: Die Sperre nach falschen Passwörtern greift jetzt auch, wenn viele Versuche gleichzeitig ankommen
+- Widerrufst du ein API-Token oder schaltest du das Lesen ohne Anmeldung aus, enden bestehende Verbindungen sofort. Vorher bekamen sie weiter Live-Werte, bis sie sich neu verbanden
+- Nutzt du die API mit eigenen Programmen: Fehlt die Anmeldung oder die nötige Stufe, antwortet voltgate jetzt immer mit 401 bzw. 403, auch wenn die Anfrage selbst fehlerhaft ist. Vorher kam in diesem Fall 400
 - Update und Neustart gehen schneller: Ist voltgate in einem Browser offen, etwa auf einem Handy im Standby, wartet das Beenden nicht mehr bis zu 30 Sekunden auf ihn
 - Beim Beenden setzt voltgate die Speicher auch dann zuverlässig zurück auf normal, wenn sich die Weboberfläche nicht sofort schließen lässt
 - Verlauf: Im Tagesdiagramm liegen 0 kW und 0 % jetzt immer auf derselben Höhe, auch wenn Werte unter null gehen, etwa beim Einspeisen

@@ -6,6 +6,7 @@
     "login-locked": "Zu viele Fehlversuche. Bitte in {retryAfter} s erneut versuchen.",
     "setup-done": "voltgate ist bereits eingerichtet.",
     "setup-required": "Bitte zuerst voltgate einrichten.",
+    "host-not-allowed": "voltgate ist unter {host} nicht freigegeben. Öffne es über die IP-Adresse und trag den Namen unter „Einstellungen › Eigene Domain“ ein.",
     "origin-mismatch": "Anfrage von fremder Herkunft abgelehnt.",
     "validation": "Ungültige Eingabe.",
     "not-found": "Nicht gefunden.",

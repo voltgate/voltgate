@@ -1,5 +1,6 @@
 // Konfiguration aus /etc/voltgate/config.json, überschreibbar per CLI-Argument, mit Standardwerten
 import { errorMessage, formatIssues, isRecord, schemaIssues } from "@voltgate/sdk/internal";
+import { HostName } from "@voltgate/sdk/schema";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +25,8 @@ export const ConfigFile = Type.Object(
     port: Type.Optional(Type.Integer({ minimum: 1, maximum: 65535 })),
     dataDir: Type.Optional(Type.String({ minLength: 1 })),
     https: Type.Optional(Type.Object({ cert: Type.String(), key: Type.String() })),
+    /** Weitere Namen, unter denen der Core antwortet (Reverse Proxy, eigene Domain; → ADR-020) */
+    allowedHosts: Type.Optional(Type.Array(HostName)),
     releaseUrl: Type.Optional(Url),
     /** minisign-Public-Key für Releases statt OFFICIAL_RELEASE_KEY (Test-Releases, eigene Builds) */
     releaseKey: Type.Optional(Type.String({ minLength: 1 })),
@@ -53,6 +56,8 @@ export interface CoreConfig {
   port: number;
   dataDir: string;
   https?: { cert: string; key: string };
+  /** Zusätzlich erlaubte Hostnamen in Kleinbuchstaben */
+  allowedHosts: string[];
   releaseUrl?: string;
   releaseKey?: string;
   catalogUrl?: string;
@@ -110,6 +115,7 @@ export function withDefaults(file: ConfigFile, baseDir: string): CoreConfig {
       cert: resolve(baseDir, file.https.cert),
       key: resolve(baseDir, file.https.key),
     },
+    allowedHosts: (file.allowedHosts ?? []).map((name) => name.toLowerCase()),
     ...{ releaseUrl: file.releaseUrl, releaseKey: file.releaseKey },
     ...{ catalogUrl: file.catalogUrl, catalogKey: file.catalogKey },
     geocodeUrl: file.geocodeUrl ?? DEFAULT_GEOCODE_URL,

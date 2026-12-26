@@ -42,6 +42,17 @@
     "title": "Settings",
     "subtitle": "Control and system · applies to the whole house"
   },
+  "hosts": {
+    "title": "Custom domain",
+    "hint": "You can always reach voltgate via its IP address, voltgate.local and your router’s names. If you open it via your own domain or a reverse proxy, add the domain here. It applies immediately; subdomains need their own entry.",
+    "name": "Domain",
+    "add": "Add",
+    "remove": "Remove",
+    "fromConfig": "from config.json",
+    "invalid": "This is not a valid domain. Example: voltgate.example.org",
+    "removeTitle": "Remove {host}?",
+    "removeBody": "You currently have voltgate open under this domain. Afterwards you can no longer reach it here, only via its IP address or another allowed name."
+  },
   "security": {
     "password": "Change password",
     "current": "Current password",

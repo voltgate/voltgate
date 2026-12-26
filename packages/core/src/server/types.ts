@@ -24,7 +24,8 @@ export type RouteScope = Scope | "public";
 
 /**
  * Geräte, die eine Anfrage schaltet: Eine User-Sitzung kommt auch mit niedrigerer Stufe durch,
- * wenn sie mindestens eines davon schalten darf. Läuft nach der Validierung von Parametern und Body
+ * wenn sie mindestens eines davon schalten darf. Läuft nur für User-Sitzungen, nach der Validierung
+ * von Parametern und Body
  */
 export type GrantTargets = (request: FastifyRequest) => string[];
 

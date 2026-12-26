@@ -18,6 +18,7 @@ import type { OutlookService } from "./control/outlook.js";
 import type { HistoryService } from "./history/service.js";
 import type { LogLevelService } from "./settings/log-level.js";
 import type { JournalExport } from "./platform/journal.js";
+import type { AllowedHosts } from "./settings/allowed-hosts.js";
 import type { SystemSettingsService } from "./settings/system-settings.js";
 import type { DiscoveryService } from "./devices/discovery.js";
 import type { PlatformService } from "./platform/update-request.js";
@@ -44,6 +45,8 @@ export interface CoreContext {
   historyDb: Database;
   settings: SettingsRepo;
   auth: AuthService;
+  /** Eigene Domains für die Host-Prüfung */
+  hosts: AllowedHosts;
   events: EventHub;
   i18n: I18nRegistry;
   addons: AddonManager;

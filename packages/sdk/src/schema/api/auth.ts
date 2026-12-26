@@ -126,7 +126,27 @@ export const LoginSessionDeleteQuery = Type.Object(
 );
 export type LoginSessionDeleteQuery = Static<typeof LoginSessionDeleteQuery>;
 
+/** Hostname ohne Schema, Port und Punkt am Ende */
+export const HOST_NAME_PATTERN = "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$";
+export const HOST_NAME_MAX = 253;
+export const HostName = Type.String({ maxLength: HOST_NAME_MAX, pattern: HOST_NAME_PATTERN });
+
 export const SecuritySettings = Type.Object({
   publicRead: Type.Boolean({ description: "Lesen ohne Anmeldung erlaubt" }),
+  allowedHosts: Type.Array(HostName, {
+    description: "Eigene Domains, unter denen voltgate antwortet, in Kleinbuchstaben",
+  }),
+  configHosts: Type.Array(HostName, {
+    description: "Weitere Domains aus `allowedHosts` in config.json (nur lesend)",
+  }),
 });
 export type SecuritySettings = Static<typeof SecuritySettings>;
+
+/** Fehlende Felder bleiben unverändert */
+export const SecuritySettingsBody = Type.Object({
+  publicRead: Type.Optional(Type.Boolean()),
+  allowedHosts: Type.Optional(
+    Type.Array(HostName, { maxItems: 20, description: "Ersetzt die Liste" }),
+  ),
+});
+export type SecuritySettingsBody = Static<typeof SecuritySettingsBody>;

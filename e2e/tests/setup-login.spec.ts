@@ -180,7 +180,7 @@ test("Benutzer: Lesen ohne Anmeldung; Einstellungen: Log-Level und System-Logs i
   await expect(publicRead).not.toBeChecked();
   await expect
     .poll(async () => (await page.request.get(`${core.url}/api/v1/settings/security`)).json())
-    .toEqual({ publicRead: false });
+    .toMatchObject({ publicRead: false });
 
   await page.goto(`${core.url}/#/settings`);
   const system = page.getByTestId("system-info");

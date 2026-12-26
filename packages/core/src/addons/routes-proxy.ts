@@ -1,6 +1,12 @@
 // /api/v1/addons/<id>/routes/*: Anfrage als RPC `http.request` an das Addon; Stufe pro Route vom Addon
-import { errorMessage, HttpError, requireRoute, RpcError } from "@voltgate/sdk/internal";
-import type { RouteMethod } from "@voltgate/sdk/schema";
+import {
+  errorMessage,
+  HttpError,
+  requireRoute,
+  type RouteMatch,
+  RpcError,
+} from "@voltgate/sdk/internal";
+import type { RouteDecl, RouteMethod } from "@voltgate/sdk/schema";
 import type { FastifyRequest } from "fastify";
 import type { CoreContext } from "../context.js";
 import { checkScope } from "../server/plugins/auth.js";
@@ -10,11 +16,17 @@ import { AddonError } from "./errors.js";
 
 const METHODS: RouteMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
+type ProxyRequest = FastifyRequest<{ Params: { id: string; "*": string } }>;
+
+/** Freigegebene Addon-Route je Anfrage, vom `onRequest`-Hook für den Handler */
+type Matches = WeakMap<FastifyRequest, RouteMatch<RouteDecl>>;
+
 /**
- * `config.scope` ist `public`, weil die nötige Stufe erst aus den Routen des Addons folgt;
- * die Prüfung macht der Handler mit `checkScope`.
+ * `config.scope` ist `public`, weil die nötige Stufe erst aus den Routen des Addons folgt; die
+ * Prüfung macht der `onRequest`-Hook mit `checkScope`, bevor der Body gelesen wird.
  */
 export function routesProxy(app: App, ctx: CoreContext): void {
+  const matches: Matches = new WeakMap();
   app.route({
     method: METHODS,
     url: "/api/v1/addons/:id/routes/*",
@@ -25,25 +37,32 @@ export function routesProxy(app: App, ctx: CoreContext): void {
       // übersetzt den Schlüssel `*` in einen ungültigen regulären Ausdruck
       description: "Routes declared by the addon (scope per route, JSON body up to 1 MB)",
     },
+    onRequest: async (request) => {
+      matches.set(request, authorizedRoute(ctx, request as ProxyRequest));
+    },
     handler: async (request, reply) => {
-      const response = await forward(
-        ctx,
-        request as FastifyRequest<{ Params: { id: string; "*": string } }>,
-      );
+      const response = await forward(ctx, request as ProxyRequest, matches);
       return reply.status(response.status).send(response.body ?? null);
     },
   });
 }
 
-async function forward(
-  ctx: CoreContext,
-  request: FastifyRequest<{ Params: { id: string; "*": string } }>,
-) {
+const pathOf = (request: ProxyRequest) => `/${request.params["*"]}`;
+
+/** Addon-Routen haben nie `grant`: `control`-Routen bleiben für User gesperrt */
+function authorizedRoute(ctx: CoreContext, request: ProxyRequest): RouteMatch<RouteDecl> {
+  const routes = runningRoutes(ctx, request.params.id);
+  const match = requireRoute(routes, request.method, pathOf(request));
+  checkScope(request, { scope: match.route.scope });
+  return match;
+}
+
+async function forward(ctx: CoreContext, request: ProxyRequest, matches: Matches) {
+  const match = matches.get(request);
+  if (!match) throw new Error("Addon-Route ohne Prüfung der Stufe");
+  const { route, params } = match;
   const { id } = request.params;
-  const path = `/${request.params["*"]}`;
-  const { route, params } = requireRoute(runningRoutes(ctx, id), request.method, path);
-  // Addon-Routen haben nie `grant`: `control`-Routen bleiben für User gesperrt
-  checkScope(request, { scope: route.scope });
+  const path = pathOf(request);
   const { body } = request;
   const forwarded = { method: route.method, route: route.path, path, params, body };
   try {

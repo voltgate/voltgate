@@ -34,6 +34,8 @@ export interface RequestAuth extends SessionInfo {
   switchable: Switchable;
   /** sha256 der Sitzung, null ohne Sitzung */
   sessionId: string | null;
+  /** ID des API-Tokens, null ohne Token (nur intern) */
+  tokenId: number | null;
   /** Urheber fürs Log, null ohne Anmeldung */
   actor: Actor | null;
 }
@@ -55,6 +57,7 @@ export class AuthService {
   readonly dashboards: DashboardStore;
   /** Benutzerverwaltung mit ihren Regeln */
   readonly accounts: UserService;
+  private readonly publicReadOff = new Set<() => void>();
   private readonly settings: SettingsRepo;
   private readonly logger: CoreLogger;
   private dummyHash?: Promise<string>;
@@ -84,6 +87,17 @@ export class AuthService {
 
   set publicRead(value: boolean) {
     this.settings.set(PUBLIC_READ_KEY, value);
+    this.publicReadChanged();
+  }
+
+  /** Lesen ohne Anmeldung kann sich geändert haben (Einstellung, Import): meldet, wenn es aus ist */
+  publicReadChanged(): void {
+    if (!this.publicRead) this.publicReadOff.forEach((listener) => listener());
+  }
+
+  onPublicReadOff(listener: () => void): () => void {
+    this.publicReadOff.add(listener);
+    return () => this.publicReadOff.delete(listener);
   }
 
   /** Legt den ersten Admin an (nur solange es keinen Benutzer gibt) und meldet ihn an */
@@ -107,19 +121,27 @@ export class AuthService {
     meta?: SessionMeta,
   ): Promise<{ token: string; user: UserRow }> {
     const keys = [client, loginKey(login)];
-    this.limiter.check(keys);
-    if (this.setupRequired()) throw new HttpError(409, "setup-required", "No user exists yet");
+    const release = this.limiter.reserve(keys);
+    try {
+      if (this.setupRequired()) throw new HttpError(409, "setup-required", "No user exists yet");
+      const user = await this.verifiedUser(login, password, keys);
+      this.limiter.recordSuccess(keys);
+      this.users.touchLogin(user.id);
+      return { token: this.sessions.create(user.id, meta), user };
+    } finally {
+      release();
+    }
+  }
+
+  /** Benutzer mit passendem Passwort; sonst Fehlversuch zählen und 401 */
+  private async verifiedUser(login: string, password: string, keys: string[]): Promise<UserRow> {
     const user = this.users.byLogin(login);
     const valid = await verifyPassword(password, user?.passwordHash ?? (await this.dummy()));
-    if (!user || !valid) {
-      this.limiter.recordFailure(keys);
-      // Unbekannte Namen nicht ins Log: oft ist es ein ins Namensfeld getipptes Passwort
-      this.logger.warn("login failed", { login: user?.login ?? "?" });
-      throw new HttpError(401, "invalid-credentials", "Wrong login or password");
-    }
-    this.limiter.recordSuccess(keys);
-    this.users.touchLogin(user.id);
-    return { token: this.sessions.create(user.id, meta), user };
+    if (user && valid) return user;
+    this.limiter.recordFailure(keys);
+    // Unbekannte Namen nicht ins Log: oft ist es ein ins Namensfeld getipptes Passwort
+    this.logger.warn("login failed", { login: user?.login ?? "?" });
+    throw new HttpError(401, "invalid-credentials", "Wrong login or password");
   }
 
   /**
@@ -185,10 +207,14 @@ export class AuthService {
   }
 
   private async verifyCurrent(user: UserRow, current: string | undefined, client: string) {
-    this.limiter.check([client]);
-    if (current !== undefined && (await verifyPassword(current, user.passwordHash))) return;
-    this.limiter.recordFailure([client]);
-    throw new HttpError(403, "invalid-credentials", "Current password is wrong");
+    const release = this.limiter.reserve([client]);
+    try {
+      if (current !== undefined && (await verifyPassword(current, user.passwordHash))) return;
+      this.limiter.recordFailure([client]);
+      throw new HttpError(403, "invalid-credentials", "Current password is wrong");
+    } finally {
+      release();
+    }
   }
 
   private resolveToken(bearer: string): RequestAuth {
@@ -196,7 +222,8 @@ export class AuthService {
     if (!token) return { ...ANONYMOUS, scope: null };
     const switchable: Switchable = token.scope === "read" ? [] : "all";
     const actor = { userId: null, by: `token:${token.id}` };
-    return { ...ANONYMOUS, authenticated: true, scope: token.scope, switchable, actor };
+    const access = { authenticated: true, scope: token.scope, switchable };
+    return { ...ANONYMOUS, ...access, tokenId: token.id, actor };
   }
 
   private sessionAuth(user: UserRow, sessionId: string): RequestAuth {
@@ -205,7 +232,7 @@ export class AuthService {
     const switchable: Switchable = admin ? "all" : mustChange ? [] : this.grants.list(user.id);
     return {
       ...{ authenticated: true, scope: admin ? "admin" : "read", user: sessionUser(user) },
-      ...{ viaSession: true, mustChange, switchable, sessionId },
+      ...{ viaSession: true, mustChange, switchable, sessionId, tokenId: null },
       actor: { userId: user.id, by: user.login },
     };
   }
@@ -219,7 +246,7 @@ export class AuthService {
 
 const ANONYMOUS: Omit<RequestAuth, "scope"> = {
   ...{ authenticated: false, user: null, viaSession: false, mustChange: false },
-  ...{ switchable: [], sessionId: null, actor: null },
+  ...{ switchable: [], sessionId: null, tokenId: null, actor: null },
 };
 
 export function sessionUser(user: UserRow): SessionUser {

@@ -42,6 +42,17 @@
     "title": "Einstellungen",
     "subtitle": "Regelung und System · gilt für das ganze Haus"
   },
+  "hosts": {
+    "title": "Eigene Domain",
+    "hint": "Über die IP-Adresse, voltgate.local und Namen deines Routers erreichst du voltgate immer. Rufst du es über eine eigene Domain oder einen Reverse Proxy auf, trag die Domain hier ein. Sie gilt sofort, Subdomains brauchen einen eigenen Eintrag.",
+    "name": "Domain",
+    "add": "Hinzufügen",
+    "remove": "Entfernen",
+    "fromConfig": "aus config.json",
+    "invalid": "Das ist keine gültige Domain. Beispiel: voltgate.example.org",
+    "removeTitle": "{host} entfernen?",
+    "removeBody": "Du hast voltgate gerade unter dieser Domain geöffnet. Danach erreichst du es hier nicht mehr, nur noch über die IP-Adresse oder einen anderen erlaubten Namen."
+  },
   "security": {
     "password": "Passwort ändern",
     "current": "Aktuelles Passwort",
