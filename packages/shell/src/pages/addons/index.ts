@@ -68,7 +68,7 @@ export class AddonsPage extends LitElement {
   private unsubscribe: (() => void) | undefined;
   /** Zuletzt über WS gemeldeter Status je Addon; gilt vor dem Status einer REST-Antwort */
   private liveStatus = new Map<string, AddonStatusEntry>();
-  private shownPath = "";
+  private shownPath = this.route.path;
 
   constructor() {
     super();
@@ -98,11 +98,18 @@ export class AddonsPage extends LitElement {
     this.liveStatus = new Map();
   }
 
-  /** Meldungen gelten für die Seite, auf der sie entstanden sind */
+  /**
+   * Meldungen gelten für die Seite, auf der sie entstanden sind. Beim Öffnen eines Addons und zurück
+   * in der Liste kommt der Stand neu vom Core.
+   */
   protected override willUpdate(): void {
-    if (this.route.path === this.shownPath) return;
-    this.shownPath = this.route.path;
+    const path = this.route.path;
+    if (path === this.shownPath) return;
+    const isAddon = (each: string) => resolveRoute(each).kind === "addon";
+    const switched = isAddon(path) !== isAddon(this.shownPath);
+    this.shownPath = path;
     Object.assign(this, { message: "", error: "" });
+    if (switched) void this.run(() => this.load());
   }
 
   override render() {

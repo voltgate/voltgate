@@ -35,6 +35,8 @@ import "./toast.js";
 const devicesPage = () => html`<voltgate-devices-page></voltgate-devices-page>`;
 /** Liste und einzelner Benutzer teilen ein Element: sonst leert der Neuaufbau begonnene Eingaben */
 const usersPage = () => html`<voltgate-users-page></voltgate-users-page>`;
+/** Liste, Reiter und Seite eines Addons teilen ein Element */
+const addonsPage = () => html`<voltgate-addons-page></voltgate-addons-page>`;
 
 /** Seiten der Shell; die Seiten lesen Unterpfade und Reiter selbst aus der Route */
 const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
@@ -46,8 +48,8 @@ const SHELL_PAGES: Partial<Record<Route["kind"], () => TemplateResult>> = {
   users: usersPage,
   user: usersPage,
   account: () => html`<voltgate-account-page></voltgate-account-page>`,
-  addons: () => html`<voltgate-addons-page></voltgate-addons-page>`,
-  addon: () => html`<voltgate-addons-page></voltgate-addons-page>`,
+  addons: addonsPage,
+  addon: addonsPage,
 };
 
 /** Addon der Pflicht-Views zu ihren festen Routen */

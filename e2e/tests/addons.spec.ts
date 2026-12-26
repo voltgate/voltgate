@@ -101,3 +101,25 @@ test("Pflicht-Views: ohne Schalter und ohne Entfernen", async ({ page, core }) =
   await expect(page.getByRole("button", { name: "Entfernen" })).toHaveCount(0);
   await expect(navLink(page, "Übersicht")).toBeVisible();
 });
+
+test("Addon öffnen und zurück baut die Seite nicht neu auf, der Stand kommt neu vom Core", async ({
+  page,
+  core,
+}) => {
+  await login(page, core, "/addons");
+  const row = page.locator("tr[data-addon=simulator]");
+  await expect(row).toBeVisible();
+  const addonsPage = page.locator("voltgate-addons-page");
+  await addonsPage.evaluate((element) => element.setAttribute("data-same", ""));
+  let loads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/devices")) loads++;
+  });
+  await row.getByRole("link", { name: "Einstellungen" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Simulator");
+  await expect.poll(() => loads).toBe(1);
+  await page.goBack();
+  await expect(row).toBeVisible();
+  await expect.poll(() => loads).toBe(2);
+  await expect(addonsPage).toHaveAttribute("data-same", "");
+});

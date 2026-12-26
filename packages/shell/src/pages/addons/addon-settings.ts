@@ -2,7 +2,7 @@
 // Feld kommen vom Formular oder vom Core
 import type { AddonInfo, AddonSettings } from "@voltgate/sdk/schema";
 import type { FormErrors, VoltgateForm } from "@voltgate/ui";
-import { css, html, LitElement, nothing } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { api, ApiError } from "../../api.js";
 import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
@@ -44,8 +44,23 @@ export class AddonSettingsElement extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.run(async () => {
-      this.data = await api<AddonSettings>(this.path());
+    void this.load();
+  }
+
+  /** Anderes Addon in derselben Karte: dessen Werte laden, nie die des vorigen speichern */
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    const previous = changed.get("addon");
+    if (!previous || previous.id === this.addon.id) return;
+    Object.assign(this, { data: undefined, errors: {}, saved: false });
+    void this.load();
+  }
+
+  /** Eine Antwort gilt nur, solange die Karte noch dasselbe Addon zeigt */
+  private load(): Promise<void> {
+    return this.run(async () => {
+      const path = this.path();
+      const data = await api<AddonSettings>(path);
+      if (path === this.path()) this.data = data;
     });
   }
 
@@ -76,10 +91,9 @@ export class AddonSettingsElement extends LitElement {
     const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
     if (!form?.validate()) return;
     await this.run(async () => {
-      const body = { values: form.value };
-      this.data = await api<AddonSettings>(this.path(), { method: "PUT", body });
-      this.errors = {};
-      this.saved = true;
+      const path = this.path();
+      const data = await api<AddonSettings>(path, { method: "PUT", body: { values: form.value } });
+      if (path === this.path()) Object.assign(this, { data, errors: {}, saved: true });
     });
   }
 

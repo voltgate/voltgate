@@ -12,6 +12,7 @@
 - Anmeldung, Einrichtung und „Neues Passwort festlegen“ stehen auf dem Desktop jetzt in der Mitte statt am linken Rand. Rufst du ohne Anmeldung z. B. die Einstellungen auf, ist das Anmeldeformular nicht mehr über die ganze Breite gezogen. Auf dem Handy nutzt es die Breite des Bildschirms
 - Mit der Eingabetaste schickst du jetzt auch diese Formulare ab: Anmeldung, Einrichtung, „Neues Passwort festlegen“, Passwort ändern, Benutzer anlegen und bearbeiten, Raum, Stromkreis, Netzanschluss und das Einordnen mehrerer Geräte
 - Benutzer: Öffnest du einen Benutzer aus der Liste, baut sich die Seite nicht mehr zweimal auf. Vorher konnten sehr schnelle Eingaben dabei verloren gehen
+- Addons: Öffnest du ein Addon oder gehst zurück zur Liste, baut sich die Seite nicht mehr neu auf. Wechselst du über die Adresse direkt zu einem anderen Addon, zeigt die Karte „Einstellungen“ dessen Werte. Vorher blieben dort die Werte des vorigen Addons stehen
 - Kataloge: Einen fremden Katalog fügst du nur noch mit Haken bei „Ich vertraue dem Herausgeber dieses Katalogs.“ hinzu. Vorher ging das mit der Eingabetaste auch ohne ihn
 
 ## 0.25.0 (25.12.2026)
