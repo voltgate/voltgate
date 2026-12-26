@@ -371,14 +371,45 @@ describe("voltgate-chart", () => {
       ...{ unit: "W", locale: "de", colorOf: (token) => (token === "pv" ? "#c98a00" : token) },
       ...{ width: 300, height: 150 },
     });
-    expect(options.scales).toEqual({ pct: { auto: false, range: [0, 100] } });
+    expect(options.scales?.pct).toEqual({ auto: false, range: [0, 100] });
     expect(options.series[1]).toMatchObject({ fill: "#c98a0038" });
     expect(options.series[2]).toMatchObject({ scale: "pct", dash: [5, 4] });
     expect(options.series[2]?.fill).toBeUndefined();
     const pct = options.axes![2];
     expect(pct).toMatchObject({ scale: "pct", side: 1 });
     const values = pct.values as (u: unknown, splits: number[]) => string[];
-    expect(values(undefined, [0, 100])).toEqual(["0 %", "100 %"]);
+    expect(values(undefined, [-50, 0, 100])).toEqual(["", "0 %", "100 %"]);
+  });
+
+  const scalesOf = (watts: (number | null)[]) =>
+    chartConfig({
+      timestamps: watts.map((_, index) => index * 60_000),
+      series: [
+        { label: "Netz", values: watts },
+        { label: "SoC", values: watts.map(() => 50), axis: "percent" },
+      ],
+      ...{ unit: "W", locale: "de", colorOf: (token) => token, width: 300, height: 150 },
+    }).options.scales!;
+
+  it.each([
+    ["nur positiv", [1200, null, 5000]],
+    ["gemischt", [-3000, 5000]],
+    ["nur negativ", [-3000, -100]],
+    ["nur null", [0, 0]],
+  ])("legt die Nulllinie beider Achsen auf dieselbe Höhe: %s", (_name, watts) => {
+    const { y, pct } = scalesOf(watts);
+    const [yMin, yMax] = y.range as [number, number];
+    const [pctMin, pctMax] = pct.range as [number, number];
+    expect(pctMin / pctMax).toBeCloseTo(yMin / yMax);
+    expect(pctMax).toBe(100);
+    expect(yMin).toBeLessThanOrEqual(Math.min(...watts.map((v) => v ?? 0)));
+    expect(yMax).toBeGreaterThanOrEqual(Math.max(...watts.map((v) => v ?? 0)));
+    // Der Ladestand behält auch bei nur negativen Werten sichtbar Platz
+    expect(yMax / (yMax - yMin)).toBeGreaterThan(0.3);
+  });
+
+  it("lässt die linke Achse ohne Werte weg und zeigt 0–100 %", () => {
+    expect(scalesOf([null])).toEqual({ pct: { auto: false, range: [0, 100] } });
   });
 
   it("mischt Farben ohne Hex-Wert über color-mix", () => {

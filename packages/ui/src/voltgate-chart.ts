@@ -9,7 +9,7 @@ export interface ChartSeries {
   values: (number | null)[];
   /** Token-Name ohne Präfix, z. B. `pv`, `grid`, `battery` (Standard `primary`) */
   color?: string;
-  /** Achse: `value` (links, Einheit des Diagramms) oder `percent` (rechts, 0–100 %) */
+  /** Achse: `value` (links, Einheit des Diagramms) oder `percent` (rechts, 0–100 %, Nulllinie wie links) */
   axis?: "value" | "percent";
   /** Strichelung in Pixeln, z. B. `[5, 4]` */
   dash?: number[];
@@ -19,6 +19,9 @@ export interface ChartSeries {
 
 /** Deckkraft der Fläche unter einer Linie */
 const FILL_ALPHA = 0.22;
+
+/** Mit Prozentachse: Platz über der Nulllinie mindestens dieser Anteil des Platzes darunter */
+const MIN_ABOVE_ZERO = 0.5;
 
 export interface ChartInput {
   /** Zeitpunkte in Millisekunden */
@@ -45,12 +48,27 @@ export function chartConfig(input: ChartInput): {
     series: [{}, ...input.series.map((s) => seriesOf(s, input))],
     axes: axesOf(input),
   };
-  if (hasPercent(input.series)) options.scales = { pct: { auto: false, range: [0, 100] } };
+  if (hasPercent(input.series)) options.scales = alignedScales(input.series);
   const data: uPlot.AlignedData = [
     input.timestamps.map((ms) => ms / 1000),
     ...input.series.map((s) => s.values),
   ];
   return { options, data };
+}
+
+/** Bereiche beider Achsen mit gemeinsamer Nulllinie: Prozent reicht so weit unter 0 wie die Werte */
+function alignedScales(series: readonly ChartSeries[]): uPlot.Scales {
+  const values = series
+    .filter((s) => s.axis !== "percent")
+    .flatMap((s) => s.values.filter((v) => v !== null));
+  if (values.length === 0) return { pct: { auto: false, range: [0, 100] } };
+  const low = values.reduce((a, b) => Math.min(a, b), 0);
+  const high = values.reduce((a, b) => Math.max(a, b), -low * MIN_ABOVE_ZERO);
+  const [min, max] = uPlot.rangeNum(low, high, 0.1, true) as [number, number];
+  return {
+    y: { auto: false, range: [min, max] },
+    pct: { auto: false, range: [(min / max) * 100, 100] },
+  };
 }
 
 function hasPercent(series: readonly ChartSeries[]): boolean {
@@ -86,7 +104,6 @@ function axesOf(input: ChartInput): uPlot.Axis[] {
     const formatted = formatValue(v, input.unit, input.locale);
     return `${formatted.number} ${formatted.unit}`.trim();
   };
-  const percent = new Intl.NumberFormat(input.locale, { maximumFractionDigits: 0 });
   const common = {
     stroke: input.colorOf("muted"),
     grid: { stroke: input.colorOf("divider"), width: 1 },
@@ -96,9 +113,18 @@ function axesOf(input: ChartInput): uPlot.Axis[] {
     { ...common, values: (_u, splits) => splits.map((s) => time.format(new Date(s * 1000))) },
     { ...common, size: 70, values: (_u, splits) => splits.map(value) },
   ];
-  if (!hasPercent(input.series)) return axes;
-  const pct: uPlot.Axis = { ...common, scale: "pct", side: 1, size: 50, grid: { show: false } };
-  return [...axes, { ...pct, values: (_u, splits) => splits.map((s) => `${percent.format(s)} %`) }];
+  return hasPercent(input.series) ? [...axes, percentAxis(common, input.locale)] : axes;
+}
+
+/** Prozentachse rechts; unter 0 % ohne Beschriftung (Platz für negative Werte der linken Achse) */
+function percentAxis(common: uPlot.Axis, locale: string): uPlot.Axis {
+  const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const label = (v: number) => (v < 0 ? "" : `${percent.format(v)} %`);
+  return {
+    ...common,
+    ...{ scale: "pct", side: 1, size: 50, grid: { show: false } },
+    values: (_u, splits) => splits.map(label),
+  };
 }
 
 export class VoltgateChart extends LitElement {
