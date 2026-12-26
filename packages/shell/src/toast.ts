@@ -4,6 +4,7 @@
 // Screenreader lesen sie über die Live-Region vor (ohne Rolle `status`, die Seiten für Formular-Ergebnisse
 // nutzen).
 import { css, html, LitElement, nothing } from "lit";
+import { navOffset } from "./shell/nav-offset.js";
 import { t } from "./store.js";
 
 export type ToastVariant = "success" | "warning";
@@ -72,7 +73,7 @@ export class ToastHost extends LitElement {
     }
     @media (max-width: 899px) {
       :host {
-        bottom: calc(84px + env(safe-area-inset-bottom));
+        bottom: calc(76px + ${navOffset});
       }
     }
   `;

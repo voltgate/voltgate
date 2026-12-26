@@ -3,6 +3,7 @@
 import { css, html, LitElement } from "lit";
 import { isActive, type NavItem } from "../nav.js";
 import { StoreController, t } from "../store.js";
+import { navOffset } from "./nav-offset.js";
 
 export class VoltgateMobileNav extends LitElement {
   static override properties = { items: { attribute: false }, path: { type: String } };
@@ -16,7 +17,7 @@ export class VoltgateMobileNav extends LitElement {
       position: sticky;
       bottom: 0;
       z-index: 10;
-      padding: 0 var(--voltgate-space-3) calc(var(--voltgate-space-2) + env(safe-area-inset-bottom));
+      padding: 0 var(--voltgate-space-3) ${navOffset};
       pointer-events: none;
     }
     nav {
