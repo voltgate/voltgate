@@ -7,6 +7,7 @@
 - Verlauf: Im Tagesdiagramm liegen 0 kW und 0 % jetzt immer auf derselben Höhe, auch wenn Werte unter null gehen, etwa beim Einspeisen
 - Verlauf: Der Browser merkt sich, welche Reihen (PV, Verbrauch, Netz und deine Geräte) du im Tagesdiagramm ein- und ausgeschaltet hast. Neue Geräte sind von Anfang an sichtbar
 - iPhone: Liegt voltgate als Web-App auf dem Home-Bildschirm, sitzt die Leiste mit den Reitern jetzt näher am unteren Bildschirmrand
+- Addons: Aktualisierst du ein Addon auf seiner Seite, zeigt die Karte „Version“ mit drehendem Symbol, dass das Update installiert wird, und danach „Aktualisiert auf …“, wie beim Update von voltgate
 
 ## 0.25.0 (25.12.2026)
 

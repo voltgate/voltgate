@@ -177,7 +177,11 @@
     "removeCard": "Remove",
     "notFound": "This addon is not installed.",
     "notes": "Release notes",
-    "notesOf": "Release notes {name} {version}"
+    "notesOf": "Release notes {name} {version}",
+    "updateState": {
+      "installing": "Installing {version} …",
+      "done": "Updated to {version}."
+    }
   },
   "devices": {
     "add": {

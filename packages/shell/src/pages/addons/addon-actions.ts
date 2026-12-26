@@ -1,7 +1,7 @@
 // Aktionen an einem installierten Addon für Liste, Strategien und Addon-Seite: aktivieren (mit
 // Bestätigung der Berechtigungen), deaktivieren, aktualisieren, Kanal wechseln, entfernen.
 // Fehler gehen an den Aufrufer (dessen Fehlergrenze).
-import type { AddonInfo, CatalogChannel } from "@voltgate/sdk/schema";
+import type { AddonInfo, CatalogChannel, MarketplaceInstallResult } from "@voltgate/sdk/schema";
 import { html } from "lit";
 import { api, ApiError } from "../../api.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
@@ -22,18 +22,32 @@ export async function setAddonEnabled(
   return updated;
 }
 
-/** Update im Kanal; verlangt der Core eine Bestätigung, wird nachgefragt. `false` bei Abbruch */
-export async function updateAddon(dialog: ConfirmDialog, addon: AddonInfo): Promise<boolean> {
-  const path = `/api/v1/addons/${addon.id}/update`;
+/**
+ * Update im Kanal; verlangt der Core eine Bestätigung, wird nachgefragt. Liefert die installierte Version
+ * bzw. `null` bei Abbruch. `onRunning` meldet, ob gerade installiert wird: nicht, solange der Dialog fragt.
+ */
+export async function updateAddon(
+  dialog: ConfirmDialog,
+  addon: AddonInfo,
+  onRunning: (running: boolean) => void = () => undefined,
+): Promise<string | null> {
+  let result: MarketplaceInstallResult;
+  onRunning(true);
   try {
-    await api(path, { method: "POST", body: {} });
+    result = await postUpdate(addon.id, {});
   } catch (err) {
+    onRunning(false);
     if (!(err instanceof ApiError && err.code === "confirm-required")) throw err;
-    if (!(await confirmUpdate(dialog, addon))) return false;
-    await api(path, { method: "POST", body: { confirm: true } });
+    if (!(await confirmUpdate(dialog, addon))) return null;
+    onRunning(true);
+    result = await postUpdate(addon.id, { confirm: true });
   }
   await store.reloadTexts();
-  return true;
+  return result.installed.find((each) => each.id === addon.id)?.version ?? addon.version;
+}
+
+function postUpdate(id: string, body: { confirm?: true }): Promise<MarketplaceInstallResult> {
+  return api<MarketplaceInstallResult>(`/api/v1/addons/${id}/update`, { method: "POST", body });
 }
 
 function confirmUpdate(dialog: ConfirmDialog, addon: AddonInfo): Promise<boolean> {

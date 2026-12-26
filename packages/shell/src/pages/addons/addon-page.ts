@@ -1,5 +1,5 @@
 // Seite eines Addons (#/addons/<id>): Kopf mit Rückweg, Herkunft und Version; Karten Einstellungen,
-// Status (Schalter „Aktiv“), Version (Kanal, Update), Berechtigungen und Entfernen
+// Status (Schalter „Aktiv“), Version (Kanal, Update mit Fortschritt), Berechtigungen und Entfernen
 import type { AddonInfo, CatalogChannel } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
@@ -19,9 +19,10 @@ import {
   setAddonEnabled,
   updateAddon,
 } from "./addon-actions.js";
-import { originOf } from "./addon-model.js";
+import { originOf, updateView, type AddonUpdate } from "./addon-model.js";
 import "./addon-settings.js";
 import { cardStyles } from "../../card-styles.js";
+import { statusLineStyles, updateLine } from "../../status-line.js";
 import { channelOptions } from "./marketplace-entry.js";
 import { devicesText } from "./installed.js";
 import { permissionItems } from "./permissions.js";
@@ -31,12 +32,14 @@ export class AddonPage extends LitElement {
     addon: { attribute: false },
     deviceCount: { type: Number },
     busy: { state: true },
+    progress: { state: true },
     notesOpen: { state: true },
     error: { state: true },
   };
   static override styles = [
     pageStyles,
     cardStyles,
+    statusLineStyles,
     css`
       .cards {
         display: grid;
@@ -57,6 +60,8 @@ export class AddonPage extends LitElement {
   declare addon: AddonInfo;
   declare deviceCount: number;
   declare busy: boolean;
+  /** Hier gestartetes Update; „Aktualisiert auf …“ gilt, bis die Seite neu geöffnet wird */
+  declare progress: AddonUpdate | null;
   declare notesOpen: boolean;
   declare error: string;
 
@@ -65,6 +70,7 @@ export class AddonPage extends LitElement {
     new StoreController(this);
     this.deviceCount = 0;
     this.busy = false;
+    this.progress = null;
     this.notesOpen = false;
     this.error = "";
   }
@@ -128,20 +134,28 @@ export class AddonPage extends LitElement {
   }
 
   private renderVersion(addon: AddonInfo) {
+    const { offered, note } = updateView(addon, this.progress);
     return html`<voltgate-card heading=${t("shell.addons.versionTitle")}>
       <dl class="dl">
         <dt>${t("shell.addons.installedVersion")}</dt>
         <dd data-testid="version">${addon.version}</dd>
         ${
-          addon.update
+          offered
             ? html`<dt>${t("shell.addons.available")}</dt>
-                <dd><strong>${addon.update}</strong> ${this.renderNotesLink(addon)}</dd>`
+                <dd><strong>${offered}</strong> ${this.renderNotesLink(addon)}</dd>`
             : nothing
         }
       </dl>
       ${addon.source === "catalog" ? this.renderChannel(addon) : nothing}
-      ${addon.update ? this.renderUpdate(addon) : nothing}
+      ${note ? this.renderProgress(note) : nothing}
+      ${offered ? this.renderUpdate(offered) : nothing}
     </voltgate-card>`;
+  }
+
+  /** „Update auf … wird installiert …“ mit drehendem Icon, danach „Aktualisiert auf …“ */
+  private renderProgress({ version, done }: AddonUpdate) {
+    const text = t(`shell.addons.updateState.${done ? "done" : "installing"}`, { version });
+    return updateLine(text, done, "addon-update-state");
   }
 
   /** „· Release-Hinweise“ wie bei der Karte „Update“ der Einstellungen, mit Dialog */
@@ -172,14 +186,14 @@ export class AddonPage extends LitElement {
       ></voltgate-mode-switch>`;
   }
 
-  private renderUpdate(addon: AddonInfo) {
+  private renderUpdate(version: string) {
     return html`<p>
       <voltgate-button
         variant="primary"
         size="sm"
         ?disabled=${this.busy}
-        @click=${() => void this.run(async () => this.runUpdate())}
-        >${t("shell.addons.update", { version: addon.update ?? "" })}</voltgate-button
+        @click=${() => void this.run(async () => this.runUpdate(version))}
+        >${t("shell.addons.update", { version })}</voltgate-button
       >
     </p>`;
   }
@@ -218,8 +232,19 @@ export class AddonPage extends LitElement {
     this.dispatchEvent(replaceEvent(await setAddonChannel(this.addon, channel)));
   }
 
-  private async runUpdate(): Promise<void> {
-    if (await updateAddon(this.dialog(), this.addon)) this.dispatchEvent(reloadEvent());
+  private async runUpdate(version: string): Promise<void> {
+    const addon = this.addon;
+    const onRunning = (running: boolean) =>
+      (this.progress = running ? { id: addon.id, version, done: false } : null);
+    try {
+      const installed = await updateAddon(this.dialog(), addon, onRunning);
+      if (installed === null) return;
+      this.progress = { id: addon.id, version: installed, done: true };
+    } catch (err) {
+      this.progress = null;
+      throw err;
+    }
+    this.dispatchEvent(reloadEvent());
   }
 
   private async runRemove(): Promise<void> {

@@ -9,6 +9,7 @@ import {
   originOf,
   recommendations,
   updatesOf,
+  updateView,
   withLiveStatus,
 } from "../src/pages/addons/addon-model.js";
 
@@ -46,6 +47,20 @@ describe("Modell der Seite Addons", () => {
       ["other", false, undefined],
     ]);
     expect(withLiveStatus(response, new Map())).toEqual(response);
+  });
+
+  it("zeigt das Update der Seite: läuft, fertig, abgelöst vom nächsten Update", () => {
+    const old = addon("demo", ["device"], "1.1.0");
+    const running = { id: "demo", version: "1.1.0", done: false };
+    const done = { ...running, done: true };
+    expect(updateView(old, null)).toEqual({ offered: "1.1.0", note: null });
+    expect(updateView(old, running)).toEqual({ offered: "1.1.0", note: running });
+    // Liste noch nicht neu geladen: kein Knopf mehr für die eben installierte Version
+    expect(updateView(old, done)).toEqual({ offered: null, note: done });
+    expect(updateView(addon("demo", ["device"]), done)).toEqual({ offered: null, note: done });
+    const beta = addon("demo", ["device"], "1.2.0-beta.1");
+    expect(updateView(beta, done)).toEqual({ offered: "1.2.0-beta.1", note: null });
+    expect(updateView(addon("other", ["device"]), done).note).toBeNull();
   });
 
   it("wählt das Icon nach der ersten Kategorie", () => {

@@ -66,6 +66,8 @@ test("Addon mit Abhängigkeit installieren, aktualisieren und auf beta wechseln"
     await open(page, core, "/addons/demo-app");
     await page.getByRole("button", { name: "Aktualisieren auf 1.1.0" }).click();
     await expect(page.getByTestId("version")).toHaveText("1.1.0");
+    const updateState = page.getByTestId("addon-update-state");
+    await expect(updateState).toHaveText("Aktualisiert auf 1.1.0.");
     await page.getByRole("radio", { name: "Beta" }).click();
     await page.getByRole("button", { name: "Aktualisieren auf 1.2.0-beta.1" }).click();
     await expect(page.getByTestId("version")).toHaveText("1.2.0-beta.1");

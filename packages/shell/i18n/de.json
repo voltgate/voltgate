@@ -177,7 +177,11 @@
     "removeCard": "Entfernen",
     "notFound": "Dieses Addon ist nicht installiert.",
     "notes": "Release-Hinweise",
-    "notesOf": "Release-Hinweise {name} {version}"
+    "notesOf": "Release-Hinweise {name} {version}",
+    "updateState": {
+      "installing": "Update auf {version} wird installiert …",
+      "done": "Aktualisiert auf {version}."
+    }
   },
   "devices": {
     "add": {

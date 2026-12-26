@@ -96,6 +96,29 @@ export function updatesOf(addons: readonly AddonInfo[]): AddonInfo[] {
   return addons.filter((addon) => addon.update !== null);
 }
 
+/** Auf der Seite des Addons gestartetes Update: läuft oder fertig */
+export interface AddonUpdate {
+  id: string;
+  version: string;
+  done: boolean;
+}
+
+/**
+ * Karte „Version“: angebotene Version und Rückmeldung zum Update. Nach dem Update steht die alte Liste
+ * noch kurz da, ihr Angebot gilt dann nicht mehr; ein weiteres Update (z. B. nach dem Wechsel auf Beta)
+ * löst „Aktualisiert auf …“ ab.
+ */
+export function updateView(
+  addon: Pick<AddonInfo, "id" | "update">,
+  progress: AddonUpdate | null,
+): { offered: string | null; note: AddonUpdate | null } {
+  const note = progress?.id === addon.id ? progress : null;
+  if (!note?.done) return { offered: addon.update, note };
+  const stale = addon.update === note.version;
+  const offered = stale ? null : addon.update;
+  return { offered, note: offered ? null : note };
+}
+
 /** Ergebnis von „Nach Updates suchen“; `unchecked`: kein Update, aber ein Katalog nicht erreichbar */
 export type CheckResult = "updates" | "up-to-date" | "unchecked";
 

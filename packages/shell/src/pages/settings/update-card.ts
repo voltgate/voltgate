@@ -8,6 +8,7 @@ import { api } from "../../api.js";
 import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { cardStyles } from "../../card-styles.js";
+import { statusLine, statusLineStyles, updateLine } from "../../status-line.js";
 import { pageStyles } from "../../styles.js";
 import "../../release-notes-dialog.js";
 import { installOffered, RUNNING, updateNote } from "./update-model.js";
@@ -27,6 +28,7 @@ export class UpdateCard extends LitElement {
   static override styles = [
     pageStyles,
     cardStyles,
+    statusLineStyles,
     css`
       .actions {
         display: flex;
@@ -35,13 +37,6 @@ export class UpdateCard extends LitElement {
       }
       dl.dl {
         margin-bottom: var(--voltgate-space-1);
-      }
-      .status {
-        display: flex;
-        align-items: center;
-        gap: var(--voltgate-space-2);
-        margin: 0;
-        font-size: var(--voltgate-font-size-sm);
       }
     `,
   ];
@@ -135,20 +130,14 @@ export class UpdateCard extends LitElement {
     const note = updateNote(info, { observed: this.observed, upToDate: this.upToDate });
     if (!note) return nothing;
     if (note.kind === "up-to-date")
-      return this.statusLine("check", t("shell.update.upToDateNote"), "update-up-to-date");
+      return statusLine({
+        ...{ icon: "check", testId: "update-up-to-date" },
+        text: t("shell.update.upToDateNote"),
+      });
     if (note.kind === "problem") return this.renderProblem(note.status);
     const { state, version } = note.status;
-    const done = state === "done";
     const text = t(`shell.update.state.${state}`, { version });
-    return this.statusLine(done ? "check" : "refresh", text, "update-state", !done);
-  }
-
-  /** Rückmeldung mit Icon in Textfarbe; `spin`, solange der Updater läuft */
-  private statusLine(icon: string, text: string, testId: string, spin = false) {
-    return html`<p class="status" role="status" data-testid=${testId}>
-      <voltgate-icon name=${icon} size="16" ?spin=${spin}></voltgate-icon>
-      <span>${text}</span>
-    </p>`;
+    return updateLine(text, state === "done", "update-state");
   }
 
   private renderProblem(update: UpdateStatusSchema) {
