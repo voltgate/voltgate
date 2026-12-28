@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.26.0 (28.12.2026)
+
 - Rufst du voltgate über eine eigene Domain oder einen Reverse Proxy auf, öffne es nach dem Update einmal über die IP-Adresse und trag die Domain unter **Einstellungen → Eigene Domain** ein. Vorher zeigt voltgate unter der Domain nur einen Hinweis. IP-Adresse, `voltgate.local` und Namen deines Routers funktionieren weiter. Das schützt davor, dass fremde Webseiten über deinen Browser auf voltgate zugreifen. Kommst du nicht über die IP-Adresse heran, trag die Domain nach dem Update in `/etc/voltgate/config.json` ein, z. B. `"allowedHosts": ["voltgate.example.org"]`, und starte voltgate neu. Vor einem Downgrade auf 0.25.0 entfernst du dieses Feld wieder, sonst startet 0.25.0 nicht
 - Geräte an der Grenze eines Stromkreises schalten nicht mehr ständig aus und wieder ein. Nach einer Abschaltung wegen der Grenze bleiben sie mindestens 5 Minuten aus, auch im Modus „An“
 - Schaltest du ein Gerät ohne eigenen Zähler nach Überschuss, rechnet voltgate jetzt mit seiner Nennleistung und schaltet es nicht mehr kurz nach dem Start wieder aus
