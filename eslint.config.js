@@ -3,6 +3,12 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import globals from "globals";
 
+/** `new Date()` ohne Argument liest die Systemuhr */
+const noSystemTime = {
+  selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+  message: "Zeit über clock.now()",
+};
+
 /** Zeit und Timer nur über `Clock` (Entscheidung 20); Ausnahmen sind die beiden Uhren selbst */
 const clockRules = {
   "no-restricted-globals": [
@@ -18,9 +24,12 @@ const clockRules = {
   ],
   "no-restricted-syntax": [
     "error",
+    noSystemTime,
+    // Methoden von `Date` in der Zeitzone des Prozesses (→ ADR-017)
     {
-      selector: "NewExpression[callee.name='Date'][arguments.length=0]",
-      message: "Zeit über clock.now()",
+      selector:
+        "CallExpression[callee.property.name=/^(get|set)(Hours|Minutes|Seconds|Date|Day|Month|FullYear)$/]",
+      message: "Tage und Uhrzeiten mit den Funktionen aus time.ts in der Zeitzone des Hauses",
     },
   ],
 };
@@ -107,6 +116,11 @@ export default tseslint.config(
     // Echte Uhren: Core-Uhr und die Uhr im Addon (folgt der Core-Uhr per RPC)
     ignores: ["packages/core/src/clock.ts", "packages/sdk/src/worker/clock.ts"],
     rules: clockRules,
+  },
+  {
+    // Das Szenario des Simulators rechnet in der Zeitzone des Prozesses
+    files: ["addons/simulator/src/**/*.ts"],
+    rules: { "no-restricted-syntax": ["error", noSystemTime] },
   },
   {
     // internal ohne Node und DOM: Core, Shell, CLI und Katalog-Skripte nutzen denselben Code
