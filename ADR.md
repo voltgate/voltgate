@@ -185,7 +185,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-009: Geräteabstraktion über versionierte Capabilities
 
-**Status:** Akzeptiert (Plan E5, ergänzt am 2026-12-18 und 2026-12-22)
+**Status:** Akzeptiert (Plan E5, ergänzt am 2026-12-18, 2026-12-22 und 2026-12-28)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -195,7 +195,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 - Addons dürfen eigene Capabilities unter ihrem Namensraum hinzufügen (`<addon-id>.<name>@<n>`).
 - `weather@1` (ergänzt am 2026-12-18): Wetter am Standort mit `temperature`, `cloudCover`, `isDay` und einer herstellerneutralen Liste von Wetterlagen (`condition` aus `WEATHER_CONDITIONS`). Die Quelle steht in den Daten (`source`, `sourceUrl`, beide optional), damit Views Quellenangaben wie nach CC BY 4.0 erfüllen, ohne den Anbieter zu kennen. Ein unbekannter Code der Quelle lässt `condition` weg. `weather@1` gilt für die ganze Anlage (`SITE_WIDE_CAPABILITIES`); daraus entsteht ein Dienst-Gerät.
 - Erkennung beim Test (ergänzt am 2026-12-18, Plan T5): `devices[].provides` im Manifest nennt, was ein Gerät des Typs **höchstens** kann. Was eine Verbindung wirklich kann, meldet der Verbindungstest (`TestResult.provides`, Teilmenge des Typs, nicht leer; dazu `model`, höchstens 80 Zeichen). Der Core prüft das Ergebnis gegen das Manifest, speichert die Liste je Verbindung und übergibt die wirksamen Capabilities (gespeichert ∩ Typ, ohne Erkennung die des Typs) dem Worker bei `device.configure` (`ctx.provides`). Eine Meldung zur Laufzeit ändert sie nicht.
-- Kennung (ergänzt am 2026-12-22): Der Verbindungstest kann eine feste Kennung des Geräts melden (`TestResult.identity`, z. B. MAC oder Seriennummer); der Core speichert sie als bestätigt. Zur Laufzeit meldet der Worker die Kennung (`ctx.identity`). Ohne gespeicherte Kennung übernimmt der Core die erste Meldung als vorläufig, bis ein Test sie bestätigt. Weicht die gemeldete Kennung ab, gilt das Gerät als Fehler, seine Datenpunkte bekommen Qualität `error`, Befehle enden mit 409 `device-identity-mismatch`.
+- Kennung (ergänzt am 2026-12-22): Der Verbindungstest kann eine feste Kennung des Geräts melden (`TestResult.identity`, z. B. MAC oder Seriennummer); der Core speichert sie als bestätigt. Zur Laufzeit meldet der Worker die Kennung (`ctx.identity`). Ohne gespeicherte Kennung übernimmt der Core die erste Meldung als vorläufig, bis ein Test sie bestätigt. Weicht die gemeldete Kennung ab, gilt das Gerät als Fehler, seine Datenpunkte bekommen Qualität `error`, Befehle enden mit 409 `device-identity-mismatch`. Auch Schreibvorgänge des Addons ohne Befehl des Core setzen die passende Kennung voraus.
 
 **Konsequenzen:**
 
@@ -313,7 +313,7 @@ Ein blockiertes oder abgestürztes Addon darf die Regelung nicht anhalten.
 
 ## ADR-015: Sicherheitsverhalten der Regelung
 
-**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18, 2026-12-22 und 2026-12-26)
+**Status:** Akzeptiert (Plan E18, ergänzt am 2026-12-18, 2026-12-22, 2026-12-26 und 2026-12-28)
 **Datum:** 2026-12-13
 
 **Kontext:**
@@ -324,10 +324,11 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 - Fehlende Werte (ergänzt am 2026-12-26): Bis `holdAfterStale` (Standard 60 s, höchstens 3600 s) nach dem letzten `good`-Netzwert gilt der letzte Zustand, danach der sichere Zustand pro Verbraucher (`off`, `on` oder `hold`, Standard `off`; Wallbox nur `off` = Pause und `hold`). Auch dann gelten die Grenzen gemessener Stromkreise für alle eingeschalteten Verbraucher. Der Modus „An“ bleibt sonst, die Batterie läuft normal.
 - Eingänge (ergänzt am 2026-12-22): Als guter Netzwert gilt ein Wert mit Qualität `good`, der höchstens 30 s alt ist, unabhängig von `staleAfter` des Addons; danach gilt das Halten bis `holdAfterStale` und der sichere Zustand. Leistung und Ladestand von Speichern nutzt die Regelung nur mit Qualität `good`, sonst bis 60 s den letzten Wert (nur Entladung zählt). Haben ein Stromkreis mit Grenze oder ein Speicher keine gültige Messung, schaltet die Regelung nichts ein, das davon abhängt, auch nicht im Modus „An“ oder im sicheren Zustand `on`; Laufendes bleibt an, eine Wallbox erhöht ihren Strom nicht.
 - Rückkehr der Speicher (ergänzt am 2026-12-22): Speicher mit `battery.control@1`, die keine aktive Strategie führt (Addon oder Ziel abgeschaltet, Ziel gelöscht, Addon entfernt), setzt die Regelung im laufenden Betrieb auf `normal`, bis das Gerät `normal` meldet; nach einem fehlgeschlagenen Befehl frühestens nach 60 s erneut. Das gilt auch ohne Netzanschluss im Baum und in der Startphase; ohne Netzanschluss und im sicheren Zustand gehen auch geführte Speicher auf `normal`. Ein Befehl von Hand (`setMode` über die API) hält ohne führende Strategie damit nur bis zum nächsten Zyklus. Beim Wechsel in den Schattenbetrieb geht jeder Speicher einmal auf `normal`. Ein geführter Speicher ohne Vorgabe wechselt erst nach 60 s auf `normal`. Beim geordneten Beenden des Core gehen Speicher außerhalb des Schattenbetriebs auf `normal` (Wartezeit bis 15 s); Wallboxen und Schalter bleiben, wie sie sind. Nach einem Absturz oder einem Beenden ohne Neustart gilt am Gerät der letzte Zustand. Geräte-Addons melden `battery.control@1/mode` aus dem Zustand des Geräts, nicht aus eigenem Speicher; `normal` und `hold` laden nicht aus dem Netz (Ausnahme: ein kurzer, vom Hersteller bedingter Weckvorgang, den das Addon nennt).
-- Schutz der Geräte (ergänzt am 2026-12-22): Phasenwechsel der Wallbox nur stromlos: Pause, warten bis Status ≠ `charging` und Leistung < 100 W (höchstens 30 s, sonst kein Wechsel und 5 min Sperre), umschalten, 10 s Pause; Strom und Freigabe entscheidet der nächste Zyklus. Die API lehnt `setPhases` bei laufender Ladung mit 409 `charger-busy` ab. Der Strom einer Wallbox steigt nach Überschuss höchstens alle 30 s, sinken darf er sofort. Bei „ignorieren“ schaltet die Regelung je Verbraucher höchstens einmal in 10 min zurück, danach gilt „Modus mit Ablauf“; nicht erreichbare Verbraucher schaltet sie nie zurück. Antwortet unter der Adresse einer Verbindung ein Gerät mit anderer Kennung, sendet der Core keine Befehle (→ ADR-009). Mindestlaufzeit und Sperrzeit eines Verbrauchers wirken für Entscheidungen der Regelung (auch Vorgaben) mindestens 60 s, die Verzögerung automatischer Phasenwechsel ebenso; Modi An/Aus, sicherer Zustand, Stromkreisgrenzen und Rückschaltungen bei „ignorieren“ gehen darüber hinweg. Die Zeitpunkte der letzten Wechsel überstehen einen Neustart (höchstens bis jetzt); ohne gespeicherten Zeitpunkt gilt der Verbraucher als aus seit dem Start.
+- Schutz der Geräte (ergänzt am 2026-12-22): Phasenwechsel der Wallbox nur stromlos: Pause, warten bis Status ≠ `charging` und Leistung < 100 W (höchstens 30 s, sonst kein Wechsel und 5 min Sperre), umschalten, 10 s Pause; Strom und Freigabe entscheidet der nächste Zyklus. Die API lehnt `setPhases` bei laufender Ladung mit 409 `charger-busy` ab. Der Strom einer Wallbox steigt nach Überschuss höchstens alle 30 s; bei einer Grenzverletzung sinkt er sofort, sonst siehe „Speicher und Wallbox“. Bei „ignorieren“ schaltet die Regelung je Verbraucher höchstens einmal in 10 min zurück, danach gilt „Modus mit Ablauf“; nicht erreichbare Verbraucher schaltet sie nie zurück. Antwortet unter der Adresse einer Verbindung ein Gerät mit anderer Kennung, sendet der Core keine Befehle (→ ADR-009). Mindestlaufzeit und Sperrzeit eines Verbrauchers wirken für Entscheidungen der Regelung (auch Vorgaben) mindestens 60 s, die Verzögerung automatischer Phasenwechsel ebenso; Modi An/Aus, sicherer Zustand, Stromkreisgrenzen und Rückschaltungen bei „ignorieren“ gehen darüber hinweg. Die Zeitpunkte der letzten Wechsel überstehen einen Neustart (höchstens bis jetzt); ohne gespeicherten Zeitpunkt gilt der Verbraucher als aus seit dem Start.
 - Grenzen (ergänzt am 2026-12-26): Schaltet die Regelung einen Verbraucher wegen einer Stromkreisgrenze aus, schaltet sie ihn frühestens nach 5 min bzw. `minOffTime` wieder ein, auch im Modus „An“ und über einen Neustart hinweg. Die eigene Last eines laufenden Verbrauchers zählt für die Grenze genau einmal, ohne gültige Messung mit seinem Bedarf. Ohne Phasenströme zählt am Netzanschluss eine dreiphasig ladende Wallbox auf drei Phasen, alles Übrige auf einer. Reicht der Spielraum eines gemessenen Kreises nicht für `minCurrent`, pausiert die Wallbox; ohne Messung lädt sie höchstens mit `minCurrent` weiter. Liegt `maxPower` unter ihrer kleinsten Ladeleistung, lädt sie nicht.
+- Speicher und Wallbox (ergänzt am 2026-12-28): Ein Speicher bekommt höchstens alle 60 s einen neuen Modus. Sofort gehen das Ende von `charge` und die Rückkehr auf `normal` im sicheren Zustand, ohne Netzanschluss, beim Wechsel in den Schattenbetrieb und beim Beenden. Automatisch auf drei Phasen wechselt eine Wallbox erst ab 500 W über der Mindestleistung für drei Phasen. Ohne Grenzverletzung sinkt ihr Strom höchstens alle 10 s. Als stromlos gilt sie nur mit Werten der Qualität `good`, die nach dem Pausieren gemessen sind.
 - Handschaltung am Gerät: Standard „Modus mit Ablauf“ (bis zum Gegenzustand oder zur eingestellten Zeit, Standard Mitternacht); wählbar „bleibt“ (Standard für Wallboxen) und „ignorieren“.
-- Nach einem Neustart schaltet die Regelung erst nach 2 vollständigen Zyklen. Gegenläufige Befehle werden 2 s unterdrückt.
+- Nach einem Neustart und nach dem Ende des Schattenbetriebs schaltet die Regelung erst nach 2 vollständigen Zyklen, mindestens 10 s. Der sichere Zustand gilt auch in dieser Zeit. Gegenläufige Befehle werden 2 s unterdrückt.
 - „Schalten erlauben“ (ergänzt am 2026-12-18): Die Erlaubnis gibt es nur für Verbraucher, deren Verbindung `switch@1` oder `charger@1` hat; voltgate schaltet sie nur mit Erlaubnis. Ohne Erlaubnis misst die Regelung nur (Verbraucher mit `meter.power@1`, Art `meter`) und verwirft Vorgaben von Strategien; Modus und steuernde Befehle (`switch@1`, `charger@1`, `charger.phases@1`) über die API werden mit 409 `switching-not-allowed` abgewiesen, auch für API-Tokens. Neue Verbraucher starten ohne Erlaubnis, die Migration gibt sie denen, die bisher geschaltet wurden. Wer die Erlaubnis wegnimmt, setzt den Modus auf „Aus“ und beendet die Handschaltung, ohne dass ein Befehl gesendet wird. Speicher dürfen immer geschaltet werden (Batteriemodus der Strategien, Rückkehr auf `normal`); ihre Erlaubnis lässt sich nicht abschalten, damit kein Speicher in einem Modus wie `charge` stehen bleibt.
 - Weniger Capabilities nach einem neuen Test (ergänzt am 2026-12-18, Plan T5): Verliert ein Verbraucher mit Erlaubnis unter „Verbindung bearbeiten“ seine Schalt-Capability (`switch@1` bzw. `charger@1`) oder wechselt sie (Wallbox ohne `charger@1`, aber mit `switch@1`), entzieht der Core die Erlaubnis wie beim Abschalten von Hand: Modus „Aus“, Handschaltung beendet, kein Befehl. Passt die Funktion eines Geräts nicht mehr zu den neuen Capabilities (z. B. Speicher ohne `battery@1`), lehnt der Core mit 409 `capability-missing` ab und ändert nichts; Dienst-Geräte zählen nie dazu. Reihenfolge: Eingaben prüfen, Funktionen prüfen, Erlaubnis entziehen, Verbindung speichern; scheitert das Speichern, bleibt der sichere Zustand. Die Shell warnt vorher („Schalten fällt weg“). Mehr Capabilities ändern an den Geräten nichts.
 
@@ -359,11 +360,13 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 
 ## ADR-017: Eigene Uhr mit Zeitraffer
 
-**Status:** Akzeptiert (Plan E20)
+**Status:** Akzeptiert (Plan E20, ergänzt am 2026-12-28)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 Zeit und Timer nur über die `Clock` (`now`, `setTimeout`, `setInterval`), im Worker über `ctx.clock`. `timeScale` in `config.json` beschleunigt Core und Worker in Entwicklung und Tests; in Produktion ist es gesperrt.
+
+Uhrzeiten und Tage rechnet der Code nur mit den Funktionen aus `packages/sdk/src/time.ts` in der Zeitzone des Hauses; `getHours`, `setHours` und verwandte Methoden verbietet ESLint (Ausnahme: Simulator).
 
 **Konsequenzen:**
 
@@ -846,7 +849,7 @@ Bevor der Schattenbetrieb (`dryRun`) zum ersten Mal ausgeschaltet wird, soll sic
 
 ## ADR-039: Halten am Speicher
 
-**Status:** Vorgeschlagen
+**Status:** Vorgeschlagen (ergänzt am 2026-12-28)
 **Datum:** 2026-12-25
 
 **Kontext:**
@@ -857,6 +860,7 @@ Bevor der Schattenbetrieb (`dryRun`) zum ersten Mal ausgeschaltet wird, soll sic
 - Die Liste „Halten, solange läuft“ steht je Speicher in seinen Settings (`StorageSettings.holdWhile`, IDs von Verbrauchern). Bei mehreren Speichern trägt man die Verbraucher an jedem ein.
 - Der Core wertet sie in jedem Zyklus aus, auch ohne führende Strategie. Läuft ein Verbraucher aus der Liste, wird aus `normal` (Basis ohne Strategie bzw. Vorgabe `normal` einer Strategie) `hold`; `charge` und `hold` einer Strategie bleiben (`charge` entlädt nicht).
 - „Läuft“: Eine Wallbox meldet `charger@1/status = charging` mit Qualität `good`; andere Verbraucher bei gemessener Leistung > 100 W (`good`), ohne Messwert gilt der Schaltzustand der Regelung `on === true`. Nicht erreichbar heißt „läuft nicht“. Das gilt auch für Verbraucher ohne „Schalten erlauben“.
+- Höchstdauer (ergänzt am 2026-12-28): Ohne Messwert zählt ein Verbraucher höchstens 12 h nach dem Einschalten als laufend (`HOLD_MAX_MS`), danach erst wieder nach dem nächsten Einschalten. Für Verbraucher mit Messwert oder Ladestatus gibt es keine Höchstdauer.
 - Nach dem Stopp des letzten Verbrauchers hält der Speicher noch fest 60 s (`HOLD_AFTER_MS`); läuft in dieser Zeit wieder einer an, bleibt `hold` ohne Unterbrechung. Der Zeitpunkt liegt nur im Speicher des Core; nach einem Neustart gibt es keinen Nachlauf.
 - Im sicheren Zustand, ohne Netzanschluss, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden gehen alle Speicher auf `normal` wie in ADR-015.
 
