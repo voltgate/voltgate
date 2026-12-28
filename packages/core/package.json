@@ -21,7 +21,7 @@
     "fastify": "^5.12.9",
     "fflate": "^0.8.4",
     "lit": "^3.3.3",
-    "typebox": "^1.4.9"
+    "typebox": "1.4.9"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
