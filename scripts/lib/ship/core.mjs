@@ -8,6 +8,7 @@ import * as g from "./git.mjs";
 import { stamp, unreleased } from "./notes.mjs";
 import { confirm } from "./prompt.mjs";
 import { commitMessage, coreReleaseBody } from "./release-text.mjs";
+import { SBOM_FILE, writeSbom } from "./sbom.mjs";
 import { step, npmRuns } from "./step.mjs";
 import { formatDryRun, formatEarlier, formatSummary, resetHints } from "./summary.mjs";
 import { updateVendor, vendorRepos } from "./vendor.mjs";
@@ -17,7 +18,7 @@ import { bump, leftovers, readVersion, setCoreVersion } from "./version.mjs";
 export const CORE_REPO = `${GITHUB_OWNER}/${PACKAGE_NAME}`;
 /** Änderungen hier lassen `npm run test:package` laufen */
 const PACKAGE_PATHS = ["packaging", "packages/updater"];
-const COMMIT_PATHS = ["package.json", "package-lock.json", "RELEASES.md", "packages"];
+const COMMIT_PATHS = ["package.json", "package-lock.json", "RELEASES.md", SBOM_FILE, "packages"];
 
 /** Ausgangslage: alte und neue Version, Hinweise, voriger Tag, ob `test:package` nötig ist */
 export function coreContext(options, deps) {
@@ -69,17 +70,18 @@ function runChecks(ctx, { exec, log }) {
   log(`✓ npm run build · lint · test${ctx.skipE2e ? "" : " · e2e"}`);
 }
 
-/** Version, Lock und RELEASES.md; Wächter gegen übrige feste Versionen; Commit und Tag */
+/** Version, Lock, SBOM und RELEASES.md; Wächter gegen übrige feste Versionen; Commit und Tag */
 function bumpAndTag(ctx, deps) {
   const { exec, log } = deps;
   const files = setCoreVersion(exec, ctx.root, ctx.current, ctx.version);
+  writeSbom(exec, ctx.root, ctx.version);
   const releases = join(ctx.root, "RELEASES.md");
   const date = new Date(deps.now());
   writeFileSync(releases, stamp(readFileSync(releases, "utf8"), ctx.version, date, "de"));
   const left = leftovers(exec, ctx.root, ctx.current);
   if (left.length)
     throw new Error(`alte Version ${ctx.current} steht noch in:\n${left.join("\n")}`);
-  log(`✓ Version ${ctx.version} in ${files.length} package.json, Lock, RELEASES.md`);
+  log(`✓ Version ${ctx.version} in ${files.length} package.json, Lock, SBOM, RELEASES.md`);
   g.commit(exec, ctx.root, commitMessage(ctx.version, ctx.notes), COMMIT_PATHS);
   g.tag(exec, ctx.root, ctx.version);
   log(`✓ Commit ${ctx.version} + Tag`);

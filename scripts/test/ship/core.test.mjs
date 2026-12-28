@@ -26,6 +26,8 @@ const NOTES = "- Neu: Pläne für den Speicher";
 const RELEASES = (notes) =>
   `# Releases\n\n## Unveröffentlicht\n\n${notes}\n\n## 0.10.2 (19.12.2026)\n\n- alt\n`;
 
+const sbomOf = (version) => ({ metadata: { component: { version } } });
+
 /** Core-Repo mit Tag 0.10.2; `packagingChanged` ändert danach packaging/ */
 function coreRepo({ notes = NOTES, packagingChanged = true }) {
   const repo = tempRepo({
@@ -39,6 +41,7 @@ function coreRepo({ notes = NOTES, packagingChanged = true }) {
       dependencies: { "@voltgate/sdk": "^0.10.2" },
     },
     "RELEASES.md": RELEASES(notes),
+    "sbom.json": sbomOf("0.10.2"),
     "packaging/a.txt": "a\n",
   });
   git(repo.dir, "tag", "-a", "0.10.2", "-m", "0.10.2");
@@ -71,6 +74,7 @@ const coreVersion = (root) => JSON.parse(readFileSync(join(root, "package.json")
 /** npm wie im echten Repo: package baut ein signiertes Release, sdk:pack erneuert den Vendor */
 function npmHandler(root) {
   return (args, { cwd }) => {
+    if (args[0] === "sbom") return JSON.stringify(sbomOf(coreVersion(root)));
     if (args.join(" ") === "run package -- --official") {
       const version = coreVersion(root);
       const notes = releaseNotes(readFileSync(join(root, "RELEASES.md"), "utf8"), version);
@@ -169,6 +173,8 @@ describe("shipCore", () => {
     expect(readFileSync(join(root, "RELEASES.md"), "utf8")).toMatch(
       /## Unveröffentlicht\n\n## 0\.10\.3 \(20\.12\.2026\)\n\n- Neu/,
     );
+    expect(JSON.parse(git(root, "show", "HEAD:sbom.json"))).toEqual(sbomOf("0.10.3"));
+    expect(git(root, "status", "--porcelain")).toBe("");
     const npm = npmCalls(exec);
     expect(npm.slice(0, 4)).toEqual(["run build", "run lint", "run test", "run e2e"]);
     expect(npm.indexOf("run test:package")).toBeGreaterThan(

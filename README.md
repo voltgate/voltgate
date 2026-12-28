@@ -49,8 +49,8 @@ voltgate neu starten (`sudo systemctl restart voltgate`):
 { "port": 80, "allowedHosts": ["voltgate.example.org"] }
 ```
 
-Andere Namen lehnt voltgate mit 421 ab, zum Schutz vor DNS-Rebinding. Vor einem Downgrade auf 0.25.0
-oder älter das Feld in `config.json` wieder entfernen, sonst startet voltgate nicht; die Einträge aus den
+Andere Namen lehnt voltgate mit 421 ab, zum Schutz vor DNS-Rebinding. Vor einem Downgrade auf eine
+Version vor 0.26 das Feld in `config.json` wieder entfernen, sonst startet voltgate nicht; die Einträge aus den
 Einstellungen stören nicht.
 
 Updates installiert voltgate aus der Oberfläche (Einstellungen → Update), geprüft per

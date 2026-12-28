@@ -88,6 +88,7 @@ describe("leftovers", () => {
       "RELEASES.md": "## 0.10.2 (19.12.2026)\n",
       "ADR.md": "Die Abweichungen von Stand 0.10.2 sind behoben.\n",
       "package-lock.json": '{ "version": "0.10.2" }\n',
+      "sbom.json": '{ "bom-ref": "x@0.10.2" }\n',
       "e2e/update.spec.ts": 'expect(x).toHaveText("0.10.2");\n',
       "api.ts": 'const API = "1.0.0-beta.43";\n',
       "scripts/test/ship/core.test.mjs": 'const VERSION = "0.10.2";\n',
