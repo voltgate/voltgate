@@ -1,6 +1,6 @@
 // Verhalten der Regelung über viele Zyklen (→ ADR-028): Gezählt werden die Befehle je Gerät, damit
 // Takten an einer Grenze auffällt, das ein einzelner Zyklus nicht zeigt.
-import type { AppliedDirective, CommandBody } from "@voltgate/sdk/schema";
+import type { AppliedDirective, BatteryMode, CommandBody } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import { Appliance, Charger, node, Plant, type FakeDevice, type PlantOptions } from "./plant.js";
 
@@ -196,55 +196,279 @@ describe("Netzanschluss ohne Phasenströme über mehrere Zyklen", () => {
   });
 });
 
-describe("Speicher über mehrere Zyklen", () => {
-  /** Speicher ohne Leistung, der seinen Modus übernimmt; dazu eine Steckdose ohne eigenen Zähler */
-  function storagePlant(holdWhile: string[], strategies?: PlantOptions["strategies"]) {
-    let mode: unknown = "normal";
-    const plug = new Appliance(1000);
-    const values = () => ({
-      ...{ "battery@1/power": 0, "battery@1/soc": 60, "battery.control@1/mode": mode },
+/** Umschaltbare Wallbox, die lädt; `sun.surplus` ist der Überschuss ohne ihre Leistung */
+async function phasePlant(phases: 1 | 3, params: Record<string, unknown> = {}) {
+  const box = new Charger({ switchable: true });
+  Object.assign(box, { phases, enabled: true });
+  const sun = { surplus: 4000 };
+  const devices = {
+    zaehler: { values: () => ({ "meter.power@1/power": box.power - sun.surplus }) },
+    wallbox: box,
+  };
+  const nodes = [
+    node("netz", "grid", null, { device: "zaehler", capability: "meter.power@1" }),
+    node("wallbox", "consumer", "netz", { device: "wallbox", capability: "charger@1" }),
+  ];
+  const plant = new Plant({ nodes, devices });
+  plant.service.saveConsumerSettings("wallbox", { phaseSwitch: "auto", ...params });
+  await plant.run(3);
+  const phaseSwitches = () =>
+    plant.sent.filter(({ body }) => body.name === "setPhases").map(({ body }) => body.args.phases);
+  const pauses = () =>
+    plant.sent.filter(({ body }) => body.name === "enable" && body.args.enabled === false).length;
+  return { plant, box, sun, phaseSwitches, pauses };
+}
+
+describe("Phasen der Wallbox über mehrere Zyklen", () => {
+  for (const { phases, minutes } of [
+    { phases: 1, minutes: 10 },
+    { phases: 3, minutes: 1 },
+  ] as const) {
+    it(`Überschuss pendelt 2 h zwischen 4000 und 4500 W ab ${phases} Phase(n): kein Wechsel`, async () => {
+      const { plant, box, sun, phaseSwitches, pauses } = await phasePlant(phases);
+      for (let elapsed = 0; elapsed < 120; elapsed += minutes) {
+        sun.surplus = sun.surplus === 4000 ? 4500 : 4000;
+        await plant.run(minutes * 6);
+      }
+      expect(phaseSwitches()).toEqual([]);
+      expect(pauses()).toBe(0);
+      expect(box.enabled).toBe(true);
     });
-    const devices = {
-      zaehler: { values: () => ({ "meter.power@1/power": 500 + plug.power }) },
-      akku: { values, command: (body: CommandBody) => void (mode = body.args.mode) },
-      plug,
-    };
-    const nodes = [
-      node("netz", "grid", null, { device: "zaehler", capability: "meter.power@1" }),
-      node("akku", "storage", "netz", {
-        ...{ device: "akku", capability: "battery@1", settings: { holdWhile } },
-      }),
-      node("plug", "consumer", "netz", { device: "plug", capability: "switch@1" }),
-    ];
-    const plant = new Plant({ nodes, devices, strategies });
-    const modes = () =>
-      plant.sent.filter(({ body }) => body.name === "setMode").map(({ body }) => body.args.mode);
-    return { plant, modes };
   }
 
-  it("unveränderte Vorgabe einer Strategie über 30 Zyklen: ein Befehl", async () => {
-    const directive: AppliedDirective = {
-      ...{ target: "akku", kind: "battery-mode", value: "charge", until: Number.MAX_SAFE_INTEGER },
-      ...{ reason: { key: "x" }, addon: "test", strategy: "laden", name: "x" },
-    };
-    const { plant, modes } = storagePlant([], {
-      collect: () => Promise.resolve([directive]),
-      storageTargets: () => new Set(["akku"]),
+  it("dauerhaft 4000 W: ein Wechsel auf eine Phase; zurück erst ab 500 W über der Mindestleistung", async () => {
+    const { plant, box, sun, phaseSwitches, pauses } = await phasePlant(3, {
+      ...{ phaseSwitchDelay: 120, offDelay: 180 },
     });
+    await plant.run(60);
+    expect(phaseSwitches()).toEqual([1]);
+    expect(pauses()).toBe(1);
+    expect(box).toMatchObject({ enabled: true, phases: 1 });
+    sun.surplus = 4500;
+    await plant.run(60);
+    expect(phaseSwitches()).toEqual([1]);
+    sun.surplus = 4700;
+    await plant.run(60);
+    expect(phaseSwitches()).toEqual([1, 3]);
+    expect(box).toMatchObject({ enabled: true, phases: 3 });
+  });
+});
+
+interface StorageOptions extends Partial<Pick<PlantOptions, "db" | "clock">> {
+  holdWhile?: string[];
+  /** Verbraucher „last“ (Standard: Steckdose ohne eigenen Zähler) */
+  load?: Appliance | Charger;
+  /** Gemeldeter Modus beim Start */
+  mode?: BatteryMode;
+  /** Mit Vorgabe führt eine Strategie den Speicher */
+  directive?: BatteryMode;
+}
+
+/** Speicher ohne Leistung, der seinen Modus übernimmt; dazu ein Verbraucher */
+function storagePlant(options: StorageOptions = {}) {
+  const { holdWhile = [], load = new Appliance(1000), db, clock } = options;
+  const wish = { mode: options.directive };
+  const akku: FakeDevice & { mode: unknown } = {
+    mode: options.mode ?? "normal",
+    values: () => ({
+      ...{ "battery@1/power": 0, "battery@1/soc": 60, "battery.control@1/mode": akku.mode },
+    }),
+    command: (body: CommandBody) => void (akku.mode = body.args.mode),
+  };
+  const zaehler: FakeDevice = { values: () => ({ "meter.power@1/power": 500 + load.power }) };
+  const capability = load instanceof Charger ? "charger@1" : "switch@1";
+  const nodes = [
+    node("netz", "grid", null, { device: "zaehler", capability: "meter.power@1" }),
+    node("akku", "storage", "netz", {
+      ...{ device: "akku", capability: "battery@1", settings: { holdWhile } },
+    }),
+    node("last", "consumer", "netz", { device: "last", capability }),
+  ];
+  const strategies = options.directive && {
+    collect: () => Promise.resolve([batteryDirective(wish.mode ?? "normal")]),
+    storageTargets: () => new Set(["akku"]),
+  };
+  const plant = new Plant({ nodes, devices: { zaehler, akku, last: load }, strategies, db, clock });
+  /** Gesendete Modi als `[Sekunden seit from, Modus]` */
+  const sentModes = (from = 0) =>
+    plant.sent
+      .filter(({ body }) => body.name === "setMode")
+      .map(({ at, body }) => [(at - from) / 1000, body.args.mode] as [number, BatteryMode]);
+  const modes = () => sentModes().map(([, mode]) => mode);
+  const reason = () => plant.service.decisions({})[0]?.batteries[0]?.reason.key;
+  return { plant, akku, zaehler, load, wish, sentModes, modes, reason };
+}
+
+const batteryDirective = (value: BatteryMode): AppliedDirective => ({
+  ...{ target: "akku", kind: "battery-mode", value, until: Number.MAX_SAFE_INTEGER },
+  ...{ reason: { key: "x" }, addon: "test", strategy: "laden", name: "x" },
+});
+
+const HOUR = 3_600_000;
+
+describe("Speicher über mehrere Zyklen", () => {
+  it("unveränderte Vorgabe einer Strategie über 30 Zyklen: ein Befehl", async () => {
+    const { plant, modes } = storagePlant({ directive: "charge" });
     await plant.warmUp();
     await plant.run(30);
     expect(modes()).toEqual(["charge"]);
   });
 
   it("„Halten, solange läuft“ mit Schalter ohne Messung: ein „hold“, danach ein „normal“", async () => {
-    const { plant, modes } = storagePlant(["plug"]);
-    plant.service.setMode("plug", "on");
+    const { plant, modes } = storagePlant({ holdWhile: ["last"] });
+    plant.service.setMode("last", "on");
     await plant.warmUp();
     await plant.run(30);
     expect(modes()).toEqual(["hold"]);
-    plant.service.setMode("plug", "off");
+    plant.service.setMode("last", "off");
     await plant.run(30);
     expect(modes()).toEqual(["hold", "normal"]);
+  });
+});
+
+describe("Mindestabstand des Speichermodus", () => {
+  it("wechselnde Vorgabe je Zyklus (2 s, 10 min): höchstens 10 Befehle im Abstand ≥ 60 s", async () => {
+    const { plant, wish, sentModes } = storagePlant({ directive: "hold" });
+    await plant.warmUp();
+    for (let i = 0; i < 300; i++) {
+      wish.mode = i % 2 === 0 ? "hold" : "normal";
+      await plant.run(1, 2000);
+    }
+    const times = sentModes().map(([at]) => at);
+    expect(times.length).toBeGreaterThan(2);
+    expect(times.length).toBeLessThanOrEqual(10);
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(60);
+    }
+  });
+
+  it("ein gesperrter Wechsel zeigt den geltenden Modus und die Restzeit", async () => {
+    const { plant, wish } = storagePlant({ directive: "hold" });
+    await plant.warmUp();
+    await plant.run(1);
+    wish.mode = "normal";
+    await plant.run(1);
+    expect(plant.service.decisions({})[0]?.batteries).toEqual([
+      {
+        ...{ storage: "akku", mode: "hold", changed: false },
+        reason: { key: "core.reason.batteryModeHeld", params: { seconds: 50 } },
+      },
+    ]);
+  });
+
+  for (const next of ["normal", "hold"] as const) {
+    it(`„charge“ endet sofort mit der Vorgabe „${next}“`, async () => {
+      const { plant, wish, sentModes } = storagePlant({ directive: "charge" });
+      await plant.warmUp();
+      const from = plant.clock.now();
+      await plant.run(1);
+      wish.mode = next;
+      await plant.run(1);
+      expect(sentModes(from)).toEqual([
+        [0, "charge"],
+        [10, next],
+      ]);
+    });
+  }
+
+  it("ohne Netzwert geht der Speicher kurz nach einem Wechsel sofort auf normal", async () => {
+    const { plant, zaehler, sentModes } = storagePlant({ directive: "hold" });
+    plant.service.saveSettings({ dryRun: false, reserve: 0, holdAfterStale: 10 });
+    await plant.warmUp();
+    const from = plant.clock.now();
+    await plant.run(1, 5000);
+    zaehler.meterLost = { quality: "error", ts: plant.clock.now(), value: 500 };
+    await plant.run(10, 2000);
+    const [first, second, ...rest] = sentModes(from);
+    expect(first).toEqual([0, "hold"]);
+    expect(second?.[1]).toBe("normal");
+    expect(second?.[0]).toBeLessThan(20);
+    expect(rest).toEqual([]);
+  });
+
+  it("der Wechsel in den Schattenbetrieb geht sofort auf normal", async () => {
+    const { plant, sentModes } = storagePlant({ directive: "hold" });
+    await plant.warmUp();
+    const from = plant.clock.now();
+    await plant.run(1, 5000);
+    plant.service.saveSettings({ dryRun: true, reserve: 0 });
+    await plant.run(3, 5000);
+    expect(sentModes(from)).toEqual([
+      [0, "hold"],
+      [5, "normal"],
+    ]);
+  });
+
+  it("ein nicht mehr geführter Speicher geht erst nach 60 s auf normal", async () => {
+    const { plant, sentModes } = storagePlant({ holdWhile: ["last"], directive: "normal" });
+    const strategies = plant.service["opts"].strategies!;
+    await plant.warmUp();
+    plant.service.setMode("last", "on");
+    await plant.run(1);
+    const from = plant.clock.now();
+    await plant.run(1);
+    // Ziel und Liste entfallen zugleich
+    strategies.storageTargets = () => new Set();
+    strategies.collect = () => Promise.resolve([]);
+    plant.service["opts"].site.get().nodes.find((each) => each.id === "akku")!.settings = {};
+    await plant.run(10);
+    expect(sentModes(from)).toEqual([
+      [0, "hold"],
+      [60, "normal"],
+    ]);
+  });
+
+  it("ein gescheiterter Befehl wird wiederholt, ein anderer Modus wartet 60 s", async () => {
+    const { plant, akku, wish, sentModes } = storagePlant({ directive: "hold" });
+    await plant.warmUp();
+    const from = plant.clock.now();
+    akku.failing = true;
+    await plant.run(3);
+    akku.failing = false;
+    wish.mode = "charge";
+    await plant.run(10);
+    expect(sentModes(from)).toEqual([
+      [0, "hold"],
+      [10, "hold"],
+      [20, "hold"],
+      [80, "charge"],
+    ]);
+  });
+});
+
+describe("Höchstdauer von „Halten, solange läuft“", () => {
+  it("Schalter ohne Messung: nach 12 h normal, nach Aus und An wieder hold, auch über einen Neustart", async () => {
+    const first = storagePlant({ holdWhile: ["last"] });
+    first.plant.service.setMode("last", "on");
+    await first.plant.warmUp();
+    const from = first.plant.clock.now();
+    await first.plant.run(13 * 60, 60_000);
+    expect(first.modes()).toEqual(["hold", "normal"]);
+    const [, [ended]] = first.sentModes(from) as [unknown, [number]];
+    expect(ended).toBeGreaterThanOrEqual((12 * HOUR) / 1000 - 30);
+    expect(ended).toBeLessThanOrEqual((12 * HOUR) / 1000 + 120);
+    expect(first.plant.service.decisions({})[0]?.batteries[0]).toMatchObject({
+      mode: "normal",
+      reason: { key: "core.reason.batteryHoldExpired", params: { consumer: "last", hours: 12 } },
+    });
+    const { db, clock } = first.plant;
+    const second = storagePlant({ holdWhile: ["last"], load: first.load, db, clock });
+    await second.plant.run(5);
+    expect(second.modes()).toEqual([]);
+    expect(second.reason()).toBe("core.reason.batteryHoldExpired");
+    second.plant.service.setMode("last", "off");
+    await second.plant.run(10);
+    second.plant.service.setMode("last", "on");
+    await second.plant.run(3);
+    expect(second.modes()).toEqual(["hold"]);
+  });
+
+  it("Wallbox lädt 20 h: ein „hold“ ohne Unterbrechung", async () => {
+    const { plant, modes } = storagePlant({ holdWhile: ["last"], load: new Charger() });
+    plant.service.setMode("last", "on");
+    await plant.warmUp();
+    await plant.run(20 * 60, 60_000);
+    expect(modes()).toEqual(["hold"]);
   });
 });
 

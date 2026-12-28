@@ -282,7 +282,9 @@
     "batteryNormal": "No directive: storage in normal mode",
     "batteryDirectiveMissing": "Directive missing for {seconds} s – the mode is kept for a moment",
     "batteryHoldWhile": "Holding battery: {consumer} is running",
-    "batteryHoldAfter": "Holding battery: {consumer} stopped {seconds} s ago"
+    "batteryHoldAfter": "Holding battery: {consumer} stopped {seconds} s ago",
+    "batteryModeHeld": "Battery mode changed just now – next change in {seconds} s at the earliest",
+    "batteryHoldExpired": "Holding ended: {consumer} has been on for more than {hours} h and has no measurement"
   },
   "control": {
     "field": {
@@ -305,7 +307,7 @@
       "priorityUntilSoc": "Priority up to state of charge",
       "priorityUntilSocHelp": "Up to this state of charge, PV surplus goes to the storage first.",
       "holdWhile": "Hold while running",
-      "holdWhileHelp": "While one of these consumers charges or runs, the battery does not discharge; afterwards it holds for another 60 s. With several batteries, add the consumers to each of them.",
+      "holdWhileHelp": "While one of these consumers charges or runs, the battery does not discharge; afterwards it holds for another 60 s. With several batteries, add the consumers to each of them. If a consumer has no measurement, only its on state counts, and for 12 hours at most.",
       "capacity": "Capacity",
       "capacityHelp": "Usable capacity of the battery. Empty = capacity reported by the battery",
       "reserveSoc": "Reserve",

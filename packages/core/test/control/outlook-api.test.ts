@@ -90,7 +90,12 @@ describe("GET /api/v1/assets/:id/outlook: Halten am Speicher", () => {
     const on = await api("POST", `/api/v1/addons/simulator/routes/switch/${device}`, { on: true });
     expect(on.statusCode, on.body).toBe(200);
     await waitFor(() => c.ctx.devices.datapoints.values(device, "meter.power@1").power === 2000);
-    for (let i = 0; i < 3; i++) await c.ctx.control.runCycle();
+    // Die Startphase dauert mindestens 10 s
+    for (let i = 0; i < 3; i++) {
+      await c.ctx.control.runCycle();
+      await c.clock.advanceAsync(5000);
+    }
+    await c.ctx.control.runCycle();
     const outlook = (await api("GET", "/api/v1/assets/akku/outlook")).json();
     expect(outlook.battery).toEqual({
       mode: "hold",

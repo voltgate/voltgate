@@ -2,7 +2,9 @@ import type { AppliedDirective, BatteryMode, Quality, SiteNode } from "@voltgate
 import { describe, expect, it } from "vitest";
 import {
   BATTERY_GRACE_MS,
+  BATTERY_SWITCH_INTERVAL_MS,
   batteryDecisions,
+  modeLocked,
   normalizeCandidates,
   trackDirectives,
   type BatteryInput,
@@ -16,6 +18,8 @@ import {
 import type { ProcessImage, Reading } from "../../src/control/process-image.js";
 
 const NOW = 1_000_000;
+const RUNNING = new Map([["wallbox", "running" as const]]);
+const STOPPED = new Map([["wallbox", "stopped" as const]]);
 
 const storage = (id: string): SiteNode => ({
   ...{ id, type: "storage", name: id, parent: "netz", settings: {} },
@@ -49,7 +53,7 @@ function input(extra: Partial<BatteryInput>): BatteryInput {
   return {
     ...{ nodes: NODES, image: image({ speicher: ["charge", "good"] }), directives: [] },
     ...{ targeted: new Set(["speicher"]), virtual: new Map(), lastDirective: new Map() },
-    ...{ holds: new Map(), dryRun: false },
+    ...{ holds: new Map(), lastChange: new Map(), dryRun: false },
     ...extra,
   };
 }
@@ -97,7 +101,7 @@ describe("batteryDecisions", () => {
 });
 
 describe("batteryDecisions mit Halten", () => {
-  const running = { consumer: "wallbox", after: null };
+  const running = { consumer: "wallbox", after: null, expired: false };
   const holding = (extra: Partial<BatteryInput>) =>
     batteryDecisions(input({ holds: new Map([["speicher", running]]), ...extra }))[0];
   const holdWhile = { key: "core.reason.batteryHoldWhile", params: { consumer: "Wallbox" } };
@@ -113,9 +117,9 @@ describe("batteryDecisions mit Halten", () => {
   it("nach dem Stopp 60 s Nachlauf, danach keine Entscheidung (Rückkehr über normalize)", () => {
     const storages = [{ id: "speicher", holdWhile: ["wallbox"] }];
     const last = new Map<string, LastRunning>();
-    trackHolds(last, storages, new Set(["wallbox"]), NOW);
+    trackHolds(last, storages, RUNNING, NOW);
     const after = (ms: number) => {
-      const holds = holdsOf(storages, last, new Set(), NOW + ms);
+      const holds = holdsOf(storages, last, STOPPED, NOW + ms);
       const img = image({ speicher: ["hold", "good"] }, NOW + ms);
       return batteryDecisions(input({ targeted: new Set(), holds, image: img }));
     };
@@ -149,12 +153,16 @@ describe("batteryDecisions mit Halten", () => {
   it("läuft der Verbraucher im Nachlauf wieder an, bleibt hold ohne Unterbrechung", () => {
     const storages = [{ id: "speicher", holdWhile: ["wallbox"] }];
     const last = new Map<string, LastRunning>();
-    trackHolds(last, storages, new Set(["wallbox"]), NOW);
-    trackHolds(last, storages, new Set(), NOW + 30_000);
-    trackHolds(last, storages, new Set(["wallbox"]), NOW + 50_000);
-    trackHolds(last, storages, new Set(), NOW + 60_000);
-    const holds = holdsOf(storages, last, new Set(), NOW + 100_000);
-    expect(holds.get("speicher")).toEqual({ consumer: "wallbox", after: 50 });
+    trackHolds(last, storages, RUNNING, NOW);
+    trackHolds(last, storages, STOPPED, NOW + 30_000);
+    trackHolds(last, storages, RUNNING, NOW + 50_000);
+    trackHolds(last, storages, STOPPED, NOW + 60_000);
+    const holds = holdsOf(storages, last, STOPPED, NOW + 100_000);
+    expect(holds.get("speicher")).toEqual({
+      consumer: "wallbox",
+      after: 50,
+      expired: false,
+    });
   });
 
   it("nutzt im Schattenbetrieb den virtuellen Modus", () => {
@@ -167,6 +175,70 @@ describe("batteryDecisions mit Halten", () => {
       mode: "hold",
       changed: true,
     });
+  });
+});
+
+describe("Halten abgelaufen", () => {
+  const expired = { consumer: "wallbox", after: null, expired: true };
+  const ended = (extra: Partial<BatteryInput>) =>
+    batteryDecisions(input({ holds: new Map([["speicher", expired]]), ...extra }))[0];
+
+  it("lässt normal stehen und nennt den Verbraucher", () => {
+    const img = image({ speicher: ["hold", "good"] });
+    expect(ended({ targeted: new Set(), image: img })).toEqual({
+      ...{ storage: "speicher", mode: "normal", changed: true },
+      reason: { key: "core.reason.batteryHoldExpired", params: { consumer: "Wallbox", hours: 12 } },
+    });
+  });
+
+  it("eine Vorgabe der Strategie behält ihren Grund", () => {
+    for (const mode of ["normal", "hold", "charge"] as const)
+      expect(ended({ directives: [directive(mode)] })).toMatchObject({
+        mode,
+        reason: { key: "strategy-x.reason.go" },
+      });
+  });
+});
+
+describe("Mindestabstand des Speichermodus", () => {
+  const changedAgo = (mode: BatteryMode, ms: number) => ({
+    lastChange: new Map([["speicher", { mode, at: NOW - ms }]]),
+  });
+
+  it("hält den aktuellen Modus mit Restzeit und wechselt nach 60 s", () => {
+    const img = image({ speicher: ["hold", "good"] });
+    const wish = { image: img, directives: [directive("normal")] };
+    expect(batteryDecisions(input({ ...wish, ...changedAgo("hold", 12_500) }))[0]).toEqual({
+      ...{ storage: "speicher", mode: "hold", changed: false },
+      reason: { key: "core.reason.batteryModeHeld", params: { seconds: 48 } },
+    });
+    const due = changedAgo("hold", BATTERY_SWITCH_INTERVAL_MS);
+    expect(batteryDecisions(input({ ...wish, ...due }))[0]).toMatchObject({
+      ...{ mode: "normal", changed: true },
+    });
+  });
+
+  it("sperrt eine Wiederholung des zuletzt gesendeten Modus nicht", () => {
+    const img = image({ speicher: ["normal", "good"] });
+    const wish = { image: img, directives: [directive("hold")], ...changedAgo("hold", 10_000) };
+    expect(batteryDecisions(input(wish))[0]).toMatchObject({ mode: "hold", changed: true });
+  });
+
+  it("gemeldetes charge endet sofort, auch 5 s nach einem eigenen normal", () => {
+    for (const mode of ["hold", "normal"] as const) {
+      const wish = { directives: [directive(mode)], ...changedAgo("normal", 5000) };
+      expect(batteryDecisions(input(wish))[0]).toMatchObject({ mode, changed: true });
+    }
+  });
+
+  it("vergleicht im Schattenbetrieb mit dem virtuellen Modus", () => {
+    const dryRun = { dryRun: true, virtual: new Map([["speicher", "hold" as const]]) };
+    const wish = { ...dryRun, directives: [directive("normal")], ...changedAgo("hold", 10_000) };
+    expect(batteryDecisions(input(wish))[0]).toMatchObject({ mode: "hold", changed: false });
+  });
+
+  it("ohne früheren Wechsel nie gesperrt", () => {
+    expect(modeLocked("normal", "hold", undefined, NOW)).toBe(false);
   });
 });
 
@@ -192,5 +264,13 @@ describe("normalizeCandidates", () => {
     ]);
     expect(normalizeCandidates(NODES, image({ speicher: ["normal", "good"] }))).toEqual([]);
     expect(normalizeCandidates(NODES, image({ speicher: ["hold", "error"] }))).toEqual([]);
+  });
+
+  it("lässt Speicher im Mindestabstand aus", () => {
+    const img = image({ speicher: ["hold", "good"], zweiter: ["hold", "good"] });
+    const locked = (id: string, mode: unknown) => id === "speicher" && mode === "hold";
+    expect(normalizeCandidates(NODES, img, undefined, locked).map((n) => n.id)).toEqual([
+      "zweiter",
+    ]);
   });
 });

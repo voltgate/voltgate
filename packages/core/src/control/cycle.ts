@@ -184,11 +184,11 @@ function allocConsumer(
 
 function timersOf(state: ConsumerState): ConsumerTimers {
   const { since, lastOff, pendingOnSince, pendingOffSince } = state;
-  const { phasePendingSince, lastPhaseSwitch, currentRaisedAt, phaseBlockedUntil, limitOffAt } =
-    state;
+  const { phasePendingSince, lastPhaseSwitch, phaseBlockedUntil, limitOffAt } = state;
+  const { currentRaisedAt, currentLoweredAt } = state;
   return {
     ...{ since, lastOff, pendingOnSince, pendingOffSince, phasePendingSince, lastPhaseSwitch },
-    ...{ currentRaisedAt, phaseBlockedUntil, limitOffAt },
+    ...{ currentRaisedAt, currentLoweredAt, phaseBlockedUntil, limitOffAt },
   };
 }
 

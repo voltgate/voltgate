@@ -1,4 +1,10 @@
-import type { CommandBody, Decision, SiteNode } from "@voltgate/sdk/schema";
+import type {
+  CommandBody,
+  DatapointEntry,
+  Decision,
+  Quality,
+  SiteNode,
+} from "@voltgate/sdk/schema";
 import { FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { describe, expect, it, vi } from "vitest";
 import type { ControlConsumer } from "../../src/control/consumers.js";
@@ -93,14 +99,37 @@ describe("stepsFor (Wallbox)", () => {
 
 describe("Handschaltung", () => {
   it("expire endet um expireAt (Ortszeit) bzw. beim Gegenzustand", () => {
-    const now = new Date(2026, 5, 21, 22, 30).getTime();
-    expect(nextExpiry(now, "00:00")).toBe(new Date(2026, 5, 22, 0, 0).getTime());
-    expect(nextExpiry(now, "23:00")).toBe(new Date(2026, 5, 21, 23, 0).getTime());
-    const input = { policy: "expire" as const, on: true, now, expireAt: "00:00" };
+    const now = Date.parse("2026-06-21T22:30:00+02:00");
+    const timezone = "Europe/Berlin";
+    expect(nextExpiry(now, "00:00", timezone)).toBe(Date.parse("2026-06-22T00:00:00+02:00"));
+    expect(nextExpiry(now, "23:00", timezone)).toBe(Date.parse("2026-06-21T23:00:00+02:00"));
+    const input = { policy: "expire" as const, on: true, now, expireAt: "00:00", timezone };
     const set = handleManual({ ...input, current: null });
     expect(set).toMatchObject({ kind: "set", override: { mode: "on" } });
     const current = { mode: "on" as const, since: now, until: null };
     expect(handleManual({ ...input, on: false, current })).toEqual({ kind: "clear" });
+  });
+
+  it("rechnet expireAt in der Zeitzone des Hauses", () => {
+    const now = Date.parse("2026-06-21T20:30:00Z");
+    const until = (time: string, timezone: string) =>
+      new Date(nextExpiry(now, time, timezone)).toISOString().slice(0, 16);
+    expect(until("18:00", "America/New_York")).toBe("2026-06-21T22:00");
+    expect(until("18:00", "Europe/Berlin")).toBe("2026-06-22T16:00");
+    // Genau jetzt: erst morgen
+    expect(until("16:30", "America/New_York")).toBe("2026-06-22T20:30");
+    expect(until("22:30", "Europe/Berlin")).toBe("2026-06-22T20:30");
+  });
+
+  it.each([
+    ["Europe/Berlin", "2027-03-28T01:00+01:00", "02:30", "2027-03-28T03:30+02:00"],
+    ["Europe/Berlin", "2027-03-27T22:00+01:00", "06:00", "2027-03-28T06:00+02:00"],
+    ["Europe/Berlin", "2027-10-30T22:00+02:00", "06:00", "2027-10-31T06:00+01:00"],
+    ["America/New_York", "2027-03-14T01:00-05:00", "02:30", "2027-03-14T03:30-04:00"],
+    ["America/New_York", "2027-03-13T22:00-05:00", "06:00", "2027-03-14T06:00-04:00"],
+    ["America/New_York", "2027-11-06T22:00-04:00", "06:00", "2027-11-07T06:00-05:00"],
+  ])("%s, Zeitumstellung: ab %s bis %s", (timezone, from, time, expected) => {
+    expect(nextExpiry(Date.parse(from), time, timezone)).toBe(Date.parse(expected));
   });
 
   it("Wallboxen behalten die Handschaltung, andere bis expireAt", () => {
@@ -138,16 +167,18 @@ function writer() {
   );
   const flush = () => new Promise((resolve) => setImmediate(resolve));
   const clock = new FakeClock();
-  /** Werte der Geräte nach `<gerät>/<capability>` */
+  /** Werte der Geräte nach `<gerät>/<capability>`, ohne Angabe in `meta` gerade gemeldet und `good` */
   const values = new Map<string, Record<string, unknown>>();
+  const meta: { ts?: number; quality?: Quality } = {};
+  const entries = (device: string, capability: string): DatapointEntry[] =>
+    Object.entries(values.get(`${device}/${capability}`) ?? {}).map(([key, value]) => ({
+      ...{ device, capability, key, value },
+      ...{ ts: meta.ts ?? clock.now(), quality: meta.quality ?? "good" },
+    }));
   const onPhaseAbort = vi.fn();
-  const deps = {
-    clock,
-    values: (d: string, c: string) => values.get(`${d}/${c}`) ?? {},
-    onPhaseAbort,
-  };
+  const deps = { clock, entries, onPhaseAbort };
   const w = new CommandWriter(execute, logger, deps);
-  return { writer: w, execute, open, lines, flush, clock, values, onPhaseAbort };
+  return { writer: w, execute, open, lines, flush, clock, values, meta, onPhaseAbort };
 }
 
 describe("CommandWriter: Speicher auf normal", () => {
@@ -155,10 +186,12 @@ describe("CommandWriter: Speicher auf normal", () => {
 
   it("sendet kein zweites setMode, solange ein Befehl offen ist", async () => {
     const { writer: w, execute, open, flush } = writer();
-    expect(w.normalizeBatteries([STORAGE], batteryImage("charge", 0), options)).toEqual([]);
-    expect(w.normalizeBatteries([STORAGE], batteryImage("charge", 10_000), options)).toEqual([
-      "speicher",
-    ]);
+    expect(w.normalizeBatteries([STORAGE], batteryImage("charge", 0), options)).toEqual({
+      ...{ sent: ["speicher"], waiting: [] },
+    });
+    expect(w.normalizeBatteries([STORAGE], batteryImage("charge", 10_000), options)).toEqual({
+      ...{ sent: [], waiting: ["speicher"] },
+    });
     expect(execute).toHaveBeenCalledTimes(1);
     open[0]?.resolve();
     await flush();
@@ -290,8 +323,45 @@ describe("CommandWriter: Phasenwechsel der Wallbox", () => {
     values.delete("wb/meter.power@1");
     values.set("wb/charger@1", { status: "connected" });
     w.write([decision], [consumer], charging);
-    await clock.advanceAsync(0);
+    await clock.advanceAsync(1000);
     expect(names(execute)).toEqual(["enable", "setPhases"]);
+  });
+
+  it("ein Status von vor der Pause zählt nicht, erst ein neuer Wert", async () => {
+    const { writer: w, execute, clock, values, meta } = confirming();
+    values.set("wb/charger@1", { status: "connected" });
+    values.set("wb/meter.power@1", { power: 0 });
+    meta.ts = clock.now();
+    w.write([decision], [consumer], charging);
+    await clock.advanceAsync(20_000);
+    expect(names(execute)).toEqual(["enable"]);
+    meta.ts = clock.now();
+    await clock.advanceAsync(1000);
+    expect(names(execute)).toEqual(["enable", "setPhases"]);
+  });
+
+  for (const quality of ["stale", "error"] as const) {
+    it(`Qualität ${quality}: Abbruch nach 30 s mit Sperre`, async () => {
+      const { writer: w, execute, clock, values, meta, onPhaseAbort } = confirming();
+      values.set("wb/charger@1", { status: "connected" });
+      values.delete("wb/meter.power@1");
+      meta.quality = quality;
+      w.write([decision], [consumer], charging);
+      await clock.advanceAsync(PHASE_IDLE_TIMEOUT_MS + 1000);
+      expect(names(execute)).toEqual(["enable"]);
+      expect(onPhaseAbort).toHaveBeenCalledWith("wallbox");
+    });
+  }
+
+  it("schon pausierte Wallbox mit älterem, gutem Wert: schaltet um", async () => {
+    const { writer: w, execute, clock, values, meta } = confirming();
+    values.set("wb/charger@1", { status: "connected" });
+    values.set("wb/meter.power@1", { power: 0 });
+    meta.ts = clock.now() - 20_000;
+    const paused = image({ "charger@1/enabled": false, "charger.phases@1/phases": 3 });
+    w.write([decision], [consumer], paused);
+    await clock.advanceAsync(0);
+    expect(names(execute)).toEqual(["setPhases"]);
   });
 
   it("ein fehlgeschlagener Befehl beendet den Ablauf ohne eigene Warnung", async () => {

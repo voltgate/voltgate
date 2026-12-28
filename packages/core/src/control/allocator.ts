@@ -1,7 +1,8 @@
 // Verteilung des PV-Überschusses nach Entscheidung 19 (Plan): reine Funktion ohne Uhr und I/O.
 // available = −grid − batteryTerm + Σ(Leistung eingeschalteter Smart-Verbraucher) − reserve.
 // Dazu die Grenzen der Stromkreise auf dem Pfad (`circuits.ts`) und die Phasen der Wallbox. Der
-// Ladestrom steigt im laufenden Betrieb höchstens alle `CURRENT_RAISE_MS`, sinkt aber sofort.
+// Ladestrom steigt im laufenden Betrieb höchstens alle `CURRENT_RAISE_MS` und sinkt höchstens alle
+// `CURRENT_LOWER_MS`; an einer Grenze (Stromkreis, Höchstleistung) sinkt er sofort.
 // Schutzgrenze (→ ADR-015): Mindestlaufzeit, Sperrzeit und die Verzögerung automatischer
 // Phasenwechsel wirken für Entscheidungen der Regelung (Smart und Vorgaben) mindestens
 // `MIN_SWITCH_INTERVAL_MS`, auch bei kleineren Einstellungen. Modi An/Aus, Stromkreisgrenzen und
@@ -32,6 +33,10 @@ import { choosePhases, type PhaseInput, type Phases, type PhaseTimers } from "./
 
 /** Mindestabstand zwischen zwei Erhöhungen des Ladestroms (Smart und `min-power`) */
 export const CURRENT_RAISE_MS = 30_000;
+/** Mindestabstand zwischen zwei Senkungen des Ladestroms, solange keine Grenze greift */
+export const CURRENT_LOWER_MS = 10_000;
+/** So viel früher darf der Strom sinken, damit ein Takt von knapp 10 s keinen Zyklus auslässt */
+const CURRENT_LOWER_TOLERANCE_MS = 1000;
 
 /** Untergrenze für Mindestlaufzeit, Sperrzeit und Verzögerung automatischer Phasenwechsel */
 export const MIN_SWITCH_INTERVAL_MS = 60_000;
@@ -79,6 +84,8 @@ export interface ConsumerTimers extends PhaseTimers {
   pendingOffSince: number | null;
   /** Letzte Erhöhung des Ladestroms der Wallbox */
   currentRaisedAt: number | null;
+  /** Letzte Senkung des Ladestroms nach Überschuss (nicht gespeichert) */
+  currentLoweredAt: number | null;
   /** Bis dahin keine Phasenwechsel (nach einem abgebrochenen Wechsel) */
   phaseBlockedUntil: number | null;
   /** Letzte Abschaltung an einer Stromkreisgrenze (Sperre `LIMIT_OFF_MS`) */
@@ -324,30 +331,61 @@ function directedCharger(
 ): Step {
   const wanted = directedCurrent(consumer, directive, ctx);
   const floor = directive.kind === "force-on" ? wanted : directiveMinimum(consumer, directive);
-  const { current, timers } = raiseLimited(consumer, wanted, floor, ctx.now);
+  const { current, timers } = limitCurrentChange(consumer, wanted, floor, ctx);
   const changed = !consumer.on || current !== charger.current;
   const decision = decisionOf(consumer, true, directive.reason, changed, current);
   return { decision, occupied: chargerPower(current, charger), timers };
 }
 
-/**
- * Strom einer laufenden Wallbox: Senken sofort, Erhöhen höchstens alle `CURRENT_RAISE_MS`, sonst
- * bleibt er bei `max(charger.current, floor)`. Eine Erhöhung setzt `currentRaisedAt`.
- */
-function raiseLimited(
+interface CurrentChange {
+  current: number;
+  timers: ConsumerTimers;
+}
+
+/** Strom einer laufenden Wallbox: Erhöhen und Senken je mit Mindestabstand; Einschalten sofort */
+function limitCurrentChange(
   consumer: AllocConsumer,
   wanted: number,
   floor: number,
-  now: number,
-): { current: number; timers: ConsumerTimers } {
-  const timers = clearedTimers(consumer);
+  ctx: Context,
+): CurrentChange {
   const before = consumer.charger?.current ?? 0;
-  if (!consumer.on || wanted <= before) return { current: wanted, timers };
+  if (!consumer.on || wanted === before)
+    return { current: wanted, timers: clearedTimers(consumer) };
+  if (wanted > before) return raisedCurrent(consumer, wanted, Math.max(before, floor), ctx.now);
+  return loweredCurrent(consumer, wanted, before, ctx);
+}
+
+/**
+ * Senken höchstens alle `CURRENT_LOWER_MS`, das setzt `currentLoweredAt`. Bis dahin bleibt der
+ * bisherige Strom, aber nie über dem Spielraum der Grenzen und der Höchstleistung.
+ */
+function loweredCurrent(
+  consumer: AllocConsumer,
+  wanted: number,
+  before: number,
+  ctx: Context,
+): CurrentChange {
+  const timers = clearedTimers(consumer);
+  const last = consumer.timers.currentLoweredAt;
+  if (last === null || ctx.now - last >= CURRENT_LOWER_MS - CURRENT_LOWER_TOLERANCE_MS)
+    return { current: wanted, timers: { ...timers, currentLoweredAt: ctx.now } };
+  return { current: Math.min(before, forcedCurrent(consumer, ctx.cap)), timers };
+}
+
+/** Erhöhen höchstens alle `CURRENT_RAISE_MS`, das setzt `currentRaisedAt`; bis dahin gilt `kept` */
+function raisedCurrent(
+  consumer: AllocConsumer,
+  wanted: number,
+  kept: number,
+  now: number,
+): CurrentChange {
+  const timers = clearedTimers(consumer);
   const last = consumer.timers.currentRaisedAt;
   if (last === null || now - last >= CURRENT_RAISE_MS) {
     return { current: wanted, timers: { ...timers, currentRaisedAt: now } };
   }
-  return { current: Math.min(wanted, Math.max(before, floor)), timers };
+  return { current: Math.min(wanted, kept), timers };
 }
 
 /** Mindeststrom einer Vorgabe `min-power` */
@@ -414,19 +452,17 @@ function smart(consumer: AllocConsumer, ctx: Context): Step {
 function phased(consumer: AllocConsumer, charger: ChargerInput, ctx: Context): Step {
   const blockedUntil = consumer.timers.phaseBlockedUntil;
   if (blockedUntil !== null && blockedUntil > ctx.now) return smart(consumer, ctx);
-  const choice = choosePhases(
-    phaseInput(consumer, charger),
-    ctx.available,
-    ctx.now,
-    consumer.timers,
-  );
+  const input = phaseInput(consumer, charger);
+  const choice = choosePhases(input, ctx.available, ctx.now, consumer.timers);
+  const switched = choice.phases !== charger.phases;
   const adjusted = {
     ...consumer,
     charger: { ...charger, phases: choice.phases },
-    timers: { ...consumer.timers, ...choice.timers },
+    // Ein Wechsel pausiert die Wallbox: Der Strom für die neuen Phasen gilt ohne Mindestabstand
+    timers: { ...consumer.timers, ...choice.timers, ...(switched && { currentLoweredAt: null }) },
   };
   const step = smart(adjusted, ctx);
-  return choice.phases === charger.phases ? step : withPhases(step, choice.phases);
+  return switched ? withPhases(step, choice.phases) : step;
 }
 
 /** Entscheidung mit Phasenwechsel */
@@ -509,7 +545,7 @@ export function modeReason(consumer: AllocConsumer): Reason {
   return reason(consumer.mode === "on" ? "modeOn" : "modeOff");
 }
 
-/** Wallbox im Modus `on`: `maxCurrent`, höchstens bis zur Grenze */
+/** Höchster erlaubter Strom (Modus `on`): `maxCurrent` bzw. Höchstleistung, höchstens bis zur Grenze */
 function forcedCurrent(consumer: AllocConsumer, cap: Cap): number {
   return Math.min(maxCurrentOf(consumer), chargerCap(consumer, cap));
 }
@@ -711,9 +747,10 @@ function stayOn(
     return { decision: decisionOf(consumer, true, why, false), occupied, timers };
   }
   const wanted = chargerCurrent(consumer, ctx.available, ctx.cap);
-  const raised = raiseLimited(consumer, wanted, charger.minCurrent, ctx.now);
-  const current = raised.current;
-  const next = { ...timers, currentRaisedAt: raised.timers.currentRaisedAt };
+  const change = limitCurrentChange(consumer, wanted, charger.minCurrent, ctx);
+  const { current } = change;
+  const { currentRaisedAt, currentLoweredAt } = change.timers;
+  const next = { ...timers, currentRaisedAt, currentLoweredAt };
   const decision = decisionOf(consumer, true, why, current !== charger.current, current);
   return { decision, occupied: chargerPower(current, charger), timers: next };
 }

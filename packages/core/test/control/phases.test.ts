@@ -47,6 +47,15 @@ describe("choosePhases", () => {
     });
   });
 
+  it("auf drei Phasen erst mit 500 W über der Mindestleistung, zurück bei weniger als ihr", () => {
+    const late = { phasePendingSince: 0, lastPhaseSwitch: null };
+    const phasesAt = (phases: 1 | 3, surplus: number) =>
+      choosePhases({ ...AUTO, phases }, surplus, 300_000, late).phases;
+    expect([4140, 4639, 4640].map((surplus) => phasesAt(1, surplus))).toEqual([1, 1, 3]);
+    expect([4140, 4139].map((surplus) => phasesAt(3, surplus))).toEqual([3, 1]);
+    expect(choosePhases({ ...AUTO, phases: 1 }, 4640, 0, FRESH).phases).toBe(1);
+  });
+
   it("ein Rückgang des Überschusses vor Ablauf setzt die Verzögerung zurück", () => {
     const first = choosePhases(AUTO, ONE_PHASE, 0, FRESH);
     const back = choosePhases(AUTO, THREE_PHASES, 100_000, first.timers);

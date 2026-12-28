@@ -58,6 +58,8 @@ Liefert ein Gerät seine Messung mit eigenem Zeitstempel (etwa eine Cloud-API, d
 
 Leistungen werden immer in W gemeldet. Am Netz bedeutet positiv Bezug, an der Batterie positiv Entladen, Erzeuger und Verbraucher melden Werte ≥ 0. Details in [capabilities.md](capabilities.md#vorzeichen).
 
+Schreibt dein Addon von sich aus an ein Gerät (Wiederherstellen, Wecken), dann erst, nachdem es in dieser Abfrage die Kennung gemeldet hat und sie zum gemerkten Stand passt. Nach einem Anmeldefehler wartet es, mindestens 30 s, dann jeweils doppelt so lange bis 15 min. Jede Anfrage hat einen Timeout für die ganze Anfrage (`AbortSignal.timeout`), nicht nur für den Leerlauf. Meldet das Gerät eine gestörte Messung, wirf einen Fehler, statt den Wert zu melden. Lücken in `slots` (Tarif, Prognose) bleiben Lücken. Lädt ein Vorgang aus dem Netz oder ändert er Einstellungen am Gerät, steht das im Hilfetext des Gerätetyps.
+
 ### Geräte, Anlagenbaum und Regelzyklus
 
 Eine Verbindung (`/api/v1/devices`, z. B. ein Shelly oder ein Wechselrichter) liefert Datenpunkte. Der Nutzer legt an ihr ein oder mehrere Geräte (`/api/v1/assets`) mit einer Funktion an: Netz, Erzeuger, Speicher, Verbraucher, Messpunkt oder Dienst (Tarif, Prognose). Jedes Gerät hat einen Raum und einen Stromkreis; Stromkreise und Netzgrenzen gehören zum Haus (`/api/v1/house`). Daraus leitet der Core den Anlagenbaum ab (`GET /api/v1/site`, nur lesend): Netz als Wurzel, darunter Stromkreise und Geräte. Die Knoten-IDs sind die IDs der Geräte bzw. Stromkreise; ohne Netz-Gerät heißt die Wurzel `grid`.

@@ -88,7 +88,7 @@ Befehle:
 
 Die Ladeleistung meldet die Wallbox zusätzlich über `meter.power@1`.
 
-Ein `setCurrent` außerhalb von `minCurrent`…`maxCurrent` darf das Gerät ablehnen (Fehler des Befehls). Die Regelung erhöht den Strom einer laufenden Wallbox höchstens alle 30 s; senken wirkt sofort. Unter `minCurrent` setzt sie keinen Strom, sondern pausiert die Wallbox (`enable false`). Liegt die eingestellte Höchstleistung des Verbrauchers unter `minCurrent × 230 V × Phasen`, gibt sie die Wallbox nicht frei.
+Ein `setCurrent` außerhalb von `minCurrent`…`maxCurrent` darf das Gerät ablehnen (Fehler des Befehls). Die Regelung erhöht den Strom einer laufenden Wallbox höchstens alle 30 s und senkt ihn höchstens alle 10 s; an der Grenze eines Stromkreises oder der Höchstleistung senkt sie sofort. Unter `minCurrent` setzt sie keinen Strom, sondern pausiert die Wallbox (`enable false`). Liegt die eingestellte Höchstleistung des Verbrauchers unter `minCurrent × 230 V × Phasen`, gibt sie die Wallbox nicht frei.
 
 ### `charger.phases@1` – Phasenumschaltung
 
@@ -96,7 +96,7 @@ Ein `setCurrent` außerhalb von `minCurrent`…`maxCurrent` darf das Gerät able
 |---|---|---|
 | `phases` | integer | `1` oder `3` |
 
-Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`. Der Core nimmt ihn nur an, wenn die Wallbox stromlos ist: Meldet `charger@1` den Status `charging` oder `meter.power@1` mindestens 100 W, endet er mit 409 `charger-busy`, auch über die API. Die Regelung pausiert die Wallbox dafür vorher (`enable false`), wartet bis zu 30 s auf stromlos und gibt sie erst in einem folgenden Zyklus wieder frei.
+Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`. Der Core nimmt ihn nur an, wenn die Wallbox stromlos ist: Meldet `charger@1` den Status `charging` oder `meter.power@1` mindestens 100 W, endet er mit 409 `charger-busy`, auch über die API. Dasselbe gilt, wenn der Status fehlt oder er bzw. die gemeldete Leistung nicht die Qualität `good` hat (veraltet, Gerät im Fehler). Die Regelung pausiert die Wallbox dafür vorher (`enable false`), wartet bis zu 30 s auf stromlos (es zählen nur Werte, die nach der Pause gemeldet wurden) und gibt sie erst in einem folgenden Zyklus wieder frei.
 
 ### `battery@1` – Batterie
 
@@ -122,7 +122,8 @@ Regeln für Geräte-Addons und Verhalten der Regelung (→ ADR-015):
 - Das Addon meldet `mode` aus dem Zustand des Geräts, nicht aus eigenem Speicher. Ändert jemand den Speicher in der App des Herstellers, folgt der gemeldete Modus.
 - `normal` und `hold` laden nicht aus dem Netz. Nur ein kurzer, vom Hersteller bedingter Weckvorgang ist erlaubt; das Addon nennt ihn in seiner Beschreibung.
 - Die Regelung setzt jeden Speicher mit Modus ≠ `normal` (Qualität `good`) auf `normal`, den keine aktive Strategie führt und der nicht hält; nach einem Fehler frühestens nach 60 s erneut. Ein `setMode` von Hand über die API hält ohne führende Strategie deshalb nur bis zum nächsten Zyklus.
-- Halten am Speicher (→ ADR-039): Läuft ein Verbraucher aus „Halten, solange läuft“ (Settings `holdWhile` des Speichers, Karte „Regelung“), setzt die Regelung den Speicher auf `hold`, auch ohne Strategie; aus einer Vorgabe `normal` wird `hold`, `charge` und `hold` einer Strategie bleiben. „Läuft“ heißt: Eine Wallbox meldet `charger@1/status = charging` mit Qualität `good`, andere Verbraucher messen über 100 W (`good`), ohne Messwert gilt der Schaltzustand der Regelung. Nicht erreichbar heißt „läuft nicht“, das gilt auch für Verbraucher ohne „Schalten erlauben“. Nach dem Stopp des letzten Verbrauchers hält der Speicher noch 60 s.
+- Halten am Speicher (→ ADR-039): Läuft ein Verbraucher aus „Halten, solange läuft“ (Settings `holdWhile` des Speichers, Karte „Regelung“), setzt die Regelung den Speicher auf `hold`, auch ohne Strategie; aus einer Vorgabe `normal` wird `hold`, `charge` und `hold` einer Strategie bleiben. „Läuft“ heißt: Eine Wallbox meldet `charger@1/status = charging` mit Qualität `good`, andere Verbraucher messen über 100 W (`good`), ohne Messwert gilt der Schaltzustand der Regelung, höchstens 12 h nach dem Einschalten. Nicht erreichbar heißt „läuft nicht“, das gilt auch für Verbraucher ohne „Schalten erlauben“. Nach dem Stopp des letzten Verbrauchers hält der Speicher noch 60 s.
+- Zwischen zwei verschiedenen Modi liegen mindestens 60 s. Sofort endet nur `charge`; die Rückkehr auf `normal` in den Fällen des nächsten Punkts (sicherer Zustand usw.) wartet ebenfalls nicht.
 - Ein geführter Speicher ohne Vorgabe bleibt 60 s in seinem Modus, danach geht er auf `normal`. Im sicheren Zustand, ohne Netzanschluss im Baum, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden des Core gehen alle Speicher auf `normal`.
 
 ### `tariff.prices@1` – Strompreise

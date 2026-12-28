@@ -6,7 +6,7 @@ import type { LogFields } from "@voltgate/sdk";
 import type { BatteryDecision, CommandBody, Decision, SiteNode } from "@voltgate/sdk/schema";
 import { commandFields } from "../devices/command-log.js";
 import type { CoreLogger } from "../logger.js";
-import { normalizeCandidates } from "./battery.js";
+import { normalizeCandidates, type NormalLocked } from "./battery.js";
 import type { ControlConsumer } from "./consumers.js";
 import { observationOf } from "./cycle.js";
 import { readingOf, type ProcessImage } from "./process-image.js";
@@ -55,14 +55,28 @@ export class CommandPreview {
     }
   }
 
-  /** Nicht geführte Speicher (`only`, ohne Angabe alle) mit gemeldetem Modus ≠ `normal` */
-  normalize(nodes: readonly SiteNode[], image: ProcessImage, only?: ReadonlySet<string>): void {
+  /**
+   * Nicht geführte Speicher (`only`, ohne Angabe alle) mit gemeldetem Modus ≠ `normal`. Speicher im
+   * Mindestabstand (`locked`) bleiben außen vor und behalten ihre letzte Folge. Liefert die Speicher,
+   * für die `normal` neu geloggt wurde.
+   */
+  normalize(
+    nodes: readonly SiteNode[],
+    image: ProcessImage,
+    only?: ReadonlySet<string>,
+    locked?: NormalLocked,
+  ): string[] {
     const candidates = new Set(normalizeCandidates(nodes, image, only).map((node) => node.id));
+    const logged: string[] = [];
     for (const node of nodes) {
       if (node.type !== "storage" || !node.device || (only && !only.has(node.id))) continue;
+      const mode = readingOf(image, node.id, "battery.control@1", "mode")?.value;
+      if (locked?.(node.id, mode)) continue;
       const commands = candidates.has(node.id) ? [setMode("normal")] : [];
-      this.report(node.id, { storage: node.id, device: node.device }, commands);
+      const context = { storage: node.id, device: node.device };
+      if (this.report(node.id, context, commands)) logged.push(node.id);
     }
+    return logged;
   }
 
   /** Außerhalb des Schattenbetriebs: alles vergessen */
@@ -70,18 +84,20 @@ export class CommandPreview {
     this.logged.clear();
   }
 
-  private report(node: string, context: LogFields, commands: readonly CommandBody[]): void {
+  /** `true`, wenn die Folge neu ist und geloggt wurde */
+  private report(node: string, context: LogFields, commands: readonly CommandBody[]): boolean {
     if (commands.length === 0) {
       this.logged.delete(node);
-      return;
+      return false;
     }
     const key = JSON.stringify(commands);
-    if (this.logged.get(node) === key) return;
+    if (this.logged.get(node) === key) return false;
     this.logged.set(node, key);
     for (const command of commands) {
       const fields = { ...context, ...commandFields(command), source: "control", dryRun: true };
       this.logger.info("command skipped", fields);
     }
+    return true;
   }
 }
 

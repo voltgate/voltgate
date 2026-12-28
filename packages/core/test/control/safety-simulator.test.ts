@@ -128,6 +128,19 @@ describe("Sicherheit mit dem Simulator: Halten am Speicher", () => {
     await expectNormalFirst(commands, stopAddons, ids);
   }, 30_000);
 
+  it("Beenden 5 s nach einem Wechsel des Modus: setMode normal ohne Mindestabstand", async () => {
+    const clock = createClock(30, NOON);
+    const { core: c, ids } = await holding(clock);
+    const changedAt = c.ctx.control["lastModeChange"].get("speicher")?.at ?? 0;
+    // Als läge der letzte Wechsel genau 5 s zurück
+    c.ctx.control["lastModeChange"].set("speicher", { mode: "hold", at: clock.now() - 5000 });
+    expect(changedAt).toBeGreaterThan(0);
+    const commands = vi.spyOn(c.ctx.devices, "command");
+    const stopAddons = vi.spyOn(c.ctx.addons, "stop");
+    await stopCore();
+    await expectNormalFirst(commands, stopAddons, ids);
+  }, 30_000);
+
   it("Netzzähler fällt aus: normal trotz laufender Wallbox (cause=safe)", async () => {
     const { core: c, api, ids } = await holding();
     await api("POST", `/api/v1/addons/simulator/routes/fault/${ids.grid}`, { fault: "stale" });

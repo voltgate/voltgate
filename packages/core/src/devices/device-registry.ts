@@ -23,7 +23,12 @@ import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import { commandFields, originFields, type CommandOrigin } from "./command-log.js";
-import { IDLE_POWER_W, type CommandService, type ExternalChange } from "./commands.js";
+import {
+  IDLE_POWER_W,
+  isIdleCharger,
+  type CommandService,
+  type ExternalChange,
+} from "./commands.js";
 import type { DatapointStore } from "./datapoints.js";
 import type { DeviceRecord, DeviceStore } from "./device-store.js";
 import {
@@ -368,12 +373,17 @@ export class DeviceManager {
     return this.opts.commands.execute(target, body.capability, body.name, body.args);
   }
 
-  /** Phasen nur stromlos umschalten: lädt die Wallbox oder fließt noch Strom, 409 `charger-busy` */
+  /**
+   * Phasen nur stromlos umschalten: Lädt die Wallbox, fließt noch Strom oder fehlt ein gültiger
+   * Status, 409 `charger-busy`
+   */
   private assertIdle(id: string): void {
-    const status = this.opts.datapoints.values(id, "charger@1").status;
-    const power = this.opts.datapoints.values(id, "meter.power@1").power;
+    const { datapoints } = this.opts;
+    const read = (device: string, capability: string) => datapoints.entries({ device, capability });
+    if (isIdleCharger(read, id)) return;
+    const { status } = datapoints.values(id, "charger@1");
+    const { power } = datapoints.values(id, "meter.power@1");
     const flowing = typeof power === "number" && power >= IDLE_POWER_W;
-    if (status !== "charging" && !flowing) return;
     throw new DeviceError(
       "charger-busy",
       `Charger ${id} is busy, pause it before switching phases`,

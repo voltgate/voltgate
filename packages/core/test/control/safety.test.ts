@@ -21,6 +21,7 @@ const TIMERS = {
     phasePendingSince: null,
     lastPhaseSwitch: null,
     currentRaisedAt: null,
+    currentLoweredAt: null,
     phaseBlockedUntil: null,
     limitOffAt: null,
   },

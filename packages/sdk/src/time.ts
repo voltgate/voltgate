@@ -89,7 +89,10 @@ export function atLocalTime(day: string, minutes: number, timezone: string): num
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
   const guess = Date.UTC(year, month - 1, date) + minutes * 60_000;
   const first = guess - offsetMs(guess, timezone);
-  return guess - offsetMs(first, timezone);
+  const second = guess - offsetMs(first, timezone);
+  // Verschiedene Abstände zu UTC: Die Uhrzeit liegt in der Lücke, die spätere Näherung ist danach
+  const gap = offsetMs(first, timezone) !== offsetMs(second, timezone);
+  return gap ? Math.max(first, second) : second;
 }
 
 /** Minuten seit 00:00 aus `HH:MM`, sonst `null` */

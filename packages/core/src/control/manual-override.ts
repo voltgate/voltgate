@@ -2,6 +2,7 @@
 // `expire` setzt den Modus bis `expireAt` bzw. bis zum gegenteiligen Gerätezustand, `keep` ohne
 // Ende, `ignore` schaltet zurück, höchstens einmal in `REVERT_INTERVAL_MS`, danach wie `expire`.
 // Reine Funktionen; Speichern und Protokoll in `ManualSwitches`.
+import { addDays, atLocalTime, dayOf, parseTimeOfDay } from "@voltgate/sdk/internal";
 import type { Decision, ManualOverride, ManualPolicy } from "@voltgate/sdk/schema";
 import { reason } from "./allocator.js";
 
@@ -33,6 +34,8 @@ export interface ManualInput {
   now: number;
   /** `HH:MM` */
   expireAt: string;
+  /** Zeitzone des Hauses für `expireAt` */
+  timezone: string;
   /** Zeit der letzten Rückschaltung (nur `ignore`) */
   lastRevert?: number | null;
 }
@@ -57,24 +60,16 @@ function revertLimited(input: ManualInput): boolean {
 
 function expireOutcome(input: ManualInput, mode: Action): ManualOutcome {
   if (input.current && input.current.mode !== mode) return { kind: "clear" };
-  const until = nextExpiry(input.now, input.expireAt);
+  const until = nextExpiry(input.now, input.expireAt, input.timezone);
   return { kind: "set", override: { mode, since: input.now, until } };
 }
 
-/** Nächster Zeitpunkt `HH:MM` (Ortszeit) nach `now` */
-export function nextExpiry(now: number, time: string): number {
-  const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  const at = new Date(now);
-  at.setHours(hours, minutes, 0, 0);
-  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
-  return at.getTime();
-}
-
-/** `HH:MM` in Ortszeit */
-export function timeOfDay(ms: number): string {
-  const at = new Date(ms);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+/** Nächster Zeitpunkt `HH:MM` in der Zeitzone nach `now` */
+export function nextExpiry(now: number, time: string, timezone: string): number {
+  const minutes = parseTimeOfDay(time) ?? 0;
+  const day = dayOf(now, timezone);
+  const today = atLocalTime(day, minutes, timezone);
+  return today > now ? today : atLocalTime(addDays(day, 1), minutes, timezone);
 }
 
 export function expired(override: ManualOverride, now: number): boolean {

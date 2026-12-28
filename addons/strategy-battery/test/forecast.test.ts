@@ -356,6 +356,59 @@ describe("strategy-battery/forecast: Für teure Stunden aufheben", () => {
     expect(modeOf(await run(scene, off))).toEqual(["normal"]);
   });
 
+  /** Ohne Preisabstand sieht der Plan kein Halten vor */
+  const flat = tariff.map((slot) => ({ ...slot, value: 40 }));
+  const reasonOf = (directives: { reason?: unknown }[]) => directives[0]?.reason;
+
+  it("hold bleibt bis zur nächsten Viertelstunde, auch wenn der Plan kippt", async () => {
+    const { run, warm } = setup(28, afternoon);
+    await warm(config);
+    const [first] = await run(scene, config);
+    const tipped = await run({ ...scene, now: at(16, 50), tariff: flat }, config);
+    expect(modeOf(tipped)).toEqual(["hold"]);
+    expect(reasonOf(tipped)).toEqual(first?.reason);
+    expect(modeOf(await run({ ...scene, now: at(17), tariff: flat }, config))).toEqual(["normal"]);
+  });
+
+  it("normal bleibt bis zur nächsten Viertelstunde und nennt deren Ende", async () => {
+    const { run, warm } = setup(28, afternoon);
+    await warm(config);
+    const early = { ...scene, now: at(16, 30) };
+    expect(modeOf(await run({ ...early, tariff: flat }, config))).toEqual(["normal"]);
+    const wants = await run({ ...early, now: at(16, 40) }, config);
+    expect(modeOf(wants)).toEqual(["normal"]);
+    expect(reasonOf(wants)).toEqual({
+      key: "strategy-battery.forecast.reason.heldNormal",
+      params: { time: "16:45" },
+    });
+    expect(modeOf(await run(scene, config))).toEqual(["hold"]);
+  });
+
+  it("ein fehlender Tarif ergibt sofort normal, danach entscheidet der Plan neu", async () => {
+    const { run, warm } = setup(28, afternoon);
+    await warm(config);
+    expect(modeOf(await run(scene, config))).toEqual(["hold"]);
+    const missing = await run({ ...scene, now: at(16, 46), tariff: null }, config);
+    expect(modeOf(missing)).toEqual(["normal"]);
+    expect(modeOf(await run({ ...scene, now: at(16, 47) }, config))).toEqual(["hold"]);
+  });
+
+  it("eine geänderte Config entscheidet sofort neu", async () => {
+    const { run, warm } = setup(28, afternoon);
+    await warm(config);
+    expect(modeOf(await run(scene, config))).toEqual(["hold"]);
+    const off = { ...config, saveForLater: false };
+    expect(modeOf(await run({ ...scene, now: at(16, 46) }, off))).toEqual(["normal"]);
+  });
+
+  it("Netzladen beginnt trotz festgelegtem normal", async () => {
+    const { run, warm } = setup();
+    await warm();
+    const flatNight = TARIFF.map((slot) => ({ ...slot, value: 25 }));
+    expect(modeOf(await run({ now: at(5, 45), tariff: flatNight }))).toEqual(["normal"]);
+    expect(modeOf(await run({ now: at(5, 46) }))).toEqual(["charge"]);
+  });
+
   it("Ausblick mit hold-Slots und Dauer in der Kurzinfo", async () => {
     const { ctx, strategy, warm } = setup(28, afternoon);
     await warm(config);

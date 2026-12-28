@@ -38,6 +38,7 @@ const TIMERS = {
   phasePendingSince: null,
   lastPhaseSwitch: null,
   currentRaisedAt: null,
+  currentLoweredAt: null,
   phaseBlockedUntil: null,
   limitOffAt: null,
 };
@@ -80,6 +81,8 @@ function wallbox(
  */
 class Plant {
   readonly clock = new FakeClock();
+  /** Abstand der Zyklen [ms] */
+  tick = 10_000;
   surplus = 0;
   batteries: BatteryInput[] = [];
   reserve = 0;
@@ -101,7 +104,7 @@ class Plant {
       consumers: this.consumers,
     });
     for (const decision of result.decisions) this.apply(decision, result.timers, now);
-    this.clock.advance(10_000);
+    this.clock.advance(this.tick);
     return result;
   }
 
@@ -819,7 +822,7 @@ describe("allocate: Rate des Ladestroms und Sperre der Phasen", () => {
   }
   const current = (plant: Plant) => plant.get("auto").charger?.current;
 
-  it("der Strom steigt nicht innerhalb von 30 s, danach schon; sinken wirkt sofort", () => {
+  it("der Strom steigt nicht innerhalb von 30 s, danach schon; das erste Senken wirkt sofort", () => {
     const plant = charging({ currentRaisedAt: 0 });
     plant.surplus = 10 * 690;
     plant.run(3);
@@ -833,6 +836,54 @@ describe("allocate: Rate des Ladestroms und Sperre der Phasen", () => {
     plant.surplus = 7 * 690;
     plant.cycle();
     expect(current(plant)).toBe(7);
+  });
+
+  /** Zyklen mit sinkendem Überschuss (1 A je Zyklus ab 16 A); liefert die Zeiten der Senkungen [s] */
+  function lowering(plant: Plant, cycles: number): number[] {
+    const start = plant.clock.now();
+    const times: number[] = [];
+    for (let i = 1; i <= cycles; i++) {
+      plant.surplus = (16 - i) * 690;
+      const now = plant.clock.now();
+      if (plant.cycle().decisions[0]?.changed) times.push((now - start) / 1000);
+    }
+    return times;
+  }
+
+  /** Laufende Wallbox mit 16 A auf 3 Phasen */
+  function fullPower(tick: number) {
+    const plant = charging();
+    const car = plant.get("auto");
+    if (car.charger) car.charger.current = 16;
+    car.load = 16 * 690;
+    plant.tick = tick;
+    return plant;
+  }
+
+  it("Takt 2 s, Überschuss sinkt laufend: ein neuer Strom je 10 s", () => {
+    const plant = fullPower(2000);
+    expect(lowering(plant, 10)).toEqual([0, 10]);
+    expect(current(plant)).toBe(10);
+  });
+
+  it("Takt 9,5 s: der Strom sinkt in jedem Zyklus", () => {
+    expect(lowering(fullPower(9500), 5)).toEqual([0, 9.5, 19, 28.5, 38]);
+  });
+
+  it("weniger Spielraum im Kreis oder weniger Höchstleistung senkt sofort", () => {
+    const plant = fullPower(2000);
+    plant.surplus = 15 * 690;
+    plant.cycle();
+    expect(current(plant)).toBe(15);
+    plant.get("auto").path = ["keller"];
+    plant.surplus = 8 * 690;
+    plant.headrooms = new Map([["keller", { name: "Keller", w: Infinity, a: 12 }]]);
+    plant.cycle();
+    expect(current(plant)).toBe(12);
+    const car = plant.get("auto");
+    car.params = { ...car.params, maxPower: 10 * 690 };
+    plant.cycle();
+    expect(current(plant)).toBe(10);
   });
 
   it("ohne frühere Erhöhung steigt der Strom sofort", () => {

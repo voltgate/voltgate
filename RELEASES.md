@@ -9,6 +9,11 @@
 - Fällt dein Netzzähler aus, gelten die Grenzen der Stromkreise weiter: Geräte gehen aus, wenn ein Stromkreis mit eigenem Zähler überlastet ist. Der sichere Zustand „An“ schaltet nur noch ein, wenn das Gerät in alle Stromkreise passt
 - Wallbox: Beim sicheren Zustand gibt es „An“ nicht mehr, nur „Aus“ und „Halten“. Hattest du „An“ gewählt, gilt jetzt „Aus“
 - Wallbox: Die eingestellte Höchstleistung wird immer eingehalten. Reicht sie nicht für die kleinste Ladeleistung, lädt die Wallbox nicht, und das Gerätedetail nennt den Grund. Kann sie die Phasen umschalten, wechselt sie im Modus „Smart“ auf eine Phase
+- Speicher bekommen höchstens einmal pro Minute einen neuen Modus. Netzladen endet weiter sofort, und bei einem Ausfall des Netzzählers oder beim Beenden gehen sie wie bisher sofort auf „normal“. „Netzladen nach Prognose“ wechselt zwischen „halten“ und „normal“ nur noch zur Viertelstunde
+- Wallbox: Bei wechselnder Sonne schaltet voltgate seltener zwischen einer und drei Phasen um. Auf drei Phasen geht es erst mit etwas mehr Überschuss (500 W über der kleinsten dreiphasigen Ladeleistung, bei 6 A also ab 4,6 kW). Der Ladestrom sinkt höchstens alle 10 Sekunden; an der Grenze eines Stromkreises weiter sofort
+- Handschaltung: „bis HH:MM“ gilt jetzt in der Zeitzone, die du unter **Haus → Standort** eingestellt hast. Vorher galt die Zeitzone des Raspberry Pi
+- Schaltest du den Schattenbetrieb aus, wartet voltgate mindestens 10 Sekunden und zwei Regelzyklen, bevor es Geräte schaltet, wie nach einem Neustart
+- „Halten, solange läuft“: Ein Verbraucher ohne Messwert hält den Speicher höchstens 12 Stunden nach dem Einschalten. Ist eine Steckdose ohne Zähler dauerhaft an, kann der Speicher danach wieder entladen; das Entscheidungs-Log nennt den Grund
 - Anmeldung: Die Sperre nach falschen Passwörtern greift jetzt auch, wenn viele Versuche gleichzeitig ankommen
 - Widerrufst du ein API-Token oder schaltest du das Lesen ohne Anmeldung aus, enden bestehende Verbindungen sofort. Vorher bekamen sie weiter Live-Werte, bis sie sich neu verbanden
 - Nutzt du die API mit eigenen Programmen: Fehlt die Anmeldung oder die nötige Stufe, antwortet voltgate jetzt immer mit 401 bzw. 403, auch wenn die Anfrage selbst fehlerhaft ist. Vorher kam in diesem Fall 400
@@ -27,6 +32,7 @@
 
 ### Für Addon-Autoren
 
+- Wallboxen mit `charger.phases@1`: `setPhases` braucht jetzt einen gültigen Status von `charger@1` (Qualität `good`), sonst endet der Befehl mit 409 `charger-busy`. Nach `enable {enabled: false}` muss dein Addon binnen 30 Sekunden neue Werte melden (Status und, falls vorhanden, die Leistung), sonst bricht die Regelung den Phasenwechsel ab
 - `ImageConsumer.charger.maxPower` ist 0, wenn die Höchstleistung des Verbrauchers unter der kleinsten Ladeleistung liegt. Die Regelung lädt dann nicht: Gib für diese Wallbox keine Vorgabe und teile nicht durch den Wert
 
 ## 0.25.0 (25.12.2026)

@@ -181,8 +181,8 @@ Vorher unter **Einstellungen → System → Log-Level** erneut „Debug für 7 T
 ersten Tage mit voltgate am Steuer vollständig im Log stehen. Danach fällt der Level von selbst auf
 „Info“ zurück. Jeder gesendete Befehl steht als `command confirmed` bzw. `command failed` im Log.
 
-Unter **Einstellungen → Regelung** den Schalter „Schattenbetrieb (nur lesend)“ ausschalten und bestätigen. voltgate sendet ab dem nächsten
-Regelzyklus Befehle an die Geräte. In der Übersicht steht dann „Regelung aktiv“, der Hinweis auf den Schattenbetrieb und das Auge in der Seitenleiste verschwinden.
+Unter **Einstellungen → Regelung** den Schalter „Schattenbetrieb (nur lesend)“ ausschalten und bestätigen. Danach beginnt eine kurze Startphase
+von zwei Regelzyklen, mindestens 10 Sekunden. Erst dann sendet voltgate Befehle an die Geräte. In der Übersicht steht dann „Regelung aktiv“, der Hinweis auf den Schattenbetrieb und das Auge in der Seitenleiste verschwinden.
 
 ## 8. Die ersten 24 Stunden beobachten
 

@@ -31,7 +31,7 @@ function setup(onManual = "ignore", db = freshDb()) {
   const logger = createLogger({ level: "info", now: () => clock.now(), sink });
   const log = new DecisionLog();
   const writer = new CommandWriter(vi.fn(), logger, {
-    ...{ clock, values: () => ({}) },
+    ...{ clock, entries: () => [] },
     onPhaseAbort: () => undefined,
   });
   const manual = new ManualSwitches({
@@ -42,6 +42,7 @@ function setup(onManual = "ignore", db = freshDb()) {
       inputs: { grid: 0, pv: null, battery: null, reserve: 0, available: null },
     }),
     changed: () => undefined,
+    timezone: () => "Europe/Berlin",
   });
   const change = (to: boolean) => {
     const external: ExternalChange = {

@@ -95,6 +95,7 @@ function setup() {
       site: { get: () => site } as never,
     },
     ...{ devices: devices as never, events: new EventHub(), clock, strategies },
+    timezone: () => "Europe/Berlin",
     logger: createLogger({ level: "info", now: () => clock.now(), sink: { out: log, err: log } }),
   });
   service.saveConsumerSettings("heizstab", { nominalPower: 2000, onDelay: 0 });
@@ -188,13 +189,41 @@ describe("ControlService mit Strategien", () => {
     state.mode = "hold";
     await cycle();
     expect(skipped()).toHaveLength(1);
-    // Nicht mehr geführt, gemeldet `hold`: Rückkehr auf normal
+    // Nicht mehr geführt, gemeldet `hold`: Rückkehr auf normal, frühestens 60 s nach `hold`
     targets.clear();
     directives.length = 0;
     await cycle();
+    expect(skipped()).toHaveLength(1);
+    for (let i = 0; i < 3; i++) await cycle();
     expect(skipped()[1]).toMatch(/storage=speicher .*name=setMode mode=normal .*dryRun=true$/);
     expect(command).not.toHaveBeenCalled();
   });
+
+  for (const reported of ["normal", "hold"]) {
+    it(`dry-run, gemeldet ${reported}: geloggte Speicherbefehle im Abstand ≥ 60 s, auch ohne Strategie`, async () => {
+      const { directives, warmUp, cycle, state, skipped, targets, clock } = setup();
+      state.mode = reported;
+      await warmUp();
+      const times: number[] = [];
+      for (let i = 0; i < 300; i++) {
+        const before = skipped().length;
+        // Wechsel zwischen `hold`, `normal` und „nicht geführt“
+        directives.length = 0;
+        targets.clear();
+        if (i % 3 < 2) {
+          targets.add("speicher");
+          const value = i % 3 === 0 ? "hold" : "normal";
+          directives.push(directive({ target: "speicher", kind: "battery-mode", value }));
+        }
+        const now = clock.now();
+        await cycle(2000);
+        if (skipped().length > before) times.push(now);
+      }
+      expect(times.length).toBeGreaterThan(1);
+      for (let i = 1; i < times.length; i++)
+        expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(60_000);
+    });
+  }
 
   it("ohne dry-run geht der Speichermodus als Befehl an das Gerät", async () => {
     const { service, directives, warmUp, cycle, command, state } = setup();

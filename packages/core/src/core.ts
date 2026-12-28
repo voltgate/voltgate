@@ -28,7 +28,7 @@ import { AssetService } from "./assets/asset-service.js";
 import { HouseService } from "./house/house-service.js";
 import { GeocodeService } from "./house/geocode.js";
 import { OutlookService } from "./control/outlook.js";
-import { ControlService } from "./control/service.js";
+import { ControlService, type ControlServiceOptions } from "./control/service.js";
 import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
 import { historyMigrations } from "./db/migrations/history/index.js";
@@ -238,6 +238,18 @@ type ServiceBase = Pick<
   "config" | "db" | "historyDb" | "clock" | "logger" | "settings"
 > & { mdns: MdnsBrowser; offers: () => DiscoveryOffer[] };
 
+/** Regelung mit der Zeitzone des Hauses */
+function createControl(
+  { settings, clock, logger }: ServiceBase,
+  parts: Pick<ControlServiceOptions, "site" | "devices" | "events" | "strategies"> & {
+    system: SystemSettingsService;
+  },
+): ControlService {
+  const { system, ...services } = parts;
+  const timezone = () => system.timezone();
+  return new ControlService({ settings, clock, logger, timezone, ...services });
+}
+
 /** Dienste, die von Datenbank, Uhr, Logger und Einstellungen abhängen */
 function createServices(base: ServiceBase) {
   const events = new EventHub();
@@ -248,9 +260,7 @@ function createServices(base: ServiceBase) {
   const { house, assets, site } = createHouse(base, devices, events, addons);
   const system = new SystemSettingsService(settings);
   const strategies = createStrategies(base, addons, devices, system);
-  const control = new ControlService({
-    ...{ settings, site, devices, events, clock, logger, strategies },
-  });
+  const control = createControl(base, { site, devices, events, strategies, system });
   assets.setControl(control);
   const auth = new AuthService({ db: base.db, clock, settings, logger });
   const bus = new EventBus({ clock, logger });

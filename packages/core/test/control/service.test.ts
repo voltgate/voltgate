@@ -72,7 +72,12 @@ function freshDb() {
 }
 
 /** `db` und `clock` für einen Neustart auf derselben Datenbank */
-function setup(db = freshDb(), clock = new FakeClock(), level: CoreLogLevel = "info") {
+function setup(
+  db = freshDb(),
+  clock = new FakeClock(),
+  level: CoreLogLevel = "info",
+  timezone = "Europe/Berlin",
+) {
   const settings = new SettingsRepo(db);
   const datapoints = new Datapoints(clock);
   const command = vi.fn(() => Promise.resolve({ confirmed: true, ms: 10 }));
@@ -98,6 +103,7 @@ function setup(db = freshDb(), clock = new FakeClock(), level: CoreLogLevel = "i
     events,
     clock,
     logger,
+    timezone: () => timezone,
   });
   service.saveConsumerSettings("trockner", { nominalPower: 1000, onDelay: 0 });
   service.saveConsumerSettings("pumpe", { nominalPower: 1000, onDelay: 0 });
@@ -341,9 +347,51 @@ describe("ControlService", () => {
     await cycle();
     expect(command).toHaveBeenCalledTimes(1);
   });
+
+  it("nach dem Schattenbetrieb beginnt die Startphase neu, sonst nicht", async () => {
+    const { service, command, cycle, warmUp, logged } = setup();
+    await warmUp();
+    await cycle();
+    service.saveSettings({ dryRun: false });
+    expect(logged('"startup phase restarted"')).toHaveLength(1);
+    await cycle();
+    expect(service.consumers().consumers[0]?.reason?.key).toBe("core.reason.startup");
+    await cycle();
+    expect(command).not.toHaveBeenCalled();
+    await cycle();
+    expect(command).toHaveBeenCalledTimes(1);
+  });
+
+  it("Schattenbetrieb an und wieder an: keine neue Startphase", async () => {
+    const { service, cycle, warmUp, logged } = setup();
+    await warmUp();
+    await cycle();
+    service.saveSettings({ dryRun: true, reserve: 50 });
+    await cycle();
+    expect(service.consumers().consumers[0]?.reason?.key).not.toBe("core.reason.startup");
+    expect(logged('"startup phase restarted"')).toEqual([]);
+  });
 });
 
 describe("ControlService: Sicherheit", () => {
+  it("fehlt der Netzwert in der Startphase länger als holdAfterStale, gilt der sichere Zustand", async () => {
+    const { service, command, datapoints, clock, cycle } = setup();
+    service.saveSettings({ dryRun: false });
+    datapoints.switches.set("steckdose", true);
+    await cycle(1000);
+    datapoints.quality.set("zaehler", "stale");
+    datapoints.ts.set("zaehler", clock.now() - 1000);
+    await cycle(30_000);
+    expect(command).not.toHaveBeenCalled();
+    await cycle(40_000);
+    await cycle();
+    expect(command).toHaveBeenCalledWith(
+      "steckdose",
+      expect.objectContaining({ args: { on: false } }),
+      CONTROL,
+    );
+  });
+
   /** Trockner (smart) und Pumpe (Modus on) laufen; danach fällt der Netzzähler aus */
   async function running() {
     const ctx = setup();
@@ -436,6 +484,21 @@ describe("ControlService: Handschaltung", () => {
     expect(
       service.decisions({ consumer: "trockner" }).map((e) => e.decisions[0]?.reason.key),
     ).toContain("core.reason.manualExpire");
+  });
+
+  it("nennt die Uhrzeit des Hauses, unabhängig von der Zeitzone des Prozesses", async () => {
+    const { service, manual, clock } = setup(undefined, undefined, "info", "America/New_York");
+    service.saveSettings({ dryRun: false });
+    service.saveConsumerSettings("trockner", { nominalPower: 1000, expireAt: "06:00" });
+    manual("steckdose", true);
+    expect(service.decisions({})[0]?.decisions[0]?.reason).toEqual({
+      key: "core.reason.manualExpire",
+      params: { time: "06:00" },
+    });
+    expect(clock.now()).toBe(Date.parse("2026-01-01T00:00:00Z"));
+    expect(service.consumers().consumers[0]?.manual?.until).toBe(
+      Date.parse("2026-01-01T11:00:00Z"),
+    );
   });
 
   it("keep bleibt, ignore wird nach 2 s zurückgeschaltet", async () => {

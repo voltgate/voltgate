@@ -9,7 +9,7 @@ import {
   realFloor,
   RpcError,
 } from "@voltgate/sdk/internal";
-import type { CommandDef, CommandResult } from "@voltgate/sdk/schema";
+import type { CommandDef, CommandResult, DatapointEntry } from "@voltgate/sdk/schema";
 import type { CoreLogger } from "../logger.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import type { DatapointStore, PublishInput } from "./datapoints.js";
@@ -18,6 +18,25 @@ import { DeviceError } from "./errors.js";
 export const COMMAND_TIMEOUT_MS = 15_000;
 /** Darunter gilt eine Wallbox als stromlos [W] (Phasenwechsel in API und Regelung) */
 export const IDLE_POWER_W = 100;
+
+/** Datenpunkte einer Capability eines Geräts mit Qualität und Zeitstempel */
+export type ReadEntries = (device: string, capability: string) => DatapointEntry[];
+
+/**
+ * Wallbox stromlos: Der Status ist gültig und nicht `charging`, die Leistung (falls das Gerät sie
+ * liefert) gültig und unter `IDLE_POWER_W`. Mit `since` zählen nur Werte, die danach gemeldet wurden.
+ */
+export function isIdleCharger(read: ReadEntries, device: string, since = -Infinity): boolean {
+  const valueOf = (capability: string, key: string): unknown => {
+    const entry = read(device, capability).find((each) => each.key === key);
+    if (!entry) return undefined;
+    return entry.quality === "good" && entry.ts > since ? entry.value : null;
+  };
+  const status = valueOf("charger@1", "status");
+  if (typeof status !== "string" || status === "charging") return false;
+  const power = valueOf("meter.power@1", "power");
+  return power === undefined || (typeof power === "number" && power < IDLE_POWER_W);
+}
 
 export interface CommandTarget {
   id: string;

@@ -282,7 +282,9 @@
     "batteryNormal": "Keine Vorgabe: Speicher im Normalbetrieb",
     "batteryDirectiveMissing": "Vorgabe fehlt seit {seconds} s – der Modus bleibt kurz bestehen",
     "batteryHoldWhile": "Speicher halten: {consumer} läuft",
-    "batteryHoldAfter": "Speicher halten: {consumer} lief bis vor {seconds} s"
+    "batteryHoldAfter": "Speicher halten: {consumer} lief bis vor {seconds} s",
+    "batteryModeHeld": "Speichermodus gerade erst gewechselt – nächster Wechsel frühestens in {seconds} s",
+    "batteryHoldExpired": "Halten beendet: {consumer} ist seit über {hours} h an und hat keinen Messwert"
   },
   "control": {
     "field": {
@@ -305,7 +307,7 @@
       "priorityUntilSoc": "Vorrang bis Ladestand",
       "priorityUntilSocHelp": "Bis zu diesem Ladestand geht PV-Überschuss zuerst in den Speicher.",
       "holdWhile": "Halten, solange läuft",
-      "holdWhileHelp": "Solange einer dieser Verbraucher lädt bzw. läuft, entlädt der Speicher nicht; danach hält er noch 60 s. Bei mehreren Speichern trag die Verbraucher an jedem ein.",
+      "holdWhileHelp": "Solange einer dieser Verbraucher lädt bzw. läuft, entlädt der Speicher nicht; danach hält er noch 60 s. Bei mehreren Speichern trag die Verbraucher an jedem ein. Hat ein Verbraucher keinen Messwert, zählt nur, ob er eingeschaltet ist, und das höchstens 12 Stunden lang.",
       "capacity": "Kapazität",
       "capacityHelp": "Nutzbare Kapazität des Speichers. Leer = Kapazität, die der Speicher meldet",
       "reserveSoc": "Reserve",

@@ -58,7 +58,8 @@
       "loading": "No grid charging: loading history",
       "tooLittle": "No grid charging: not enough history yet ({days} of {min} days)",
       "saved": "Saving for {time} ({versus} ct instead of {price} ct)",
-      "plannedHold": "Self-consumption, saving from {time}"
+      "plannedHold": "Self-consumption, saving from {time}",
+      "heldNormal": "normal until {time}, then a new decision"
     },
     "outlook": {
       "charge": "Grid charging {energy} kWh up to {soc} % · demand {demand} kWh · solar {pv} kWh",

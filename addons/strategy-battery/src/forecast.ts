@@ -3,7 +3,8 @@
 // Platz für PV-Überschuss (Planung rein in forecast-plan.ts). Der Plan entsteht jeden Zyklus neu.
 // Ohne Laden gibt sie ausdrücklich `normal` vor (sofortiges Ende statt 60 s Haltezeit im Core); fehlt
 // eine Eingabe, nie Netzladen (→ ADR-015). Das Verbrauchsprofil lädt im Hintergrund. Halten, solange
-// ein Verbraucher läuft, macht der Core am Speicher (→ ADR-039); hier hält nur der Plan.
+// ein Verbraucher läuft, macht der Core am Speicher (→ ADR-039); hier hält nur der Plan. Zwischen
+// `hold` und `normal` wechselt sie nur zur Viertelstunde (`QuarterMode`).
 import {
   LoadProfile,
   QUARTER_MS,
@@ -63,12 +64,23 @@ interface Hysteresis {
   done: boolean;
 }
 
+/** Festgelegter Modus ohne Netzladen je Speicher, gilt bis zum Ende der Viertelstunde */
+interface QuarterMode {
+  quarter: number;
+  /** Config des Ziels; eine Änderung entscheidet neu */
+  config: string;
+  mode: "hold" | "normal";
+  /** Grund beim Festlegen von `hold`; er gilt weiter, wenn der Plan kein Halten mehr vorsieht */
+  reason: Reason | null;
+}
+
 export class ForecastStrategy implements Strategy {
   readonly chargePower = new ChargePowerStore();
   private readonly profiles = new Map<string, LoadProfile>();
   /** Anteil an Bedarf und PV je Speicher aus dem letzten Zyklus */
   private readonly shares = new Map<string, number>();
   private readonly hysteresis = new Map<string, Hysteresis>();
+  private readonly quarterModes = new Map<string, QuarterMode>();
 
   async evaluate(
     image: StrategyImage,
@@ -138,12 +150,43 @@ export class ForecastStrategy implements Strategy {
     const until = now + DIRECTIVE_TTL_MS;
     if (!prepared.ok) {
       this.hysteresis.delete(target.node);
+      this.quarterModes.delete(target.node);
       return normal(target.node, until, missingReason(prepared.missing));
     }
     if (this.charging(target.node, prepared, now)) {
       return this.chargeDirective(target, prepared, image, until);
     }
-    return holdOrNormal(image.timezone, target.node, prepared, until);
+    return this.holdOrNormal(target, prepared, now, image.timezone);
+  }
+
+  /**
+   * `hold`, wenn der Plan jetzt Halten vorsieht, sonst `normal`. Die erste Entscheidung gilt bis zum
+   * Ende der Viertelstunde, damit ein schwankender Plan den Speicher nicht ständig umschaltet.
+   */
+  private holdOrNormal(
+    target: StrategyTargetInput,
+    { plan }: Ready,
+    now: number,
+    timezone: string,
+  ): Directive {
+    const { node } = target;
+    const until = now + DIRECTIVE_TTL_MS;
+    const saved = savedFor(plan, timezone);
+    const { mode, reason, quarter } = this.quarterMode(target, now, saved);
+    const end = quarter + QUARTER_MS;
+    if (mode === "normal") return normal(node, until, normalReason(plan, timezone, end));
+    const why = saved ?? reason ?? normalReason(plan, timezone, end);
+    return { target: node, kind: "battery-mode", value: "hold", until, reason: why };
+  }
+
+  private quarterMode(target: StrategyTargetInput, now: number, saved: Reason | null): QuarterMode {
+    const quarter = quarterOf(now);
+    const config = JSON.stringify(target.config);
+    const known = this.quarterModes.get(target.node);
+    if (known?.quarter === quarter && known.config === config) return known;
+    const next: QuarterMode = { quarter, config, mode: saved ? "hold" : "normal", reason: saved };
+    this.quarterModes.set(target.node, next);
+    return next;
   }
 
   /**
@@ -151,7 +194,7 @@ export class ForecastStrategy implements Strategy {
    * deren Ende. Start erst ab 1 % fehlender Kapazität, dann bis zum Ziel; danach nicht erneut.
    */
   private charging(node: string, prepared: Ready, now: number): boolean {
-    const quarter = Math.floor(now / QUARTER_MS) * QUARTER_MS;
+    const quarter = quarterOf(now);
     const planned = prepared.plan.quarters[0]?.chargeWh ?? 0;
     let state = this.hysteresis.get(node);
     if (state?.quarter !== quarter) state = undefined;
@@ -230,12 +273,8 @@ function missingOf(
   return null;
 }
 
-/** `hold`, wenn der Plan jetzt Halten vorsieht; sonst `normal` mit Grund aus dem Plan */
-function holdOrNormal(timezone: string, node: string, prepared: Ready, until: number): Directive {
-  const saved = savedFor(prepared.plan, timezone);
-  if (saved) return { target: node, kind: "battery-mode", value: "hold", until, reason: saved };
-  return normal(node, until, normalReason(prepared.plan, timezone));
-}
+/** Beginn der laufenden Viertelstunde */
+const quarterOf = (now: number) => Math.floor(now / QUARTER_MS) * QUARTER_MS;
 
 /** „Aufheben für 19:00 (34,0 ct statt 18,4 ct)“, wenn der Plan jetzt Halten vorsieht */
 function savedFor(plan: ForecastPlan, timezone: string): Reason | null {
@@ -253,7 +292,11 @@ function normal(node: string, until: number, reason: Reason): Directive {
   return { target: node, kind: "battery-mode", value: "normal", until, reason };
 }
 
-function normalReason(plan: ForecastPlan, timezone: string): Reason {
+/** Grund aus dem Plan; sieht er schon jetzt Halten vor, gilt `normal` noch bis `quarterEnd` */
+function normalReason(plan: ForecastPlan, timezone: string, quarterEnd: number): Reason {
+  const [current] = plan.quarters;
+  if (current?.hold && current.chargeWh <= 0)
+    return { key: `${NS}.heldNormal`, params: { time: timeOfDay(quarterEnd, timezone) } };
   if (plan.stats.reason) return { key: `${NS}.${plan.stats.reason}` };
   const first = plan.quarters.find((quarter) => quarter.chargeWh > 0 || quarter.hold);
   const time = timeOfDay(first?.start ?? plan.quarters[0]?.start ?? 0, timezone);

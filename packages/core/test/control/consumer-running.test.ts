@@ -1,7 +1,7 @@
 import type { ConsumerKind, Quality } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import { paramsOf, type ControlConsumer } from "../../src/control/consumers.js";
-import { isRunning, RUNNING_POWER_W } from "../../src/control/consumer-running.js";
+import { HOLD_MAX_MS, RUNNING_POWER_W, runState } from "../../src/control/consumer-running.js";
 import type { ProcessImage, Reading } from "../../src/control/process-image.js";
 
 const NOW = 1_000_000;
@@ -22,7 +22,13 @@ function image(readings: Record<string, [unknown, Quality]>): ProcessImage {
   return { ts: NOW, nodes: new Map([["gerät", map]]) };
 }
 
-describe("isRunning", () => {
+/** Läuft? Mit Schaltzustand der Regelung, eingeschaltet vor `ms` */
+const stateOf = (on: boolean | null, ms = 0) =>
+  on === null ? undefined : { on, since: on ? NOW - ms : null };
+const isRunning = (each: ControlConsumer, img: ProcessImage, on: boolean | null) =>
+  runState(each, img, stateOf(on), NOW) === "running";
+
+describe("runState", () => {
   it("Wallbox: nur Status charging mit good", () => {
     const box = consumer("charger");
     const status = (value: string, quality: Quality = "good") =>
@@ -63,5 +69,24 @@ describe("isRunning", () => {
       false,
     );
     expect(isRunning(consumer("switch"), image({}), true)).toBe(false);
+  });
+
+  it("ohne Messwert abgelaufen ab 12 h nach dem Einschalten; ohne since läuft es", () => {
+    const plug = consumer("switch");
+    const reachable = image({ "switch@1/on": [true, "good"] });
+    expect(runState(plug, reachable, stateOf(true, HOLD_MAX_MS - 1), NOW)).toBe("running");
+    expect(runState(plug, reachable, stateOf(true, HOLD_MAX_MS), NOW)).toBe("expired");
+    expect(runState(plug, reachable, { on: true, since: null }, NOW)).toBe("running");
+    expect(runState(plug, reachable, undefined, NOW)).toBe("stopped");
+  });
+
+  it("mit Messwert oder Ladestatus nie abgelaufen", () => {
+    const old = stateOf(true, 2 * HOLD_MAX_MS);
+    const power = (value: number) =>
+      image({ "meter.power@1/power": [value, "good"], "switch@1/on": [true, "good"] });
+    expect(runState(consumer("switch"), power(800), old, NOW)).toBe("running");
+    expect(runState(consumer("switch"), power(0), old, NOW)).toBe("stopped");
+    const charging = image({ "charger@1/status": ["charging", "good"] });
+    expect(runState(consumer("charger"), charging, old, NOW)).toBe("running");
   });
 });

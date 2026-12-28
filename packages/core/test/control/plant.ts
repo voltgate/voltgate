@@ -1,7 +1,8 @@
 // Nachgebaute Anlage für Tests über mehrere Zyklen: echter `ControlService`, Geräte im Speicher.
-// Befehle wirken erst nach dem Zyklus und werden je Gerät mit Zeitpunkt gezählt.
+// Befehle wirken erst nach dem Zyklus und werden je Gerät mit Zeitpunkt gezählt. Zwischen zwei Zyklen
+// läuft die Uhr bei offenen Abläufen in Schritten von 1 s, damit Wartezeiten (Phasenwechsel) vergehen.
 import type { CommandBody, DatapointEntry, Quality, SiteNode } from "@voltgate/sdk/schema";
-import { FakeClock } from "@voltgate/sdk/testing";
+import { FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { ControlService, type DirectiveSource } from "../../src/control/service.js";
 import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
@@ -10,12 +11,16 @@ import { SettingsRepo } from "../../src/db/settings-repo.js";
 import { createLogger } from "../../src/logger.js";
 import { EventHub } from "../../src/server/events.js";
 
+const STEP_MS = 1000;
+
 /** Werte eines Geräts nach `<capability>/<key>` */
 type Values = Record<string, unknown>;
 
 export interface FakeDevice {
   values: () => Values;
   command?: (body: CommandBody) => void;
+  /** Befehl kommt am Gerät nicht an; er zählt trotzdem als gesendet */
+  failing?: boolean;
   /** Eingefrorener Zeitstempel und Qualität eines ausgefallenen Messwerts (`meter.power@1`) */
   meterLost?: { quality: Quality; ts: number; value: number };
 }
@@ -89,6 +94,7 @@ export class Plant {
         sink: { out: add, err: add },
       }),
       strategies: opts.strategies,
+      timezone: () => "Europe/Berlin",
     });
     this.service.saveSettings({ dryRun: false, reserve: 0 });
   }
@@ -98,15 +104,30 @@ export class Plant {
     for (let i = 0; i < 2; i++) await this.run(1, 30_000);
   }
 
-  /** `n` Zyklen; Befehle wirken jeweils nach dem Zyklus */
+  /** `n` Zyklen im Abstand `ms`; Befehle wirken nach dem Zyklus bzw. nach jedem Schritt der Uhr */
   async run(n: number, ms = 10_000): Promise<void> {
     for (let i = 0; i < n; i++) {
       await this.service.runCycle();
-      await this.service["writer"].idle();
-      for (const { device, body } of this.waiting) this.opts.devices[device]?.command?.(body);
-      this.waiting = [];
-      this.clock.advance(ms);
+      await this.applyCommands();
+      await this.advance(ms);
     }
+  }
+
+  /** Ohne offenen Ablauf passiert zwischen zwei Zyklen nichts, dann reicht ein Schritt */
+  private async advance(ms: number): Promise<void> {
+    for (let left = ms; left > 0;) {
+      const flowing = this.service["writer"]["running"].size > 0;
+      const step = flowing ? Math.min(STEP_MS, left) : left;
+      await this.clock.advanceAsync(step);
+      await this.applyCommands();
+      left -= step;
+    }
+  }
+
+  private async applyCommands(): Promise<void> {
+    await flushPromises();
+    for (const { device, body } of this.waiting) this.opts.devices[device]?.command?.(body);
+    this.waiting = [];
   }
 
   /** Gesendete Schaltbefehle eines Geräts als `[Sekunden seit from, on]` */
@@ -123,10 +144,11 @@ export class Plant {
 
   private devices() {
     return {
-      datapoints: { entries: this.entries, values: () => ({}) },
+      datapoints: { entries: this.entries },
       command: (device: string, body: CommandBody) => {
         const command = { at: this.clock.now(), device, body };
         this.sent.push(command);
+        if (this.opts.devices[device]?.failing) return Promise.reject(new Error("offline"));
         this.waiting.push(command);
         return Promise.resolve({ confirmed: true, ms: 1 });
       },

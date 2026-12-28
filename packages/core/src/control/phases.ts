@@ -2,9 +2,14 @@
 // reicht, 1 → 3 umgekehrt, jeweils erst nach `phaseSwitchDelay` und höchstens ein Wechsel pro
 // Verzögerung. Fest eingestellte Phasen gelten sofort. Reine Funktion. Die Verzögerung ist hier schon
 // mindestens `MIN_SWITCH_INTERVAL_MS` (60 s): `phaseInput` im Allokator setzt die Untergrenze.
+// Auf drei Phasen geht es erst mit `PHASE_UP_MARGIN_W` über der Mindestleistung, damit ein
+// Überschuss, der um die Schwelle pendelt, nicht immer wieder umschaltet.
 import { NOMINAL_VOLTAGE, type PhaseSwitch } from "@voltgate/sdk/schema";
 
 export type Phases = 1 | 3;
+
+/** So viel Überschuss über der Mindestleistung von drei Phasen verlangt der Wechsel von 1 auf 3 [W] */
+export const PHASE_UP_MARGIN_W = 500;
 
 export interface PhaseInput {
   setting: PhaseSwitch;
@@ -51,7 +56,8 @@ function wantedPhases(input: PhaseInput, available: number, current: Phases): Ph
   if (input.setting !== "auto") return input.setting === "1" ? 1 : 3;
   if (input.maxPhases === 1) return 1;
   const perPhase = input.minCurrent * NOMINAL_VOLTAGE;
-  if (available >= perPhase * 3) return 3;
+  const threePhases = perPhase * 3 + (current === 3 ? 0 : PHASE_UP_MARGIN_W);
+  if (available >= threePhases) return 3;
   return available >= perPhase ? 1 : current;
 }
 

@@ -1,6 +1,7 @@
 // Handschaltungen der Verbraucher: Ereignis aus commands.ts → Modus mit Ablauf, behalten oder
 // zurückschalten; im dry-run nur ins Protokoll (im Schattenbetrieb schaltet evcc)
 import type { Clock } from "@voltgate/sdk";
+import { timeOfDay } from "@voltgate/sdk/internal";
 import type { CycleInputs, Decision, Reason } from "@voltgate/sdk/schema";
 import type { ExternalChange } from "../devices/commands.js";
 import type { CoreLogger } from "../logger.js";
@@ -12,7 +13,6 @@ import {
   applyReverts,
   expired,
   handleManual,
-  timeOfDay,
   type Action,
   type ManualOutcome,
 } from "./manual-override.js";
@@ -35,6 +35,8 @@ export interface ManualDeps {
   /** Eingangswerte und Nummer des letzten Zyklus (für den Protokolleintrag) */
   last: () => { cycle: number; inputs: CycleInputs };
   changed: () => void;
+  /** Zeitzone des Hauses */
+  timezone: () => string;
 }
 
 export class ManualSwitches {
@@ -82,7 +84,8 @@ export class ManualSwitches {
     const { onManual: policy, expireAt } = consumer.params;
     const id = consumer.node.id;
     const lastRevert = this.deps.store.revertTimes().get(id) ?? null;
-    const input = { policy, current: consumer.manual, on, now, expireAt, lastRevert };
+    const timezone = this.deps.timezone();
+    const input = { policy, current: consumer.manual, on, now, expireAt, timezone, lastRevert };
     this.deps.writer.hold(id, on ? "on" : "off", now + HOLD_AFTER_MODE_MS);
     return this.apply(id, handleManual(input), now);
   }
@@ -98,7 +101,7 @@ export class ManualSwitches {
     if (outcome.kind === "clear") return reason("manualEnded");
     const { until } = outcome.override;
     if (until === null) return reason("manualKeep");
-    const time = timeOfDay(until);
+    const time = timeOfDay(until, this.deps.timezone());
     if (!outcome.limited) return reason("manualExpire", { time });
     this.deps.logger.warn("manual revert limit", { consumer: id, policy: "ignore" });
     return reason("manualRevertLimit", { time });

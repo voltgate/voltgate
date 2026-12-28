@@ -45,8 +45,11 @@ import {
 import {
   batteryDecisions,
   managedStorages,
+  modeLocked,
   normalizeCandidates,
   trackDirectives,
+  type LastModeChange,
+  type NormalLocked,
 } from "./battery.js";
 import { holdsOf, holdStorages, trackHolds, type Hold, type LastRunning } from "./battery-hold.js";
 import { limitLoads, limitNames, type Headrooms } from "./circuits.js";
@@ -64,7 +67,7 @@ import {
   kindOf,
   type ControlConsumer,
 } from "./consumers.js";
-import { isRunning } from "./consumer-running.js";
+import { runState } from "./consumer-running.js";
 import { ControlStore, type ConsumerTimes } from "./control-store.js";
 import {
   allocationConsumers,
@@ -90,7 +93,12 @@ import { applySafety, GridWatch, type SafetyResult } from "./safety.js";
 import { shadowStatus, trackShadow } from "./shadow.js";
 import { StartupGate } from "./startup.js";
 import type { CollectInput } from "./strategies.js";
-import { CommandWriter, HOLD_AFTER_MODE_MS, PHASE_BLOCK_MS } from "./write.js";
+import {
+  CommandWriter,
+  HOLD_AFTER_MODE_MS,
+  PHASE_BLOCK_MS,
+  type NormalizeOptions,
+} from "./write.js";
 
 export const CONTROL_TOPIC = "control";
 export const CONSUMERS_TOPIC = "consumers";
@@ -111,6 +119,8 @@ export interface ControlServiceOptions {
   events: EventHub;
   clock: Clock;
   logger: CoreLogger;
+  /** Zeitzone des Hauses (Ablauf der Handschaltung) */
+  timezone: () => string;
   strategies?: DirectiveSource;
 }
 
@@ -132,6 +142,8 @@ export class ControlService {
   private directives: AppliedDirective[] = [];
   /** Entschiedener Speichermodus (im dry-run der Zustand) */
   private readonly batteryModes = new Map<string, BatteryMode>();
+  /** Zuletzt gesendeter bzw. im dry-run entschiedener Modus je Speicher (Mindestabstand) */
+  private readonly lastModeChange = new Map<string, LastModeChange>();
   /** Zeit der letzten Vorgabe je geführtem Speicher */
   private readonly lastDirective = new Map<string, number>();
   /** Zuletzt laufender Verbraucher aus „Halten, solange läuft“ je Speicher (nur im Speicher) */
@@ -154,7 +166,7 @@ export class ControlService {
       opts.devices.command(device, body, { source: "control" });
     this.writer = new CommandWriter(execute, opts.logger, {
       clock: opts.clock,
-      values: (device, capability) => opts.devices.datapoints.values(device, capability),
+      entries: (device, capability) => opts.devices.datapoints.entries({ device, capability }),
       onPhaseAbort: (consumer) => this.blockPhases(consumer),
     });
     this.preview = new CommandPreview(opts.logger, (id, action, now) =>
@@ -231,16 +243,23 @@ export class ControlService {
     return this.store.settings();
   }
 
-  /** Speichert; ein neuer Takt gilt sofort */
+  /** Speichert; ein neuer Takt gilt sofort, das Ende des Schattenbetriebs beginnt mit der Startphase */
   saveSettings(input: unknown): ControlSettings {
     const before = this.store.settings();
     const saved = this.store.saveSettings(input);
     if (saved.dryRun && !before.dryRun) this.pendingDryRunNormalize = true;
+    if (!saved.dryRun && before.dryRun) this.restartStartup();
     trackShadow(this.store, this.opts.clock.now());
     this.opts.logger.info("control settings changed", { ...saved });
     if (saved.cycleInterval !== before.cycleInterval) this.start();
     this.publishConsumers();
     return saved;
+  }
+
+  /** Die ersten Zyklen nach dem Schattenbetrieb schalten nicht: Zustände stammen aus der Simulation */
+  private restartStartup(): void {
+    this.startup.reset();
+    this.opts.logger.info("startup phase restarted");
   }
 
   /** Schattenbetrieb: seit wann, Entscheidungen der letzten 24 h, Link zur Checkliste */
@@ -473,16 +492,21 @@ export class ControlService {
     return targeted;
   }
 
-  /** Halten je Speicher mit Liste aus dem Laufzustand der Verbraucher (→ ADR-039) */
+  /**
+   * Halten je Speicher mit Liste aus dem Laufzustand der Verbraucher (→ ADR-039); auch abgelaufenes,
+   * damit der Speicher geführt bleibt und der Grund im Entscheidungs-Log steht
+   */
   private storageHolds(cycle: CycleState): Map<string, Hold> {
-    const running = new Set(
-      cycle.consumers
-        .filter((c) => isRunning(c, cycle.image, this.states.get(c.node.id)?.on ?? null))
-        .map((consumer) => consumer.node.id),
+    const { image } = cycle;
+    const runs = new Map(
+      cycle.consumers.map((consumer) => {
+        const { id } = consumer.node;
+        return [id, runState(consumer, image, this.states.get(id), image.ts)] as const;
+      }),
     );
     const storages = holdStorages(cycle.nodes);
-    trackHolds(this.lastRunning, storages, running, cycle.image.ts);
-    return holdsOf(storages, this.lastRunning, running, cycle.image.ts);
+    trackHolds(this.lastRunning, storages, runs, image.ts);
+    return holdsOf(storages, this.lastRunning, runs, image.ts);
   }
 
   private decideBatteries(
@@ -494,6 +518,7 @@ export class ControlService {
     return batteryDecisions({
       ...{ nodes, image, directives, ...storages },
       ...{ virtual: this.batteryModes, lastDirective: this.lastDirective },
+      lastChange: this.lastModeChange,
       dryRun: cycle.settings.dryRun,
     });
   }
@@ -510,9 +535,9 @@ export class ControlService {
   }
 
   private createManual(): ManualSwitches {
-    const { clock, logger } = this.opts;
+    const { clock, logger, timezone } = this.opts;
     return new ManualSwitches({
-      ...{ store: this.store, writer: this.writer, log: this.log, clock, logger },
+      ...{ store: this.store, writer: this.writer, log: this.log, clock, logger, timezone },
       consumers: () => consumersOf(this.opts.site.get().nodes, this.store),
       last: () => ({ cycle: this.cycleNo, inputs: this.summary?.inputs ?? NO_INPUTS }),
       changed: () => this.publishConsumers(),
@@ -556,7 +581,7 @@ export class ControlService {
     const consumers = allocationConsumers(cycle, this.states, directives);
     const reading = gridReading(cycle);
     const grid = this.gridWatch.update(reading, cycle.image.ts);
-    const started = this.startup.passed(grid.good);
+    const started = this.startup.passed(grid.good, cycle.image.ts);
     const value = grid.good && typeof reading?.value === "number" ? reading.value : null;
     const headrooms = cycleHeadrooms(cycle, consumers, grid.good);
     return applySafety({
@@ -593,6 +618,7 @@ export class ControlService {
    */
   private apply(cycle: CycleState, result: SafetyResult, storages: CycleStorages): void {
     this.last.clear();
+    this.forgetModeChanges(cycle.nodes);
     for (const decision of result.decisions) this.applyOne(cycle, decision, result);
     if (result.active || result.safe) this.logLimits(result.violations);
     this.applyBatteries(storages.batteries, cycle.settings.dryRun);
@@ -605,7 +631,8 @@ export class ControlService {
     this.pendingDryRunNormalize = false;
     this.preview.reset();
     this.writer.write(result.decisions, cycle.consumers, cycle.image);
-    this.writer.writeBatteries(storages.batteries, cycle.nodes);
+    for (const sent of this.writer.writeBatteries(storages.batteries, cycle.nodes))
+      this.noteMode(sent.storage, sent.mode);
     this.normalizeBatteries(cycle, result, storages.managed);
   }
 
@@ -618,8 +645,36 @@ export class ControlService {
     const decisions = result.active ? result.decisions : result.decisions.filter((d) => d.changed);
     this.preview.consumers(decisions, cycle.consumers, image);
     this.preview.batteries(storages.batteries, nodes, image);
-    const only = result.normalizeAll ? undefined : unmanagedOf(nodes, storages.managed);
-    this.preview.normalize(nodes, image, only);
+    this.previewNormalize(cycle, result.normalizeAll ? null : storages.managed);
+  }
+
+  /**
+   * Schattenbetrieb: Rückkehr auf `normal` loggen und im simulierten Modus nachführen; `managed` =
+   * `null` für alle Speicher (sicherer Zustand, ohne Netzanschluss) ohne Mindestabstand
+   */
+  private previewNormalize({ nodes, image }: CycleState, managed: ReadonlySet<string> | null) {
+    const only = unmanagedOf(nodes, managed ?? new Set());
+    const locked: NormalLocked | undefined = managed
+      ? (id, mode) => this.normalLocked(id, this.batteryModes.get(id) ?? mode, image.ts)
+      : undefined;
+    const logged = this.preview.normalize(nodes, image, only, locked);
+    for (const id of only) if (!locked?.(id, undefined)) this.batteryModes.set(id, "normal");
+    for (const id of logged) this.noteMode(id, "normal");
+  }
+
+  private normalLocked(storage: string, current: unknown, now: number): boolean {
+    return modeLocked(current, "normal", this.lastModeChange.get(storage), now);
+  }
+
+  /** Beginn des Mindestabstands; gilt nur im Speicher des Core */
+  private noteMode(storage: string, mode: BatteryMode): void {
+    this.lastModeChange.set(storage, { mode, at: this.opts.clock.now() });
+  }
+
+  private forgetModeChanges(nodes: readonly SiteNode[]): void {
+    const known = new Set(nodes.map((node) => node.id));
+    for (const id of [...this.lastModeChange.keys()])
+      if (!known.has(id)) this.lastModeChange.delete(id);
   }
 
   /** Nicht geführte Speicher auf `normal`; im sicheren Zustand und ohne Netzanschluss alle */
@@ -630,29 +685,40 @@ export class ControlService {
   ): void {
     if (result.normalizeAll) {
       const cause = result.safe ? "safe" : "noGrid";
-      this.writer.normalizeBatteries(cycle.nodes, cycle.image, { cause });
+      this.sendNormal(cycle.nodes, cycle.image, { cause });
       return;
     }
+    const locked: NormalLocked = (id, mode) => this.normalLocked(id, mode, cycle.image.ts);
     const only = unmanagedOf(cycle.nodes, managed);
-    this.writer.normalizeBatteries(cycle.nodes, cycle.image, { only, cause: "untargeted" });
+    this.sendNormal(cycle.nodes, cycle.image, { only, cause: "untargeted", locked });
+  }
+
+  /** Sendet `normal`; liefert, ob noch Speicher auf einen offenen Befehl warten */
+  private sendNormal(
+    nodes: readonly SiteNode[],
+    image: ProcessImage,
+    options: NormalizeOptions,
+  ): boolean {
+    const { sent, waiting } = this.writer.normalizeBatteries(nodes, image, options);
+    for (const id of sent) this.noteMode(id, "normal");
+    return waiting.length > 0;
   }
 
   /** Nach dem Wechsel in den Schattenbetrieb einmal alle Speicher auf `normal` (frisches Abbild) */
   private normalizeForDryRun(nodes: readonly SiteNode[]): void {
     if (!this.pendingDryRunNormalize) return;
     const image = this.freshImage(nodes);
-    const options = { cause: "dryRun", force: true };
-    const waiting = this.writer.normalizeBatteries(nodes, image, options);
-    this.pendingDryRunNormalize = waiting.length > 0;
+    this.pendingDryRunNormalize = this.sendNormal(nodes, image, { cause: "dryRun", force: true });
   }
 
   private freshImage(nodes: readonly SiteNode[]): ProcessImage {
     return buildImage(nodes, this.read, this.opts.clock.now());
   }
 
-  /** Wechsel des Speichermodus loggen und merken */
+  /** Wechsel des Speichermodus loggen und merken; im dry-run beginnt damit der Mindestabstand */
   private applyBatteries(batteries: BatteryDecision[], dryRun: boolean): void {
     for (const { storage, mode, changed, reason } of batteries) {
+      if (changed && dryRun) this.noteMode(storage, mode);
       if (changed)
         this.opts.logger.info("battery mode", { storage, mode, reason: reason.key, dryRun });
       this.logKept(storage, mode, reason);

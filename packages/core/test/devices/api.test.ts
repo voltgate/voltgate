@@ -582,6 +582,22 @@ describe("Phasenwechsel der Wallbox über die API", () => {
     expect((await value(api, "wallbox", "charger.phases@1", "phases"))?.value).toBe(1);
   });
 
+  it("ohne gültigen Status keine Phasenumschaltung (409 `charger-busy`)", async () => {
+    const { core: c, api } = await adminCore();
+    await createDevice(api, "sim-charger", "Wallbox", { connected: true });
+    await allowSwitching(api, "wallbox");
+    await waitFor(async () => (await value(api, "wallbox", "charger@1", "status")) !== undefined);
+    const fault = "/api/v1/addons/simulator/routes/fault/wallbox";
+    expect((await api("POST", fault, { fault: "stale" })).statusCode).toBe(200);
+    await advance(c, 60_000);
+    const status = await value(api, "wallbox", "charger@1", "status");
+    expect(status).toMatchObject({ value: "connected", quality: "stale" });
+    const phases = command("setPhases", { phases: 1 });
+    const response = await api("POST", "/api/v1/devices/wallbox/commands", phases);
+    expect(response.statusCode, response.body).toBe(409);
+    expect(response.json()).toMatchObject({ code: "charger-busy" });
+  });
+
   it("ohne Freigabe zum Schalten: 403", async () => {
     const { core: c, api } = await adminCore();
     await createDevice(api, "sim-charger", "Wallbox", { connected: true });

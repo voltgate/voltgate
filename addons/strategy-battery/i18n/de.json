@@ -58,7 +58,8 @@
       "loading": "Kein Netzladen: Verlauf wird geladen",
       "tooLittle": "Kein Netzladen: noch zu wenig Verlauf ({days} von {min} Tagen)",
       "saved": "Aufheben für {time} ({versus} ct statt {price} ct)",
-      "plannedHold": "Eigenverbrauch, Aufheben ab {time}"
+      "plannedHold": "Eigenverbrauch, Aufheben ab {time}",
+      "heldNormal": "normal bis {time}, dann neue Entscheidung"
     },
     "outlook": {
       "charge": "Netzladen {energy} kWh bis {soc} % · Bedarf {demand} kWh · PV {pv} kWh",

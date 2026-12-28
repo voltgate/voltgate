@@ -21,6 +21,7 @@ const PARAMS: ConsumerParams = {
 const TIMERS = {
   ...{ since: null, lastOff: null, pendingOnSince: null, pendingOffSince: null },
   ...{ phasePendingSince: null, lastPhaseSwitch: null, currentRaisedAt: null },
+  ...{ currentLoweredAt: null },
   ...{ phaseBlockedUntil: null, limitOffAt: null },
 };
 
