@@ -1,12 +1,15 @@
 // Anmelde-Sitzungen im Cookie `voltgate_session`: 30 Tage, gleitend verlängert. Gespeichert wird nur
 // der sha256 des Cookie-Werts; beendete Sitzungen werden gemeldet (WebSocket schließen)
 import type { Clock } from "@voltgate/sdk";
+import type { Listeners } from "@voltgate/sdk/internal";
 import type {
   LoginSessionBrowser,
   LoginSessionDevice,
   LoginSessionEntry,
 } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
+import { listenersOf } from "../listeners.js";
+import type { CoreLogger } from "../logger.js";
 import { randomToken, sha256 } from "./secret-token.js";
 
 export const SESSION_COOKIE = "voltgate_session";
@@ -35,12 +38,15 @@ export type SessionsEndedListener = (hashes: string[]) => void;
 const NO_META: SessionMeta = { device: null, browser: null };
 
 export class SessionStore {
-  private readonly listeners = new Set<SessionsEndedListener>();
+  private readonly listeners: Listeners<string[]>;
 
   constructor(
     private readonly db: Database,
     private readonly clock: Clock,
-  ) {}
+    logger: CoreLogger,
+  ) {
+    this.listeners = listenersOf(logger, "session");
+  }
 
   /** Legt eine Sitzung an und liefert den Cookie-Wert */
   create(userId: number, meta: SessionMeta = NO_META): string {
@@ -78,8 +84,7 @@ export class SessionStore {
 
   /** Meldet die sha256 beendeter Sitzungen */
   onEnded(listener: SessionsEndedListener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Gültige Sitzungen eines Benutzers, zuletzt aktive zuerst; `current` = die der Anfrage */
@@ -135,7 +140,7 @@ export class SessionStore {
   private deleteHashes(hashes: string[]): number {
     const statement = this.db.prepare("DELETE FROM auth_sessions WHERE id = ?");
     const deleted = hashes.filter((hash) => Number(statement.run(hash).changes) > 0);
-    if (deleted.length > 0) this.listeners.forEach((listener) => listener(deleted));
+    if (deleted.length > 0) this.listeners.notify(deleted);
     return deleted.length;
   }
 

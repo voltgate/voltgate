@@ -1,6 +1,7 @@
 // Kontext eines Addons: Logger über RPC, Settings mit Benachrichtigung, KV im Core
 import type { Clock } from "../clock.js";
 import { errorMessage } from "../internal/errors.js";
+import { Listeners as GuardedListeners } from "../internal/listeners.js";
 import type { RpcChannel } from "../internal/rpc-channel.js";
 import type { LogFields, Logger } from "../logger.js";
 import type { HistoryImportResult, HistorySeries } from "../schema/history.js";
@@ -15,26 +16,22 @@ export type { LogLevelState } from "./log-state.js";
 
 type Listener<T> = (value: T) => void;
 
+// Hülle um die gemeinsame Klasse aus `internal/`: Die Typen dieser Datei stehen im API-Snapshot
+// `api/sdk.d.ts` und bleiben deshalb gleich
 /** Menge von Listenern; ein fehlerhafter Listener betrifft die anderen nicht */
 export class Listeners<T> {
-  private readonly listeners = new Set<Listener<T>>();
+  private readonly listeners: GuardedListeners<T>;
 
-  constructor(private readonly onError: (err: unknown) => void) {}
+  constructor(private readonly onError: (err: unknown) => void) {
+    this.listeners = new GuardedListeners(this.onError);
+  }
 
   add(listener: Listener<T>): () => void {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   emit(value: T): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        const result: unknown = listener(value);
-        if (result instanceof Promise) result.catch(this.onError);
-      } catch (err) {
-        this.onError(err);
-      }
-    }
+    this.listeners.notify(value);
   }
 }
 

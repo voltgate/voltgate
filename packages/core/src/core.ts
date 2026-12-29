@@ -223,7 +223,7 @@ function openDatabases(config: CoreConfig, overrides: CoreOverrides, logger: Cor
   const { notes } = migrate(db, VOLTGATE_MIGRATIONS);
   const historyDb = openDb(config, overrides, "history.db");
   // Die Zeitzone aus voltgate.db bestimmt die Tagesgrenzen der Migrationen von history.db
-  const timezone = new SystemSettingsService(new SettingsRepo(db)).timezone();
+  const timezone = new SystemSettingsService(new SettingsRepo(db), logger).timezone();
   const history = migrate(historyDb, historyMigrations(timezone));
   for (const note of [...notes, ...history.notes]) logger[note.level](note.msg, note.fields);
   return { db, historyDb };
@@ -252,13 +252,13 @@ function createControl(
 
 /** Dienste, die von Datenbank, Uhr, Logger und Einstellungen abhängen */
 function createServices(base: ServiceBase) {
-  const events = new EventHub();
+  const events = new EventHub(base.logger);
   const i18n = new I18nRegistry();
   const addons = createAddons({ ...base, events, i18n });
   const devices = createDevices({ ...base, events, addons });
   const { clock, logger, settings } = base;
   const { house, assets, site } = createHouse(base, devices, events, addons);
-  const system = new SystemSettingsService(settings);
+  const system = new SystemSettingsService(settings, logger);
   const strategies = createStrategies(base, addons, devices, system);
   const control = createControl(base, { site, devices, events, strategies, system });
   assets.setControl(control);

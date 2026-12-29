@@ -9,10 +9,12 @@ import type {
 import {
   errorMessage,
   isRequiredAddon,
+  type Listeners,
   REQUIRED_ADDONS,
   RETIRED_ADDONS,
 } from "@voltgate/sdk/internal";
 import type { AddonUpdate } from "../catalog/status.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { EventHub } from "../server/events.js";
@@ -38,10 +40,12 @@ export interface AddonManagerParts {
 export class AddonManager {
   private readonly removeChecks: ((id: string) => void)[] = [];
   private readonly installHooks: ((addon: InstalledAddon) => void)[] = [];
-  private readonly changeListeners: (() => void)[] = [];
+  private readonly changeListeners: Listeners;
   private updateLookup: (addon: InstalledAddon) => AddonUpdate | null = () => null;
 
-  constructor(private readonly parts: AddonManagerParts) {}
+  constructor(private readonly parts: AddonManagerParts) {
+    this.changeListeners = listenersOf(parts.logger, "addon");
+  }
 
   /** Prüfung vor dem Löschen (z. B. „hat noch Geräte“); wirft, um das Löschen zu verhindern */
   addRemoveCheck(check: (id: string) => void): void {
@@ -55,7 +59,7 @@ export class AddonManager {
 
   /** Nach jeder Änderung (Installation, Aktivierung, Entfernen, Statuswechsel) */
   onChanged(listener: () => void): void {
-    this.changeListeners.push(listener);
+    this.changeListeners.add(listener);
   }
 
   /** Liefert Version und Hinweise eines verfügbaren Updates (Marketplace, aus dem Cache der Kataloge) */
@@ -197,13 +201,7 @@ export class AddonManager {
   /** Status ans WS-Thema `addons`, dann an die Listener; deren Fehler werden nur geloggt */
   publish(): void {
     this.parts.events.publish(ADDONS_TOPIC, { addons: this.statusEntries() });
-    for (const listener of this.changeListeners) {
-      try {
-        listener();
-      } catch (err) {
-        this.parts.logger.error("addon listener failed", { error: errorMessage(err) });
-      }
-    }
+    this.changeListeners.notify();
   }
 
   /** Pflicht-Addons und Addons, von denen aktive abhängen, bleiben */

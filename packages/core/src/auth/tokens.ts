@@ -1,8 +1,11 @@
 // API-Tokens (Bearer) mit Scope; gespeichert wird nur der sha256. Tokens sind Programme des Hauses:
 // Sie gehören keinem Benutzer, `user_id` merkt sich nur, wer sie angelegt hat
 import type { Clock } from "@voltgate/sdk";
+import type { Listeners } from "@voltgate/sdk/internal";
 import type { Scope, TokenInfo } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
+import { listenersOf } from "../listeners.js";
+import type { CoreLogger } from "../logger.js";
 import { randomToken, sha256 } from "./secret-token.js";
 
 export const TOKEN_PREFIX = "voltgate_";
@@ -21,12 +24,15 @@ export interface StoredToken {
 export type TokensRevokedListener = (ids: number[]) => void;
 
 export class TokenStore {
-  private readonly listeners = new Set<TokensRevokedListener>();
+  private readonly listeners: Listeners<number[]>;
 
   constructor(
     private readonly db: Database,
     private readonly clock: Clock,
-  ) {}
+    logger: CoreLogger,
+  ) {
+    this.listeners = listenersOf(logger, "token");
+  }
 
   /** `createdBy` = ID des anlegenden Benutzers (null bei einem Admin-Token ohne Sitzung) */
   create(createdBy: number | null, name: string, scope: Scope): { token: string; info: TokenInfo } {
@@ -77,8 +83,7 @@ export class TokenStore {
 
   /** Meldet die IDs widerrufener bzw. gelöschter Tokens */
   onRevoked(listener: TokensRevokedListener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Entfernt alle Tokens (Import eines Backups) */
@@ -97,7 +102,7 @@ export class TokenStore {
   }
 
   private revoked(ids: number[]): void {
-    if (ids.length > 0) this.listeners.forEach((listener) => listener(ids));
+    if (ids.length > 0) this.listeners.notify(ids);
   }
 
   private insert(token: StoredToken): number {

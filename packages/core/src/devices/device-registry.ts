@@ -1,6 +1,6 @@
 // Geräteverwaltung: Instanzen anlegen, ändern, löschen; Worker konfigurieren; Status, Test, Befehle
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage, HttpError, resolveSettings } from "@voltgate/sdk/internal";
+import { errorMessage, HttpError, type Listeners, resolveSettings } from "@voltgate/sdk/internal";
 import {
   RPC_METHODS,
   type CommandBody,
@@ -19,6 +19,7 @@ import { Value } from "typebox/value";
 import type { AddonManager } from "../addons/manager.js";
 import type { InstalledAddon } from "../addons/store.js";
 import { applySettingsInput, maskSettings, revealSettings } from "../addons/settings.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
@@ -83,14 +84,16 @@ export type CommandGuard = (device: string, capability: string) => void;
 
 export class DeviceManager {
   private guard: CommandGuard = () => undefined;
-  private readonly createdListeners = new Set<(device: string) => void>();
-  private readonly changedListeners = new Set<(device: string) => void>();
+  private readonly createdListeners: Listeners<string>;
+  private readonly changedListeners: Listeners<string>;
   private readonly identities: DeviceIdentities;
   /** Fehlermeldung des letzten gescheiterten `configure` je Gerät */
   private readonly configureErrors = new Map<string, string>();
 
   constructor(private readonly opts: DeviceManagerOptions) {
     this.identities = new DeviceIdentities(opts);
+    this.createdListeners = listenersOf(opts.logger, "device");
+    this.changedListeners = listenersOf(opts.logger, "device");
     opts.addons.host.listen({
       ready: (addon) => void this.configureAll(addon),
       status: (addon, status) => opts.datapoints.setOffline(addon, status?.state !== "running"),
@@ -195,14 +198,12 @@ export class DeviceManager {
 
   /** Nach dem Anlegen einer Verbindung */
   onCreated(listener: (device: string) => void): () => void {
-    this.createdListeners.add(listener);
-    return () => this.createdListeners.delete(listener);
+    return this.createdListeners.add(listener);
   }
 
   /** Nach jeder gespeicherten Änderung einer Verbindung */
   onChanged(listener: (device: string) => void): () => void {
-    this.changedListeners.add(listener);
-    return () => this.changedListeners.delete(listener);
+    return this.changedListeners.add(listener);
   }
 
   /** Inaktive Addons werden vorher aktiviert (Entscheidung 21) */
@@ -245,7 +246,7 @@ export class DeviceManager {
   /** Nach dem Speichern: im Worker konfigurieren, Listener benachrichtigen */
   async finishCreate(prepared: PreparedDevice): Promise<void> {
     await this.configure(prepared.record);
-    for (const listener of this.createdListeners) listener(prepared.record.id);
+    this.createdListeners.notify(prepared.record.id);
   }
 
   /**
@@ -291,7 +292,7 @@ export class DeviceManager {
       "device changed",
       changed ? { ...fields, provides: after.join(",") } : fields,
     );
-    for (const listener of this.changedListeners) listener(next.id);
+    this.changedListeners.notify(next.id);
     return this.toInfo(next);
   }
 

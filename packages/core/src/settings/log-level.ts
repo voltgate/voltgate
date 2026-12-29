@@ -3,9 +3,10 @@
 // wandert). `logLevel` aus config.json bzw. `--log-level` ist die Untergrenze: Steht dort `debug`,
 // bleibt es wirksam (`forced`), eine Auswahl wird gespeichert und wirkt erst ohne die Untergrenze.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
-import { HttpError } from "@voltgate/sdk/internal";
+import { HttpError, type Listeners } from "@voltgate/sdk/internal";
 import type { LogLevelBody, LogLevelStatus } from "@voltgate/sdk/schema";
 import type { SettingsRepo } from "../db/settings-repo.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger, CoreLogLevel } from "../logger.js";
 
 export const LOG_LEVEL_KEY = "diagnostics.logLevel";
@@ -33,12 +34,13 @@ export interface LogLevelOptions {
 }
 
 export class LogLevelService {
-  private readonly listeners = new Set<(level: CoreLogLevel) => void>();
+  private readonly listeners: Listeners<CoreLogLevel>;
   private current: CoreLogLevel;
   private timer: TimerHandle | null = null;
 
   constructor(private readonly opts: LogLevelOptions) {
     this.current = this.level();
+    this.listeners = listenersOf(opts.logger, "log level");
   }
 
   /** Wirksamer Level; ein abgelaufenes debug gilt schon vor `start` als info */
@@ -75,8 +77,7 @@ export class LogLevelService {
 
   /** Listener nur bei einer Änderung des wirksamen Levels */
   onChange(listener: (level: CoreLogLevel) => void): () => void {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Abgelaufenen Wert zurücksetzen (mit Logzeile), Ablauf planen */
@@ -127,7 +128,7 @@ export class LogLevelService {
     const level = this.level();
     if (level === this.current) return;
     this.current = level;
-    for (const listener of this.listeners) listener(level);
+    this.listeners.notify(level);
   }
 }
 

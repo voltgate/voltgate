@@ -89,14 +89,17 @@ function setup() {
   const lines: string[] = [];
   const log = (line: string) => void lines.push(line);
   const skipped = () => lines.filter((l) => l.includes('msg="command skipped"'));
+  const logger = createLogger({
+    ...{ level: "info", now: () => clock.now(), sink: { out: log, err: log } },
+  });
   const service = new ControlService({
     ...{
       settings: new SettingsRepo(db),
       site: { get: () => site } as never,
     },
-    ...{ devices: devices as never, events: new EventHub(), clock, strategies },
+    ...{ devices: devices as never, events: new EventHub(logger), clock, strategies },
     timezone: () => "Europe/Berlin",
-    logger: createLogger({ level: "info", now: () => clock.now(), sink: { out: log, err: log } }),
+    logger,
   });
   service.saveConsumerSettings("heizstab", { nominalPower: 2000, onDelay: 0 });
   const cycle = async (ms = 10_000) => {

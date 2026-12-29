@@ -6,10 +6,12 @@ import {
   commandOf,
   HttpError,
   isConfirmed,
+  type Listeners,
   realFloor,
   RpcError,
 } from "@voltgate/sdk/internal";
 import type { CommandDef, CommandResult, DatapointEntry } from "@voltgate/sdk/schema";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import type { DatapointStore, PublishInput } from "./datapoints.js";
@@ -81,17 +83,17 @@ export interface CommandOptions {
 
 export class CommandService {
   private readonly slots = new Map<string, Slot>();
-  private readonly external = new Set<(change: ExternalChange) => void>();
+  private readonly external: Listeners<ExternalChange>;
   private readonly timeoutMs: number;
 
   constructor(private readonly opts: CommandOptions) {
     this.timeoutMs = opts.timeoutMs ?? COMMAND_TIMEOUT_MS;
+    this.external = listenersOf(opts.logger, "external change");
     opts.datapoints.onValues((input) => this.observe(input));
   }
 
   onExternalChange(listener: (change: ExternalChange) => void): () => void {
-    this.external.add(listener);
-    return () => void this.external.delete(listener);
+    return this.external.add(listener);
   }
 
   async execute(
@@ -219,7 +221,7 @@ export class CommandService {
       ...{ device: change.device, capability: change.capability, key },
       ...{ from: String(from), to: String(to) },
     });
-    for (const listener of this.external) listener(change);
+    this.external.notify(change);
   }
 
   private commandedKeys(capability: string): string[] {

@@ -82,17 +82,18 @@ export class Plant {
     this.clock = opts.clock ?? new FakeClock();
     this.db = opts.db ?? freshDb();
     const add = (line: string) => void this.lines.push(line);
+    const logger = createLogger({
+      level: "info",
+      now: () => this.clock.now(),
+      sink: { out: add, err: add },
+    });
     this.service = new ControlService({
       settings: new SettingsRepo(this.db),
       site: { get: () => ({ nodes: opts.nodes }) } as never,
       devices: this.devices() as never,
-      events: new EventHub(),
+      events: new EventHub(logger),
       clock: this.clock,
-      logger: createLogger({
-        level: "info",
-        now: () => this.clock.now(),
-        sink: { out: add, err: add },
-      }),
+      logger,
       strategies: opts.strategies,
       timezone: () => "Europe/Berlin",
     });

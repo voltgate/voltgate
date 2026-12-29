@@ -99,7 +99,7 @@ function setup(
     now: () => clock.now(),
     sink: { out: (l) => void lines.push(l), err: (l) => void lines.push(l) },
   });
-  const events = new EventHub();
+  const events = new EventHub(logger);
   const service = new ControlService({
     settings,
     site: { get: () => site } as never,

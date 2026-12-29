@@ -9,6 +9,7 @@ import {
   functionFits,
   hasSwitchOption,
   HttpError,
+  type Listeners,
   storedSwitchable,
   type AssetFn,
 } from "@voltgate/sdk/internal";
@@ -25,6 +26,7 @@ import { transaction, type Database } from "../db/database.js";
 import type { DeviceManager, PreparedDevice } from "../devices/device-registry.js";
 import { DeviceError } from "../devices/errors.js";
 import type { HouseRepo } from "../house/house-repo.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import { checkAsset, storedSettings, type AssetCheck } from "./asset-check.js";
 import { AssetRepo, type AssetRecord } from "./asset-repo.js";
@@ -47,10 +49,11 @@ export interface AssetServiceOptions {
 export class AssetService {
   readonly repo: AssetRepo;
   private control: SwitchingControl | null = null;
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners: Listeners;
 
   constructor(private readonly opts: AssetServiceOptions) {
     this.repo = new AssetRepo(opts.db);
+    this.listeners = listenersOf(opts.logger, "asset");
     opts.devices.setCommandGuard((device, capability) => this.guardCommand(device, capability));
     opts.devices.onCreated(() => this.ensureServiceAssets());
   }
@@ -61,8 +64,7 @@ export class AssetService {
   }
 
   onChanged(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   list(): Asset[] {
@@ -85,7 +87,7 @@ export class AssetService {
       return body.assets.map((asset) => this.insert(target.id, asset, target.provides));
     });
     if (target.prepared) await this.opts.devices.finishCreate(target.prepared);
-    this.changed();
+    this.listeners.notify();
     return ids.map((id) => this.get(id));
   }
 
@@ -104,7 +106,7 @@ export class AssetService {
       // Kein Verbraucher mehr: aus „Halten, solange läuft“ aller Speicher nehmen
       if (asset.function === "consumer" && fn !== "consumer") this.repo.removeFromHoldLists([id]);
     });
-    this.changed();
+    this.listeners.notify();
     this.opts.logger.info("asset changed", { asset: id });
     return this.get(id);
   }
@@ -115,7 +117,7 @@ export class AssetService {
     if (!hasSwitchOption(asset.function, this.providesOf(asset.device) ?? []))
       throw new HttpError(422, "function-invalid", `Switching ${id} cannot be changed`, { id });
     this.repo.update({ ...asset, switchable });
-    this.changed();
+    this.listeners.notify();
     if (!switchable) {
       this.control?.disableSwitching(id);
       this.opts.logger.info("switching disabled", { asset: id });
@@ -158,7 +160,7 @@ export class AssetService {
     const last = this.repo.byDevice(asset.device).length === 1;
     this.deleteAssets([asset]);
     if (last) await this.opts.devices.remove(asset.device);
-    this.changed();
+    this.listeners.notify();
     this.opts.logger.info("asset removed", {
       asset: id,
       device: asset.device,
@@ -171,7 +173,7 @@ export class AssetService {
     this.opts.devices.info(device);
     this.deleteAssets(this.repo.byDevice(device));
     await this.opts.devices.remove(device);
-    this.changed();
+    this.listeners.notify();
   }
 
   /** Verbindungen ohne Gerät mit nur anlagenweiten Capabilities (Tarif, Prognose, notify) */
@@ -186,7 +188,7 @@ export class AssetService {
       const id = this.insert(device.id, { function: "service", name: device.name }, []);
       this.opts.logger.info("service asset created", { asset: id, device: device.id });
     }
-    if (missing.length > 0) this.changed();
+    if (missing.length > 0) this.listeners.notify();
   }
 
   /** Steuernde Befehle nur mit „Schalten erlauben“ am zuständigen Gerät der Verbindung */
@@ -303,10 +305,6 @@ export class AssetService {
       for (const id of ids) this.repo.delete(id);
       forgetNodes(this.opts.db, ids);
     });
-  }
-
-  private changed(): void {
-    for (const listener of this.listeners) listener();
   }
 }
 

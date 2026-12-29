@@ -10,6 +10,7 @@ import {
 } from "@voltgate/sdk/schema";
 import type { TSchema } from "typebox";
 import { chmod, mkdir } from "node:fs/promises";
+import { callListener } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { SecretBox } from "../secrets/secret-box.js";
 import { AddonError } from "./errors.js";
@@ -169,7 +170,7 @@ export class AddonHost {
   private emitStatus(id: string): void {
     this.opts.onStatus(id);
     const status = this.status(id);
-    for (const listener of this.listeners) listener.status?.(id, status);
+    this.eachListener(id, (listener) => listener.status?.(id, status));
   }
 
   private async apply(id: string, force: boolean): Promise<void> {
@@ -206,14 +207,20 @@ export class AddonHost {
       onRequest: (method, params) => this.handleRequest(id, method, params),
       onReady: (ready) => this.ready(id, entry, ready.routes),
       onStatus: () => this.emitStatus(id),
-      onEvent: (event, payload) => this.listeners.forEach((l) => l.event?.(id, event, payload)),
+      onEvent: (event, payload) => this.eachListener(id, (l) => l.event?.(id, event, payload)),
       timing: this.opts.timing,
     });
   }
 
   private ready(id: string, entry: Loaded, routes: RouteDecl[]): void {
     entry.routes = routes;
-    for (const listener of this.listeners) listener.ready?.(id);
+    this.eachListener(id, (listener) => listener.ready?.(id));
+  }
+
+  /** Ein Fehler eines Beobachters hält weder die übrigen noch die Laufzeit auf */
+  private eachListener(id: string, call: (listener: HostListener) => void): void {
+    for (const listener of [...this.listeners])
+      callListener(this.opts.logger, "addon host", () => call(listener), { addon: id });
   }
 
   /** Liest Settings bei jedem Start neu (auch nach einem Neustart durch den Watchdog) */

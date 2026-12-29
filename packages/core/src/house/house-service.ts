@@ -1,6 +1,6 @@
 // Haus: Etagen, Räume, Stromkreise und Netzgrenzen ändern; jede Änderung meldet `onChanged`
 // (der Anlagenbaum wird neu abgeleitet)
-import { HttpError } from "@voltgate/sdk/internal";
+import { HttpError, type Listeners } from "@voltgate/sdk/internal";
 import type {
   Circuit,
   CircuitBody,
@@ -15,6 +15,7 @@ import type { AssetRepo } from "../assets/asset-repo.js";
 import { nextNodeSort, uniqueNodeId } from "../assets/node-ids.js";
 import { transaction, type Database } from "../db/database.js";
 import { uniqueSlug } from "../devices/device-store.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import { HouseRepo } from "./house-repo.js";
 
@@ -39,15 +40,15 @@ export function floorLevels(body: FloorsBody): number[] {
 
 export class HouseService {
   readonly repo: HouseRepo;
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners: Listeners;
 
   constructor(private readonly opts: HouseServiceOptions) {
     this.repo = new HouseRepo(opts.db);
+    this.listeners = listenersOf(opts.logger, "house");
   }
 
   onChanged(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   info(): HouseInfo {
@@ -204,6 +205,6 @@ export class HouseService {
 
   private changed(msg: string, fields: Record<string, string | number | boolean>): void {
     this.opts.logger.info(msg, fields);
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }

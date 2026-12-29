@@ -2,7 +2,13 @@
 // Entscheidungs-Log, WS-Themen `control` (jeder Zyklus) und `consumers` (bei Änderung) sowie die
 // API-Operationen
 import type { Clock } from "@voltgate/sdk";
-import { assetCapability, errorMessage, HttpError, realFloor } from "@voltgate/sdk/internal";
+import {
+  assetCapability,
+  errorMessage,
+  HttpError,
+  type Listeners,
+  realFloor,
+} from "@voltgate/sdk/internal";
 import type {
   AppliedDirective,
   BatteryDecision,
@@ -31,6 +37,7 @@ import { within } from "../clock.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import { COMMAND_TIMEOUT_MS } from "../devices/commands.js";
 import type { DeviceManager } from "../devices/device-registry.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";
 import type { SiteService } from "../site/service.js";
@@ -158,10 +165,11 @@ export class ControlService {
   private consumersKey = "";
   private pauseKey: string | null = null;
   private unsubscribe: (() => void) | null = null;
-  private readonly cycleListeners = new Set<() => void>();
+  private readonly cycleListeners: Listeners;
 
   constructor(private readonly opts: ControlServiceOptions) {
     this.store = new ControlStore(opts.settings);
+    this.cycleListeners = listenersOf(opts.logger, "cycle");
     const execute = (device: string, body: CommandBody) =>
       opts.devices.command(device, body, { source: "control" });
     this.writer = new CommandWriter(execute, opts.logger, {
@@ -226,8 +234,7 @@ export class ControlService {
 
   /** Nach jedem Zyklus (z. B. Historie); Fehler eines Listeners stören die Regelung nicht */
   onCycle(listener: () => void): () => void {
-    this.cycleListeners.add(listener);
-    return () => this.cycleListeners.delete(listener);
+    return this.cycleListeners.add(listener);
   }
 
   health() {
@@ -424,7 +431,7 @@ export class ControlService {
     this.apply(cycle, result, { batteries, managed: managedStorages(targeted, holds) });
     this.record(cycle, result, { directives, batteries });
     this.persistTimes(cycle);
-    this.notifyCycle();
+    this.cycleListeners.notify();
   }
 
   /** Schutzzeiten der schaltbaren Verbraucher speichern, nur bei einer Änderung */
@@ -521,17 +528,6 @@ export class ControlService {
       lastChange: this.lastModeChange,
       dryRun: cycle.settings.dryRun,
     });
-  }
-
-  private notifyCycle(): void {
-    for (const listener of this.cycleListeners) {
-      try {
-        listener();
-      } catch (err) {
-        // Grenze für Listener: loggen, die Regelung läuft weiter
-        this.opts.logger.error("cycle listener failed", { error: errorMessage(err) });
-      }
-    }
   }
 
   private createManual(): ManualSwitches {

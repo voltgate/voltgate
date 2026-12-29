@@ -1,9 +1,10 @@
 // Benutzer, Login, Sitzungen und Tokens; ermittelt Stufe, Benutzer und Freigaben einer Anfrage
 import type { Clock } from "@voltgate/sdk";
-import { HttpError } from "@voltgate/sdk/internal";
+import { HttpError, type Listeners } from "@voltgate/sdk/internal";
 import type { Scope, SessionInfo, SessionUser, SetupBody } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import { DashboardStore } from "./dashboards.js";
 import { FavoriteStore } from "./favorites.js";
@@ -57,7 +58,7 @@ export class AuthService {
   readonly dashboards: DashboardStore;
   /** Benutzerverwaltung mit ihren Regeln */
   readonly accounts: UserService;
-  private readonly publicReadOff = new Set<() => void>();
+  private readonly publicReadOff: Listeners;
   private readonly settings: SettingsRepo;
   private readonly logger: CoreLogger;
   private dummyHash?: Promise<string>;
@@ -66,8 +67,9 @@ export class AuthService {
     const { db, clock, logger } = deps;
     this.settings = deps.settings;
     this.logger = logger;
-    this.sessions = new SessionStore(db, clock);
-    this.tokens = new TokenStore(db, clock);
+    this.publicReadOff = listenersOf(logger, "public read");
+    this.sessions = new SessionStore(db, clock, logger);
+    this.tokens = new TokenStore(db, clock, logger);
     this.limiter = new LoginRateLimiter(clock);
     this.users = new UserStore(db, clock);
     this.grants = new GrantStore(db);
@@ -92,12 +94,11 @@ export class AuthService {
 
   /** Lesen ohne Anmeldung kann sich geändert haben (Einstellung, Import): meldet, wenn es aus ist */
   publicReadChanged(): void {
-    if (!this.publicRead) this.publicReadOff.forEach((listener) => listener());
+    if (!this.publicRead) this.publicReadOff.notify();
   }
 
   onPublicReadOff(listener: () => void): () => void {
-    this.publicReadOff.add(listener);
-    return () => this.publicReadOff.delete(listener);
+    return this.publicReadOff.add(listener);
   }
 
   /** Legt den ersten Admin an (nur solange es keinen Benutzer gibt) und meldet ihn an */

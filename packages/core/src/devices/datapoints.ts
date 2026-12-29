@@ -1,7 +1,8 @@
 // Datenpunkte der Geräte: Validierung gegen die Capability, Qualität und Alterung (Takt 1 s)
 import type { Clock, TimerHandle } from "@voltgate/sdk";
-import { publishErrors } from "@voltgate/sdk/internal";
+import { type Listeners, publishErrors } from "@voltgate/sdk/internal";
 import type { CapabilityDef, DatapointEntry, Quality, Unit } from "@voltgate/sdk/schema";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 
@@ -61,12 +62,14 @@ export interface DatapointOptions {
 
 export class DatapointStore {
   private readonly devices = new Map<string, Tracked>();
-  private readonly listeners = new Set<ValuesListener>();
+  private readonly listeners: Listeners<PublishInput>;
   /** Gesperrte Geräte (andere Kennung): alle Werte gelten als `error`, auch nach `track` */
   private readonly blocked = new Set<string>();
   private timer: TimerHandle | null = null;
 
-  constructor(private readonly opts: DatapointOptions) {}
+  constructor(private readonly opts: DatapointOptions) {
+    this.listeners = listenersOf(opts.logger, "datapoint");
+  }
 
   start(): void {
     this.timer ??= this.opts.clock.setInterval(() => this.tick(), AGING_TICK_MS);
@@ -102,8 +105,7 @@ export class DatapointStore {
   }
 
   onValues(listener: ValuesListener): () => void {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Meldung eines Workers; ungültige Werte werden verworfen und beim Wechsel geloggt */
@@ -116,7 +118,7 @@ export class DatapointStore {
     if (Object.keys(valid).length === 0) return;
     const changed = this.store(tracked, capability, valid, ts);
     if (changed.length > 0) this.opts.onChange(changed);
-    for (const listener of this.listeners) listener({ ...input, values: valid, ts });
+    this.listeners.notify({ ...input, values: valid, ts });
   }
 
   setStatus(addon: string, input: StatusInput): void {

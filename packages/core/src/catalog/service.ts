@@ -2,7 +2,7 @@
 // Die Indizes werden beim Start und stündlich im Hintergrund geladen, damit die Addon-Liste
 // verfügbare Updates ohne Netzabruf zeigt.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
-import { errorMessage } from "@voltgate/sdk/internal";
+import { errorMessage, type Listeners } from "@voltgate/sdk/internal";
 import type {
   AddonInfo,
   CatalogAddBody,
@@ -17,6 +17,7 @@ import type {
 import { AddonError } from "../addons/errors.js";
 import type { AddonManager } from "../addons/manager.js";
 import type { InstalledAddon } from "../addons/store.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import { API_VERSION } from "../version.js";
 import type { CatalogsRepo } from "./catalogs-repo.js";
@@ -47,13 +48,14 @@ export interface MarketplaceOptions {
 
 export class MarketplaceService {
   private readonly installer: PlanInstaller;
-  private readonly loadedListeners: (() => void)[] = [];
+  private readonly loadedListeners: Listeners;
   private timer: TimerHandle | null = null;
   private stopped = false;
 
   constructor(private readonly opts: MarketplaceOptions) {
     const { manager, logger, fetch } = opts;
     this.installer = new PlanInstaller({ manager, logger, fetch });
+    this.loadedListeners = listenersOf(logger, "catalog");
     manager.setUpdateLookup((addon) => this.updateOf(addon));
   }
 
@@ -85,7 +87,7 @@ export class MarketplaceService {
     try {
       await this.loadAll(true);
       if (this.stopped) return [];
-      this.notifyLoaded();
+      this.loadedListeners.notify();
     } catch (err) {
       const level = this.stopped ? "debug" : "error";
       this.opts.logger[level]("catalog refresh failed", { error: errorMessage(err) });
@@ -96,7 +98,7 @@ export class MarketplaceService {
 
   /** Nach jedem Laden der Indizes (Start, stündlich, `refresh`) */
   onIndexesLoaded(listener: () => void): void {
-    this.loadedListeners.push(listener);
+    this.loadedListeners.add(listener);
   }
 
   /** Addons aus den Katalogen mit mDNS-Typen, nur aus dem Cache (ohne Netzabruf) */
@@ -200,17 +202,6 @@ export class MarketplaceService {
 
   private updateOf(addon: InstalledAddon): AddonUpdate | null {
     return updateOf(this.cachedLoaded(), addon, this.api);
-  }
-
-  /** Fehler eines Listeners stören das Laden nicht */
-  private notifyLoaded(): void {
-    for (const listener of this.loadedListeners) {
-      try {
-        listener();
-      } catch (err) {
-        this.opts.logger.error("catalog listener failed", { error: errorMessage(err) });
-      }
-    }
   }
 }
 

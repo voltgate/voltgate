@@ -3,6 +3,8 @@
 import { HttpError } from "@voltgate/sdk/internal";
 import type { Scope } from "@voltgate/sdk/schema";
 import { scopeAllows } from "../auth/scopes.js";
+import { callListener } from "../listeners.js";
+import type { CoreLogger } from "../logger.js";
 
 export type TopicListener = (payload: unknown) => void;
 export type TopicFilter = Record<string, unknown>;
@@ -34,6 +36,8 @@ interface Topic {
 export class EventHub {
   private readonly topics = new Map<string, Topic>();
 
+  constructor(private readonly logger: CoreLogger) {}
+
   /** Meldet ein Thema an; ein Funktionsargument ist der Snapshot */
   register(name: string, options: TopicOptions | (() => unknown) = {}): void {
     const normalized = typeof options === "function" ? { snapshot: options } : options;
@@ -64,11 +68,17 @@ export class EventHub {
     return () => void topic.subscribers.delete(subscriber);
   }
 
+  /** Ein Fehler eines Abonnenten (auch beim Filtern) betrifft weder die übrigen noch den Aufrufer */
   publish(name: string, payload: unknown): void {
     const topic = this.topics.get(name);
-    for (const { listener, filter } of topic?.subscribers ?? []) {
-      const narrowed = topic?.options.narrow ? topic.options.narrow(payload, filter) : payload;
-      if (narrowed !== undefined) listener(narrowed);
+    if (!topic) return;
+    const { narrow } = topic.options;
+    for (const { listener, filter } of topic.subscribers) {
+      const send = () => {
+        const narrowed = narrow ? narrow(payload, filter) : payload;
+        if (narrowed !== undefined) listener(narrowed);
+      };
+      callListener(this.logger, "topic", send, { topic: name });
     }
   }
 

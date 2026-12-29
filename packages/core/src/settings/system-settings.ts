@@ -1,6 +1,11 @@
 // Allgemeine Systemeinstellungen (Zeitzone, Standort, Historie) in der Tabelle `settings`. Die
 // Zeitzone bestimmt die Tagesgrenzen von Historie und Sitzungen; ohne Wert gilt die des Systems.
-import { checkSettingValues, HttpError, resolveSettings } from "@voltgate/sdk/internal";
+import {
+  checkSettingValues,
+  HttpError,
+  type Listeners,
+  resolveSettings,
+} from "@voltgate/sdk/internal";
 import {
   SYSTEM_SETTINGS_SCHEMA,
   type SettingValues,
@@ -8,18 +13,21 @@ import {
 } from "@voltgate/sdk/schema";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import { isValidTimezone, systemTimezone } from "../history/time.js";
+import { listenersOf } from "../listeners.js";
+import type { CoreLogger } from "../logger.js";
 
 export const SYSTEM_SETTINGS_KEY = "system.settings";
 
-type Listener = (settings: SystemSettings) => void;
-
 export class SystemSettingsService {
-  private readonly listeners = new Set<Listener>();
+  private readonly listeners: Listeners<SystemSettings>;
 
   constructor(
     private readonly repo: SettingsRepo,
+    logger: CoreLogger,
     private readonly fallbackTimezone = systemTimezone(),
-  ) {}
+  ) {
+    this.listeners = listenersOf(logger, "system settings");
+  }
 
   get(): SystemSettings {
     const values = resolveSettings(SYSTEM_SETTINGS_SCHEMA, this.stored());
@@ -49,13 +57,12 @@ export class SystemSettingsService {
     }
     this.repo.set(SYSTEM_SETTINGS_KEY, check.values);
     const saved = this.get();
-    for (const listener of this.listeners) listener(saved);
+    this.listeners.notify(saved);
     return saved;
   }
 
-  onChange(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+  onChange(listener: (settings: SystemSettings) => void): () => void {
+    return this.listeners.add(listener);
   }
 
   private stored(): SettingValues {

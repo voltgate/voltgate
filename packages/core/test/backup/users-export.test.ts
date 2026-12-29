@@ -17,6 +17,7 @@ import {
 import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../../src/db/migrations/voltgate/index.js";
+import { silentLogger } from "../../src/logger.js";
 
 const user = (login: string, role: "admin" | "user" = "user"): BackupUser => ({
   ...{ login, name: login, role, passwordHash: "-", passwordChange: false, created: 1 },
@@ -43,9 +44,12 @@ beforeEach(() => {
   db.exec("PRAGMA foreign_keys = ON");
   const clock = new FakeClock();
   repos = {
-    ...{ users: new UserStore(db, clock), tokens: new TokenStore(db, clock) },
+    ...{ users: new UserStore(db, clock), tokens: new TokenStore(db, clock, silentLogger()) },
     ...{ grants: new GrantStore(db), favorites: new FavoriteStore(db) },
-    ...{ dashboards: new DashboardStore(db), sessions: new SessionStore(db, clock) },
+    ...{
+      dashboards: new DashboardStore(db),
+      sessions: new SessionStore(db, clock, silentLogger()),
+    },
   };
 });
 
