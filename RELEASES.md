@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.27.0 (29.12.2026)
+
 - Update: Lehnt voltgate ein Update ab, nennt es jetzt den Grund in deiner Sprache, z. B. dass schon ein Update läuft oder dass es inzwischen eine neuere Version gibt. Lässt sich das Release nicht laden oder prüfen, steht genau das da und nicht mehr „kein neueres Release“
 - Scheitert die Suche nach Updates oder lässt sich ein Katalog nicht laden, steht der Grund jetzt in deiner Sprache da, auch unter „Gerät hinzufügen“. Die genaue Ursache klappst du unter „Technische Details“ auf
 - Scheitert ein Update oder rollt voltgate es zurück, steht auch dieser Grund in deiner Sprache in der Karte „Update“, z. B. dass sich die neue Version nicht rechtzeitig gemeldet hat
