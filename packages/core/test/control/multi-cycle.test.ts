@@ -252,6 +252,23 @@ describe("Phasen der Wallbox über mehrere Zyklen", () => {
     expect(phaseSwitches()).toEqual([1, 3]);
     expect(box).toMatchObject({ enabled: true, phases: 3 });
   });
+
+  it("lässt sich die Wallbox nicht pausieren, bricht der Wechsel ab und wartet 5 min", async () => {
+    const { plant, box, phaseSwitches } = await phasePlant(3, {
+      ...{ phaseSwitchDelay: 60, offDelay: 1800 },
+    });
+    const { command } = box;
+    box.command = (body) => {
+      if (body.name !== "enable" || body.args.enabled !== false) command(body);
+    };
+    await plant.run(80);
+    expect(phaseSwitches()).toEqual([]);
+    expect(box).toMatchObject({ enabled: true, phases: 3 });
+    const aborted = plant.lines.filter((line) => line.includes('msg="phase switch aborted"'));
+    const times = aborted.map((line) => Date.parse(/ts=(\S+)/.exec(line)?.[1] ?? ""));
+    expect(times.length).toBeGreaterThan(1);
+    expect(times[1] - times[0]).toBeGreaterThanOrEqual(300_000);
+  });
 });
 
 interface StorageOptions extends Partial<Pick<PlantOptions, "db" | "clock">> {
@@ -469,6 +486,33 @@ describe("Höchstdauer von „Halten, solange läuft“", () => {
     await plant.warmUp();
     await plant.run(20 * 60, 60_000);
     expect(modes()).toEqual(["hold"]);
+  });
+});
+
+describe("Pause und Beenden", () => {
+  it("fehlender Netzwert: Beginn und Ende der Pause stehen je einmal im Log", async () => {
+    const { plant, zaehler } = storagePlant();
+    await plant.warmUp();
+    zaehler.meterLost = { quality: "stale", ts: plant.clock.now(), value: 500 };
+    await plant.run(3);
+    expect(plant.service.pause()?.key).toBe("core.reason.gridStale");
+    zaehler.meterLost = undefined;
+    await plant.run(3);
+    expect(plant.service.pause()).toBeNull();
+    const logged = plant.lines.filter((line) => /msg="control (paused|resumed)"/.test(line));
+    expect(logged).toEqual([
+      expect.stringContaining('msg="control paused" reason=core.reason.gridStale'),
+      expect.stringContaining('msg="control resumed" after=core.reason.gridStale'),
+    ]);
+  });
+
+  it("ein Fehler beim Beenden steht im Log und hält den Core nicht auf", async () => {
+    const { plant } = storagePlant();
+    plant.service["opts"].site.get = () => {
+      throw new Error("kaputt");
+    };
+    await plant.service.shutdown();
+    expect(plant.lines.at(-1)).toContain('msg="control shutdown failed" error=kaputt');
   });
 });
 

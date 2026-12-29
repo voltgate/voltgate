@@ -419,7 +419,7 @@ describe("ControlService: Sicherheit", () => {
     expect(command).not.toHaveBeenCalled();
     const held = service.consumers().consumers[0]?.reason;
     expect(held).toEqual({ key: "core.reason.gridStale", params: { device: "Zähler", age: 59 } });
-    expect(service["summary"]?.pause?.key).toBe("core.reason.gridStale");
+    expect(service.pause()?.key).toBe("core.reason.gridStale");
     clock.advance(2000); // vor 61 s
     await cycle();
     expect(command).toHaveBeenCalledTimes(1);
