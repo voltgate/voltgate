@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Release in einem Befehl, für Core-Repo, ../voltgate-addons und ../voltgate-catalog (→ ADR-026):
 //   npm run ship -- core <patch|minor|major> [--continue] [--dry-run] [--yes] [--skip-e2e]
-//                         [--package-tests] [--no-vendor] [--no-wait]
+//                         [--package-tests] [--no-vendor]
 //   npm run ship -- addons <id>:<patch|minor|major> … [--continue] [--dry-run] [--yes] [--skip-e2e]
 //                         [--no-wait]
 // Gemeinsam: [--addons-dir ../voltgate-addons] [--catalog-dir ../voltgate-catalog]
-// Bereitet alles lokal vor, zeigt eine Zusammenfassung und fragt einmal, bevor etwas nach außen geht.
+// Eine Checkliste zeigt alle Schritte, die Ausgaben stehen unter dist/ship/. Vor der einen Rückfrage geht
+// nichts nach außen, außer bei `core` die .deb als Entwurf eines GitHub-Releases; dessen Passwort für den
+// Release-Schlüssel kommt direkt nach der Rückfrage. `core` wartet nicht auf die Freigabe des Katalogs.
 // Braucht den Build von @voltgate/sdk (`npm run build`).
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -13,7 +15,8 @@ import { createExec } from "./lib/ship/exec.mjs";
 import { askTerminal } from "./lib/ship/prompt.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const USAGE = "npm run ship -- core <patch|minor|major> | addons <id>:<stufe> … [Optionen]";
+const USAGE =
+  "npm run ship -- core <patch|minor|major> [Optionen] | addons <id>:<stufe> … [--no-wait] [Optionen]";
 
 const OPTIONS = {
   continue: { type: "boolean", default: false },
@@ -66,6 +69,8 @@ async function realDeps() {
     now: () => Date.now(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     log: (line) => process.stdout.write(`${line}\n`),
+    out: process.stdout,
+    platform: process.platform,
     env: process.env,
     keys: { release: OFFICIAL_RELEASE_KEY, catalog: OFFICIAL_CATALOG_KEY },
   };

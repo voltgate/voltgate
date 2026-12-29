@@ -1,53 +1,90 @@
-// Prüfungen für `npm run ship`: signiertes Paket lokal, veröffentlichte Dateien, ZIPs der Addons
+// Prüfungen für `npm run ship`: Paket und Signatur lokal, Dateien auf GitHub, ZIPs der Addons
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { REPOSITORY_URL } from "@voltgate/sdk/internal";
 import { fetchBytes, verifyMinisignNode, verifySha256 } from "@voltgate/sdk/internal/node";
 
-/** Grenzen für Downloads: die .deb sind rund 40 MB (höchstens 50 MB, `MAX_DEB_BYTES` in release.mjs) */
+/** Grenzen für Downloads: ZIPs der Addons, release.json und der Katalog-Index */
 export const DOWNLOAD = { maxBytes: 50 * 1024 * 1024, timeoutMs: 120_000 };
 
-const RELEASE_FILES = ["release.json", "release.json.minisig"];
+/** release.json und Signatur; entstehen bzw. gelten erst nach der Rückfrage */
+export const SIGNED_FILES = ["release.json", "release.json.minisig"];
+const LATEST_ATTEMPTS = 5;
+const LATEST_DELAY_MS = 2_000;
 
 /** Lädt mit den Grenzen für ship; `deps.fetch` ersetzt in Tests das Netz */
 export const download = (deps, url) => fetchBytes(url, { ...DOWNLOAD, fetch: deps.fetch });
 
-/** Prüft `dist/releases/<version>`: Signatur, Version, Hinweise, sha256 und Größe je Paket */
-export function verifyLocalRelease(dir, version, publicKey) {
-  const data = readFileSync(join(dir, "release.json"));
-  verifyMinisignNode(data, readFileSync(join(dir, "release.json.minisig"), "utf8"), publicKey);
-  const manifest = JSON.parse(data.toString("utf8"));
+/** Prüft `dist/releases/<version>` ohne Signatur: Version, Hinweise, sha256 und Größe je Paket */
+export function verifyReleaseContent(dir, version) {
+  const manifest = JSON.parse(readFileSync(join(dir, "release.json"), "utf8"));
   if (manifest.version !== version) throw new Error(`release.json nennt ${manifest.version}`);
   if (!manifest.notes?.trim()) throw new Error("release.json hat keine Release-Hinweise");
+  if (!manifest.assets?.length) throw new Error("release.json nennt keine Pakete");
   for (const asset of manifest.assets) {
     const file = join(dir, asset.name);
     verifySha256(readFileSync(file), asset.sha256, asset.name);
     if (statSync(file).size !== asset.size) throw new Error(`${asset.name}: Größe passt nicht`);
   }
-  return manifest;
 }
 
-/** Dateien des Releases in `dir`: release.json, Signatur und die Pakete */
-export function releaseFiles(dir) {
-  const manifest = JSON.parse(readFileSync(join(dir, "release.json"), "utf8"));
-  return [...RELEASE_FILES, ...manifest.assets.map((asset) => asset.name)];
+/** Prüft die Signatur von release.json gegen den offiziellen Schlüssel */
+export function verifyReleaseSignature(dir, publicKey) {
+  const [data, signature] = SIGNED_FILES.map((name) => readFileSync(join(dir, name)));
+  verifyMinisignNode(data, signature.toString("utf8"), publicKey);
+}
+
+const localAssets = (dir) => JSON.parse(readFileSync(join(dir, "release.json"), "utf8")).assets;
+
+/** Namen der Pakete laut release.json */
+export const packageFiles = (dir) => localAssets(dir).map((asset) => asset.name);
+
+/** Alle Dateien des Releases: release.json, Signatur und die Pakete */
+export const releaseFiles = (dir) => [...SIGNED_FILES, ...packageFiles(dir)];
+
+/** sha256 der Pakete laut release.json */
+export const packageShas = (dir) => localAssets(dir).map((asset) => asset.sha256);
+
+/** Warum `name` auf GitHub nicht der lokalen Datei entspricht; `null`, wenn der SHA-256 gleich ist */
+export function digestMismatch(assets, dir, name) {
+  const asset = assets.find((candidate) => candidate.name === name);
+  if (!asset) return `${name} fehlt auf GitHub`;
+  if (!asset.digest) return `${name}: GitHub nennt keinen SHA-256`;
+  const local = createHash("sha256")
+    .update(readFileSync(join(dir, name)))
+    .digest("hex");
+  return asset.digest === `sha256:${local}` ? null : `${name} auf GitHub weicht von der Datei ab`;
+}
+
+/** Vergleicht `names` mit den SHA-256, die GitHub für die hochgeladenen Dateien nennt */
+export function assertDigests(assets, dir, names) {
+  const problems = names.map((name) => digestMismatch(assets, dir, name)).filter(Boolean);
+  if (problems.length) throw new Error(problems.join("; "));
 }
 
 /**
- * Vergleicht Byte für Byte mit den lokalen Dateien: alle unter `download/<version>`, release.json
- * und Signatur zusätzlich unter `latest/download` (Self-Update)
+ * `latest/download` muss genau die lokalen release.json und Signatur liefern (Weg des Self-Updates).
+ * Bis zu 5 Versuche, falls GitHub `latest` verzögert umstellt
  */
-export async function verifyPublishedRelease(deps, version, dir) {
-  const checks = [
-    ...releaseFiles(dir).map((name) => [`${REPOSITORY_URL}/releases/download/${version}`, name]),
-    ...RELEASE_FILES.map((name) => [`${REPOSITORY_URL}/releases/latest/download`, name]),
-  ];
-  for (const [base, name] of checks) {
-    const remote = await download(deps, `${base}/${name}`);
-    if (!Buffer.from(remote).equals(readFileSync(join(dir, name)))) {
-      throw new Error(`${base}/${name} weicht von der lokalen Datei ab`);
+export async function verifyLatest(deps, dir) {
+  for (let attempt = 1; ; attempt += 1) {
+    const reason = await latestMismatch(deps, dir).catch((err) => err.message);
+    if (reason === null) return;
+    if (attempt === LATEST_ATTEMPTS) throw new Error(reason);
+    await deps.sleep(LATEST_DELAY_MS);
+  }
+}
+
+async function latestMismatch(deps, dir) {
+  for (const name of SIGNED_FILES) {
+    const url = `${REPOSITORY_URL}/releases/latest/download/${name}`;
+    const remote = Buffer.from(await download(deps, url));
+    if (!remote.equals(readFileSync(join(dir, name)))) {
+      return `${url} weicht von der lokalen Datei ab`;
     }
   }
+  return null;
 }
 
 /** Lädt eine ZIP und prüft ihren sha256 */

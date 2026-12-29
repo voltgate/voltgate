@@ -1,6 +1,6 @@
 import { CATALOG_URL } from "@voltgate/sdk/internal";
 import { afterEach, describe, expect, it } from "vitest";
-import { indexMismatch, publishCatalog, waitForIndex } from "../../lib/ship/catalog.mjs";
+import { awaitCatalog, indexMismatch, pushCatalog, waitForIndex } from "../../lib/ship/catalog.mjs";
 import {
   cleanupRepos,
   commitAll,
@@ -78,7 +78,7 @@ describe("waitForIndex", () => {
   });
 });
 
-describe("publishCatalog", () => {
+describe("pushCatalog und awaitCatalog", () => {
   function setup(ghHandler) {
     const { dir } = tempRepo({ "addons/lg-ess.yaml": "a\n" });
     writeFiles(dir, { "addons/lg-ess.yaml": "b\n" });
@@ -94,7 +94,8 @@ describe("publishCatalog", () => {
 
   it("pusht, meldet die Freigabe, wartet auf den Lauf und prüft danach den Index", async () => {
     const { dir, exec, urls, deps } = setup(runs);
-    await publishCatalog(deps, dir, { expect: EXPECT });
+    pushCatalog(deps, dir);
+    await awaitCatalog(deps, dir, EXPECT);
     expect(git(dir, "rev-parse", "origin/main")).toBe(git(dir, "rev-parse", "HEAD"));
     expect(exec.calls.map((c) => c.args.slice(0, 2).join(" "))).toEqual(["run list", "run watch"]);
     expect(exec.calls[0].args).toEqual(
@@ -108,13 +109,13 @@ describe("publishCatalog", () => {
     const { dir, urls, deps } = setup((args) =>
       args[1] === "watch" ? fail("failed") : runs(args),
     );
-    await expect(publishCatalog(deps, dir, { expect: EXPECT })).rejects.toThrow("failed");
+    await expect(awaitCatalog(deps, dir, EXPECT)).rejects.toThrow("failed");
     expect(urls).toEqual([]);
   });
 
-  it("endet mit wait: false nach dem Push", async () => {
+  it("pushCatalog pusht nur und wartet nicht", () => {
     const { dir, exec, deps } = setup(runs);
-    await publishCatalog(deps, dir, { wait: false });
+    pushCatalog(deps, dir);
     expect(exec.calls).toEqual([]);
     expect(git(dir, "rev-parse", "origin/main")).toBe(git(dir, "rev-parse", "HEAD"));
   });

@@ -2,10 +2,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { commitMessage } from "./release-text.mjs";
-import { changedFiles, commit, subject } from "./git.mjs";
+import { changedFiles, commit, head, subject } from "./git.mjs";
+import { assertUntouched } from "./guard.mjs";
+import { npmRuns } from "./step.mjs";
 import { readVersion } from "./version.mjs";
 
-const VENDOR_PATHS = ["vendor", "package.json", "package-lock.json"];
+/** Was ein Vendor-Update ändert; ein `/` am Ende steht für den ganzen Ordner */
+export const VENDOR_PATHS = ["vendor/", "package.json", "package-lock.json"];
 
 /** Version von @voltgate/sdk, die npm installiert hat; `null` ohne Installation */
 export function vendorVersion(dir) {
@@ -13,15 +16,23 @@ export function vendorVersion(dir) {
   return existsSync(file) ? readVersion(file) : null;
 }
 
-/** Was je Repo geprüft und wie committet wird */
+/** Je Repo Schritt der Checkliste, Prüfungen (`progress`: Vitest bzw. Playwright) und Commit */
 export function vendorRepos({ addonsDir, catalogDir }, version, { skipE2e = false } = {}) {
   return [
     {
+      id: "vendor-addons",
       dir: addonsDir,
+      progress: true,
       checks: ["lint", "test", ...(skipE2e ? [] : ["e2e"])],
       title: `build: SDK, CLI und UI ${version}`,
     },
-    { dir: catalogDir, checks: ["test", "check"], title: `build: @voltgate/sdk ${version}` },
+    {
+      id: "vendor-catalog",
+      dir: catalogDir,
+      progress: false,
+      checks: ["test", "check"],
+      title: `build: @voltgate/sdk ${version}`,
+    },
   ];
 }
 
@@ -34,27 +45,31 @@ export function vendorProblems(dirs, version) {
 }
 
 /**
- * `npm run sdk:pack`, Prüfungen und Commit je Repo; übersprungen, wenn der Vendor-Commit schon an HEAD
- * steht (`--continue`). Bricht ab, wenn npm danach nicht die Core-Version installiert hat
+ * `npm run sdk:pack`, Prüfungen und Commit in einem Repo aus `startState`; setzt `repo.head`.
+ * Übersprungen, wenn der Vendor-Commit schon an HEAD steht (`--continue`). Bricht ab, wenn npm danach
+ * nicht die Core-Version installiert hat oder nebenher fremde Änderungen entstanden
  */
-export function updateVendor(deps, dirs, version, options) {
-  for (const repo of vendorRepos(dirs, version, options)) {
-    if (subject(deps.exec, repo.dir) === repo.title) deps.log(`– ${repo.title} (schon committet)`);
-    else vendorRepo(deps, repo, version);
+export async function updateVendor({ exec, list }, repo, version) {
+  if (subject(exec, repo.dir) === repo.title) {
+    repo.head = head(exec, repo.dir);
+    return list.skip(repo.id, "schon committet");
   }
+  assertUntouched(exec, repo, repo.base);
+  repo.touched = true;
+  await packAndCheck(exec, repo, version);
+  assertUntouched(exec, repo, repo.base);
+  repo.head = commit(exec, repo.dir, commitMessage(repo.title), VENDOR_PATHS);
+  repo.touched = false;
 }
 
-/** Ein Repo: sdk:pack, installierte Version, Prüfungen, Commit */
-function vendorRepo({ exec, log }, repo, version) {
-  exec.run("npm", ["run", "sdk:pack"], { cwd: repo.dir });
+async function packAndCheck(exec, repo, version) {
+  await npmRuns(exec, repo.dir, ["sdk:pack"]);
   const found = vendorVersion(repo.dir);
   if (found !== version) {
     throw new Error(`${repo.dir}: npm hat ${found} statt ${version} installiert`);
   }
-  for (const check of repo.checks) exec.run("npm", ["run", check], { cwd: repo.dir });
+  await npmRuns(exec, repo.dir, repo.checks, { progress: repo.progress });
   if (changedFiles(exec, repo.dir).length === 0) {
     throw new Error(`${repo.dir}: sdk:pack änderte nichts`);
   }
-  commit(exec, repo.dir, commitMessage(repo.title), VENDOR_PATHS);
-  log(`✓ Vendor ${repo.dir}: ${repo.title}`);
 }

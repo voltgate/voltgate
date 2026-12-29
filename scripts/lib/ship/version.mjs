@@ -48,12 +48,17 @@ export function replaceVersion(text, from, to) {
 }
 
 /** Setzt die Core-Version in allen Paketdateien und erneuert den Lock */
-export function setCoreVersion(exec, root, from, to) {
-  const files = corePackageFiles(root);
-  for (const file of files)
+export async function setCoreVersion(exec, root, from, to) {
+  for (const file of corePackageFiles(root))
     writeFileSync(file, replaceVersion(readFileSync(file, "utf8"), from, to));
-  exec.run("npm", ["install", "--package-lock-only", "--no-audit", "--no-fund"], { cwd: root });
-  return files;
+  await updateLock(exec, root);
+}
+
+/** Erneuert `package-lock.json`, ohne etwas zu installieren */
+export async function updateLock(exec, dir) {
+  await exec.run("npm", ["install", "--package-lock-only", "--no-audit", "--no-fund"], {
+    cwd: dir,
+  });
 }
 
 /** Setzt die Version eines Addons in `package.json` und `voltgate-addon.json` */

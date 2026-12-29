@@ -3,17 +3,18 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { GITHUB_OWNER, PACKAGE_NAME, releaseNotes } from "@voltgate/sdk/internal";
 import { parse } from "yaml";
-import { publishCatalog } from "./catalog.mjs";
+import { awaitCatalog, pushCatalog } from "./catalog.mjs";
+import { openList } from "./checklist.mjs";
 import { createRelease, ghReady, releaseAssets, uploadAssets } from "./gh.mjs";
 import * as g from "./git.mjs";
 import { addonInfo, candidates, stamp } from "./notes.mjs";
 import { confirm } from "./prompt.mjs";
 import { commitMessage } from "./release-text.mjs";
-import { npmRuns, step } from "./step.mjs";
+import { assertReady, npmRuns } from "./step.mjs";
 import { formatDryRun, formatEarlier, formatSummary, resetHints } from "./summary.mjs";
 import { vendorProblems } from "./vendor.mjs";
 import { verifyZip } from "./verify.mjs";
-import { bump, parseAddonArgs, readVersion, setAddonVersion } from "./version.mjs";
+import { bump, parseAddonArgs, readVersion, setAddonVersion, updateLock } from "./version.mjs";
 
 export const ADDONS_REPO = `${GITHUB_OWNER}/${PACKAGE_NAME}-addons`;
 
@@ -86,24 +87,21 @@ function resumeProblems(ctx, { exec }) {
 }
 
 /** Versionen, Lock und RELEASES.md je Addon */
-function bumpVersions(ctx, deps) {
+async function bumpVersions(ctx, deps) {
   for (const addon of ctx.plan) {
     setAddonVersion(addon.dir, addon.current, addon.version);
     const file = join(addon.dir, "RELEASES.md");
     const date = new Date(deps.now());
     writeFileSync(file, stamp(readFileSync(file, "utf8"), addon.version, date, "iso"));
   }
-  const lock = ["install", "--package-lock-only", "--no-audit", "--no-fund"];
-  deps.exec.run("npm", lock, { cwd: ctx.addonsDir });
-  deps.log(`✓ Versionen ${listOf(ctx.plan)}, Lock, RELEASES.md`);
+  await updateLock(deps.exec, ctx.addonsDir);
 }
 
 /** ZIPs und Katalog-Einträge über `npm run release` im Addons-Repo, dann Commit */
-function packAndCommit(ctx, { exec, log }) {
+async function packAndCommit(ctx, { exec }) {
   const only = ctx.plan.map((a) => a.id).join(",");
-  exec.run("npm", ["run", "release", "--", "--only", only, "--catalog", ctx.catalogDir], {
-    cwd: ctx.addonsDir,
-  });
+  const args = ["run", "release", "--", "--only", only, "--catalog", ctx.catalogDir];
+  await exec.run("npm", args, { cwd: ctx.addonsDir, label: "npm run release" });
   const missing = ctx.plan.filter((a) => !existsSync(a.zip)).map((a) => basename(a.zip));
   if (missing.length) throw new Error(`npm run release baute nicht: ${missing.join(", ")}`);
   const body = ctx.plan.map((a) => `${a.id} ${a.version}:\n${a.notes}`).join("\n\n");
@@ -111,19 +109,44 @@ function packAndCommit(ctx, { exec, log }) {
     "addons",
     "package-lock.json",
   ]);
-  log(`✓ ZIPs und Katalog-Einträge, Commit ${releaseTitle(ctx.plan)}`);
 }
 
-/** Alles bis zur Rückfrage */
+/** Schritte bis zur Rückfrage mit Startwerten für die Schätzung (bis eigene Dauern vorliegen) */
+function prepareSteps(ctx) {
+  const skip = ctx.continue && "--continue";
+  const steps = [
+    { id: "preconditions", label: "Vorbedingungen", estimateMs: 3_000 },
+    { id: "versions", label: "Versionen, Lock", estimateMs: 3_000, skip },
+    { id: "lint", label: "Lint", estimateMs: 9_000, skip },
+    { id: "unit-tests", label: "Unit-Tests", estimateMs: 2_000, unit: "Dateien", skip },
+    { id: "e2e", label: "E2E", estimateMs: 16_000, unit: "Tests" },
+    { id: "zips", label: ctx.continue ? "ZIPs" : "ZIPs, Commit", estimateMs: 5_000 },
+  ];
+  steps[4].skip = skip || (ctx.skipE2e && "--skip-e2e");
+  return steps.map((step) => ({ ...step, phase: "prepare" }));
+}
+
+/** Schritte nach `j` */
+function publishSteps(ctx) {
+  const steps = [
+    { id: "push", label: `Push ${basename(ctx.addonsDir)}` },
+    { id: "releases", label: "GitHub-Releases" },
+    { id: "catalog-commit", label: "Katalog-Commit" },
+    { id: "catalog-push", label: `Push ${basename(ctx.catalogDir)}` },
+    { id: "index", label: "Freigabe, Index", skip: !ctx.wait && "--no-wait, später --continue" },
+  ];
+  return steps.map((step) => ({ ...step, phase: "publish" }));
+}
+
+/** Alles bis zur Rückfrage; bei `--continue` sind die meisten Schritte schon übersprungen */
 async function prepare(ctx, deps) {
-  if (ctx.continue) return step("ZIPs", () => assertZips(ctx, deps));
-  await step("Versionen", () => bumpVersions(ctx, deps));
-  await step("Prüfungen", () => npmRuns(deps.exec, ctx.addonsDir, checks(ctx)));
-  deps.log(`✓ npm run ${checks(ctx).join(" · ")}`);
-  await step("ZIPs", () => packAndCommit(ctx, deps));
+  const { exec, list } = deps;
+  await list.step("versions", () => bumpVersions(ctx, deps));
+  await list.step("lint", () => npmRuns(exec, ctx.addonsDir, ["lint"]));
+  await list.step("unit-tests", () => npmRuns(exec, ctx.addonsDir, ["test"]));
+  await list.step("e2e", () => npmRuns(exec, ctx.addonsDir, ["e2e"]));
+  await list.step("zips", () => (ctx.continue ? assertZips : packAndCommit)(ctx, deps));
 }
-
-const checks = (ctx) => ["lint", "test", ...(ctx.skipE2e ? [] : ["e2e"])];
 
 /** `--continue`: jede ZIP ohne GitHub-Release muss aus dem ersten Lauf noch da sein */
 function assertZips(ctx, { exec }) {
@@ -147,42 +170,43 @@ export function catalogRelease(catalogDir, id, version) {
 async function githubReleases(ctx, deps) {
   const target = g.head(deps.exec, ctx.addonsDir);
   for (const addon of ctx.plan) {
-    addonRelease(deps.exec, addon, target);
+    await addonRelease(deps.exec, addon, target);
     const { url, sha256 } = catalogRelease(ctx.catalogDir, addon.id, addon.version);
     await verifyZip(deps, url, sha256);
-    deps.log(`✓ GitHub-Release ${addon.tag}, sha256 gleich`);
   }
 }
 
 /** Legt das Release an (Tag auf `target`) bzw. lädt die fehlende ZIP hoch */
-function addonRelease(exec, addon, target) {
+async function addonRelease(exec, addon, target) {
   const assets = releaseAssets(exec, ADDONS_REPO, addon.tag);
   if (assets === null) {
     const title = `${addon.id} ${addon.version}`;
     const files = [addon.zip];
     const release = { repo: ADDONS_REPO, tag: addon.tag, title, notes: addon.notes, files };
-    createRelease(exec, { ...release, latest: false, target });
+    await createRelease(exec, { ...release, latest: false, target });
   } else if (!assets.includes(basename(addon.zip))) {
-    uploadAssets(exec, ADDONS_REPO, addon.tag, [addon.zip]);
+    await uploadAssets(exec, ADDONS_REPO, addon.tag, [addon.zip]);
   }
 }
 
 /** Katalog prüfen und committen (erst jetzt, `npm run check` lädt die ZIPs) */
-function commitCatalog(ctx, { exec, log }) {
-  if (g.subject(exec, ctx.catalogDir) === catalogTitle(ctx.plan)) return;
-  npmRuns(exec, ctx.catalogDir, ["test", "check"]);
+async function commitCatalog(ctx, { exec, list }) {
+  if (g.subject(exec, ctx.catalogDir) === catalogTitle(ctx.plan)) {
+    return list.skip("catalog-commit", "schon committet");
+  }
+  await npmRuns(exec, ctx.catalogDir, ["test", "check"], { progress: false });
   g.commit(exec, ctx.catalogDir, commitMessage(catalogTitle(ctx.plan)), ["addons"]);
-  log(`✓ Katalog: ${catalogTitle(ctx.plan)}`);
 }
 
 /** Nach `j`: Push, Releases, Katalog, Freigabe, Index */
 async function publish(ctx, deps) {
-  await step("Push Addons-Repo", () => g.push(deps.exec, ctx.addonsDir));
-  deps.log(`✓ push ${basename(ctx.addonsDir)}`);
-  await step("GitHub-Releases", () => githubReleases(ctx, deps));
-  await step("Katalog-Commit", () => commitCatalog(ctx, deps));
+  const { exec, list } = deps;
+  await list.step("push", () => g.push(exec, ctx.addonsDir));
+  await list.step("releases", () => githubReleases(ctx, deps));
+  await list.step("catalog-commit", () => commitCatalog(ctx, deps));
+  await list.step("catalog-push", () => pushCatalog(deps, ctx.catalogDir));
   const expect = ctx.plan.map((a) => ({ id: a.id, version: a.version, ...sha(ctx, a) }));
-  await step("Katalog", () => publishCatalog(deps, ctx.catalogDir, { expect, wait: ctx.wait }));
+  await list.step("index", () => awaitCatalog(deps, ctx.catalogDir, expect));
 }
 
 const sha = (ctx, addon) => ({
@@ -202,12 +226,18 @@ function summary(ctx) {
   return formatSummary({ releases, pushes, repos: ctx.repos });
 }
 
-/** Repos des Laufs mit den Betreffs der Commits, die `ship` dort anlegt */
+/** Repos des Laufs mit Betreffs und Dateien, die `ship` dort ändert (vor dem Lauf sind sie sauber) */
 function addonRepos(ctx) {
   const extra = [`rm -rf ${join(ctx.addonsDir, "dist/addons")}`];
+  const addonFiles = ctx.plan.flatMap(({ id }) =>
+    ["package.json", "voltgate-addon.json", "RELEASES.md"].map((name) => `addons/${id}/${name}`),
+  );
+  const entries = ctx.plan.map(({ id }) => `addons/${id}.yaml`);
+  const [release, catalog] = [[releaseTitle(ctx.plan)], [catalogTitle(ctx.plan)]];
+  const files = [...addonFiles, "package-lock.json"];
   return [
-    { dir: ctx.addonsDir, own: [releaseTitle(ctx.plan)], extra },
-    { dir: ctx.catalogDir, own: [catalogTitle(ctx.plan)] },
+    { dir: ctx.addonsDir, own: release, files, touched: true, extra },
+    { dir: ctx.catalogDir, own: catalog, files: entries, touched: true },
   ];
 }
 
@@ -226,22 +256,36 @@ function listCandidates(options, { log }) {
   return 1;
 }
 
+/** Vorbedingungen und Ausgangslage der Repos (nach dem `fetch` der Vorbedingungen) */
+function inspect(ctx, deps) {
+  const problems = addonProblems(ctx, deps);
+  ctx.repos = g.startState(deps.exec, addonRepos(ctx));
+  return problems;
+}
+
+/** Checkliste des Laufs; Logs unter dem ersten Addon */
+function openRun(ctx, deps, heading) {
+  const [first] = ctx.plan;
+  const name = `addons-${first.id}-${first.version}`;
+  const steps = [...prepareSteps(ctx), ...publishSteps(ctx)];
+  const look = { heading, separator: "Rückfrage", steps };
+  return openList(deps, { root: ctx.root, kind: "addons", name, ...look });
+}
+
 /** Ablauf; liefert den Exit-Code */
 export async function shipAddons(options, deps) {
   if (options.addons.length === 0) return listCandidates(options, deps);
   const ctx = { ...options, plan: addonPlan(options) };
-  const problems = addonProblems(ctx, deps);
-  ctx.repos = g.startState(deps.exec, addonRepos(ctx));
   const heading = `ship addons ${ctx.plan.map((a) => `${a.id} ${a.current} → ${a.version}`).join(", ")}`;
-  if (ctx.dryRun) return dryRun(ctx, deps, heading, problems);
-  deps.log(heading);
-  if (problems.length) throw new Error(`Vorbedingungen:\n${problems.join("\n")}`);
-  deps.log("✓ Vorbedingungen");
-  remindOthers(ctx, deps);
+  if (ctx.dryRun) return dryRun(ctx, deps, heading);
+  const run = openRun(ctx, deps, heading);
+  await run.list.step("preconditions", () => assertReady(inspect(ctx, run)));
+  remindOthers(ctx, run);
   try {
-    return await prepareAndPublish(ctx, deps);
+    return await prepareAndPublish(ctx, run);
   } catch (err) {
-    deps.log(hints(ctx, deps).join("\n"));
+    run.list.pause();
+    run.log(hints(ctx, run).join("\n"));
     throw err;
   }
 }
@@ -256,16 +300,21 @@ function remindOthers(ctx, { log }) {
 
 async function prepareAndPublish(ctx, deps) {
   await prepare(ctx, deps);
+  deps.list.pause();
   deps.log(summary(ctx));
   if (!(await confirm("Veröffentlichen?", { ...deps, yes: ctx.yes }))) {
     deps.log(["Nichts veröffentlicht.", ...hints(ctx, deps)].join("\n"));
     return 1;
   }
+  deps.list.resume("publish");
   await publish(ctx, deps);
+  deps.list.pause();
+  deps.log(`\nVeröffentlicht: ${listOf(ctx.plan)}`);
   return 0;
 }
 
-function dryRun(ctx, deps, heading, problems) {
+function dryRun(ctx, deps, heading) {
+  const problems = inspect(ctx, deps);
   const details = ctx.plan.flatMap((a) => [`Hinweise ${a.id}:`, a.notes || "(leer)"]);
   details.push(...formatEarlier(ctx.repos));
   deps.log(formatDryRun(heading, problems, details));

@@ -4,8 +4,9 @@
 // Signiert wird mit dem minisign-Schlüssel aus VOLTGATE_RELEASE_KEY (Pfad außerhalb des Repos); ohne
 // VOLTGATE_RELEASE_KEY mit dem Test-Schlüssel aus packaging/test/fixtures (nur für Tests und lokale Updates).
 // `--official` (für `npm run ship`) verlangt VOLTGATE_RELEASE_KEY und einen nicht leeren Abschnitt der Version
-// in RELEASES.md; beides wird vor dem Paketbau geprüft.
-// Aufruf: node scripts/release.mjs [--skip-build] [--official] [--arch arm64,amd64]
+// in RELEASES.md; beides wird vor dem Paketbau geprüft. `--unsigned` lässt die Signatur weg: `npm run ship`
+// signiert erst nach der Rückfrage.
+// Aufruf: node scripts/release.mjs [--skip-build] [--official] [--unsigned] [--arch arm64,amd64]
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -21,12 +22,11 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { fetchNode } from "./fetch-node.mjs";
-import { parseUnencryptedSecretKey, signMinisign } from "./lib/minisign-sign.mjs";
+import { signRelease } from "./lib/release-sign.mjs";
+import { createExec } from "./lib/ship/exec.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const NFPM_IMAGE = "goreleaser/nfpm:v2.49.2";
-const MINISIGN_IMAGE =
-  "jedisct1/minisign@sha256:7e50f6eed1996662c553b68f550aa4a45ecc519f40fabd8ff2d5eab4b871b3d3";
 const TEST_KEY = join(ROOT, "packaging/test/fixtures/test-release.key");
 const MAX_DEB_BYTES = 50 * 1024 * 1024;
 
@@ -107,50 +107,12 @@ function asset(file, arch) {
   return { name: basename(file), arch, sha256, size: bytes.length };
 }
 
-/** minisign -S: Schlüssel ohne Passwort direkt, sonst das minisign-Tool (lokal oder per Docker) */
-function sign(file, version) {
+/** Signiert mit VOLTGATE_RELEASE_KEY, sonst mit dem Test-Schlüssel */
+async function sign(file, version) {
   const keyPath = process.env.VOLTGATE_RELEASE_KEY ?? TEST_KEY;
   if (!process.env.VOLTGATE_RELEASE_KEY)
     log("WARNUNG: VOLTGATE_RELEASE_KEY fehlt, signiert mit dem Test-Schlüssel");
-  const keyText = readFileSync(keyPath, "utf8");
-  const comment = `voltgate ${version}`;
-  if (isUnencrypted(keyText)) {
-    writeFileSync(`${file}.minisig`, signMinisign(readFileSync(file), keyText, comment));
-    return;
-  }
-  signWithTool(file, keyPath, comment);
-}
-
-function isUnencrypted(keyText) {
-  try {
-    parseUnencryptedSecretKey(keyText);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function signWithTool(file, keyPath, comment) {
-  const args = ["-S", "-s", keyPath, "-t", comment, "-m", file];
-  if (hasMinisign()) return run("minisign", args);
-  signInDocker(file, resolve(keyPath), comment);
-}
-
-/** minisign im Container; `-i` für die Passwortabfrage */
-function signInDocker(file, key, comment) {
-  const mounts = ["-v", `${dirname(file)}:/rel`, "-v", `${dirname(key)}:/key:ro`];
-  const sign = ["-S", "-s", `/key/${basename(key)}`, "-t", comment, "-m", `/rel/${basename(file)}`];
-  const docker = ["run", "--rm", "-i", "--platform", "linux/amd64", ...mounts, MINISIGN_IMAGE];
-  run("docker", [...docker, ...sign]);
-}
-
-function hasMinisign() {
-  try {
-    execFileSync("minisign", ["-v"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
+  await signRelease(file, keyPath, `voltgate ${version}`, createExec());
 }
 
 /** Hinweise der Version aus RELEASES.md; ohne Datei oder Abschnitt leer */
@@ -190,10 +152,11 @@ async function release(options) {
     assets.push(asset(target, arch));
     log(`${basename(target)}: ${(statSync(target).size / 1024 / 1024).toFixed(1)} MB`);
   }
-  await writeManifest(dir, version, assets);
+  await writeManifest(dir, version, assets, options.unsigned);
 }
 
-async function writeManifest(dir, version, assets) {
+/** release.json und Signatur; mit `unsigned` signiert `npm run ship` erst nach seiner Rückfrage */
+async function writeManifest(dir, version, assets, unsigned) {
   const { PLATFORM_API_VERSION } = await sdk();
   const manifest = {
     version,
@@ -204,7 +167,8 @@ async function writeManifest(dir, version, assets) {
   };
   const file = join(dir, "release.json");
   writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
-  sign(file, version);
+  if (unsigned) return log(`release.json (ohne Signatur) in ${dir}`);
+  await sign(file, version);
   log(`release.json und release.json.minisig in ${dir}`);
 }
 
@@ -214,6 +178,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       options: {
         "skip-build": { type: "boolean" },
         official: { type: "boolean" },
+        unsigned: { type: "boolean" },
         arch: { type: "string", default: "arm64,amd64" },
       },
     });

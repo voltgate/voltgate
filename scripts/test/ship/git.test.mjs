@@ -132,6 +132,7 @@ describe("Tags", () => {
     writeFiles(dir, { "packaging/a.txt": "b\n" });
     commitAll(dir, "packaging");
     expect(changedSince(exec, dir, "0.10.2", ["packaging"])).toBe(true);
+    expect(changedSince(exec, dir, "0.10.2", ["packaging"], "HEAD~1")).toBe(false);
     expect(changedSince(exec, dir, null, ["packaging"])).toBe(true);
   });
 

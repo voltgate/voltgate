@@ -1,4 +1,14 @@
-// Schritte von `npm run ship`: Name im Fehler, damit die Meldung sagt, wo es abbrach
+// Fehler eines Schritts und die npm-Skripte, die `npm run ship` ausführt
+import { join } from "node:path";
+
+const reporter = (name) => join(import.meta.dirname, "reporters", `${name}.mjs`);
+const PLAYWRIGHT_ARGS = [`--reporter=list,${reporter("playwright")}`];
+/** Zähler je Skript (`::progress`), neben der normalen Ausgabe; absolute Pfade gelten in jedem Repo */
+const REPORTER_ARGS = {
+  test: ["--reporter=default", `--reporter=${reporter("vitest")}`],
+  e2e: PLAYWRIGHT_ARGS,
+  "e2e:run": PLAYWRIGHT_ARGS,
+};
 
 /** Fehler eines Schritts; `ship.mjs` gibt ihn als `ship fehlgeschlagen: <Schritt>: <Meldung>` aus */
 export class StepError extends Error {
@@ -9,17 +19,19 @@ export class StepError extends Error {
   }
 }
 
-/** Führt `fn` aus und ergänzt bei einem Fehler den Namen des Schritts */
-export async function step(name, fn) {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err instanceof StepError) throw err;
-    throw new StepError(name, err);
-  }
+/** Bricht mit allen verletzten Vorbedingungen ab, eine je Zeile */
+export function assertReady(problems) {
+  if (problems.length) throw new Error(problems.map((problem) => `\n  ${problem}`).join(""));
 }
 
-/** Führt `npm run <script>` für jedes Skript in `dir` aus */
-export function npmRuns(exec, dir, scripts) {
-  for (const script of scripts) exec.run("npm", ["run", script], { cwd: dir });
+/**
+ * Führt `npm run <script>` für jedes Skript in `dir` aus. `progress: false` für Repos ohne Vitest und
+ * Playwright (Katalog: `node --test` kennt die Reporter nicht)
+ */
+export async function npmRuns(exec, dir, scripts, { progress = true } = {}) {
+  for (const script of scripts) {
+    const extra = progress ? (REPORTER_ARGS[script] ?? []) : [];
+    const args = ["run", script, ...(extra.length ? ["--", ...extra] : [])];
+    await exec.run("npm", args, { cwd: dir, label: `npm run ${script}` });
+  }
 }

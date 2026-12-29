@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { CATALOG_URL } from "@voltgate/sdk/internal";
 import { afterEach, describe, expect, it } from "vitest";
@@ -97,7 +97,7 @@ function ghHandler(state) {
     if (cmd === "release view") {
       const assets = state.releases[args[2]];
       return assets
-        ? JSON.stringify({ assets: assets.map((name) => ({ name })) })
+        ? JSON.stringify({ isDraft: false, assets: assets.map((name) => ({ name })) })
         : fail("release not found");
     }
     if (cmd === "release create") {
@@ -148,7 +148,8 @@ function setup({ tibberNotes = "- Neu: Preise", vendor, state: extra = {}, deps 
 const manifestVersion = (dir, id) =>
   JSON.parse(readFileSync(join(dir, "addons", id, "voltgate-addon.json"), "utf8")).version;
 
-describe("shipAddons", () => {
+// Jeder Lauf startet Dutzende git-Prozesse; unter Volllast reichen 5 s nicht
+describe("shipAddons", { timeout: 30_000 }, () => {
   it("hebt an, packt, fragt und veröffentlicht Releases und Katalog", async () => {
     const { addonsDir, catalogDir, state, options, deps } = setup();
     expect(await shipAddons(options, deps)).toBe(0);
@@ -177,16 +178,31 @@ describe("shipAddons", () => {
     );
     expect(state.created[0].args).not.toContain("--verify-tag");
     expect(state.created[0].notes).toBe("- Neu: Speicher");
-    expect(state.npm.map((c) => c.cmd)).toEqual([
+    expect(state.npm.map((c) => c.cmd.replace(/ -- --reporter.*/, " +Zähler"))).toEqual([
       "install --package-lock-only --no-audit --no-fund",
       "run lint",
-      "run test",
-      "run e2e",
+      "run test +Zähler",
+      "run e2e +Zähler",
       "run release -- --only lg-ess,tibber --catalog " + catalogDir,
       "run test",
       "run check",
     ]);
     expect(deps.logs).toContain("! Freigabe für signing nötig: https://run/3");
+  });
+
+  it("zeigt alle Schritte ohne Steuerzeichen und schreibt Logs unter dem ersten Addon", async () => {
+    const { options, deps } = setup({ state: { failCheck: true } });
+    await expect(shipAddons(options, deps)).rejects.toThrow("Katalog-Commit: ");
+    const out = deps.logs.join("\n");
+    expect(out).toContain("ship addons lg-ess 2.1.0 → 2.2.0, tibber 2.1.0 → 2.1.1 (11 Schritte)");
+    expect(out).toContain("[4/11] Unit-Tests …\n✓ [4/11] Unit-Tests 0 s");
+    expect(out).toContain("✗ [9/11] Katalog-Commit 0 s");
+    expect(out).not.toContain("\x1b");
+    expect(existsSync(join(options.root, "dist/ship/addons-lg-ess-2.2.0"))).toBe(true);
+    deps.logs.length = 0;
+    expect(await shipAddons({ ...options, continue: true, wait: false }, deps)).toBe(0);
+    expect(deps.logs).toContain("– [3/11] Lint --continue");
+    expect(deps.logs).toContain("– [11/11] Freigabe, Index --no-wait, später --continue");
   });
 
   it("listet ohne Argumente die Addons mit Hinweisen und endet mit 1", async () => {

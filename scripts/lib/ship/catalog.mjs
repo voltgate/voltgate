@@ -7,6 +7,8 @@ import { download } from "./verify.mjs";
 
 export const CATALOG_REPO = `${GITHUB_OWNER}/${PACKAGE_NAME}-catalog`;
 const WORKFLOW = "catalog.yml";
+/** Hier gibt der Nutzer die Signatur des Katalogs frei */
+export const CATALOG_WORKFLOW_URL = `https://github.com/${CATALOG_REPO}/actions/workflows/${WORKFLOW}`;
 const INDEX_POLL_MS = 20_000;
 const INDEX_WAIT_MS = 10 * 60_000;
 
@@ -48,22 +50,20 @@ export async function waitForIndex(deps, since, expect) {
   }
 }
 
-/**
- * Pusht den Katalog (falls nötig), wartet auf die Freigabe von `signing` und prüft den Index.
- * Mit `wait: false` endet es nach dem Push; ein späteres `--continue` wartet dann
- */
-export async function publishCatalog(deps, dir, { expect = [], wait = true }) {
-  const { exec, log } = deps;
+/** Pusht den Katalog, falls nötig */
+export function pushCatalog({ exec }, dir) {
   if (!isPushed(exec, dir)) push(exec, dir);
-  log(`✓ push ${CATALOG_REPO}`);
-  if (!wait) return log("– Warten auf den Index (--no-wait); später --continue");
+}
+
+/** Wartet auf die Freigabe von `signing` für den gepushten Commit und prüft danach den Index */
+export async function awaitCatalog(deps, dir, expect) {
+  const { exec, log } = deps;
   const run = await findRun(exec, deps, {
     repo: CATALOG_REPO,
     workflow: WORKFLOW,
     sha: head(exec, dir),
   });
   log(`! Freigabe für signing nötig: ${run.url}`);
-  watchRun(exec, CATALOG_REPO, run.id);
+  await watchRun(exec, CATALOG_REPO, run.id);
   await waitForIndex(deps, commitTime(exec, dir), expect);
-  log("✓ Index signiert und aktuell");
 }

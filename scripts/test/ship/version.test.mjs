@@ -38,7 +38,7 @@ describe("replaceVersion", () => {
 });
 
 describe("setCoreVersion", () => {
-  it("setzt Root und packages/* und erneuert den Lock", () => {
+  it("setzt Root und packages/* und erneuert den Lock", async () => {
     const { dir } = tempRepo({
       "package.json": { name: "voltgate", version: "0.10.2" },
       "packages/sdk/package.json": { name: "@voltgate/sdk", version: "0.10.2" },
@@ -49,8 +49,8 @@ describe("setCoreVersion", () => {
       },
     });
     const exec = fakeExec({ npm: () => "" });
-    const files = setCoreVersion(exec, dir, "0.10.2", "0.10.3");
-    expect(files).toHaveLength(3);
+    await setCoreVersion(exec, dir, "0.10.2", "0.10.3");
+    expect(readFileSync(join(dir, "package.json"), "utf8")).toContain('"version": "0.10.3"');
     const cli = JSON.parse(readFileSync(join(dir, "packages/cli/package.json"), "utf8"));
     expect(cli).toMatchObject({ version: "0.10.3", dependencies: { "@voltgate/sdk": "^0.10.3" } });
     expect(exec.calls).toEqual([

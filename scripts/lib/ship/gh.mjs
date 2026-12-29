@@ -7,32 +7,52 @@ const RUN_POLL_MS = 5_000;
 /** Ist `gh` angemeldet? */
 export const ghReady = (exec) => exec.ok("gh", ["auth", "status"]);
 
-/** Namen der Dateien eines Releases; `null`, wenn es das Release nicht gibt */
-export function releaseAssets(exec, repo, tag) {
+/**
+ * Release zu `tag`, auch ein Entwurf mit diesem vorgesehenen Tag; `null`, wenn es keines gibt
+ * @returns {{isDraft: boolean, assets: {name: string, digest?: string}[]} | null}
+ */
+export function releaseState(exec, repo, tag) {
   try {
-    const args = ["release", "view", tag, "--repo", repo, "--json", "assets"];
-    return JSON.parse(exec.capture("gh", args)).assets.map((asset) => asset.name);
+    const args = ["release", "view", tag, "--repo", repo, "--json", "isDraft,assets"];
+    const { isDraft, assets } = JSON.parse(exec.capture("gh", args));
+    return { isDraft, assets: assets.map(({ name, digest }) => ({ name, digest })) };
   } catch (err) {
     if (err instanceof ExecError && /not found/i.test(err.stderr)) return null;
     throw err;
   }
 }
 
+/** Namen der Dateien eines Releases; `null`, wenn es das Release nicht gibt */
+export const releaseAssets = (exec, repo, tag) =>
+  releaseState(exec, repo, tag)?.assets.map((asset) => asset.name) ?? null;
+
 /**
- * Legt ein Release an. `target` ist der Release-Commit; `verifyTag` verlangt einen schon gepushten Tag
- * (Core), ohne ihn legt GitHub den Tag auf `target` an (Addons). Hinweise kommen über stdin
+ * Legt ein Release an; Hinweise kommen über stdin. Mit `draft` entsteht ein Entwurf ohne Tag (Core), sonst
+ * legt GitHub den Tag auf `target` an (Addons)
  */
-export function createRelease(exec, release) {
-  const { repo, tag, title, notes, files, latest, target, verifyTag } = release;
+export async function createRelease(exec, release) {
+  const { repo, tag, title, notes, files, draft, latest, target } = release;
   const args = ["release", "create", tag, ...files, "--repo", repo, "--title", title];
-  args.push("--notes-file", "-", "--target", target, `--latest=${latest}`);
-  if (verifyTag) args.push("--verify-tag");
-  exec.capture("gh", args, { input: notes });
+  args.push("--notes-file", "-");
+  args.push(...(draft ? ["--draft"] : ["--target", target, `--latest=${latest}`]));
+  await exec.run("gh", args, { input: notes, label: `gh release create ${tag}` });
 }
 
-/** Lädt fehlende Dateien zu einem vorhandenen Release hoch */
-export function uploadAssets(exec, repo, tag, files) {
-  exec.capture("gh", ["release", "upload", tag, ...files, "--repo", repo]);
+/**
+ * Schaltet einen Entwurf als `latest` frei. gh prüft `--verify-tag` nur zusammen mit `--tag`; ohne die
+ * Prüfung legte GitHub einen fehlenden Tag selbst an
+ */
+export async function publishDraft(exec, { repo, tag, title, notes, target }) {
+  const args = ["release", "edit", tag, "--repo", repo, "--tag", tag, "--verify-tag"];
+  args.push("--target", target, "--title", title, "--notes-file", "-", "--draft=false", "--latest");
+  await exec.run("gh", args, { input: notes, label: `gh release edit ${tag}` });
+}
+
+/** Lädt Dateien zu einem vorhandenen Release hoch; `clobber` ersetzt gleichnamige */
+export async function uploadAssets(exec, repo, tag, files, { clobber = false } = {}) {
+  const args = ["release", "upload", tag, ...files, "--repo", repo];
+  if (clobber) args.push("--clobber");
+  await exec.run("gh", args, { label: `gh release upload ${tag}` });
 }
 
 /** Lauf von `workflow` für den Commit `sha`; wartet bis zu 2 min, bis GitHub ihn anlegt */
@@ -48,6 +68,6 @@ export async function findRun(exec, deps, { repo, workflow, sha }) {
 }
 
 /** Wartet, bis der Lauf endet (ohne Zeitlimit, die Freigabe kann dauern); Fehler bei Misserfolg */
-export function watchRun(exec, repo, id) {
-  exec.run("gh", ["run", "watch", id, "--repo", repo, "--exit-status"]);
+export async function watchRun(exec, repo, id) {
+  await exec.run("gh", ["run", "watch", id, "--repo", repo, "--exit-status"]);
 }

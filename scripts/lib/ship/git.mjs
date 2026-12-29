@@ -76,10 +76,10 @@ export function latestVersionTag(exec, dir, exclude) {
   return versions.sort(cmp).at(-1) ?? null;
 }
 
-/** Hat sich seit `tag` unter `paths` etwas geändert? Ohne Tag gilt alles als geändert */
-export function changedSince(exec, dir, tag, paths) {
+/** Hat sich von `tag` bis `until` unter `paths` etwas geändert? Ohne Tag gilt alles als geändert */
+export function changedSince(exec, dir, tag, paths, until = "HEAD") {
   if (!tag) return true;
-  return git(exec, dir, ["diff", "--name-only", `${tag}..HEAD`, "--", ...paths]) !== "";
+  return git(exec, dir, ["diff", "--name-only", `${tag}..${until}`, "--", ...paths]) !== "";
 }
 
 /** `git add -A -- paths`, dann Commit mit `Signed-off-by` (Nachricht über stdin) */
@@ -121,9 +121,9 @@ export function isPushed(exec, dir) {
   return aheadBehind(exec, dir).ahead === 0;
 }
 
-/** Push von `main` und optional einem Tag */
-export function push(exec, dir, tagName) {
-  git(exec, dir, ["push", "--quiet", "origin", BRANCH]);
+/** Push von `commit` (Standard: `main`) nach `main` und optional einem Tag */
+export function push(exec, dir, tagName, commit = BRANCH) {
+  git(exec, dir, ["push", "--quiet", "origin", `${commit}:refs/heads/${BRANCH}`]);
   if (tagName) git(exec, dir, ["push", "--quiet", "origin", `refs/tags/${tagName}`]);
 }
 
