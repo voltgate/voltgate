@@ -61,9 +61,9 @@ const TREE_STYLES = css`
   .tree li {
     position: relative;
     display: flex;
-    gap: 8px;
+    gap: var(--voltgate-space-2);
     align-items: center;
-    padding: 5px 0;
+    padding: var(--voltgate-space-1-5) 0;
   }
   .tree li[data-depth]:not([data-depth="0"])::before {
     content: "";
@@ -110,10 +110,10 @@ const ELECTRIC_STYLES = css`
   .circuit {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) minmax(120px, 200px) auto;
-    gap: 10px;
+    gap: var(--voltgate-space-2-5);
     align-items: center;
     width: 100%;
-    padding: 10px 0;
+    padding: var(--voltgate-space-2-5) 0;
     border: 0;
     border-top: 1px solid var(--voltgate-color-divider);
     background: none;
@@ -132,7 +132,7 @@ const ELECTRIC_STYLES = css`
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--voltgate-space-1-5);
     font-weight: 600;
   }
   .circuit small {

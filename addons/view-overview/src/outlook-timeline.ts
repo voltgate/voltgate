@@ -65,7 +65,7 @@ export class OutlookTimeline extends LitElement {
     .axis {
       position: relative;
       height: 1.2em;
-      margin-top: 2px;
+      margin-top: var(--voltgate-space-0-5);
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-hint);
       font-variant-numeric: tabular-nums;

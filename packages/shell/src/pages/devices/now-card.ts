@@ -56,13 +56,13 @@ export class NowCard extends LitElement {
     css`
       .now {
         display: grid;
-        gap: 6px;
+        gap: var(--voltgate-space-1-5);
       }
       .bar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: var(--voltgate-space-2) 20px;
+        gap: var(--voltgate-space-2) var(--voltgate-space-5);
       }
       .power {
         font-size: 18px;
@@ -74,7 +74,7 @@ export class NowCard extends LitElement {
         font-variant-numeric: tabular-nums;
       }
       .figure .hint {
-        margin-right: 4px;
+        margin-right: var(--voltgate-space-1);
       }
       .vehicle {
         font-size: var(--voltgate-font-size-sm);
@@ -86,7 +86,7 @@ export class NowCard extends LitElement {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 4px 8px;
+        gap: var(--voltgate-space-1) var(--voltgate-space-2);
         margin: 0;
         font-size: var(--voltgate-font-size-sm);
         color: var(--voltgate-color-muted);

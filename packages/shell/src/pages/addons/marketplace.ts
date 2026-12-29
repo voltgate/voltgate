@@ -46,7 +46,7 @@ export class AddonsMarketplace extends LitElement {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
+        gap: var(--voltgate-space-2-5);
       }
       voltgate-search {
         flex: 1 1 16rem;
@@ -54,13 +54,13 @@ export class AddonsMarketplace extends LitElement {
       .grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 12px;
+        gap: var(--voltgate-space-3);
       }
       .sources {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px;
+        gap: var(--voltgate-space-1-5);
       }
       .sources voltgate-icon {
         color: var(--voltgate-color-success);

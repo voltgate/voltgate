@@ -18,8 +18,8 @@ export class UserListCard extends LitElement {
     cardStyles,
     css`
       a.li[aria-current="page"] {
-        margin: 0 -8px;
-        padding-inline: 8px;
+        margin: 0 calc(-1 * var(--voltgate-space-2));
+        padding-inline: var(--voltgate-space-2);
         background: var(--voltgate-color-tint-primary);
       }
     `,

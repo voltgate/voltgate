@@ -60,7 +60,7 @@ export class StrategyRow extends LitElement {
       align-items: center;
       gap: var(--voltgate-space-2);
       min-width: 0;
-      padding: 4px 0;
+      padding: var(--voltgate-space-1) 0;
       border: 0;
       background: none;
       color: inherit;
@@ -98,8 +98,9 @@ export class StrategyRow extends LitElement {
     .body {
       display: grid;
       gap: var(--voltgate-space-3);
-      margin: var(--voltgate-space-2) 0 0 48px;
-      padding: 14px 16px;
+      /* links: Schalter (36 px) und Abstand der Kopfzeile */
+      margin: var(--voltgate-space-2) 0 0 calc(36px + var(--voltgate-space-3));
+      padding: var(--voltgate-layout-gap) var(--voltgate-space-4);
       border-radius: var(--voltgate-radius-md);
       background: var(--voltgate-color-neutral-subtle);
     }

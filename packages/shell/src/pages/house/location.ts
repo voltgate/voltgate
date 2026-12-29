@@ -119,7 +119,7 @@ export class HouseLocation extends LitElement {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px 18px;
+        gap: var(--voltgate-space-1-5) var(--voltgate-space-4);
       }
       .actions {
         gap: var(--voltgate-space-2);
@@ -128,7 +128,7 @@ export class HouseLocation extends LitElement {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px 18px;
+        gap: var(--voltgate-space-1-5) var(--voltgate-space-4);
         margin-top: var(--voltgate-space-3);
       }
       .sun voltgate-icon {

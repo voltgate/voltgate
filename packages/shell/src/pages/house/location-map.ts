@@ -82,7 +82,7 @@ export class LocationMap extends LitElement {
       top: var(--voltgate-space-2);
       left: var(--voltgate-space-2);
       display: grid;
-      gap: 4px;
+      gap: var(--voltgate-space-1);
     }
     .zoom button,
     .pin {
@@ -117,7 +117,7 @@ export class LocationMap extends LitElement {
       position: absolute;
       right: 0;
       bottom: 0;
-      padding: 2px 6px;
+      padding: var(--voltgate-space-0-5) var(--voltgate-space-1-5);
       background: var(--voltgate-color-surface);
       color: var(--voltgate-color-text);
       font-size: var(--voltgate-font-size-hint);

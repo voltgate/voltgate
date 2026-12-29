@@ -98,7 +98,7 @@ export class AssetForm extends LitElement {
       }
       .switch {
         display: flex;
-        gap: 12px;
+        gap: var(--voltgate-space-3);
         align-items: flex-start;
       }
       .actions {

@@ -17,7 +17,7 @@ export const cardStyles = css`
   .dn {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--voltgate-space-2-5);
   }
   .dn > div,
   .li .t {
@@ -42,8 +42,8 @@ export const cardStyles = css`
   .li {
     display: flex;
     align-items: center;
-    gap: 11px;
-    padding: 8px 0;
+    gap: var(--voltgate-space-3);
+    padding: var(--voltgate-space-2) 0;
     border-top: 1px solid var(--voltgate-color-divider);
   }
   .li:first-child {
@@ -65,8 +65,8 @@ export const cardStyles = css`
   .note {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: var(--voltgate-space-2-5);
+    padding: var(--voltgate-space-2-5) var(--voltgate-space-3);
     border-radius: var(--voltgate-radius-control);
     background: var(--voltgate-color-note-bg);
     color: var(--voltgate-color-muted);
@@ -76,18 +76,18 @@ export const cardStyles = css`
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--voltgate-space-1-5);
   }
   .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
+    gap: var(--voltgate-space-1-5) var(--voltgate-space-2);
   }
   dl.dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 7px 16px;
+    gap: var(--voltgate-space-2) var(--voltgate-space-4);
     margin: 0;
     font-size: var(--voltgate-font-size-control);
   }

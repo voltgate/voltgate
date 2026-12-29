@@ -67,7 +67,7 @@ const GROUP_STYLES = css`
   .dn {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--voltgate-space-2-5);
   }
   .dn a {
     color: var(--voltgate-color-text);
@@ -98,7 +98,7 @@ const GROUP_STYLES = css`
   .lock {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--voltgate-space-1-5);
     color: var(--voltgate-color-muted);
     font-size: var(--voltgate-font-size-label);
   }
@@ -106,7 +106,7 @@ const GROUP_STYLES = css`
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--voltgate-space-2);
   }
   .conn .grow {
     flex: 1;

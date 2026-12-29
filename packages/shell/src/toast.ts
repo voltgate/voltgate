@@ -38,9 +38,10 @@ export class ToastHost extends LitElement {
     .toast {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: var(--voltgate-space-2-5);
       max-width: 480px;
-      padding: 10px 8px 10px 14px;
+      padding: var(--voltgate-space-2-5) var(--voltgate-space-2) var(--voltgate-space-2-5)
+        var(--voltgate-layout-gap);
       border: 1px solid var(--voltgate-color-border);
       border-radius: var(--voltgate-radius-control);
       background: var(--voltgate-color-surface);
@@ -61,7 +62,7 @@ export class ToastHost extends LitElement {
     }
     button {
       display: inline-flex;
-      padding: 4px;
+      padding: var(--voltgate-space-1);
       border: 0;
       border-radius: var(--voltgate-radius-sm);
       background: none;

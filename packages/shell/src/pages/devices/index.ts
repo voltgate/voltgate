@@ -65,8 +65,8 @@ const LIST_STYLES = css`
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 8px;
+    gap: var(--voltgate-space-2-5);
+    margin-bottom: var(--voltgate-space-2);
   }
   .filters voltgate-search {
     flex: 1;

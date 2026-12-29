@@ -34,9 +34,9 @@ const ROOM_STYLES = css`
   }
   .floor {
     display: flex;
-    gap: 12px;
+    gap: var(--voltgate-space-3);
     align-items: flex-start;
-    padding: 10px 0;
+    padding: var(--voltgate-space-2-5) 0;
     border-top: 1px solid var(--voltgate-color-divider);
   }
   .floor:first-of-type {
@@ -55,12 +55,12 @@ const ROOM_STYLES = css`
   .fname {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--voltgate-space-0-5);
   }
   .rename {
     display: inline-flex;
-    margin: -4px 0;
-    padding: 4px;
+    margin: calc(-1 * var(--voltgate-space-1)) 0;
+    padding: var(--voltgate-space-1);
     border: 0;
     border-radius: var(--voltgate-radius-control);
     background: none;
@@ -76,15 +76,15 @@ const ROOM_STYLES = css`
   .rooms {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--voltgate-space-2-5);
     flex: 1;
   }
   .room {
     width: 150px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 9px 10px;
+    gap: var(--voltgate-space-1);
+    padding: var(--voltgate-space-2-5) var(--voltgate-space-2-5);
     border: 1px solid var(--voltgate-color-border);
     border-radius: var(--voltgate-radius-control);
     background: var(--voltgate-color-surface);
@@ -96,7 +96,7 @@ const ROOM_STYLES = css`
   .room .h {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--voltgate-space-2);
     font-weight: 600;
   }
   .room small {
@@ -122,10 +122,10 @@ const ROOM_STYLES = css`
       flex-direction: row;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: var(--voltgate-space-1-5);
     }
     .room {
-      width: calc(50% - 5px);
+      width: calc(50% - var(--voltgate-space-2-5) / 2);
       box-sizing: border-box;
     }
   }

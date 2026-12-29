@@ -80,7 +80,8 @@ export class PickStep extends LitElement {
         outline: 3px solid var(--voltgate-color-focus-ring);
       }
       .types {
-        padding-left: 43px;
+        /* Icon-Fläche (32 px) und Abstand der Zeile */
+        padding-left: calc(32px + var(--voltgate-space-3));
       }
       .found {
         color: var(--voltgate-color-primary);

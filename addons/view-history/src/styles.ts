@@ -34,7 +34,7 @@ export const historyStyles = css`
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--voltgate-space-1-5);
   }
   @media (max-width: 759px) {
     .toolbar {
@@ -95,12 +95,12 @@ export const historyStyles = css`
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--voltgate-space-1-5);
   }
   .tiles {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--voltgate-space-2-5);
     margin: 0;
   }
   .tiles div {
@@ -126,7 +126,7 @@ export const historyStyles = css`
   .bars {
     display: flex;
     align-items: stretch;
-    gap: 2px;
+    gap: var(--voltgate-space-0-5);
     height: 160px;
     overflow-x: auto;
   }
@@ -139,7 +139,7 @@ export const historyStyles = css`
   .columns {
     display: flex;
     align-items: flex-end;
-    gap: 1px;
+    gap: var(--voltgate-space-0-5);
   }
   .column {
     flex: 1;

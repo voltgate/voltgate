@@ -32,7 +32,7 @@ export class OutlookCard extends LitElement {
       .stats {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--voltgate-space-2) 36px;
+        gap: var(--voltgate-space-2) var(--voltgate-space-6);
         margin: 0 0 var(--voltgate-space-3);
       }
       .stats div {
@@ -64,7 +64,7 @@ export class OutlookCard extends LitElement {
         display: inline-block;
         width: 10px;
         height: 10px;
-        margin-right: 4px;
+        margin-right: var(--voltgate-space-1);
         border-radius: 2px;
         vertical-align: middle;
       }

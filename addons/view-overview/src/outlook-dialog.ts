@@ -66,7 +66,7 @@ export class OutlookDialog extends LitElement {
     }
     .reason voltgate-icon {
       flex: none;
-      margin-top: 2px;
+      margin-top: var(--voltgate-space-0-5);
       color: var(--voltgate-color-muted);
     }
     h3 {

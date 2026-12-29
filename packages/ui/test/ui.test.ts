@@ -41,6 +41,16 @@ describe("Tokens", () => {
     ]);
   });
 
+  it("hat Zwischenstufen für dichte Listen", () => {
+    const tokens = collectTokens(TOKENS) as [string, string, string | undefined][];
+    const values = Object.fromEntries(tokens.map(([name, value]) => [name, value]));
+    expect(values).toMatchObject({
+      "space-0-5": "2px",
+      "space-1-5": "6px",
+      "space-2-5": "10px",
+    });
+  });
+
   // Paare hell → dunkel aus `DARK` in docs/storybooks/src/vorschlag_a_klar.py (Entwurf A „Klar“)
   const DESIGN: Record<string, [string, string]> = {
     "tint-primary": ["#e8f1fb", "#1b2c42"],

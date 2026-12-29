@@ -21,21 +21,21 @@ export class ConfirmDialog extends LitElement {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: var(--voltgate-space-1-5);
     }
     .muted {
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-hint);
     }
     p.warning {
-      padding: 10px 12px;
+      padding: var(--voltgate-space-2-5) var(--voltgate-space-3);
       border: 1px solid var(--voltgate-color-warning-border);
       border-radius: var(--voltgate-radius-control);
       background: var(--voltgate-color-warning-bg);
       font-size: var(--voltgate-font-size-label);
     }
     h3.sub {
-      margin: 12px 0 0;
+      margin: var(--voltgate-space-3) 0 0;
       font-size: var(--voltgate-font-size-control);
       font-weight: 600;
     }
@@ -47,8 +47,8 @@ export class ConfirmDialog extends LitElement {
     .perm {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
-      padding: 9px 0;
+      gap: var(--voltgate-space-2-5);
+      padding: var(--voltgate-space-2-5) 0;
       border-top: 1px solid var(--voltgate-color-divider);
       font-size: var(--voltgate-font-size-control);
       line-height: 1.35;

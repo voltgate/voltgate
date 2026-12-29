@@ -14,7 +14,7 @@ export class TechnikSection extends LitElement {
     :host {
       display: block;
       margin-top: var(--voltgate-space-3);
-      padding-top: 20px;
+      padding-top: var(--voltgate-space-5);
       border-top: 1px solid var(--voltgate-color-border);
     }
     .head {
@@ -31,13 +31,13 @@ export class TechnikSection extends LitElement {
       font-weight: 700;
     }
     .hint {
-      margin: 2px 0 0;
+      margin: var(--voltgate-space-0-5) 0 0;
       font-size: var(--voltgate-font-size-sm);
       color: var(--voltgate-color-muted);
     }
     button {
       min-height: 36px;
-      padding: 0 12px;
+      padding: 0 var(--voltgate-space-3);
       border: 1px solid var(--voltgate-color-border);
       border-radius: var(--voltgate-radius-control);
       background: var(--voltgate-color-surface);

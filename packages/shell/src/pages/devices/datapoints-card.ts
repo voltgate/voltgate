@@ -27,7 +27,7 @@ export class DatapointsCard extends LitElement {
         text-align: end;
       }
       td.value voltgate-badge {
-        margin-inline-start: 6px;
+        margin-inline-start: var(--voltgate-space-1-5);
       }
     `,
   ];

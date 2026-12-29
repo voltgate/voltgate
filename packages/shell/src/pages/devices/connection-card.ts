@@ -63,14 +63,14 @@ export class ConnectionCard extends LitElement {
         align-content: start;
       }
       .row {
-        margin-top: 8px;
+        margin-top: var(--voltgate-space-2);
       }
       summary {
         cursor: pointer;
         font-weight: 600;
       }
       h4 {
-        margin: 12px 0 6px;
+        margin: var(--voltgate-space-3) 0 var(--voltgate-space-1-5);
       }
       .commands {
         display: grid;
@@ -78,7 +78,7 @@ export class ConnectionCard extends LitElement {
         margin-top: var(--voltgate-space-3);
       }
       .open {
-        margin-top: 10px;
+        margin-top: var(--voltgate-space-2-5);
       }
       .open voltgate-icon {
         flex: none;
@@ -86,17 +86,17 @@ export class ConnectionCard extends LitElement {
       .open .text {
         display: grid;
         flex: 1;
-        gap: 8px;
+        gap: var(--voltgate-space-2);
         justify-items: start;
       }
       .actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 12px;
+        gap: var(--voltgate-space-2);
+        margin-top: var(--voltgate-space-3);
       }
       details > .hint {
-        margin: 8px 0 0;
+        margin: var(--voltgate-space-2) 0 0;
       }
     `,
   ];

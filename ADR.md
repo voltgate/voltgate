@@ -693,7 +693,7 @@ Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eige
 
 ## ADR-031: `@voltgate/ui` als Standardlösung
 
-**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-17)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-17 und 2026-12-29)
 **Datum:** 2026-12-16
 
 **Entscheidung:**
@@ -704,6 +704,7 @@ Lit 3 für Shell, `@voltgate/ui` und Standard-Views. Live-Daten über einen eige
 - Eine bewusste Abweichung in einer mitgelieferten View wird als ADR festgehalten.
 - Abgeleitete Tönungen (z. B. `tint-primary`, `success-subtle`, `divider`), Schriftstufen, das Gewicht 700, Radien und Layoutmaße (`layout-*`) sind eigene Tokens, hell und dunkel (Entwurf A „Klar“, 2026-12-17).
 - Innenmaße von Bausteinen in `@voltgate/ui` und der Rahmen-Elemente der Shell (Seitenleiste, mobile Reiter, Benutzerblock) dürfen feste Werte sein. Seiten in Shell und Views setzen Abstände nur über Tokens (`space-*`, `layout-*`).
+- Die Stufen `space-0-5`, `space-1-5` und `space-2-5` (2, 6 und 10 px) sind für dichte Listen und Tabellen gedacht. `npm test` prüft feste `px`-Werte für `gap`, `margin` und `padding` in Seiten, Views und den gemeinsamen Stilen der Shell. Ausgenommen sind Rahmen-Elemente und Geometrie wie der Versatz einer Kartennadel.
 - Touch-Ziele sind mindestens 40 px hoch (`layout-touch`), umgesetzt über `@media (pointer: coarse)`.
 
 **Konsequenzen:**

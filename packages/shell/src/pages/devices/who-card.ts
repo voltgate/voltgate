@@ -27,7 +27,7 @@ export class WhoCard extends LitElement {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--voltgate-space-2);
       }
     `,
   ];

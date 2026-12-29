@@ -60,16 +60,16 @@ export class AssetCard extends LitElement {
     css`
       .who {
         display: block;
-        margin-top: 8px;
-        padding-top: 10px;
+        margin-top: var(--voltgate-space-2);
+        padding-top: var(--voltgate-space-2-5);
         border-top: 1px solid var(--voltgate-color-divider);
       }
       .switch {
         display: flex;
-        gap: 12px;
+        gap: var(--voltgate-space-3);
         align-items: flex-start;
-        margin-top: 8px;
-        padding-top: 10px;
+        margin-top: var(--voltgate-space-2);
+        padding-top: var(--voltgate-space-2-5);
         border-top: 1px solid var(--voltgate-color-divider);
       }
     `,

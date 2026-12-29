@@ -43,7 +43,7 @@ export class LocationSearch extends LitElement {
       }
       .hits {
         margin: var(--voltgate-space-2) 0 0;
-        padding: 4px 10px;
+        padding: var(--voltgate-space-1) var(--voltgate-space-2-5);
         border: 1px solid var(--voltgate-color-border);
         border-radius: var(--voltgate-radius-control);
         list-style: none;

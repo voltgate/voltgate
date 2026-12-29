@@ -48,7 +48,8 @@ export class GrantsCard extends LitElement {
     .items {
       display: grid;
       gap: var(--voltgate-space-1);
-      padding: var(--voltgate-space-1) 0 0 26px;
+      /* links: Kästchen (18 px) und Abstand zum Raum darüber */
+      padding: var(--voltgate-space-1) 0 0 calc(18px + var(--voltgate-space-2));
     }
     .locked {
       display: inline-flex;

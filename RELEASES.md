@@ -6,6 +6,10 @@
 - Übersicht: Änderst du die Reihenfolge der Strategien, zeigt „Verhalten im Modus Smart“ sie jetzt sofort. Vorher stand dort bis zu 30 Sekunden die alte
 - Klickst du beim Speichern, Löschen, Installieren oder Anmelden sehr schnell zweimal, sendet voltgate die Aktion nur noch einmal
 
+### Für Addon-Autoren und API-Nutzer
+
+- Neue Tokens für kleine Abstände in dichten Listen und Tabellen: `--voltgate-space-0-5` (2 px), `--voltgate-space-1-5` (6 px) und `--voltgate-space-2-5` (10 px). voltgate 0.27.0 und älter kennt sie nicht, gib deshalb einen Ersatzwert an, z. B. `var(--voltgate-space-1-5, 6px)`
+
 ## 0.27.0 (29.12.2026)
 
 - Update: Lehnt voltgate ein Update ab, nennt es jetzt den Grund in deiner Sprache, z. B. dass schon ein Update läuft oder dass es inzwischen eine neuere Version gibt. Lässt sich das Release nicht laden oder prüfen, steht genau das da und nicht mehr „kein neueres Release“

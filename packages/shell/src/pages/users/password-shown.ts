@@ -12,7 +12,7 @@ export class PasswordShown extends LitElement {
   static override styles = css`
     :host {
       display: block;
-      padding: 12px 14px;
+      padding: var(--voltgate-space-3) var(--voltgate-layout-gap);
       border-radius: var(--voltgate-radius-control);
       background: var(--voltgate-color-note-bg);
     }
@@ -25,8 +25,8 @@ export class PasswordShown extends LitElement {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px 12px;
-      margin: 4px 0;
+      gap: var(--voltgate-space-2) var(--voltgate-space-3);
+      margin: var(--voltgate-space-1) 0;
     }
     code {
       font-family: var(--voltgate-font-family-mono);

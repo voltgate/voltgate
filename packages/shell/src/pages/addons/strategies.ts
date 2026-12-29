@@ -38,7 +38,8 @@ export class AddonsStrategies extends LitElement {
         font-weight: 600;
       }
       .li.inactive {
-        padding-left: 30px;
+        /* Griff (18 px) mit Innenabstand und Abstand, wie bei den aktiven Zeilen */
+        padding-left: calc(18px + 3 * var(--voltgate-space-2));
       }
     `,
   ];

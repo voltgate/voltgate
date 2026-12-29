@@ -1,24 +1,10 @@
 // ADR-031: Shell und mitgelieferte Views setzen Farben nur über Theme-Tokens (var(--voltgate-color-…))
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ROOT, shellSources, viewSources } from "./ui-sources.mjs";
 
-const ROOT = resolve(import.meta.dirname, "../..");
 const COLOR = /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])|\brgba?\(/gi;
-
-/** Alle `.ts`-Dateien unter `dir`, rekursiv */
-function sources(dir) {
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
-    .map((entry) => join(entry.parentPath, entry.name));
-}
-
-function viewSources() {
-  const addons = join(ROOT, "addons");
-  return readdirSync(addons)
-    .filter((name) => name.startsWith("view-"))
-    .flatMap((name) => sources(join(addons, name, "src")));
-}
 
 /** Treffer als `datei:zeile: text` */
 function colorHits(files) {
@@ -39,7 +25,7 @@ describe("feste Farbwerte", () => {
   });
 
   it("gibt es nicht in Shell und mitgelieferten Views", () => {
-    const files = [...sources(join(ROOT, "packages/shell/src")), ...viewSources()];
+    const files = [...shellSources(), ...viewSources()];
     expect(files.length).toBeGreaterThan(10);
     expect(colorHits(files)).toEqual([]);
   });

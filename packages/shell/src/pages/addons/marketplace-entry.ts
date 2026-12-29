@@ -81,8 +81,8 @@ export class MarketplaceEntryCard extends LitElement {
       :host {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        padding: 14px 16px;
+        gap: var(--voltgate-space-1-5);
+        padding: var(--voltgate-layout-gap) var(--voltgate-space-4);
         border: 1px solid var(--voltgate-color-border);
         border-radius: var(--voltgate-radius-md);
         background: var(--voltgate-color-surface);
@@ -99,9 +99,9 @@ export class MarketplaceEntryCard extends LitElement {
       .foot {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--voltgate-space-2);
         margin-top: auto;
-        padding-top: 2px;
+        padding-top: var(--voltgate-space-0-5);
       }
       .foot > :last-child {
         margin-left: auto;
