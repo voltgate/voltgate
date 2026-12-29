@@ -7,8 +7,8 @@ import {
 } from "@voltgate/sdk/schema";
 import type { FormErrors, VoltgateForm } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
-import { api, ApiError } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { api } from "../../api.js";
+import { fieldErrorsOf, guarded, guardedOnce, type GuardOptions } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -23,6 +23,7 @@ export class SystemSettingsCard extends LitElement {
     settings: { state: true },
     errors: { state: true },
     saved: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -36,6 +37,7 @@ export class SystemSettingsCard extends LitElement {
   declare settings: SystemSettings | undefined;
   declare errors: FormErrors;
   declare saved: boolean;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
@@ -44,12 +46,13 @@ export class SystemSettingsCard extends LitElement {
     this.settings = undefined;
     this.errors = {};
     this.saved = false;
+    this.busy = false;
     this.error = "";
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.run(async () => {
+    void guarded(this, async () => {
       this.settings = await api<SystemSettings>("/api/v1/settings/system");
     });
   }
@@ -86,24 +89,18 @@ export class SystemSettingsCard extends LitElement {
     if (!form?.validate()) return;
     const empty = historySchema().fields.map((field): [string, null] => [field.key, null]);
     const body: Record<string, unknown> = { ...Object.fromEntries(empty), ...form.value };
-    await this.run(async () => {
+    const save = async () => {
       this.settings = await api<SystemSettings>("/api/v1/settings/system", { method: "PUT", body });
       this.errors = {};
       this.saved = true;
-    });
+    };
+    await guardedOnce(this, save, this.markFields);
   };
 
-  /** Fehlergrenze; `settings-invalid` markiert die Felder */
-  private async run(action: () => Promise<void>): Promise<void> {
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "settings-invalid")
-        this.errors = (err.details.fields ?? {}) as FormErrors;
-      this.error = errorText(err);
-    }
-  }
+  /** `settings-invalid` markiert die Felder im Formular */
+  private readonly markFields: GuardOptions = {
+    onError: (err) => (this.errors = fieldErrorsOf(err) ?? this.errors),
+  };
 }
 
 customElements.define("voltgate-system-settings-card", SystemSettingsCard);

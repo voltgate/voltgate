@@ -6,7 +6,7 @@ import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { errorText } from "../../errors.js";
+import { guarded, guardedOnce, type GuardOptions } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
@@ -17,6 +17,7 @@ export class AddonsStrategies extends LitElement {
   static override properties = {
     addons: { attribute: false },
     strategies: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -43,6 +44,8 @@ export class AddonsStrategies extends LitElement {
   ];
   declare addons: AddonInfo[];
   declare strategies: StrategyInfo[] | undefined;
+  /** Ein Addon wird geschaltet */
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
@@ -50,12 +53,13 @@ export class AddonsStrategies extends LitElement {
     new StoreController(this);
     this.addons = [];
     this.strategies = undefined;
+    this.busy = false;
     this.error = "";
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.run(async () => this.load());
+    void guarded(this, () => this.load(), this.reloadOnError);
   }
 
   override render() {
@@ -78,19 +82,12 @@ export class AddonsStrategies extends LitElement {
   }
 
   private renderList(strategies: StrategyInfo[]) {
-    const onReorder = (event: CustomEvent<ReorderDetail>) => {
-      const body = { order: event.detail.order };
-      void this.run(async () => {
-        const list = await api<StrategyList>("/api/v1/strategies/order", { method: "PUT", body });
-        this.strategies = list.strategies;
-      });
-    };
     return html`<voltgate-sortable-list
       handle-label=${t("shell.strategies.move")}
       .items=${strategies}
       .keyOf=${(strategy: StrategyInfo) => strategy.key}
       .renderItem=${(strategy: StrategyInfo) => this.renderStrategy(strategy)}
-      @voltgate-reorder=${onReorder}
+      @voltgate-reorder=${(e: CustomEvent<ReorderDetail>) => this.reorder(e.detail.order)}
     ></voltgate-sortable-list>`;
   }
 
@@ -122,9 +119,22 @@ export class AddonsStrategies extends LitElement {
     return html`<voltgate-toggle
       label=${t("shell.strategies.enabled", { name: t(addon.name) })}
       .checked=${live(addon.enabled)}
+      ?disabled=${this.busy}
       @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) =>
-        void this.run(async () => this.toggle(addon, e.detail.checked))}
+        void guardedOnce(this, () => this.toggle(addon, e.detail.checked), this.reloadOnError)}
     ></voltgate-toggle>`;
+  }
+
+  /** Ohne Sperre: Jede Anfrage enthält die ganze Reihenfolge, die Liste zeigt die neue schon */
+  private reorder(order: string[]): void {
+    void guarded(
+      this,
+      async () => {
+        const init = { method: "PUT" as const, body: { order } };
+        this.strategies = (await api<StrategyList>("/api/v1/strategies/order", init)).strategies;
+      },
+      this.reloadOnError,
+    );
   }
 
   /** Addon an- bzw. ausschalten (mit Bestätigung der Berechtigungen), dann die Liste neu laden */
@@ -141,16 +151,10 @@ export class AddonsStrategies extends LitElement {
     this.strategies = (await api<StrategyList>("/api/v1/strategies")).strategies;
   }
 
-  /** Fehlergrenze: Liste laden, Reihenfolge speichern, Addon schalten */
-  private async run(action: () => Promise<void>): Promise<void> {
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-      this.dispatchEvent(reloadEvent());
-    }
-  }
+  /** Nach einem Fehler lädt die Seite die Addons neu */
+  private readonly reloadOnError: GuardOptions = {
+    onError: () => this.dispatchEvent(reloadEvent()),
+  };
 }
 
 customElements.define("voltgate-addons-strategies", AddonsStrategies);

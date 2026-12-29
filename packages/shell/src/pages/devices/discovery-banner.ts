@@ -3,23 +3,28 @@
 import type { DiscoveryList } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { NEW_DEVICE_PATH } from "../../routes.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { subscribe } from "../../ws.js";
 
 export class DiscoveryBanner extends LitElement {
-  static override properties = { list: { state: true }, error: { state: true } };
+  static override properties = {
+    list: { state: true },
+    busy: { state: true },
+    error: { state: true },
+  };
   static override styles = pageStyles;
   declare list: DiscoveryList | undefined;
+  declare busy: boolean;
   declare error: string;
   private unsubscribe: (() => void) | undefined;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { list: undefined, error: "" });
+    Object.assign(this, { list: undefined, busy: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -58,7 +63,7 @@ export class DiscoveryBanner extends LitElement {
   }
 
   private readonly ignoreAll = () =>
-    guarded(this, async () => {
+    guardedOnce(this, async () => {
       for (const entry of this.list?.entries ?? []) {
         const url = `/api/v1/discovery/${encodeURIComponent(entry.id)}/ignore`;
         this.list = await api<DiscoveryList>(url, { method: "POST" });

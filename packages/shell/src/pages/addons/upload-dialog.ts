@@ -4,7 +4,7 @@ import type { AddonInstallResult } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -34,6 +34,7 @@ export class AddonUploadDialog extends LitElement {
     super();
     new StoreController(this);
     this.open = false;
+    this.busy = false;
     this.reset();
   }
 
@@ -76,10 +77,10 @@ export class AddonUploadDialog extends LitElement {
     </div>`;
   }
 
+  /** Ohne `busy`: „Abbrechen“ bricht einen laufenden Upload nicht ab */
   private reset(): void {
     this.file = undefined;
     this.accepted = false;
-    this.busy = false;
     this.error = "";
   }
 
@@ -103,22 +104,17 @@ export class AddonUploadDialog extends LitElement {
     this.dispatchEvent(new CustomEvent("voltgate-close", { bubbles: true, composed: true }));
   }
 
-  /** Fehlergrenze des Uploads: Meldung im Dialog */
   private async install(): Promise<void> {
-    if (!this.file || !this.canInstall()) return;
-    this.busy = true;
-    try {
-      const file = { data: this.file, type: "application/zip" };
+    const data = this.file;
+    if (!data || !this.canInstall()) return;
+    await guardedOnce(this, async () => {
+      const file = { data, type: "application/zip" };
       const result = await api<AddonInstallResult>("/api/v1/addons", { method: "POST", file });
       await store.reloadTexts();
       const detail = installedText(result);
       this.close();
       this.dispatchEvent(new CustomEvent("installed", { detail, bubbles: true, composed: true }));
-    } catch (err) {
-      this.error = errorText(err);
-    } finally {
-      this.busy = false;
-    }
+    });
   }
 }
 

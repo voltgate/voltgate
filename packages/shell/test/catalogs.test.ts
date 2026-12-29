@@ -3,6 +3,15 @@ import type { CatalogInfo, ErrorResponse } from "@voltgate/sdk/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import coreDe from "../../core/i18n/de.json?raw";
 import { useCoreTexts } from "./core-texts.js";
+import {
+  fakeCore,
+  fill,
+  find as findIn,
+  hold,
+  mount as mountIn,
+  submit as submitForm,
+  twice,
+} from "./fake-core.js";
 
 await import("@voltgate/ui");
 await import("../src/pages/addons/catalogs.js");
@@ -84,5 +93,29 @@ describe("voltgate-addons-catalogs", () => {
     await vi.waitFor(() => expect(root.querySelector("[role=alert]")).not.toBeNull());
     expect(root.querySelector("[role=alert]")!.textContent).toBe(de.error["download-failed"]);
     expect(find(root, "error-details")!.textContent).toContain(`${body.code} · ${body.message}`);
+  });
+});
+
+describe("voltgate-addons-catalogs: Hinzufügen", () => {
+  const CATALOGS = "/api/v1/catalogs";
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const server = fakeCore({
+      [`POST ${CATALOGS}/refresh`]: { catalogs: [catalog(null)] },
+      [`GET ${CATALOGS}`]: { catalogs: [catalog(null)] },
+    });
+    const release = hold(server, `POST ${CATALOGS}`);
+    const page = await mountIn<Catalogs>("voltgate-addons-catalogs");
+    await fill(findIn(page, "[name=accept]"), true);
+    server.clear();
+    await twice(() => submitForm(page));
+    expect(server.writes().map((call) => call.path)).toEqual([CATALOGS]);
+    await release();
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      `POST ${CATALOGS}`,
+      `GET ${CATALOGS}`,
+    ]);
+    expect(page.busy).toBe(false);
+    server.restore();
   });
 });

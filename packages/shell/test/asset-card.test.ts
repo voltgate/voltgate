@@ -16,9 +16,11 @@ import {
   fill,
   find,
   findAll,
+  hold,
   mount,
   signIn,
   submit,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -113,6 +115,16 @@ describe("voltgate-asset-card: „Bearbeiten“", () => {
     };
     expect(core.writes()).toEqual([{ method: "PUT", path: ASSET, body }]);
     expect(findAll(card, "form")).toEqual([]);
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${ASSET}`);
+    const card = await open(true);
+    await edit(card);
+    await twice(() => submit(card));
+    expect(core.writes()).toHaveLength(1);
+    await release();
     expect(changed).toHaveBeenCalledOnce();
   });
 

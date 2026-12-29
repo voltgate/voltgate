@@ -1,6 +1,7 @@
 // Karte „Programme (API-Tokens)“: Widerrufen nach Rückfrage
 import type { TokenInfo } from "@voltgate/sdk/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ConfirmDialog } from "../src/confirm-dialog.js";
 import type { TokensCard } from "../src/pages/users/tokens-card.js";
 import { t } from "../src/store.js";
 import {
@@ -13,6 +14,7 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   mount,
   openDialog,
 } from "./fake-core.js";
@@ -51,6 +53,19 @@ describe("voltgate-tokens-card", () => {
     await answerDialog(card, true);
     expect(core.writes()).toEqual([{ method: "DELETE", path: `${TOKENS}/1` }]);
     expect(ids(card)).toEqual(["2"]);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage, auch an einer anderen Zeile", async () => {
+    const release = hold(core, `DELETE ${TOKENS}/1`, { ok: true });
+    const card = await revoke();
+    await answerDialog(card, true);
+    const other = find(card, '[data-token="2"] voltgate-button');
+    expect(other.hasAttribute("disabled")).toBe(true);
+    await click(other);
+    expect(find<ConfirmDialog>(card, "voltgate-confirm-dialog").open).toBe(false);
+    expect(core.writes()).toEqual([{ method: "DELETE", path: `${TOKENS}/1` }]);
+    await release();
+    expect(other.hasAttribute("disabled")).toBe(false);
   });
 
   it("sendet bei Abbruch nichts", async () => {

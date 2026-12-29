@@ -12,8 +12,10 @@ import {
   type FakeCore,
   fakeCore,
   find,
+  hold,
   idle,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -66,6 +68,15 @@ describe("voltgate-order-dialog", () => {
     await click(button(dialog, t("shell.devices.apply")));
     const body = { order: ["heater", "boiler"] };
     expect(core.writes()).toEqual([{ method: "PUT", path: ORDER, body }]);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${ORDER}`, { consumers: [] });
+    const dialog = await open();
+    await twice(() => button(dialog, t("shell.devices.apply")).click());
+    expect(core.writes()).toHaveLength(1);
+    await release();
     expect(closed).toHaveBeenCalledOnce();
   });
 

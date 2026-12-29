@@ -16,9 +16,9 @@ import {
 import { controlledConsumers } from "@voltgate/sdk/view";
 import { formatValue, type FormErrors, type NodeOption, type VoltgateForm } from "@voltgate/ui";
 import { html, LitElement, nothing } from "lit";
-import { api, type ApiError } from "../../api.js";
+import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { errorText, guarded } from "../../errors.js";
+import { fieldErrorsOf, guarded, guardedOnce, type GuardOptions } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { formValues } from "./consumer-model.js";
@@ -51,6 +51,7 @@ export class DeviceControlCard extends LitElement {
     settings: { state: true },
     editing: { state: true },
     errors: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [pageStyles, cardStyles];
@@ -64,6 +65,7 @@ export class DeviceControlCard extends LitElement {
   declare settings: SettingValues | undefined;
   declare editing: boolean;
   declare errors: FormErrors;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
@@ -76,6 +78,7 @@ export class DeviceControlCard extends LitElement {
       settings: undefined,
       editing: false,
       errors: {},
+      busy: false,
       error: "",
     });
   }
@@ -215,13 +218,12 @@ export class DeviceControlCard extends LitElement {
   private async saveConsumer(): Promise<void> {
     const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
     if (!form?.validate()) return;
-    try {
+    const save = async () => {
       const body = { settings: form.value };
       const detail = await api<ConsumerDetail>(this.path(), { method: "PUT", body });
-      Object.assign(this, { settings: detail.settings, errors: {}, editing: false, error: "" });
-    } catch (err) {
-      this.showError(err);
-    }
+      Object.assign(this, { settings: detail.settings, errors: {}, editing: false });
+    };
+    await guardedOnce(this, save, this.markFields);
   }
 
   /** Settings des Speichers aus dem Formular; Name, Raum und Kreis bleiben */
@@ -231,21 +233,18 @@ export class DeviceControlCard extends LitElement {
     const { function: fn, name, icon, room, circuit } = this.asset;
     const body: AssetUpdateBody = { function: fn, name, room, circuit, settings: form.value };
     if (icon !== null) body.icon = icon as AssetUpdateBody["icon"];
-    try {
+    const save = async () => {
       await api(`/api/v1/assets/${this.asset.id}`, { method: "PUT", body });
-      Object.assign(this, { errors: {}, editing: false, error: "" });
+      Object.assign(this, { errors: {}, editing: false });
       this.dispatchEvent(new Event("voltgate-devices-changed", { bubbles: true, composed: true }));
-    } catch (err) {
-      this.showError(err);
-    }
+    };
+    await guardedOnce(this, save, this.markFields);
   }
 
-  /** 422 `settings-invalid` zeigt die Fehler je Feld im Formular */
-  private showError(err: unknown): void {
-    const { code, details } = err as Partial<ApiError>;
-    if (code === "settings-invalid") this.errors = (details?.fields ?? {}) as FormErrors;
-    this.error = errorText(err);
-  }
+  /** `settings-invalid` markiert die Felder im Formular */
+  private readonly markFields: GuardOptions = {
+    onError: (err) => (this.errors = fieldErrorsOf(err) ?? this.errors),
+  };
 
   private path(): string {
     return `/api/v1/consumers/${this.asset.id}`;

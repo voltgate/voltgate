@@ -6,7 +6,7 @@ import { tableStyles, type BadgeVariant } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { errorText } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { navigate } from "../../router.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -115,7 +115,7 @@ export class AddonsInstalled extends LitElement {
       slot="actions"
       size="sm"
       ?disabled=${this.busy}
-      @click=${() => void this.run(async () => this.runUpdate(addon))}
+      @click=${() => void this.act(async () => this.runUpdate(addon))}
       >${t("shell.addons.updateNow")}</voltgate-button
     >`;
   }
@@ -187,8 +187,9 @@ export class AddonsInstalled extends LitElement {
       data-testid="enabled"
       label=${t("shell.addons.enabled")}
       .checked=${live(addon.enabled)}
+      ?disabled=${this.busy}
       @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) =>
-        void this.run(async () => this.toggle(addon, e))}
+        void this.act(async () => this.toggle(addon, e))}
     ></voltgate-toggle>`;
   }
 
@@ -217,18 +218,9 @@ export class AddonsInstalled extends LitElement {
     return dialog;
   }
 
-  /** Fehlergrenze der Aktionen: Meldung über der Tabelle */
-  private async run(action: () => Promise<void>): Promise<void> {
-    this.busy = true;
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-      this.dispatchEvent(reloadEvent());
-    } finally {
-      this.busy = false;
-    }
+  /** Aktion des Nutzers: Fehler über der Tabelle, der Stand kommt danach neu vom Core */
+  private act(action: () => Promise<void>): Promise<void> {
+    return guardedOnce(this, action, { onError: () => this.dispatchEvent(reloadEvent()) });
   }
 }
 

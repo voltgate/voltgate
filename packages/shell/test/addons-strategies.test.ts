@@ -14,8 +14,10 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   idle,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -46,9 +48,9 @@ const order = (page: AddonsStrategies) =>
 const toggleOf = (page: AddonsStrategies, selector: string) =>
   find<VoltgateToggle>(page, `${selector} voltgate-toggle`);
 
-/** Ersten Eintrag greifen, eine Stelle nach unten schieben, loslassen */
-async function moveFirstDown(page: AddonsStrategies): Promise<void> {
-  for (const key of [" ", "ArrowDown", " "]) {
+/** `tariff` greifen, eine Stelle verschieben, loslassen */
+async function move(page: AddonsStrategies, step: "ArrowDown" | "ArrowUp"): Promise<void> {
+  for (const key of [" ", step, " "]) {
     const handle = find(page, 'li[data-id="tariff/main"] .voltgate-sort-handle');
     handle.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     await idle();
@@ -62,10 +64,25 @@ describe("voltgate-addons-strategies: Reihenfolge", () => {
     core.answer(`PUT ${ORDER}`, { strategies: [strategy("plan", 1), strategy("tariff", 2)] });
     const page = await open();
     expect(order(page)).toEqual(["tariff/main", "plan/main"]);
-    await moveFirstDown(page);
+    await move(page, "ArrowDown");
     expect(core.writes()).toEqual([{ method: "PUT", path: ORDER, body: moved }]);
     expect(order(page)).toEqual(["plan/main", "tariff/main"]);
     expect(findAll(page, ".nr").map((each) => each.textContent)).toEqual(["1", "2"]);
+  });
+
+  it("sendet zwei schnelle Verschiebungen beide, die letzte Reihenfolge zuletzt", async () => {
+    const release = hold(core, `PUT ${ORDER}`, {
+      strategies: [strategy("tariff", 1), strategy("plan", 2)],
+    });
+    const page = await open();
+    await move(page, "ArrowDown");
+    await move(page, "ArrowUp");
+    expect(core.writes().map((call) => call.body)).toEqual([
+      moved,
+      { order: ["tariff/main", "plan/main"] },
+    ]);
+    await release();
+    expect(order(page)).toEqual(["tariff/main", "plan/main"]);
   });
 
   it("zeigt einen Fehler und lässt die Seite neu laden", async () => {
@@ -73,7 +90,7 @@ describe("voltgate-addons-strategies: Reihenfolge", () => {
     const page = await open();
     const reload = vi.fn();
     page.addEventListener("voltgate-addons-reload", reload);
-    await moveFirstDown(page);
+    await move(page, "ArrowDown");
     expect(alertText(page)).toBe(coreError("strategy-not-found"));
     expect(reload).toHaveBeenCalledOnce();
   });
@@ -93,6 +110,18 @@ describe("voltgate-addons-strategies: Schalter", () => {
     expect(core.writes()).toEqual([{ method: "PUT", path: ENABLED, body: { enabled: false } }]);
     expect(replaced).toHaveBeenCalledExactlyOnceWith(off);
     expect(core.calls.at(-1)?.path).toBe("/api/v1/strategies");
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${ENABLED}`, { ...tariff, enabled: false });
+    const page = await open();
+    const toggle = toggleOf(page, '[data-strategy="tariff/main"]');
+    await twice(() => toggle.click());
+    expect(core.writes()).toEqual([{ method: "PUT", path: ENABLED, body: { enabled: false } }]);
+    expect(toggle.checked).toBe(true);
+    expect(toggleOf(page, '[data-strategy="plan/main"]').disabled).toBe(true);
+    await release();
+    expect(toggle.disabled).toBe(false);
   });
 
   it("springt bei einem Fehler zurück", async () => {

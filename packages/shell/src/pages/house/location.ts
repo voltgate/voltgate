@@ -12,7 +12,7 @@ import { dayOf, sunTimes, timeOfDay } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import {
@@ -88,6 +88,7 @@ export class HouseLocation extends LitElement {
     manual: { state: true },
     suggested: { state: true },
     saved: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -150,13 +151,14 @@ export class HouseLocation extends LitElement {
   /** Zeitzone aus dem gewählten Treffer vorgeschlagen */
   declare suggested: boolean;
   declare saved: boolean;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
     Object.assign(this, { draft: undefined, services: undefined, manual: false, suggested: false });
-    Object.assign(this, { saved: false, error: "" });
+    Object.assign(this, { saved: false, busy: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -175,7 +177,7 @@ export class HouseLocation extends LitElement {
   async save(): Promise<void> {
     const draft = this.draft;
     if (!draft) return;
-    await guarded(this, async () => {
+    await guardedOnce(this, async () => {
       const body = bodyOf(draft);
       this.draft = draftOf(
         await api<SystemSettings>("/api/v1/settings/system", { method: "PUT", body }),

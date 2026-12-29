@@ -21,7 +21,7 @@ import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { housePath } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -51,6 +51,7 @@ export class AssetCard extends LitElement {
     device: { attribute: false },
     house: { attribute: false },
     draft: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -79,12 +80,13 @@ export class AssetCard extends LitElement {
   declare house: HouseInfo;
   /** Offener Dialog „Bearbeiten“ */
   declare draft: Draft | null;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { assets: [], device: undefined, draft: null, error: "" });
+    Object.assign(this, { assets: [], device: undefined, draft: null, busy: false, error: "" });
   }
 
   private admin(): boolean {
@@ -307,7 +309,7 @@ export class AssetCard extends LitElement {
     event.preventDefault();
     const draft = this.draft;
     if (!draft) return;
-    void guarded(this, async () => {
+    void guardedOnce(this, async () => {
       const body: AssetUpdateBody = {
         ...{ function: draft.fn, name: draft.name.trim(), room: draft.room || null },
         ...{ circuit: IN_CIRCUIT.has(draft.fn) ? draft.circuit || null : null },

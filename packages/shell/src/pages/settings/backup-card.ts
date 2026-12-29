@@ -5,7 +5,7 @@ import type { ConfigImportResult } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { errorText } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { navigate } from "../../router.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -16,6 +16,7 @@ export class BackupCard extends LitElement {
     importing: { state: true },
     preview: { state: true },
     result: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -32,6 +33,7 @@ export class BackupCard extends LitElement {
   declare preview: ConfigImportResult | undefined;
   /** Ergebnis des Imports */
   declare result: ConfigImportResult | undefined;
+  declare busy: boolean;
   declare error: string;
   /** Inhalt zur gezeigten Vorschau; importiert wird nur, was sie zeigt */
   private backup: unknown = undefined;
@@ -42,6 +44,7 @@ export class BackupCard extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { importing: false, preview: undefined, result: undefined, error: "" });
+    this.busy = false;
   }
 
   override render() {
@@ -85,7 +88,7 @@ export class BackupCard extends LitElement {
         slot="actions"
         variant="danger"
         data-testid="backup-apply"
-        ?disabled=${!this.preview}
+        ?disabled=${!this.preview || this.busy}
         @click=${this.apply}
         >${t("shell.backup.apply")}</voltgate-button
       >
@@ -132,42 +135,43 @@ export class BackupCard extends LitElement {
     Object.assign(this, { preview: undefined, error: "" });
   }
 
-  /** Fehlergrenze: Datei lesen und die Vorschau holen */
+  /** Datei lesen und die Vorschau holen; eine neue Wahl löst die vorige ab, auch deren Fehler */
   private readonly choose = async (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0];
     this.select(file);
     if (!file) return;
     const isCurrent = () => this.chosen === file;
-    await this.run(async () => {
-      const backup = JSON.parse(await file.text()) as unknown;
-      const preview = await this.send(backup, true);
-      if (isCurrent()) Object.assign(this, { backup, preview });
-    }, isCurrent);
+    await guarded(this, async () => {
+      try {
+        const backup = parseBackup(await file.text());
+        const preview = await this.send(backup, true);
+        if (isCurrent()) Object.assign(this, { backup, preview });
+      } catch (err) {
+        if (isCurrent()) throw err;
+      }
+    });
   };
 
-  private readonly apply = async () => {
-    await this.run(async () => {
+  private readonly apply = () =>
+    guardedOnce(this, async () => {
       const result = await this.send(this.backup, false);
       this.close();
       if (result.users === null) this.result = result;
       else await signedOut();
     });
-  };
 
   private send(backup: unknown, preview: boolean): Promise<ConfigImportResult> {
     const path = preview ? "/api/v1/backup/config?preview=true" : "/api/v1/backup/config";
     return api<ConfigImportResult>(path, { method: "POST", body: backup });
   }
+}
 
-  /** Fehlergrenze; ein Fehler zählt nur, solange `isCurrent` gilt */
-  private async run(action: () => Promise<void>, isCurrent = () => true): Promise<void> {
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      if (!isCurrent()) return;
-      this.error = err instanceof SyntaxError ? t("shell.backup.invalidFile") : errorText(err);
-    }
+/** Inhalt der Datei; ohne gültiges JSON ein Fehler mit übersetztem Text */
+function parseBackup(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (cause) {
+    throw new Error(t("shell.backup.invalidFile"), { cause });
   }
 }
 

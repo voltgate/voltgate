@@ -1,6 +1,7 @@
 // Karte eines Benutzers: Speichern, Passwort zurücksetzen und Löschen
 import type { UserInfo } from "@voltgate/sdk/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConfirmDialog } from "../src/confirm-dialog.js";
 import type { UserCard } from "../src/pages/users/user-card.js";
 import { t } from "../src/store.js";
 import {
@@ -15,6 +16,7 @@ import {
   fill,
   find,
   findAll,
+  hold,
   mount,
   signIn,
 } from "./fake-core.js";
@@ -121,6 +123,20 @@ describe("voltgate-user-card: Passwort zurücksetzen", () => {
 });
 
 describe("voltgate-user-card: Löschen", () => {
+  it("zweimal auslösen ergibt eine Anfrage, solange sind alle Knöpfe gesperrt", async () => {
+    const release = hold(core, `DELETE ${USER}`, { ok: true });
+    const card = await open();
+    await press(card, "shell.users.delete");
+    await answerDialog(card, true);
+    await press(card, "shell.users.delete");
+    expect(find<ConfirmDialog>(card, "voltgate-confirm-dialog").open).toBe(false);
+    expect(core.writes()).toHaveLength(1);
+    for (const key of ["shell.users.delete", "shell.users.resetPassword", "shell.save"])
+      expect(button(card, t(key)).hasAttribute("disabled")).toBe(true);
+    await release();
+    expect(deleted).toHaveBeenCalledOnce();
+  });
+
   it("löscht nach der Bestätigung", async () => {
     core.answer(`DELETE ${USER}`, { ok: true });
     const card = await open();

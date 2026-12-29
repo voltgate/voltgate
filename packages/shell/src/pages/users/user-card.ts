@@ -6,7 +6,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { guarded, guardedOnce } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { submitOnEnter } from "../../form.js";
 import { loginInput } from "../login.js";
 import { store, StoreController, t } from "../../store.js";
@@ -146,9 +146,9 @@ export class UserCard extends LitElement {
       variant="danger"
       size="sm"
       icon="trash"
-      ?disabled=${reason !== ""}
+      ?disabled=${reason !== "" || this.busy}
       title=${reason}
-      @click=${() => void guarded(this, () => this.deleteUser())}
+      @click=${() => void guardedOnce(this, () => this.deleteUser())}
       >${t("shell.users.delete")}</voltgate-button
     >`;
   }
@@ -165,10 +165,11 @@ export class UserCard extends LitElement {
         <voltgate-button
           size="sm"
           icon="key"
-          @click=${() => void guarded(this, () => this.resetPassword())}
+          ?disabled=${this.busy}
+          @click=${() => void guardedOnce(this, () => this.resetPassword())}
           >${t("shell.users.resetPassword")}</voltgate-button
         >
-        <voltgate-button size="sm" variant="primary" @click=${this.submit}
+        <voltgate-button size="sm" variant="primary" ?disabled=${this.busy} @click=${this.submit}
           >${t("shell.save")}</voltgate-button
         >
       </div>

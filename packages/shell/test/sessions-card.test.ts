@@ -11,8 +11,10 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   mount,
   signIn,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -53,6 +55,16 @@ describe("voltgate-sessions-card", () => {
     expect(core.writes()).toEqual([{ method: "DELETE", path: `${SESSIONS}?others=true` }]);
     expect(ids(card)).toEqual(["aaaa"]);
     expect(findAll(card, "[data-testid=end-others]")).toEqual([]);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `DELETE ${SESSIONS}/bbbb`, { ok: true });
+    const card = await open();
+    await twice(() => find(card, "[data-session=bbbb] voltgate-button").click());
+    expect(core.writes()).toHaveLength(1);
+    expect(find(card, "[data-testid=end-others]").hasAttribute("disabled")).toBe(true);
+    await release();
+    expect(card.busy).toBe(false);
   });
 
   it("die eigene Sitzung hat keinen Knopf", async () => {

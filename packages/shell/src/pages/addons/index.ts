@@ -11,7 +11,7 @@ import type {
 } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { guarded } from "../../errors.js";
 import { navigate, RouteController } from "../../router.js";
 import { addonsTabPath, ADDONS_TABS, resolveRoute, type AddonsTab } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
@@ -80,12 +80,12 @@ export class AddonsPage extends LitElement {
     this.addEventListener("voltgate-addon-replace", (e) =>
       this.replace((e as CustomEvent<AddonInfo>).detail),
     );
-    this.addEventListener("voltgate-addons-reload", () => void this.run(() => this.load()));
+    this.addEventListener("voltgate-addons-reload", () => void this.reload());
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.run(() => this.load());
+    void this.reload();
     this.unsubscribe = subscribe("addons", (payload) =>
       this.applyStatus(payload as AddonStatusList),
     );
@@ -109,7 +109,7 @@ export class AddonsPage extends LitElement {
     const switched = isAddon(path) !== isAddon(this.shownPath);
     this.shownPath = path;
     Object.assign(this, { message: "", error: "" });
-    if (switched) void this.run(() => this.load());
+    if (switched) void this.reload();
   }
 
   override render() {
@@ -236,16 +236,18 @@ export class AddonsPage extends LitElement {
 
   private onInstalled(text: string): void {
     this.uploading = false;
-    void this.run(async () => {
+    void guarded(this, async () => {
+      this.message = "";
       await this.load();
       this.message = text;
     });
   }
 
-  /** „Nach Updates suchen“ mit drehendem Icon; Fehler zeigt `run` über der Seite */
+  /** „Nach Updates suchen“ mit drehendem Icon; Fehler über der Seite */
   private async check(): Promise<void> {
+    if (this.checking) return;
     this.checking = true;
-    await this.run(() => this.checkUpdates());
+    await guarded(this, () => this.checkUpdates());
     this.checking = false;
   }
 
@@ -255,11 +257,19 @@ export class AddonsPage extends LitElement {
    * als Warnung, weil dessen Addons ungeprüft bleiben.
    */
   private async checkUpdates(): Promise<void> {
+    this.message = "";
     const { catalogs } = await api<CatalogList>("/api/v1/catalogs/refresh", { method: "POST" });
     await this.load();
     const result = checkResult(this.addons, catalogs);
     if (result === "up-to-date") showToast(t("shell.addons.upToDate"));
     if (result === "unchecked") showToast(t("shell.addons.upToDateUnchecked"), "warning");
+  }
+
+  private reload(): Promise<void> {
+    return guarded(this, async () => {
+      this.message = "";
+      await this.load();
+    });
   }
 
   private async load(): Promise<void> {
@@ -281,17 +291,6 @@ export class AddonsPage extends LitElement {
   private applyStatus(list: AddonStatusList): void {
     this.liveStatus = new Map(list.addons.map((entry) => [entry.id, entry]));
     this.addons = withLiveStatus(this.addons, this.liveStatus);
-  }
-
-  /** Fehlergrenze der Seite: Laden und „Nach Updates suchen“ */
-  private async run(action: () => Promise<void>): Promise<void> {
-    try {
-      this.error = "";
-      this.message = "";
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-    }
   }
 }
 

@@ -5,12 +5,15 @@ import type { CatalogInfo, CatalogList, ErrorResponse } from "@voltgate/sdk/sche
 import type { BadgeVariant } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText, statusErrorOf } from "../../errors.js";
+import { errorText, guarded, guardedOnce, statusErrorOf, type GuardOptions } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { cardStyles } from "../../card-styles.js";
 import { technicalDetails, technicalDetailsStyles } from "../../technical-details.js";
 import { showToast } from "../../toast.js";
+
+const CATALOGS = "/api/v1/catalogs";
+const REFRESH = `${CATALOGS}/refresh`;
 
 const STATE_VARIANT: Record<CatalogInfo["state"], BadgeVariant> = {
   ok: "success",
@@ -23,6 +26,7 @@ export class AddonsCatalogs extends LitElement {
     catalogs: { state: true },
     accepted: { state: true },
     refreshing: { state: true },
+    busy: { state: true },
     error: { state: true },
     failure: { state: true },
   };
@@ -49,6 +53,8 @@ export class AddonsCatalogs extends LitElement {
   declare catalogs: CatalogInfo[];
   declare accepted: boolean;
   declare refreshing: boolean;
+  /** Ein Katalog wird hinzugefügt oder entfernt */
+  declare busy: boolean;
   declare error: string;
   /** Antwort zu `error`, für „Technische Details“ */
   declare failure: ErrorResponse | null;
@@ -59,13 +65,21 @@ export class AddonsCatalogs extends LitElement {
     this.catalogs = [];
     this.accepted = false;
     this.refreshing = false;
+    this.busy = false;
     this.error = "";
     this.failure = null;
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.run(() => this.request("POST", "/api/v1/catalogs/refresh"));
+    void guarded(
+      this,
+      async () => {
+        this.failure = null;
+        await this.request("POST", REFRESH);
+      },
+      this.withDetails,
+    );
   }
 
   override render() {
@@ -127,12 +141,11 @@ export class AddonsCatalogs extends LitElement {
   }
 
   private renderRemove(catalog: CatalogInfo) {
-    const remove = () =>
-      void this.run(async () => {
-        await api(`/api/v1/catalogs/${catalog.id}`, { method: "DELETE" });
-        await this.request("GET", "/api/v1/catalogs");
-      });
-    return html`<voltgate-button variant="danger" size="sm" @click=${remove}
+    return html`<voltgate-button
+      variant="danger"
+      size="sm"
+      ?disabled=${this.busy}
+      @click=${() => this.change(() => api(`${CATALOGS}/${catalog.id}`, { method: "DELETE" }))}
       >${t("shell.marketplace.removeCatalog")}</voltgate-button
     >`;
   }
@@ -148,7 +161,7 @@ export class AddonsCatalogs extends LitElement {
         <input type="checkbox" name="accept" required @change=${this.onAccept} />
         ${t("shell.marketplace.acceptCatalog")}
       </label>
-      <voltgate-button type="submit" variant="primary" ?disabled=${!this.accepted}
+      <voltgate-button type="submit" variant="primary" ?disabled=${!this.accepted || this.busy}
         >${t("shell.marketplace.add")}</voltgate-button
       >
     </form>`;
@@ -165,41 +178,50 @@ export class AddonsCatalogs extends LitElement {
     const form = event.target as HTMLFormElement;
     const data = new FormData(form);
     const body = { url: data.get("url"), publicKey: data.get("publicKey"), confirm: true };
-    void this.run(async () => {
-      await api<CatalogInfo>("/api/v1/catalogs", { method: "POST", body });
+    this.change(async () => {
+      await api<CatalogInfo>(CATALOGS, { method: "POST", body });
       form.reset();
       this.accepted = false;
-      await this.request("GET", "/api/v1/catalogs");
     });
+  }
+
+  /** Katalog hinzufügen bzw. entfernen, danach die Liste neu */
+  private change(action: () => Promise<unknown>): void {
+    void guardedOnce(
+      this,
+      async () => {
+        this.failure = null;
+        await action();
+        await this.request("GET", CATALOGS);
+      },
+      this.withDetails,
+    );
   }
 
   /** Ausdrücklich neu geladen: Rückmeldung als Popup, Fehler auf der Karte */
   private readonly refresh = async () => {
+    if (this.refreshing) return;
     this.refreshing = true;
-    await this.run(async () => {
-      await this.request("POST", "/api/v1/catalogs/refresh");
-      const failed = this.catalogs.some((catalog) => catalog.state === "error");
-      if (failed) showToast(t("shell.marketplace.refreshedPartly"), "warning");
-      else showToast(t("shell.marketplace.refreshed"));
-    });
+    await guarded(this, () => this.refreshAll(), this.withDetails);
     this.refreshing = false;
   };
+
+  private async refreshAll(): Promise<void> {
+    this.failure = null;
+    await this.request("POST", REFRESH);
+    const failed = this.catalogs.some((catalog) => catalog.state === "error");
+    if (failed) showToast(t("shell.marketplace.refreshedPartly"), "warning");
+    else showToast(t("shell.marketplace.refreshed"));
+  }
 
   private async request(method: "GET" | "POST", path: string): Promise<void> {
     this.catalogs = (await api<CatalogList>(path, { method })).catalogs;
   }
 
-  /** Fehlergrenze der Aktionen: Meldung auf der Karte */
-  private async run(action: () => Promise<void>): Promise<void> {
-    try {
-      this.error = "";
-      this.failure = null;
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-      this.failure = statusErrorOf(err);
-    }
-  }
+  /** Fehler auf der Karte mit „Technische Details“ */
+  private readonly withDetails: GuardOptions = {
+    onError: (err) => (this.failure = statusErrorOf(err)),
+  };
 }
 
 customElements.define("voltgate-addons-catalogs", AddonsCatalogs);

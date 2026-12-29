@@ -3,7 +3,7 @@
 import { html, LitElement } from "lit";
 import { api } from "../api.js";
 import { formText, submitOnEnter } from "../form.js";
-import { errorText } from "../errors.js";
+import { guardedOnce } from "../errors.js";
 import { currentPath, navigate } from "../router.js";
 import { START_PATH } from "../routes.js";
 import { store, StoreController, t } from "../store.js";
@@ -52,17 +52,12 @@ export class LoginPage extends LitElement {
     event.preventDefault();
     const data = new FormData(event.target as HTMLFormElement);
     const body = { login: formText(data, "login").trim(), password: formText(data, "password") };
-    this.busy = true;
-    try {
+    await guardedOnce(this, async () => {
       await api("/api/v1/auth/login", { method: "POST", body });
       sessionStorage.removeItem(NOTICE_KEY);
       await store.refresh();
       if (currentPath() === "/login") navigate(START_PATH);
-    } catch (err) {
-      this.error = errorText(err);
-    } finally {
-      this.busy = false;
-    }
+    });
   }
 }
 

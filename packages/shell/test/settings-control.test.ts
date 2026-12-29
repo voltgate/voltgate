@@ -17,7 +17,9 @@ import {
   fill,
   find,
   findAll,
+  hold,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -122,6 +124,15 @@ describe("voltgate-control-dialog", () => {
     const body = { cycleInterval: 10, reserve: 250, holdAfterStale: 60 };
     expect(core.writes()).toEqual([{ method: "PUT", path: SETTINGS, body }]);
     expect(saved).toHaveBeenCalledExactlyOnceWith(settings({ reserve: 250 }));
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${SETTINGS}`, settings());
+    const dialog = await open();
+    await twice(() => button(dialog, t("shell.save")).click());
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(saved).toHaveBeenCalledOnce();
   });
 
   it("prüft die Werte vor dem Senden", async () => {

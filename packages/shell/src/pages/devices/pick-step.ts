@@ -15,7 +15,7 @@ import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { errorText } from "../../errors.js";
+import { errorText, guarded, guardedOnce } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { technicalDetails, technicalDetailsStyles } from "../../technical-details.js";
@@ -346,15 +346,19 @@ export class PickStep extends LitElement {
   }
 
   private async scan(): Promise<void> {
+    if (this.busy) return;
     this.scanRequested = true;
-    await this.run(async () => {
+    await guardedOnce(this, async () => {
+      this.notice = "";
       this.list = await api<DiscoveryList>("/api/v1/discovery/scan", { method: "POST" });
     });
     this.scanRequested = false;
   }
 
+  /** Ohne Sperre: Eine Suche kann über 30 s dauern, so lange bleibt „Ignorieren“ bedienbar */
   private ignore(id: string): Promise<void> {
-    return this.run(async () => {
+    return guarded(this, async () => {
+      this.notice = "";
       const url = `/api/v1/discovery/${encodeURIComponent(id)}/ignore`;
       this.list = await api<DiscoveryList>(url, { method: "POST" });
     });
@@ -362,7 +366,8 @@ export class PickStep extends LitElement {
 
   /** Addon nach Plan installieren, danach geht es mit seinem Typ weiter */
   private install(offer: MarketplaceDeviceType): Promise<void> {
-    return this.run(async () => {
+    return guardedOnce(this, async () => {
+      this.notice = "";
       const request = { id: offer.addon, channel: offer.channel, name: offerAddonName(offer) };
       if (await installFromCatalog(this.dialog(), request)) this.pick(offer, true);
     });
@@ -370,7 +375,8 @@ export class PickStep extends LitElement {
 
   /** Addon installieren bzw. aktivieren, neu suchen, erkannten Eintrag übernehmen */
   private activate(suggestion: DiscoverySuggestion): Promise<void> {
-    return this.run(async () => {
+    return guardedOnce(this, async () => {
+      this.notice = "";
       if (!(await this.enableSource(suggestion))) return;
       this.list = await api<DiscoveryList>("/api/v1/discovery/scan", { method: "POST" });
       const entry = this.list.entries.find((each) => recognizes(each, suggestion));
@@ -393,20 +399,6 @@ export class PickStep extends LitElement {
     const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
     if (!dialog) throw new Error("confirm dialog not rendered");
     return dialog;
-  }
-
-  /** Fehlergrenze der Aktionen */
-  private async run(action: () => Promise<void>): Promise<void> {
-    this.busy = true;
-    try {
-      this.error = "";
-      this.notice = "";
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-    } finally {
-      this.busy = false;
-    }
   }
 }
 

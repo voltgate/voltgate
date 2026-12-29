@@ -5,7 +5,7 @@ import type { LoginSessionEntry, LoginSessionList } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { timezone } from "../../view-context.js";
 import { sessionLabel, sessionStatus } from "./sessions-model.js";
@@ -16,16 +16,18 @@ const URL = "/api/v1/auth/sessions";
 export class SessionsCard extends LitElement {
   static override properties = {
     sessions: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = cardStyles;
   declare sessions: LoginSessionEntry[] | undefined;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { sessions: undefined, error: "" });
+    Object.assign(this, { sessions: undefined, busy: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -48,6 +50,7 @@ export class SessionsCard extends LitElement {
       variant="link"
       size="sm"
       data-testid="end-others"
+      ?disabled=${this.busy}
       @click=${() => void this.end(`${URL}?others=true`)}
       >${t(`${NS}.endOthers`)}</voltgate-button
     >`;
@@ -68,6 +71,7 @@ export class SessionsCard extends LitElement {
   private renderEnd(session: LoginSessionEntry) {
     return html`<voltgate-button
       size="sm"
+      ?disabled=${this.busy}
       @click=${() => void this.end(`${URL}/${encodeURIComponent(session.id)}`)}
       >${t(`${NS}.end`)}</voltgate-button
     >`;
@@ -75,7 +79,7 @@ export class SessionsCard extends LitElement {
 
   /** Abmelden (eine bzw. alle anderen), danach die Liste neu */
   private end(url: string): Promise<void> {
-    return guarded(this, async () => {
+    return guardedOnce(this, async () => {
       await api(url, { method: "DELETE" });
       await this.load();
     });

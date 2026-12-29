@@ -15,10 +15,12 @@ import {
   fill,
   find,
   findAll,
+  hold,
   idle,
   mount,
   signIn,
   systemInfo,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -73,6 +75,16 @@ describe("voltgate-location-search", () => {
     for (const key of ["Enter", "ArrowDown", "Enter"]) await press(search, key);
     expect(core.writes()).toHaveLength(1);
     expect(placed).toHaveBeenCalledExactlyOnceWith(second);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `POST ${GEOCODE}`, { results: [VIENNA] });
+    const search = await open();
+    await query(search, "Lindenweg");
+    await twice(() => button(search, t(SEARCH)).click());
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(findAll(search, "[role=option]")).toHaveLength(1);
   });
 
   it("sucht nicht unter drei Zeichen und nicht ohne eingerichtete Suche", async () => {
@@ -149,6 +161,15 @@ describe("voltgate-house-location", () => {
       ...{ houseName: null, address: null, timezone: "Europe/Berlin" },
       ...{ latitude: 47.5, longitude: 8 },
     });
+  });
+
+  it("Speichern: zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${SYSTEM}`, SETTINGS);
+    const page = await open();
+    await twice(() => page.save());
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(page.saved).toBe(true);
   });
 
   it("zeigt einen Fehler, die Eingaben bleiben", async () => {

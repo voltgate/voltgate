@@ -1,5 +1,18 @@
 import type { AddonInfo } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "../src/store.js";
+import {
+  alertText,
+  ApiFailure,
+  button,
+  click,
+  coreError,
+  fakeCore,
+  find,
+  hold,
+  mount as mountIn,
+  twice,
+} from "./fake-core.js";
 
 // Einstellungen eines Addons: beim Wechsel zu einem anderen Addon gelten dessen Werte und Pfad
 await import("@voltgate/ui");
@@ -67,5 +80,45 @@ describe("voltgate-addon-settings", () => {
     release.get("first")!();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(owner(element)).toBe("second");
+  });
+});
+
+describe("voltgate-addon-settings: Speichern", () => {
+  const PATH_FIRST = "/api/v1/addons/first/settings";
+  const data = {
+    schema: { fields: [{ key: "host", type: "string", label: "x.host" }] },
+    values: { host: "a" },
+  };
+  const open = () =>
+    mountIn<AddonSettingsElement>("voltgate-addon-settings", { addon: addon("first") });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const core = fakeCore({ [`GET ${PATH_FIRST}`]: data });
+    const release = hold(core, `PUT ${PATH_FIRST}`, data);
+    const element = await open();
+    await twice(() => button(element, t("shell.save")).click());
+    expect(core.writes()).toEqual([
+      { method: "PUT", path: PATH_FIRST, body: { values: { host: "a" } } },
+    ]);
+    await release();
+    expect(element.saved).toBe(true);
+    core.restore();
+  });
+
+  it("zeigt Fehler des Cores am Feld, ein anderer Fehler lässt sie stehen", async () => {
+    const core = fakeCore({ [`GET ${PATH_FIRST}`]: data });
+    const fields = { host: { code: "required" } };
+    core.answer(`PUT ${PATH_FIRST}`, new ApiFailure(422, "settings-invalid", { fields }));
+    const element = await open();
+    await click(button(element, t("shell.save")));
+    expect(alertText(element)).toBe(coreError("settings-invalid"));
+    expect(find(element, "voltgate-form", "[data-key=host] [role=alert]").textContent).toBe(
+      t("core.settings.error.required"),
+    );
+    core.answer(`PUT ${PATH_FIRST}`, new ApiFailure(500, "internal"));
+    await click(button(element, t("shell.save")));
+    expect(alertText(element)).toBe(coreError("internal"));
+    expect(element.errors).toEqual(fields);
+    core.restore();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api.js";
-import { errorText, guardedOnce } from "../src/errors.js";
+import { errorText, fieldErrorsOf, guarded, guardedOnce } from "../src/errors.js";
 import { formText, ignoreHeldEnter } from "../src/form.js";
 import { permissionItems, permissionTexts } from "../src/pages/addons/permissions.js";
 import { latestDecisions } from "../src/pages/settings/decisions-card.js";
@@ -78,6 +78,37 @@ describe("Shell-Hilfen", () => {
     expect(target).toEqual({ error: "kaputt", busy: false });
     await guardedOnce(target, () => Promise.resolve());
     expect(target).toEqual({ error: "", busy: false });
+  });
+
+  it("ruft `onError` nur bei einem Fehler auf, nach dem Setzen der Meldung", async () => {
+    const target = { error: "alt" };
+    const seen: [string, unknown][] = [];
+    const onError = (err: unknown) => void seen.push([target.error, err]);
+    await guarded(target, () => Promise.resolve(), { onError });
+    expect(target.error).toBe("");
+    expect(seen).toEqual([]);
+    const broken = new Error("kaputt");
+    await guarded(target, () => Promise.reject(broken), { onError });
+    expect(seen).toEqual([["kaputt", broken]]);
+  });
+
+  it("gibt die Sperre auch frei, wenn `onError` wirft", async () => {
+    const target = { error: "", busy: false };
+    const onError = () => {
+      throw new Error("zweiter Fehler");
+    };
+    const run = guardedOnce(target, () => Promise.reject(new Error("kaputt")), { onError });
+    expect(target.busy).toBe(true);
+    await expect(run).rejects.toThrow("zweiter Fehler");
+    expect(target).toEqual({ error: "kaputt", busy: false });
+  });
+
+  it("liest Fehler je Feld nur aus `settings-invalid`", () => {
+    const fields = { host: { code: "required" } };
+    expect(fieldErrorsOf(new ApiError(422, "settings-invalid", "x", { fields }))).toEqual(fields);
+    expect(fieldErrorsOf(new ApiError(422, "settings-invalid", "x", {}))).toEqual({});
+    expect(fieldErrorsOf(new ApiError(409, "device-exists", "x", { fields }))).toBeUndefined();
+    expect(fieldErrorsOf(new Error("settings-invalid"))).toBeUndefined();
   });
 
   it("hält nur wiederholtes Enter auf", () => {

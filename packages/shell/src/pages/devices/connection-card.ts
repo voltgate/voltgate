@@ -22,7 +22,7 @@ import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { navigate } from "../../router.js";
 import { DEVICES_PATH, devicePath } from "../../routes.js";
 import { store, StoreController, t } from "../../store.js";
@@ -50,6 +50,7 @@ export class ConnectionCard extends LitElement {
     addon: { state: true },
     host: { state: true },
     dialog: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -111,13 +112,15 @@ export class ConnectionCard extends LitElement {
   declare host: string;
   /** Offener Dialog: weiteres Gerät bzw. Verbindung bearbeiten */
   declare dialog: "asset" | "edit" | null;
+  /** „Gerät entfernen“ läuft */
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
     Object.assign(this, { assets: [], types: [], capabilities: [], entries: [], addon: undefined });
-    Object.assign(this, { host: "", dialog: null, error: "" });
+    Object.assign(this, { host: "", dialog: null, busy: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -411,22 +414,24 @@ export class ConnectionCard extends LitElement {
   }
 
   /** Gerät entfernen; ist es das letzte der Verbindung, geht die Verbindung mit */
-  private readonly removeAsset = async () => {
+  private readonly removeAsset = () =>
+    guardedOnce(this, async () => {
+      if (!(await this.confirmRemove())) return;
+      await api(`/api/v1/assets/${this.asset.id}`, { method: "DELETE" });
+      this.changed();
+      navigate(DEVICES_PATH);
+    });
+
+  private confirmRemove(): Promise<boolean> {
     const last = !this.assets.some((a) => a.device === this.device.id && a.id !== this.asset.id);
-    const confirmed = await this.confirm().ask({
+    return this.confirm().ask({
       heading: t(`${NS}.removeTitle`, { name: this.asset.name }),
       body: html`<p>${t(`${NS}.removeIntro`)}</p>
         ${last ? html`<p>${t(`${NS}.removeLast`)}</p>` : nothing}`,
       confirm: t(`${NS}.remove`),
       danger: true,
     });
-    if (!confirmed) return;
-    await guarded(this, async () => {
-      await api(`/api/v1/assets/${this.asset.id}`, { method: "DELETE" });
-      this.changed();
-      navigate(DEVICES_PATH);
-    });
-  };
+  }
 
   private confirm(): ConfirmDialog {
     const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");

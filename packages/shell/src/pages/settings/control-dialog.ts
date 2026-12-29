@@ -7,8 +7,8 @@ import {
 } from "@voltgate/sdk/schema";
 import type { FormErrors, VoltgateForm } from "@voltgate/ui";
 import { html, LitElement, nothing } from "lit";
-import { api, ApiError } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { api } from "../../api.js";
+import { fieldErrorsOf, guardedOnce } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -22,18 +22,21 @@ export class ControlDialog extends LitElement {
     open: { type: Boolean },
     settings: { attribute: false },
     errors: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = pageStyles;
   declare open: boolean;
   declare settings: ControlSettings | undefined;
   declare errors: FormErrors;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
     Object.assign(this, { open: false, settings: undefined, errors: {}, error: "" });
+    this.busy = false;
   }
 
   override render() {
@@ -68,20 +71,18 @@ export class ControlDialog extends LitElement {
     this.dispatchEvent(new CustomEvent("voltgate-close", { bubbles: true, composed: true }));
   };
 
-  /** Fehlergrenze: `settings-invalid` markiert die Felder, sonst die Meldung im Dialog */
+  /** `settings-invalid` markiert die Felder, sonst steht die Meldung im Dialog */
   private readonly save = async () => {
     const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
     if (!form?.validate()) return;
-    try {
+    const save = async () => {
       const body = form.value;
       const saved = await api<ControlSettings>("/api/v1/control/settings", { method: "PUT", body });
-      Object.assign(this, { errors: {}, error: "" });
+      this.errors = {};
       this.dispatchEvent(new CustomEvent("saved", { detail: saved }));
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "settings-invalid")
-        this.errors = (err.details.fields ?? {}) as FormErrors;
-      this.error = errorText(err);
-    }
+    };
+    const onError = (err: unknown) => (this.errors = fieldErrorsOf(err) ?? this.errors);
+    await guardedOnce(this, save, { onError });
   };
 }
 

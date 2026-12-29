@@ -25,7 +25,7 @@ import { FUNCTION_TONES, type TileOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api, ApiError } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { errorText } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { ignoreHeldEnter, submitOnEnter } from "../../form.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -431,21 +431,20 @@ export class AssetForm extends LitElement {
     void this.create();
   };
 
-  /** Fehlergrenze des Anlegens (nur eine Anfrage zugleich); der Fehler erscheint im passenden Block */
+  /** Nur eine Anfrage zugleich; der Fehler erscheint im passenden Block */
   private async create(): Promise<void> {
-    if (this.busy) return;
-    Object.assign(this, { busy: true, error: "", errorBlock: -1 });
-    try {
+    const create = async () => {
+      this.errorBlock = -1;
       const device = this.draft?.body ?? { id: this.device?.id ?? "" };
       const body = { device, assets: this.blocks.map(bodyOf) };
       const created = await api<AssetList>("/api/v1/assets", { method: "POST", body });
       this.emit("voltgate-assets-created", { assets: created.assets });
-    } catch (err) {
-      const at = err instanceof ApiError ? blockOfError(this.blocks, err.code, err.details) : -1;
-      Object.assign(this, { error: errorText(err), errorBlock: at });
-    } finally {
-      this.busy = false;
-    }
+    };
+    const onError = (err: unknown) => {
+      if (err instanceof ApiError)
+        this.errorBlock = blockOfError(this.blocks, err.code, err.details);
+    };
+    await guardedOnce(this, create, { onError });
   }
 
   private readonly back = () => this.emit("voltgate-back", undefined);

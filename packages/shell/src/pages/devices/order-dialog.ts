@@ -6,7 +6,7 @@ import type { ReorderDetail } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -15,6 +15,7 @@ export class OrderDialog extends LitElement {
     consumers: { attribute: false },
     open: { type: Boolean },
     order: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -39,12 +40,13 @@ export class OrderDialog extends LitElement {
   declare open: boolean;
   /** IDs in der gewählten Reihenfolge */
   declare order: string[];
+  declare busy: boolean;
   declare error: string;
   private wasOpen = false;
 
   constructor() {
     super();
-    Object.assign(this, { consumers: [], open: false, order: [], error: "" });
+    Object.assign(this, { consumers: [], open: false, order: [], busy: false, error: "" });
   }
 
   protected override willUpdate(): void {
@@ -93,7 +95,7 @@ export class OrderDialog extends LitElement {
   }
 
   private readonly apply = () =>
-    guarded(this, async () => {
+    guardedOnce(this, async () => {
       await api<ConsumerList>("/api/v1/consumers/order", {
         method: "PUT",
         body: { order: this.order },

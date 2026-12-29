@@ -14,10 +14,12 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   idle,
   mount,
   signIn,
   systemInfo,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -155,6 +157,18 @@ describe("voltgate-backup-card", () => {
     await idle();
     expect(previews(card)).toEqual([]);
     expect(locked(card)).toBe(true);
+  });
+
+  it("Übernehmen: zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `POST ${CONFIG}`, result({ applied: true }));
+    const card = await open();
+    await choose(card, json(A));
+    core.clear();
+    await twice(() => apply(card).click());
+    expect(core.writes()).toEqual([{ method: "POST", path: CONFIG, body: A }]);
+    expect(locked(card)).toBe(true);
+    await release();
+    expect(card.busy).toBe(false);
   });
 
   it("scheitert der Import, bleibt der Dialog mit der Vorschau offen", async () => {

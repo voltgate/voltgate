@@ -5,7 +5,7 @@ import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { relativeTime } from "../../relative-time.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -27,17 +27,19 @@ export class TokensCard extends LitElement {
   static override properties = {
     tokens: { state: true },
     creating: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [pageStyles, cardStyles];
   declare tokens: TokenInfo[] | undefined;
   declare creating: boolean;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { tokens: undefined, creating: false, error: "" });
+    Object.assign(this, { tokens: undefined, creating: false, busy: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -81,7 +83,8 @@ export class TokensCard extends LitElement {
       <voltgate-button
         variant="danger"
         size="sm"
-        @click=${() => void guarded(this, () => this.revoke(token))}
+        ?disabled=${this.busy}
+        @click=${() => void guardedOnce(this, () => this.revoke(token))}
         >${t("shell.security.revoke")}</voltgate-button
       >
     </div>`;

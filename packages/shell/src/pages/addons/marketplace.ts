@@ -11,7 +11,7 @@ import type {
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { errorText } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
@@ -98,7 +98,8 @@ export class AddonsMarketplace extends LitElement {
   /** Kataloge neu laden (Updates und neue Einträge), dann die Einträge */
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.run(async () => {
+    void guarded(this, async () => {
+      this.message = "";
       const path = "/api/v1/catalogs/refresh";
       this.catalogs = (await api<CatalogList>(path, { method: "POST" })).catalogs;
       await this.load();
@@ -195,7 +196,10 @@ export class AddonsMarketplace extends LitElement {
 
   private filter(change: Partial<Query>): void {
     this.query = { ...this.query, ...change };
-    void this.run(async () => this.load());
+    void guarded(this, async () => {
+      this.message = "";
+      await this.load();
+    });
   }
 
   private async load(): Promise<void> {
@@ -206,9 +210,9 @@ export class AddonsMarketplace extends LitElement {
   }
 
   /** Plan holen, bestätigen lassen, dann installieren */
-  private async install(entry: MarketplaceEntry): Promise<void> {
-    this.busy = true;
-    await this.run(async () => {
+  private install(entry: MarketplaceEntry): Promise<void> {
+    return guardedOnce(this, async () => {
+      this.message = "";
       const dialog = this.renderRoot.querySelector<ConfirmDialog>("voltgate-confirm-dialog");
       if (!dialog) throw new Error("confirm dialog not rendered");
       const name = entryText(entry, "name");
@@ -220,18 +224,6 @@ export class AddonsMarketplace extends LitElement {
       this.message = t("shell.marketplace.done", { name });
       this.dispatchEvent(reloadEvent());
     });
-    this.busy = false;
-  }
-
-  /** Fehlergrenze der Aktionen: Meldung über den Karten */
-  private async run(action: () => Promise<void>): Promise<void> {
-    try {
-      this.error = "";
-      this.message = "";
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-    }
   }
 }
 

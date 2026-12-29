@@ -15,6 +15,7 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   mount,
   signIn,
 } from "./fake-core.js";
@@ -46,6 +47,15 @@ describe("voltgate-now-card", () => {
     const card = await open();
     await click(modeButton(card, "on"));
     expect(core.writes()).toEqual([{ method: "PUT", path: MODE, body: { mode: "on" } }]);
+  });
+
+  it("sendet zwei schnelle Moduswechsel beide, der letzte zuletzt", async () => {
+    const release = hold(core, `PUT ${MODE}`);
+    const card = await open({ mode: "off" });
+    await click(modeButton(card, "on"));
+    await click(modeButton(card, "smart"));
+    expect(core.writes().map((call) => call.body)).toEqual([{ mode: "on" }, { mode: "smart" }]);
+    await release();
   });
 
   it("zeigt einen Fehler und wieder den gespeicherten Modus", async () => {

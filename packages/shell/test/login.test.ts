@@ -11,10 +11,12 @@ import {
   fill,
   find,
   findAll,
+  hold,
   mount,
   signIn,
   submit,
   systemInfo,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -50,6 +52,15 @@ describe("voltgate-login-page", () => {
     const body = { login: "Ada", password: " test password " };
     expect(core.writes()).toEqual([{ method: "POST", path: LOGIN, body }]);
     expect(store.info?.session.user?.login).toBe("ada");
+    expect(location.hash).toBe("#/overview");
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `POST ${LOGIN}`, { ok: true });
+    const page = await mount<LoginPage>("voltgate-login-page");
+    await twice(() => submit(page));
+    expect(core.writes()).toHaveLength(1);
+    await release();
     expect(location.hash).toBe("#/overview");
   });
 

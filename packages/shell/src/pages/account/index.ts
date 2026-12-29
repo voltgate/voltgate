@@ -6,7 +6,7 @@ import { viewStore } from "../../addon-loader.js";
 import { moreRunItems, navModel, type NavItem } from "../../nav.js";
 import type { SessionUser } from "@voltgate/sdk/schema";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { navigate } from "../../router.js";
 import { START_PATH } from "../../routes.js";
 import { logout } from "../../shell/user-block.js";
@@ -22,6 +22,7 @@ export class AccountPage extends LitElement {
   static override properties = {
     changing: { state: true },
     changed: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -43,13 +44,14 @@ export class AccountPage extends LitElement {
   ];
   declare changing: boolean;
   declare changed: boolean;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
     super();
     new StoreController(this);
     new EnvController(this);
-    Object.assign(this, { changing: false, changed: false, error: "" });
+    Object.assign(this, { changing: false, changed: false, busy: false, error: "" });
   }
 
   override render() {
@@ -130,7 +132,7 @@ export class AccountPage extends LitElement {
 
   /** Nach dem Abmelden zur Übersicht (dort sieht man, was ohne Anmeldung sichtbar ist) */
   private readonly onLogout = () =>
-    void guarded(this, async () => {
+    void guardedOnce(this, async () => {
       await logout();
       navigate(START_PATH);
     });

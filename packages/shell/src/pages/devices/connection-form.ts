@@ -16,8 +16,8 @@ import type {
 } from "@voltgate/sdk/schema";
 import type { DeviceOption, FormErrors, FormValue, VoltgateForm } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
-import { api, ApiError } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { api } from "../../api.js";
+import { fieldErrorsOf, guarded, guardedOnce, type GuardOptions } from "../../errors.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
 import "../../confirm-dialog.js";
 import { store, StoreController, t } from "../../store.js";
@@ -91,7 +91,7 @@ export class ConnectionForm extends LitElement {
       this.schema = this.type.config;
       return;
     }
-    void this.run(async () => {
+    void guarded(this, async () => {
       const config = await api<DeviceConfig>(`/api/v1/devices/${device.id}/config`);
       Object.assign(this, { schema: config.schema, values: config.values });
     });
@@ -194,19 +194,17 @@ export class ConnectionForm extends LitElement {
     return form.validate() ? form.value : undefined;
   }
 
+  /** Getestete Werte; `undefined` bei Fehlern im Formular oder solange schon eine Aktion läuft */
   private async test(): Promise<Record<string, FormValue> | undefined> {
     const config = this.formValues();
-    if (!config) return undefined;
-    this.testing = true;
-    await this.run(async () => {
-      const body = {
-        addon: this.type.addon,
-        type: this.type.type,
-        config,
-        device: this.device?.id,
-      };
+    if (!config || this.busy) return undefined;
+    const { addon, type } = this.type;
+    const body = { addon, type, config, device: this.device?.id };
+    const test = async () => {
       this.result = await api<DeviceTestResult>("/api/v1/devices/test", { method: "POST", body });
-    });
+    };
+    this.testing = true;
+    await guardedOnce(this, test, this.markFields);
     this.testing = false;
     return config;
   }
@@ -229,13 +227,14 @@ export class ConnectionForm extends LitElement {
   private async save(device: DeviceInfo): Promise<void> {
     const config = this.formValues();
     if (!config) return;
-    const detected = detectedOf(this.result);
-    if (detected.provides && !(await this.acceptLoss(device, detected.provides))) return;
-    await this.run(async () => {
+    const save = async () => {
+      const detected = detectedOf(this.result);
+      if (detected.provides && !(await this.acceptLoss(device, detected.provides))) return;
       const body = { name: this.name.trim(), config, ...detected };
       const saved = await api<DeviceInfo>(`/api/v1/devices/${device.id}`, { method: "PUT", body });
       this.emit("voltgate-saved", saved);
-    });
+    };
+    await guardedOnce(this, save, this.markFields);
   }
 
   /** Funktion passt nicht mehr: Fehlerzeile; Schalten fällt weg: Rückfrage */
@@ -275,20 +274,10 @@ export class ConnectionForm extends LitElement {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
 
-  /** Fehlergrenze der Aktionen; `settings-invalid` markiert die Felder im Formular */
-  private async run(action: () => Promise<void>): Promise<void> {
-    this.busy = true;
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "settings-invalid")
-        this.errors = (err.details.fields ?? {}) as FormErrors;
-      this.error = errorText(err);
-    } finally {
-      this.busy = false;
-    }
-  }
+  /** `settings-invalid` markiert die Felder im Formular */
+  private readonly markFields: GuardOptions = {
+    onError: (err) => (this.errors = fieldErrorsOf(err) ?? this.errors),
+  };
 }
 
 customElements.define("voltgate-connection-form", ConnectionForm);

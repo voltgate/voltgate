@@ -17,8 +17,10 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   idle,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -88,6 +90,23 @@ describe("voltgate-add-pick: Gefunden im Netzwerk", () => {
     await click(button(page, text("ignore")));
     expect(core.writes()).toEqual([{ method: "POST", path }]);
     expect(findAll(page, "[data-entry]")).toEqual([]);
+  });
+});
+
+describe("voltgate-add-pick: während einer Suche", () => {
+  it("startet keine zweite, „Ignorieren“ geht trotzdem", async () => {
+    const ignore = `/api/v1/discovery/${encodeURIComponent("shelly:1")}/ignore`;
+    core.answer(`POST ${ignore}`, discoveryList());
+    const release = hold(core, `POST ${SCAN}`, discoveryList());
+    const page = await open(discoveryList([foundEntry("shelly:1")]));
+    await twice(() => button(page, text("scan")).click());
+    expect(core.writes()).toEqual([scanned]);
+    await click(button(page, text("ignore")));
+    expect(core.writes()).toEqual([scanned, { method: "POST", path: ignore }]);
+    expect(findAll(page, "[data-entry]")).toEqual([]);
+    expect(button(page, text("scan")).hasAttribute("busy")).toBe(true);
+    await release();
+    expect(button(page, text("scan")).hasAttribute("busy")).toBe(false);
   });
 });
 
@@ -180,6 +199,18 @@ describe("voltgate-add-pick: Marketplace", () => {
     expect(picked).toHaveBeenCalledExactlyOnceWith({
       ...{ addon: "shelly", type: "plug", entry: undefined, reload: true },
     });
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `POST ${INSTALL}`, { installed: [] });
+    const page = await open(discoveryList(), { offers: [offer] });
+    const install = button(find(page, "voltgate-device-offer"), t("shell.devices.offer.install"));
+    await twice(() => install.click());
+    await answerDialog(page, true);
+    await click(install);
+    expect(core.writes().map((call) => call.path)).toEqual([PLAN, INSTALL]);
+    await release();
+    expect(picked).toHaveBeenCalledOnce();
   });
 
   it("installiert bei Abbruch nichts", async () => {

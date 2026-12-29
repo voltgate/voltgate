@@ -13,7 +13,9 @@ import {
   fakeCore,
   fill,
   find,
+  hold,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -70,6 +72,24 @@ describe("voltgate-addon-upload-dialog", () => {
     expect(installed).toHaveBeenCalledExactlyOnceWith(
       t("shell.addons.updated", { name: "demo.name", version: "1.1.0", previous: "1.0.0" }),
     );
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage, auch nach „Abbrechen“ und erneutem Öffnen", async () => {
+    const result = { addon: addonInfo("demo"), previousVersion: null };
+    const release = hold(core, "POST /api/v1/addons", result);
+    const dialog = await open();
+    await choose(dialog, zip);
+    await accept(dialog);
+    await twice(() => installButton(dialog).click());
+    expect(core.writes()).toHaveLength(1);
+    await click(button(dialog, t("shell.cancel")));
+    await choose(dialog, zip);
+    await accept(dialog);
+    expect(installButton(dialog).hasAttribute("disabled")).toBe(true);
+    await click(installButton(dialog));
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(dialog.busy).toBe(false);
   });
 
   it("zeigt einen Fehler im Dialog, Datei und Haken bleiben", async () => {

@@ -1,5 +1,18 @@
 import type { AddonInfo } from "@voltgate/sdk/schema";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { VoltgateModeSwitch } from "@voltgate/ui";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addonInfo } from "./addon-fixtures.js";
+import {
+  alertText,
+  ApiFailure,
+  coreError,
+  type FakeCore,
+  fakeCore,
+  find,
+  hold,
+  mount as mountIn,
+  twice,
+} from "./fake-core.js";
 
 // Fortschritt eines Updates in der Karte „Version“ (Texte der Shell in en)
 await import("@voltgate/ui");
@@ -85,5 +98,49 @@ describe("voltgate-addon-page: Update", () => {
     await vi.waitFor(() => expect(page.shadowRoot!.querySelector("[role=alert]")).not.toBeNull());
     expect(state(page)).toBeNull();
     expect(updateButton(page)).toBeDefined();
+  });
+});
+
+describe("voltgate-addon-page: Aktionen", () => {
+  const CHANNEL = "/api/v1/addons/demo/channel";
+  let core: FakeCore;
+  beforeEach(() => (core = fakeCore()));
+  afterEach(() => core.restore());
+
+  async function open() {
+    const addon = addonInfo("demo", { update: "1.1.0" });
+    const page = await mountIn<AddonPage>("voltgate-addon-page", { addon });
+    const reload = vi.fn();
+    page.addEventListener("voltgate-addons-reload", reload);
+    return { page, reload };
+  }
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, "POST /api/v1/addons/demo/update", { installed: [] });
+    const { page, reload } = await open();
+    await twice(() => updateButton(page)!.click());
+    expect(core.writes()).toHaveLength(1);
+    expect(find(page, "[data-testid=enabled]").hasAttribute("disabled")).toBe(true);
+    await release();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(find(page, "[data-testid=enabled]").hasAttribute("disabled")).toBe(false);
+  });
+
+  it("ein Fehler beim Kanalwechsel zeigt wieder den gespeicherten Kanal und lädt neu", async () => {
+    const release = hold(core, `PUT ${CHANNEL}`, new ApiFailure(502, "download-failed"));
+    const { page, reload } = await open();
+    const channel = find<VoltgateModeSwitch>(page, "voltgate-mode-switch");
+    find(channel, "button[data-value=beta]").click();
+    await vi.waitFor(() =>
+      expect(core.writes()).toEqual([{ method: "PUT", path: CHANNEL, body: { channel: "beta" } }]),
+    );
+    await page.updateComplete;
+    expect(channel.value).toBe("stable");
+    expect(channel.disabled).toBe(true);
+    await release();
+    expect(alertText(page)).toBe(coreError("download-failed"));
+    expect(channel.value).toBe("stable");
+    expect(channel.disabled).toBe(false);
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

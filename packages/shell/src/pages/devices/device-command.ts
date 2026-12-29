@@ -2,7 +2,7 @@
 import type { CommandDef, CommandResult, DatapointDef } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -105,13 +105,10 @@ export class DeviceCommand extends LitElement {
     return now ?? arg.values?.[0];
   }
 
-  /** Fehlergrenze des Befehls: Ergebnis oder Fehler unter dem Formular */
+  /** Ergebnis oder Fehler stehen unter dem Formular */
   private async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      this.error = "";
+    await guardedOnce(this, async () => {
       this.message = "";
       const args = Object.fromEntries(this.command.args.map((a) => [a.key, this.argValue(a)]));
       const body = { capability: this.capability, name: this.command.name, args };
@@ -119,11 +116,7 @@ export class DeviceCommand extends LitElement {
       const result = await api<CommandResult>(path, { method: "POST", body });
       this.args = {};
       this.message = t("shell.devices.confirmed", { ms: Math.round(result.ms) });
-    } catch (err) {
-      this.error = errorText(err);
-    } finally {
-      this.busy = false;
-    }
+    });
   }
 }
 

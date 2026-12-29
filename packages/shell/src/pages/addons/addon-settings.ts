@@ -3,8 +3,8 @@
 import type { AddonInfo, AddonSettings } from "@voltgate/sdk/schema";
 import type { FormErrors, VoltgateForm } from "@voltgate/ui";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
-import { api, ApiError } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { api } from "../../api.js";
+import { fieldErrorsOf, guarded, guardedOnce, type GuardOptions } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -14,6 +14,7 @@ export class AddonSettingsElement extends LitElement {
     data: { state: true },
     errors: { state: true },
     saved: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [
@@ -31,6 +32,7 @@ export class AddonSettingsElement extends LitElement {
   declare data: AddonSettings | undefined;
   declare errors: FormErrors;
   declare saved: boolean;
+  declare busy: boolean;
   declare error: string;
 
   constructor() {
@@ -39,6 +41,7 @@ export class AddonSettingsElement extends LitElement {
     this.data = undefined;
     this.errors = {};
     this.saved = false;
+    this.busy = false;
     this.error = "";
   }
 
@@ -57,7 +60,7 @@ export class AddonSettingsElement extends LitElement {
 
   /** Eine Antwort gilt nur, solange die Karte noch dasselbe Addon zeigt */
   private load(): Promise<void> {
-    return this.run(async () => {
+    return guarded(this, async () => {
       const path = this.path();
       const data = await api<AddonSettings>(path);
       if (path === this.path()) this.data = data;
@@ -90,28 +93,22 @@ export class AddonSettingsElement extends LitElement {
   private async save(): Promise<void> {
     const form = this.renderRoot.querySelector<VoltgateForm>("voltgate-form");
     if (!form?.validate()) return;
-    await this.run(async () => {
+    const save = async () => {
       const path = this.path();
       const data = await api<AddonSettings>(path, { method: "PUT", body: { values: form.value } });
       if (path === this.path()) Object.assign(this, { data, errors: {}, saved: true });
-    });
+    };
+    await guardedOnce(this, save, this.markFields);
   }
 
   private path(): string {
     return `/api/v1/addons/${this.addon.id}/settings`;
   }
 
-  /** Fehlergrenze der Aktionen; `settings-invalid` markiert die Felder im Formular */
-  private async run(action: () => Promise<void>): Promise<void> {
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "settings-invalid")
-        this.errors = (err.details.fields ?? {}) as FormErrors;
-      this.error = errorText(err);
-    }
-  }
+  /** `settings-invalid` markiert die Felder im Formular */
+  private readonly markFields: GuardOptions = {
+    onError: (err) => (this.errors = fieldErrorsOf(err) ?? this.errors),
+  };
 }
 
 customElements.define("voltgate-addon-settings", AddonSettingsElement);

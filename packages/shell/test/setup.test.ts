@@ -10,6 +10,7 @@ import {
   fakeCore,
   fill,
   find,
+  hold,
   mount,
   signIn,
   submit,
@@ -59,6 +60,15 @@ describe("voltgate-setup-page", () => {
     const page = await setup(password, confirm);
     expect(alertText(page)).toBe(t(`shell.setup.${key}`));
     expect(core.calls).toEqual([]);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `POST ${SETUP}`, { ok: true });
+    const page = await setup("12345678");
+    await submit(page);
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(location.hash).toBe("#/overview");
   });
 
   it("zeigt einen Fehler des Cores", async () => {

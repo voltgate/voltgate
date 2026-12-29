@@ -5,7 +5,7 @@ import type { Asset, AssetUpdateBody, Circuit, CircuitBody } from "@voltgate/sdk
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded, guardedOnce } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { ignoreHeldEnter, submitOnEnter } from "../../form.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -229,10 +229,18 @@ export class CircuitDialog extends LitElement {
         </option>
         ${free.map((a) => html`<option value=${a.id} ?selected=${a.id === this.pick}>${a.name}</option>`)}
       </select>
-      <voltgate-button size="sm" icon="plus" ?disabled=${this.pick === ""} @click=${this.assign}
-        >${t("shell.house.circuit.assign")}</voltgate-button
-      >
+      ${this.renderAssignButton()}
     </div>`;
+  }
+
+  private renderAssignButton() {
+    return html`<voltgate-button
+      size="sm"
+      icon="plus"
+      ?disabled=${this.pick === "" || this.busy}
+      @click=${this.assign}
+      >${t("shell.house.circuit.assign")}</voltgate-button
+    >`;
   }
 
   private renderActions() {
@@ -243,7 +251,7 @@ export class CircuitDialog extends LitElement {
         this.circuits.some((c) => c.parent === circuit.id));
     return html`<div class="actions">
         ${circuit ? this.renderDelete(blocked) : html`<span></span>`}
-        <voltgate-button variant="primary" type="submit"
+        <voltgate-button variant="primary" type="submit" ?disabled=${this.busy}
           >${t("shell.house.circuit.save")}</voltgate-button
         >
       </div>
@@ -255,7 +263,7 @@ export class CircuitDialog extends LitElement {
       variant="danger"
       size="sm"
       icon="trash"
-      ?disabled=${blocked}
+      ?disabled=${blocked || this.busy}
       @click=${this.deleteCircuit}
       >${t("shell.house.circuit.delete")}</voltgate-button
     >`;
@@ -278,7 +286,7 @@ export class CircuitDialog extends LitElement {
 
   /** Gerät in diesen Kreis: alle Felder des Geräts bleiben, nur der Kreis ändert sich */
   private readonly assign = () =>
-    guarded(this, async () => {
+    guardedOnce(this, async () => {
       const asset = this.assets.find((each) => each.id === this.pick);
       if (!asset || !this.circuit) return;
       const { function: fn, name, icon, room, settings } = asset;
@@ -296,7 +304,7 @@ export class CircuitDialog extends LitElement {
     });
 
   private readonly deleteCircuit = () =>
-    guarded(this, async () => {
+    guardedOnce(this, async () => {
       if (!this.circuit) return;
       await api(`/api/v1/house/circuits/${this.circuit.id}`, { method: "DELETE" });
       this.changed(false);

@@ -15,7 +15,9 @@ import {
   type FakeCore,
   fakeCore,
   find,
+  hold,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -57,6 +59,18 @@ describe("voltgate-addons-installed: Schalter", () => {
     expect(alertText(element)).toBe(coreError("dependency-in-use"));
     expect(toggle.checked).toBe(true);
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${ENABLED}`, addonInfo("demo", { enabled: false }));
+    const { toggle, replaced } = await open(addonInfo("demo"));
+    await twice(() => toggle.click());
+    expect(core.writes()).toEqual([{ method: "PUT", path: ENABLED, body: { enabled: false } }]);
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(true);
+    await release();
+    expect(replaced).toHaveBeenCalledOnce();
+    expect(toggle.disabled).toBe(false);
   });
 
   it("springt bei Abbruch der Berechtigungen zurück, ohne Anfrage", async () => {

@@ -15,7 +15,9 @@ import {
   fakeCore,
   find,
   findAll,
+  hold,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -89,6 +91,20 @@ describe("voltgate-addons-marketplace", () => {
     await install(page);
     await answerDialog(page, false);
     expect(core.writes()).toEqual([planned]);
+    expect(page.busy).toBe(false);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `POST ${INSTALL}`, { installed: [] });
+    const page = await open();
+    core.clear();
+    const entry = find(page, "[data-entry=demo]");
+    await twice(() => button(entry, t("shell.marketplace.install")).click());
+    expect(core.writes()).toEqual([planned]);
+    await answerDialog(page, true);
+    await install(page);
+    expect(core.writes().map((call) => call.path)).toEqual([planned.path, INSTALL]);
+    await release();
     expect(page.busy).toBe(false);
   });
 

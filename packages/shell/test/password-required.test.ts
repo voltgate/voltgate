@@ -12,6 +12,7 @@ import {
   fakeCore,
   fill,
   find,
+  hold,
   mount,
   signIn,
   submit,
@@ -52,6 +53,15 @@ describe("voltgate-password-required", () => {
     const body = { password: "12345678" };
     expect(core.writes()).toEqual([{ method: "PUT", path: PASSWORD, body }]);
     expect(store.info?.session.user?.passwordChange).toBe(false);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${PASSWORD}`, { ok: true });
+    const page = await change("12345678");
+    await submit(page);
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(page.busy).toBe(false);
   });
 
   it("eine abweichende Wiederholung sendet nichts", async () => {

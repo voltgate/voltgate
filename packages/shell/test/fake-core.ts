@@ -213,6 +213,26 @@ export async function click(target: HTMLElement): Promise<void> {
   await idle();
 }
 
+/**
+ * Hält die Antworten auf „METHODE Pfad“ zurück, damit eine Aktion noch läuft; die gelieferte Funktion
+ * gibt sie frei und wartet auf die Folgen
+ */
+export function hold(core: FakeCore, key: string, reply: Reply = {}): () => Promise<void> {
+  const waiting: (() => void)[] = [];
+  core.answer(key, () => new Promise((resolve) => waiting.push(() => resolve(reply))));
+  return async () => {
+    waiting.splice(0).forEach((release) => release());
+    await idle();
+  };
+}
+
+/** Löst dieselbe Aktion zweimal aus, bevor das Element neu rendert, wie ein Doppelklick */
+export async function twice(act: () => unknown): Promise<void> {
+  void act();
+  void act();
+  await idle();
+}
+
 /** Schreibt in ein Feld wie der Nutzer: Wert (bzw. Haken), dann `input` und `change` */
 export async function fill(
   field: HTMLInputElement | HTMLSelectElement,

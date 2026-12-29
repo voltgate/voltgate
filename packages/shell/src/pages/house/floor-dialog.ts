@@ -3,7 +3,7 @@
 import type { Floor } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { floorLabel } from "./house-model.js";
@@ -12,17 +12,19 @@ export class FloorDialog extends LitElement {
   static override properties = {
     floor: { attribute: false },
     name: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = pageStyles;
   declare floor: Floor | null;
   declare name: string;
+  declare busy: boolean;
   declare error: string;
   private shown: Floor | null = null;
 
   constructor() {
     super();
-    Object.assign(this, { floor: null, name: "", error: "" });
+    Object.assign(this, { floor: null, name: "", busy: false, error: "" });
   }
 
   protected override willUpdate(): void {
@@ -71,7 +73,7 @@ export class FloorDialog extends LitElement {
     event.preventDefault();
     const floor = this.floor;
     if (!floor) return;
-    void guarded(this, async () => {
+    void guardedOnce(this, async () => {
       const name = this.name.trim() || null;
       await api(`/api/v1/house/floors/${floor.id}`, { method: "PUT", body: { name } });
       this.dispatchEvent(

@@ -19,8 +19,10 @@ import {
   fill,
   find,
   findAll,
+  hold,
   mount,
   submit,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -61,6 +63,15 @@ describe("voltgate-floor-dialog", () => {
     await submit(dialog);
     expect(core.writes()).toEqual([{ method: "PUT", path: FLOOR, body: { name } }]);
     expect(changed).toHaveBeenCalledExactlyOnceWith({ room: null });
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${FLOOR}`);
+    const dialog = await open("Alt");
+    await twice(() => submit(dialog));
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(changed).toHaveBeenCalledOnce();
   });
 
   it("zeigt einen Fehler, die Eingabe bleibt", async () => {
@@ -207,6 +218,17 @@ describe("voltgate-circuit-dialog", () => {
       ...{ name: "Werkbank", parent: null, meter: null, maxCurrent: null, maxPower: null },
     };
     expect(core.writes()).toEqual([{ method: "PUT", path: `${CIRCUITS}/werkstatt`, body }]);
+  });
+
+  it("Löschen: zweimal auslösen ergibt eine Anfrage, „Speichern“ ist solange gesperrt", async () => {
+    const release = hold(core, `DELETE ${CIRCUITS}/werkstatt`, { ok: true });
+    const dialog = await open(werkstatt);
+    await twice(() => button(dialog, t("shell.house.circuit.delete")).click());
+    await submit(dialog);
+    expect(core.writes()).toHaveLength(1);
+    expect(button(dialog, t("shell.house.circuit.save")).hasAttribute("disabled")).toBe(true);
+    await release();
+    expect(changed).toHaveBeenCalledOnce();
   });
 
   it("löscht einen leeren Stromkreis", async () => {

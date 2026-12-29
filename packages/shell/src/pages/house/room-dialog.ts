@@ -5,7 +5,7 @@ import { ROOM_ICONS, type Asset, type Floor, type Room, type RoomBody } from "@v
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded, guardedOnce } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { ignoreHeldEnter } from "../../form.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -184,7 +184,9 @@ export class RoomEditor extends LitElement {
     const label = this.room ? t("shell.house.room.apply") : t("shell.house.room.create");
     return html`<div class="actions">
         ${this.room ? this.renderDelete(blocked) : html`<span></span>`}
-        <voltgate-button variant="primary" size="sm" type="submit">${label}</voltgate-button>
+        <voltgate-button variant="primary" size="sm" type="submit" ?disabled=${this.busy}
+          >${label}</voltgate-button
+        >
       </div>
       ${
         this.room && blocked
@@ -199,7 +201,7 @@ export class RoomEditor extends LitElement {
       variant="danger"
       size="sm"
       icon="trash"
-      ?disabled=${blocked}
+      ?disabled=${blocked || this.busy}
       @click=${this.deleteRoom}
       >${t("shell.house.room.delete")}</voltgate-button
     >`;
@@ -220,7 +222,7 @@ export class RoomEditor extends LitElement {
   };
 
   private readonly deleteRoom = () =>
-    guarded(this, async () => {
+    guardedOnce(this, async () => {
       if (!this.room) return;
       await api(`/api/v1/house/rooms/${this.room.id}`, { method: "DELETE" });
       this.changed({ room: null });

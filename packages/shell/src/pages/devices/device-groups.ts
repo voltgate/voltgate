@@ -141,12 +141,15 @@ export class DeviceGroups extends LitElement {
     groups: { attribute: false },
     lookups: { attribute: false },
     wide: { type: Boolean },
+    busy: { type: Boolean },
     error: { state: true },
   };
   static override styles = [pageStyles, cardStyles, tableStyles, GROUP_STYLES];
   declare groups: DeviceGroup[];
   declare lookups: DeviceLookups;
   declare wide: boolean;
+  /** Eine Verbindung wird entfernt */
+  declare busy: boolean;
   declare error: string;
   /** Stern je Zeile (nur mit Sitzung) */
   private readonly favorites = new FavoritesController(this);
@@ -154,7 +157,7 @@ export class DeviceGroups extends LitElement {
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { groups: [], wide: true, error: "" });
+    Object.assign(this, { groups: [], wide: true, busy: false, error: "" });
   }
 
   /** Spalten der Tabelle: mit Sitzung eine mehr für den Stern */
@@ -306,7 +309,10 @@ export class DeviceGroups extends LitElement {
       ${
         partial
           ? nothing
-          : html`<voltgate-button size="sm" @click=${() => emit("voltgate-remove-connection")}
+          : html`<voltgate-button
+              size="sm"
+              ?disabled=${this.busy}
+              @click=${() => emit("voltgate-remove-connection")}
               >${t("shell.devices.removeConnection")}</voltgate-button
             >`
       }`;

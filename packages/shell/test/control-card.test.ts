@@ -1,7 +1,18 @@
 // Karte „Regelung“ eines Verbrauchers: Einschaltschwelle aus `ConsumerStatus.threshold`
 import type { Asset, ConsumerStatus } from "@voltgate/sdk/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "../src/store.js";
 import { useCoreTexts } from "./core-texts.js";
+import {
+  button,
+  click,
+  type FakeCore,
+  fakeCore,
+  hold,
+  mount as mountIn,
+  signIn,
+  twice,
+} from "./fake-core.js";
 
 await import("@voltgate/ui");
 await import("../src/pages/devices/control-card.js");
@@ -63,5 +74,33 @@ describe("voltgate-device-control-card: Einschalten ab Überschuss", () => {
     card.consumer = consumer(threshold(2000, "nominal"));
     await card.updateComplete;
     expect(text(card)).toBe("2,0 kW");
+  });
+});
+
+describe("voltgate-device-control-card: „Bearbeiten“", () => {
+  const CONSUMER = "/api/v1/consumers/trockner";
+  const detail = { consumer: consumer(null), settings: { nominalPower: 2000 } };
+  let core: FakeCore;
+  beforeEach(() => {
+    core = fakeCore({ [`GET ${CONSUMER}`]: detail });
+    signIn();
+  });
+  afterEach(() => core.restore());
+
+  async function edit(): Promise<ControlCard> {
+    const card = await mountIn<ControlCard>("voltgate-device-control-card", {
+      ...{ asset: ASSET, consumer: consumer(null) },
+    });
+    await click(button(card, t("shell.devices.control.edit")));
+    return card;
+  }
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${CONSUMER}`, detail);
+    const card = await edit();
+    await twice(() => button(card, t("shell.devices.control.save")).click());
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(card.editing).toBe(false);
   });
 });

@@ -14,7 +14,9 @@ import {
   fill,
   find,
   findAll,
+  hold,
   mount,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -46,6 +48,15 @@ describe("voltgate-system-settings-card", () => {
     expect(find(card, "[role=status]").textContent).toBe(t("shell.system.saved"));
     await fill(field(card, "retention1m"), "60");
     expect(findAll(card, "[role=status]")).toEqual([]);
+  });
+
+  it("zweimal auslösen ergibt eine Anfrage", async () => {
+    const release = hold(core, `PUT ${SYSTEM}`, SETTINGS);
+    const card = await open();
+    await twice(() => button(card, t("shell.save")).click());
+    expect(core.writes()).toHaveLength(1);
+    await release();
+    expect(card.busy).toBe(false);
   });
 
   it("prüft die Werte vor dem Senden", async () => {

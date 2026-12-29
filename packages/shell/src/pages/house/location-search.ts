@@ -5,7 +5,7 @@ import type { GeocodeHit, GeocodeResult } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 
@@ -137,15 +137,13 @@ export class LocationSearch extends LitElement {
 
   private readonly search = async () => {
     const q = this.value.trim();
-    if (q.length < MIN_QUERY || this.busy) return;
-    this.busy = true;
-    await guarded(this, async () => {
+    if (q.length < MIN_QUERY) return;
+    await guardedOnce(this, async () => {
       const headers = { "accept-language": store.i18n.locale };
       const init = { method: "POST" as const, body: { q }, headers };
       this.hits = (await api<GeocodeResult>("/api/v1/house/geocode", init)).results;
       this.active = 0;
     });
-    this.busy = false;
   };
 
   private choose(hit: GeocodeHit): void {

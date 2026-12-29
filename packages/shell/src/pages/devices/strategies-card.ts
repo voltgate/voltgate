@@ -14,9 +14,9 @@ import type {
 import type { FormErrors, NodeOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { viewStore } from "../../addon-loader.js";
-import { api, ApiError } from "../../api.js";
+import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
-import { errorText, guarded } from "../../errors.js";
+import { errorText, fieldErrorsOf, guarded } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import "../../slot-host.js";
@@ -250,10 +250,8 @@ export class StrategiesCard extends LitElement {
 
   /** Fehler an der Zeile; `settings-invalid` markiert die Felder */
   private failed(key: string, err: unknown): void {
-    if (err instanceof ApiError && err.code === "settings-invalid") {
-      const fields = (err.details.fields ?? {}) as FormErrors;
-      this.errors = { ...this.errors, [key]: fields };
-    }
+    const fields = fieldErrorsOf(err);
+    if (fields) this.errors = { ...this.errors, [key]: fields };
     this.failures = { ...this.failures, [key]: errorText(err) };
   }
 

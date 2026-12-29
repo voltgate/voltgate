@@ -4,7 +4,7 @@ import type { AddonInfo, CatalogChannel } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { errorText } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { navigate } from "../../router.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -128,8 +128,9 @@ export class AddonPage extends LitElement {
       data-testid="enabled"
       label=${t("shell.addons.enabled")}
       .checked=${live(addon.enabled)}
+      ?disabled=${this.busy}
       @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) =>
-        void this.run(async () => this.toggle(e.detail.checked))}
+        void this.act(async () => this.toggle(e.detail.checked))}
     ></voltgate-toggle>`;
   }
 
@@ -180,9 +181,10 @@ export class AddonPage extends LitElement {
         size="sm"
         label=${t("shell.addons.channel")}
         .options=${channelOptions()}
-        .value=${addon.channel ?? "stable"}
+        .value=${live(addon.channel ?? "stable")}
+        ?disabled=${this.busy}
         @voltgate-change=${(e: CustomEvent<{ value: CatalogChannel }>) =>
-          void this.run(async () => this.setChannel(e.detail.value))}
+          void this.act(async () => this.setChannel(e.detail.value))}
       ></voltgate-mode-switch>`;
   }
 
@@ -192,7 +194,7 @@ export class AddonPage extends LitElement {
         variant="primary"
         size="sm"
         ?disabled=${this.busy}
-        @click=${() => void this.run(async () => this.runUpdate(version))}
+        @click=${() => void this.act(async () => this.runUpdate(version))}
         >${t("shell.addons.update", { version })}</voltgate-button
       >
     </p>`;
@@ -216,7 +218,7 @@ export class AddonPage extends LitElement {
         variant="danger"
         icon="trash"
         ?disabled=${this.busy}
-        @click=${() => void this.run(async () => this.runRemove())}
+        @click=${() => void this.act(async () => this.runRemove())}
         >${t("shell.addons.remove")}</voltgate-button
       >
     </voltgate-card>`;
@@ -259,18 +261,9 @@ export class AddonPage extends LitElement {
     return dialog;
   }
 
-  /** Fehlergrenze der Aktionen: Meldung unter dem Kopf; der Stand kommt danach neu vom Core */
-  private async run(action: () => Promise<void>): Promise<void> {
-    this.busy = true;
-    try {
-      this.error = "";
-      await action();
-    } catch (err) {
-      this.error = errorText(err);
-      this.dispatchEvent(reloadEvent());
-    } finally {
-      this.busy = false;
-    }
+  /** Aktion des Nutzers: Fehler unter dem Kopf, der Stand kommt danach neu vom Core */
+  private act(action: () => Promise<void>): Promise<void> {
+    return guardedOnce(this, action, { onError: () => this.dispatchEvent(reloadEvent()) });
   }
 }
 

@@ -28,7 +28,7 @@ import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
-import { guarded } from "../../errors.js";
+import { guarded, guardedOnce } from "../../errors.js";
 import { WideController } from "../../media.js";
 import { RouteController } from "../../router.js";
 import { NEW_DEVICE_PATH, resolveRoute } from "../../routes.js";
@@ -91,6 +91,7 @@ export class DevicesPage extends LitElement {
     filter: { state: true },
     ordering: { state: true },
     assigning: { state: true },
+    busy: { state: true },
     error: { state: true },
   };
   static override styles = [pageStyles, cardStyles, LIST_STYLES];
@@ -108,6 +109,8 @@ export class DevicesPage extends LitElement {
   declare ordering: boolean;
   /** Verbindung im Dialog „Einordnen“ */
   declare assigning: DeviceInfo | null;
+  /** Eine Verbindung wird entfernt */
+  declare busy: boolean;
   declare error: string;
   private readonly route = new RouteController(this);
   private readonly media = new WideController(this);
@@ -121,7 +124,7 @@ export class DevicesPage extends LitElement {
     Object.assign(this, { assets: [], house: undefined, devices: [], types: [], capabilities: [] });
     this.addons = [];
     Object.assign(this, { strategies: [], consumers: [], live: [], filter: NO_FILTER });
-    Object.assign(this, { ordering: false, assigning: null, error: "" });
+    Object.assign(this, { ordering: false, assigning: null, busy: false, error: "" });
     this.addEventListener("voltgate-devices-changed", () => void this.load());
     this.addEventListener("voltgate-assign", (e) => this.openAssign(e as DeviceEvent));
     this.addEventListener(
@@ -275,6 +278,7 @@ export class DevicesPage extends LitElement {
       .groups=${groups}
       .lookups=${this.lookups()}
       .wide=${this.media.wide}
+      ?busy=${this.busy}
     ></voltgate-device-groups>`;
   }
 
@@ -367,18 +371,20 @@ export class DevicesPage extends LitElement {
   };
 
   /** Verbindung ohne Gerät entfernen (`DELETE /api/v1/devices/:id`) nach Rückfrage */
-  private async removeConnection(event: DeviceEvent): Promise<void> {
-    const { device } = event.detail;
-    const confirmed = await this.confirm().ask({
+  private removeConnection({ detail: { device } }: DeviceEvent): Promise<void> {
+    return guardedOnce(this, async () => {
+      if (!(await this.confirmRemove(device))) return;
+      await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
+      this.changed();
+    });
+  }
+
+  private confirmRemove(device: DeviceInfo): Promise<boolean> {
+    return this.confirm().ask({
       heading: t("shell.devices.removeConnectionTitle", { name: device.name }),
       body: html`<p>${t("shell.devices.removeConnectionIntro")}</p>`,
       confirm: t("shell.devices.removeConnection"),
       danger: true,
-    });
-    if (!confirmed) return;
-    await guarded(this, async () => {
-      await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
-      this.changed();
     });
   }
 
