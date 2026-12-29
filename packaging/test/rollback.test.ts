@@ -45,10 +45,16 @@ describe(`Rollback ${BROKEN} → ${VERSION} (Trixie, systemd)`, () => {
   it("meldet rolled-back mit Grund", () => {
     const status = JSON.parse(result.status);
     expect(status, result.log).toMatchObject({ state: "rolled-back", version: BROKEN });
-    expect(status.message).toBe(
-      `${BROKEN} meldete sich nicht gesund (health.json). Zurück auf ${VERSION}`,
-    );
-    expect(JSON.parse(result["after.platform"]).update).toMatchObject({ state: "rolled-back" });
+    const error = {
+      code: "update-unhealthy",
+      message: `${BROKEN} did not report healthy (health.json); rolled back to ${VERSION}`,
+      details: { installed: VERSION },
+    };
+    expect(status).toMatchObject(error);
+    expect(JSON.parse(result["after.platform"]).update).toMatchObject({
+      state: "rolled-back",
+      error,
+    });
   });
 
   it("betreibt wieder N mit beiden alten Datenbanken, die voltgate gehören", () => {

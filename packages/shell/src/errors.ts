@@ -1,14 +1,16 @@
-// Fehlertexte für die Anzeige: Code → `core.error.<code>`, sonst die Meldung des Servers
+// Fehlertexte für die Anzeige, dieselbe Regel wie in den Views (`apiErrorText`)
+import type { ErrorResponse } from "@voltgate/sdk/schema";
+import { apiErrorText } from "@voltgate/sdk/view";
 import { ApiError } from "./api.js";
 import { t } from "./store.js";
 
-export function errorText(err: unknown): string {
-  if (err instanceof ApiError) {
-    const key = `core.error.${err.code}`;
-    const text = t(key, err.details as Record<string, string | number>);
-    return text === key ? err.message || err.code : text;
-  }
-  return err instanceof Error ? err.message : String(err);
+/** Text eines Fehlers der API oder aus einem Status-Objekt (`checkError`, `catalog.error` …) */
+export const errorText = (err: unknown): string => apiErrorText(t, err);
+
+/** Fehler einer Anfrage in der Form der Status-Objekte, für „Technische Details“ */
+export function statusErrorOf(err: unknown): ErrorResponse | null {
+  if (!(err instanceof ApiError)) return null;
+  return { code: err.code, message: err.message, details: err.details };
 }
 
 /** Fehlergrenze einer Karte: Meldung leeren, Aktion ausführen, Fehler als Text in `error` */

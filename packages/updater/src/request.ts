@@ -34,22 +34,22 @@ export async function takeRequest(path: string, ownerUid = 0): Promise<TakenRequ
 async function checkDir(dir: string, ownerUid: number): Promise<string> {
   try {
     const stats = await lstat(dir);
-    if (stats.isSymbolicLink() || !stats.isDirectory()) return `${dir} ist kein Verzeichnis`;
+    if (stats.isSymbolicLink() || !stats.isDirectory()) return `${dir} is not a directory`;
     const unsafe = unsafeDirReason(stats, ownerUid);
     if (unsafe) return `${dir} ${unsafe}`;
-    if ((await realpath(dir)) !== dir) return `${dir} enthält einen Symlink`;
+    if ((await realpath(dir)) !== dir) return `${dir} contains a symlink`;
     return "ok";
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return "missing";
-    return `${dir} nicht lesbar: ${errorMessage(err)}`;
+    return `${dir} not readable: ${errorMessage(err)}`;
   }
 }
 
 /** Eigentümer, Sticky-Bit und kein Schreibrecht für andere; null, wenn alles passt */
 function unsafeDirReason(stats: Stats, ownerUid: number): string | null {
-  if (stats.uid !== ownerUid) return `gehört nicht uid ${ownerUid}`;
-  if ((stats.mode & STICKY) === 0) return "hat kein Sticky-Bit";
-  if ((stats.mode & OTHERS_WRITE) !== 0) return "ist für alle beschreibbar";
+  if (stats.uid !== ownerUid) return `is not owned by uid ${ownerUid}`;
+  if ((stats.mode & STICKY) === 0) return "has no sticky bit";
+  if ((stats.mode & OTHERS_WRITE) !== 0) return "is writable by everyone";
   return null;
 }
 
@@ -59,7 +59,7 @@ async function readRequest(path: string): Promise<TakenRequest> {
     return text === null ? null : { request: parseUpdateRequest(text) };
   } catch (err) {
     const code = (err as { cause?: NodeJS.ErrnoException }).cause?.code;
-    if (code === "ELOOP") return { invalid: `${path} ist ein Symlink` };
+    if (code === "ELOOP") return { invalid: `${path} is a symlink` };
     return { invalid: errorMessage(err) };
   }
 }
@@ -68,11 +68,11 @@ async function readRequest(path: string): Promise<TakenRequest> {
 async function removeRequest(path: string, dir: string, ownerUid: number): Promise<void> {
   const dirState = await checkDir(dir, ownerUid);
   if (dirState === "missing") return;
-  if (dirState !== "ok") throw new Error(`${path} nicht gelöscht: ${dirState}`);
+  if (dirState !== "ok") throw new Error(`${path} not deleted: ${dirState}`);
   try {
     await unlink(path);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw new Error(`${path} nicht gelöscht: ${errorMessage(err)}`, { cause: err });
+    throw new Error(`${path} not deleted: ${errorMessage(err)}`, { cause: err });
   }
 }

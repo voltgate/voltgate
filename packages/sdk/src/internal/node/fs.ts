@@ -24,7 +24,7 @@ export async function writeAtomic(
     await rename(tmp, join(dir, name));
   } catch (err) {
     await rm(tmp, { force: true });
-    throw new Error(`${join(dir, name)} nicht geschrieben: ${errorMessage(err)}`, { cause: err });
+    throw new Error(`${join(dir, name)} not written: ${errorMessage(err)}`, { cause: err });
   }
 }
 
@@ -38,14 +38,14 @@ export async function readSmallFile(path: string, maxBytes: number): Promise<str
     handle = await open(path, NOFOLLOW_READ);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new Error(`${path} nicht lesbar: ${errorMessage(err)}`, { cause: err });
+    throw new Error(`${path} not readable: ${errorMessage(err)}`, { cause: err });
   }
   try {
     const stats = await handle.stat();
-    if (!stats.isFile()) throw new Error(`${path} ist keine reguläre Datei`);
+    if (!stats.isFile()) throw new Error(`${path} is not a regular file`);
     const buffer = Buffer.alloc(maxBytes + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > maxBytes) throw new Error(`${path} ist größer als ${maxBytes} Bytes`);
+    if (bytesRead > maxBytes) throw new Error(`${path} is larger than ${maxBytes} bytes`);
     return buffer.subarray(0, bytesRead).toString("utf8");
   } finally {
     await handle.close();

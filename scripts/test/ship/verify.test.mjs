@@ -36,7 +36,7 @@ describe("verifyLocalRelease", () => {
   it("erkennt ein verändertes Paket", () => {
     writeRelease(dir, "0.11.0", "- Neu");
     writeFileSync(join(dir, "voltgate_0.11.0_arm64.deb"), "anders");
-    expect(() => verifyLocalRelease(dir, "0.11.0", RELEASE_PUB)).toThrow("Prüfsumme");
+    expect(() => verifyLocalRelease(dir, "0.11.0", RELEASE_PUB)).toThrow("checksum of");
   });
 });
 
@@ -78,6 +78,6 @@ describe("verifyZip", () => {
     await verifyZip(testDeps(null, { fetch }), "https://x/a.zip", sha);
     await expect(
       verifyZip(testDeps(null, { fetch }), "https://x/a.zip", "0".repeat(64)),
-    ).rejects.toThrow("Prüfsumme");
+    ).rejects.toThrow("checksum of");
   });
 });

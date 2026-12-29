@@ -3,7 +3,7 @@ import cookie from "@fastify/cookie";
 import swagger from "@fastify/swagger";
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import websocket from "@fastify/websocket";
-import { HttpError } from "@voltgate/sdk/internal";
+import { errorBody, HttpError } from "@voltgate/sdk/internal";
 import Fastify, {
   type FastifyError,
   type FastifyReply,
@@ -166,10 +166,7 @@ function handleError(
 
 /** Fehler mit Status < 500 (eigene, Validierung, Fastify) als Antwort; sonst `undefined` */
 function knownError(err: FastifyError) {
-  if (err instanceof HttpError) {
-    const body = { code: err.code, message: err.message, details: err.details };
-    return { status: err.status, body };
-  }
+  if (err instanceof HttpError) return { status: err.status, body: errorBody(err) };
   if (err.validation) {
     const body = { code: "validation", message: err.message, details: { issues: err.validation } };
     return { status: 400, body };

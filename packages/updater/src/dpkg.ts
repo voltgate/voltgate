@@ -32,7 +32,7 @@ async function exec(command: string, args: string[]): Promise<string> {
     const { stdout } = await run(command, args, { env: ENV, maxBuffer: MAX_BUFFER });
     return stdout;
   } catch (err) {
-    throw new Error(`${command} ${args[0]} fehlgeschlagen: ${failureDetail(err)}`, { cause: err });
+    throw new Error(`${command} ${args[0]} failed: ${failureDetail(err)}`, { cause: err });
   }
 }
 

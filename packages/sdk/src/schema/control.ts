@@ -55,8 +55,9 @@ export const DirectiveKind = Type.Union([
 export type DirectiveKind = Static<typeof DirectiveKind>;
 
 /**
- * Vorgabe einer Strategie für einen Knoten bis `until` [ms]: `force-on`/`force-off` für
- * Verbraucher, `min-power` (W) für Wallboxen, `battery-mode` für Speicher mit `battery.control@1`
+ * Vorgabe einer Strategie für einen Knoten: `force-on`/`force-off` für Verbraucher, `min-power` (W)
+ * für Wallboxen, `battery-mode` für Speicher mit `battery.control@1`. `until` [ms]:
+ * voraussichtliches Ende für die Anzeige; gilt nur im gelieferten Zyklus
  */
 export const Directive = Type.Object(
   {

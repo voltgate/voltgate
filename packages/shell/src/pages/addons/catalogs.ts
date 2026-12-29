@@ -1,14 +1,15 @@
 // Reiter „Kataloge“: Liste mit Herkunft und Signaturstatus, neu laden, fremde Kataloge mit URL und
 // Public Key hinzufügen (nach Bestätigung „von Dritten“) und entfernen. „Kataloge neu laden“ dreht das
 // Icon und meldet das Ergebnis als Popup (Warnung, wenn ein Katalog nicht erreichbar war).
-import type { CatalogInfo, CatalogList } from "@voltgate/sdk/schema";
+import type { CatalogInfo, CatalogList, ErrorResponse } from "@voltgate/sdk/schema";
 import type { BadgeVariant } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { errorText, statusErrorOf } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
 import { cardStyles } from "../../card-styles.js";
+import { technicalDetails, technicalDetailsStyles } from "../../technical-details.js";
 import { showToast } from "../../toast.js";
 
 const STATE_VARIANT: Record<CatalogInfo["state"], BadgeVariant> = {
@@ -23,10 +24,12 @@ export class AddonsCatalogs extends LitElement {
     accepted: { state: true },
     refreshing: { state: true },
     error: { state: true },
+    failure: { state: true },
   };
   static override styles = [
     pageStyles,
     cardStyles,
+    technicalDetailsStyles,
     css`
       .li .t {
         overflow-wrap: anywhere;
@@ -47,6 +50,8 @@ export class AddonsCatalogs extends LitElement {
   declare accepted: boolean;
   declare refreshing: boolean;
   declare error: string;
+  /** Antwort zu `error`, für „Technische Details“ */
+  declare failure: ErrorResponse | null;
 
   constructor() {
     super();
@@ -55,6 +60,7 @@ export class AddonsCatalogs extends LitElement {
     this.accepted = false;
     this.refreshing = false;
     this.error = "";
+    this.failure = null;
   }
 
   override connectedCallback(): void {
@@ -70,6 +76,7 @@ export class AddonsCatalogs extends LitElement {
           ${this.catalogs.map((catalog) => this.renderCatalog(catalog))}
         </div>
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${technicalDetails(this.failure)}
       </voltgate-card>
       <voltgate-card heading=${t("shell.marketplace.addCatalog")}
         >${this.renderAddForm()}</voltgate-card
@@ -96,10 +103,15 @@ export class AddonsCatalogs extends LitElement {
         <small
           >${catalog.url} · ${t("shell.marketplace.keyId", { keyId: catalog.keyId ?? "–" })}</small
         >
-        ${catalog.error ? html`<small class="error" data-testid="catalog-error">${catalog.error}</small>` : nothing}
+        ${catalog.error ? this.renderCatalogError(catalog.error) : nothing}
       </div>
       ${catalog.tier === "official" ? nothing : this.renderRemove(catalog)}
     </div>`;
+  }
+
+  private renderCatalogError(error: ErrorResponse) {
+    return html`<small class="error" data-testid="catalog-error">${errorText(error)}</small>
+      ${technicalDetails(error)}`;
   }
 
   private renderBadges(catalog: CatalogInfo) {
@@ -181,9 +193,11 @@ export class AddonsCatalogs extends LitElement {
   private async run(action: () => Promise<void>): Promise<void> {
     try {
       this.error = "";
+      this.failure = null;
       await action();
     } catch (err) {
       this.error = errorText(err);
+      this.failure = statusErrorOf(err);
     }
   }
 }

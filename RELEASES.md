@@ -2,6 +2,19 @@
 
 ## Unveröffentlicht
 
+- Update: Lehnt voltgate ein Update ab, nennt es jetzt den Grund in deiner Sprache, z. B. dass schon ein Update läuft oder dass es inzwischen eine neuere Version gibt. Lässt sich das Release nicht laden oder prüfen, steht genau das da und nicht mehr „kein neueres Release“
+- Scheitert die Suche nach Updates oder lässt sich ein Katalog nicht laden, steht der Grund jetzt in deiner Sprache da, auch unter „Gerät hinzufügen“. Die genaue Ursache klappst du unter „Technische Details“ auf
+- Scheitert ein Update oder rollt voltgate es zurück, steht auch dieser Grund in deiner Sprache in der Karte „Update“, z. B. dass sich die neue Version nicht rechtzeitig gemeldet hat
+- Kataloge: Ist ein Katalog beim Hinzufügen nicht erreichbar, sagt voltgate das jetzt auch so. Vorher hieß es, der Katalog sei abgelehnt
+- Fehlermeldungen in Übersicht und Verlauf zeigen Angaben wie Namen und Zeiten jetzt richtig an. Vorher standen dort manchmal Platzhalter wie `{name}`
+
+### Für Addon-Autoren und API-Nutzer
+
+- `error` an Katalogen (`GET /api/v1/catalogs`) und in `errors` von `GET /api/v1/marketplace/device-types` ist jetzt ein Objekt `{code, message, details}` statt eines Textes. `checkError` in `GET /api/v1/platform` enthält zusätzlich `details`
+- Der Grund eines gescheiterten oder zurückgerollten Updates steht in `GET /api/v1/platform` als Objekt in `update.error` statt als Text in `update.message`
+- Ist ein Katalog beim Hinzufügen nicht erreichbar, antwortet `POST /api/v1/catalogs` mit `download-failed` statt `catalog-invalid`
+- `apiErrorText` aus `@voltgate/sdk/view` setzt `details` in den Text ein. Ohne Übersetzung erscheint wie bisher `message`, bei leerer Meldung der Code
+
 ## 0.26.0 (28.12.2026)
 
 - Rufst du voltgate über eine eigene Domain oder einen Reverse Proxy auf, öffne es nach dem Update einmal über die IP-Adresse und trag die Domain unter **Einstellungen → Eigene Domain** ein. Vorher zeigt voltgate unter der Domain nur einen Hinweis. IP-Adresse, `voltgate.local` und Namen deines Routers funktionieren weiter. Das schützt davor, dass fremde Webseiten über deinen Browser auf voltgate zugreifen. Kommst du nicht über die IP-Adresse heran, trag die Domain nach dem Update in `/etc/voltgate/config.json` ein, z. B. `"allowedHosts": ["voltgate.example.org"]`, und starte voltgate neu. Vor einem Downgrade auf 0.25.0 entfernst du dieses Feld wieder, sonst startet 0.25.0 nicht

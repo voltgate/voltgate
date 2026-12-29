@@ -18,6 +18,7 @@ import type { ConfirmDialog } from "../../confirm-dialog.js";
 import { errorText } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
+import { technicalDetails, technicalDetailsStyles } from "../../technical-details.js";
 import { subscribe } from "../../ws.js";
 import "../../confirm-dialog.js";
 import "./device-offer.js";
@@ -49,6 +50,7 @@ export class PickStep extends LitElement {
   static override styles = [
     pageStyles,
     cardStyles,
+    technicalDetailsStyles,
     css`
       section + section {
         margin-top: var(--voltgate-space-4);
@@ -82,6 +84,12 @@ export class PickStep extends LitElement {
       }
       .found {
         color: var(--voltgate-color-primary);
+      }
+      .offer-error {
+        margin-bottom: var(--voltgate-space-3);
+      }
+      .offer-error p.hint {
+        margin-bottom: 0;
       }
       .offers {
         display: grid;
@@ -301,11 +309,14 @@ export class PickStep extends LitElement {
     return html`${failed}
     ${this.offerErrors.map(
       (error) =>
-        html`<p class="hint" role="note" data-testid="offer-error">
-          ${t("shell.devices.offer.unreachable", { catalog: error.catalog })}<br /><small
-            >${error.error}</small
-          >
-        </p>`,
+        html`<div class="offer-error" role="note" data-testid="offer-error">
+          <p class="hint">
+            ${t("shell.devices.offer.unreachable", { catalog: error.catalog })}<br /><small
+              >${errorText(error.error)}</small
+            >
+          </p>
+          ${technicalDetails(error.error)}
+        </div>`,
     )}`;
   }
 

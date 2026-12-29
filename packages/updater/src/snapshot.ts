@@ -26,7 +26,7 @@ export async function snapshotDatabases(dataDir: string, version: string): Promi
     try {
       conn.prepare("VACUUM INTO ?").run(target);
     } catch (err) {
-      throw new Error(`Snapshot von ${db} fehlgeschlagen: ${errorMessage(err)}`, { cause: err });
+      throw new Error(`snapshot of ${db} failed: ${errorMessage(err)}`, { cause: err });
     } finally {
       conn.close();
     }

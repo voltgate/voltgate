@@ -1,5 +1,5 @@
 // GET /api/v1/platform und POST /api/v1/platform/update mit signiertem release.json (Test-Schlüssel)
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -96,7 +96,21 @@ describe("GET /api/v1/platform", () => {
     ).json();
     expect(body).toMatchObject({ latest: null, updateAvailable: false });
     expect(body.checkError).toMatchObject({ code: "release-invalid" });
-    expect(body.checkError.message).toContain("Signatur passt nicht zur Datei");
+    expect(body.checkError.message).toContain("signature does not match the file");
+  });
+
+  it("nennt am Prüffehler Code, Ursache und Details", async () => {
+    const missing = () => Promise.resolve(new Response("", { status: 404 }));
+    const { cookie } = await start(missing);
+    const response = await core.app.inject({
+      url: "/api/v1/platform",
+      cookies: { voltgate_session: cookie },
+    });
+    expect(response.json().checkError).toEqual({
+      code: "download-failed",
+      message: expect.stringContaining("answered 404"),
+      details: { status: 404 },
+    });
   });
 
   it("nutzt den Cache und umgeht ihn mit refresh=1", async () => {
@@ -112,18 +126,24 @@ describe("GET /api/v1/platform", () => {
 
   it("zeigt den Status des Updaters inklusive Rollback", async () => {
     const { cookie, paths } = await start(fakeFetch(release("9.9.0")).fetch);
-    const status = {
-      id: "0123abcd",
-      state: "rolled-back",
-      version: "9.9.0",
-      message: "9.9.0 meldete sich nicht gesund",
-      at: "2026-12-14T10:05:00.000Z",
+    const run = { id: "0123abcd", version: "9.9.0", at: "2026-12-14T10:05:00.000Z" };
+    const updateOf = async (status: object) => {
+      writeFileSync(paths.statusFile, JSON.stringify({ ...run, ...status }));
+      const cookies = { voltgate_session: cookie };
+      return (await core.app.inject({ url: "/api/v1/platform", cookies })).json().update;
     };
-    writeFileSync(paths.statusFile, JSON.stringify(status));
-    const body = (
-      await core.app.inject({ url: "/api/v1/platform", cookies: { voltgate_session: cookie } })
-    ).json();
-    expect(body.update).toEqual(status);
+    const error = {
+      code: "update-unhealthy",
+      message: "9.9.0 did not report healthy",
+      details: { installed: "9.8.0" },
+    };
+    const state = "rolled-back";
+    expect(await updateOf({ state, ...error })).toEqual({ ...run, state, error });
+    // Updater bis 0.26: nur eine deutsche Meldung ohne Code
+    const message = "9.9.0 meldete sich nicht gesund";
+    const legacy = { code: "update-failed", message };
+    expect(await updateOf({ state, message })).toEqual({ ...run, state, error: legacy });
+    expect(await updateOf({ state: "done" })).toEqual({ ...run, state: "done", error: null });
   });
 });
 
@@ -151,22 +171,39 @@ describe("POST /api/v1/platform/update", () => {
     expect(again.json().code).toBe("update-running");
   });
 
-  it("lehnt eine andere Version als das Release ab", async () => {
+  it("lehnt eine andere Version als das Release ab und nennt die neueste", async () => {
     const { cookie } = await start(fakeFetch(release("9.9.0")).fetch);
     const response = await post(cookie, "9.9.1");
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({
-      code: "update-unavailable",
-      message: "Verfügbar ist 9.9.0, angefordert 9.9.1",
+    expect(response.json()).toEqual({
+      code: "update-outdated",
+      message: "Latest release is 9.9.0, requested 9.9.1",
+      details: { latest: "9.9.0" },
     });
+  });
+
+  it("lehnt ab, wenn es kein neueres Release gibt", async () => {
+    const { cookie, paths } = await start(fakeFetch(release("0.0.0-alpha")).fetch);
+    const response = await post(cookie, "0.0.0-alpha");
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: "update-unavailable" });
+    expect(existsSync(paths.requestFile)).toBe(false);
+  });
+
+  it("meldet den Fehler einer gescheiterten Release-Prüfung statt „kein neueres Release“", async () => {
+    const { cookie, paths } = await start(async () => new Response("weg", { status: 404 }));
+    const response = await post(cookie, "9.9.0");
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toMatchObject({ code: "download-failed", details: { status: 404 } });
+    expect(existsSync(paths.requestFile)).toBe(false);
   });
 
   it("lehnt ab, wenn kein Updater installiert ist", async () => {
     const paths = { ...installedPaths(), updaterScript: null };
     const { cookie } = await start(fakeFetch(release("9.9.0")).fetch, paths);
     const response = await post(cookie, "9.9.0");
-    expect(response.statusCode).toBe(409);
-    expect(response.json().message).toContain("nicht verfügbar");
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ code: "update-not-supported" });
   });
 
   it("lehnt ein Release ab, das von einem anderen Schlüssel signiert ist", async () => {
@@ -175,8 +212,10 @@ describe("POST /api/v1/platform/update", () => {
     const body = (
       await core.app.inject({ url: "/api/v1/platform", cookies: { voltgate_session: cookie } })
     ).json();
-    expect(body.checkError.message).toContain("Signatur stammt von Schlüssel");
-    expect((await post(cookie, "9.9.0")).statusCode).toBe(409);
+    expect(body.checkError.message).toContain("signature is from key");
+    const response = await post(cookie, "9.9.0");
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toMatchObject({ code: "release-invalid" });
   });
 });
 

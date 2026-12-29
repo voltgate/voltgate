@@ -1,9 +1,9 @@
 // Signiertes Release prüfen und .deb mit sha256 aus release.json laden
 import {
-  HttpError,
   VERSION_PATTERN,
   compareVersions,
   debianToSemver,
+  errorMessage,
   releaseBaseFor,
   type ReleaseAsset,
   type ReleaseManifest,
@@ -16,6 +16,7 @@ import {
   verifySha256,
 } from "@voltgate/sdk/internal/node";
 import type { Run, Target, UpdaterDeps } from "./context.js";
+import { updateError } from "./errors.js";
 
 /** Das .deb ist höchstens 50 MB groß; etwas Reserve */
 const MAX_DEB_BYTES = 64 * 1024 * 1024;
@@ -27,13 +28,15 @@ export async function checkRelease(run: Run): Promise<Target> {
   const key = releasePublicKey(deps.config.releaseKey);
   const latest = await fetchSignedRelease(deps.config.releaseUrl, key, { fetch: deps.fetch });
   if (latest.version !== request.version) {
-    throw new Error(`Angefordert ist ${request.version}, das Release bietet ${latest.version} an`);
+    const message = `requested ${request.version}, the release offers ${latest.version}`;
+    throw updateError("update-outdated", message, { latest: latest.version });
   }
   const arch = await deps.system.architecture();
   const installed = debianToSemver(await deps.system.installedVersion());
   deps.logger.info("update started", { id: request.id, version: request.version, installed, arch });
   if (!VERSION_PATTERN.test(installed) || compareVersions(request.version, installed) <= 0) {
-    throw new Error(`Installiert ist ${installed}, kein Update auf ${request.version}`);
+    const message = `installed is ${installed}, ${request.version} is not newer`;
+    throw updateError("update-unavailable", message);
   }
   const base = releaseBaseFor(deps.config.releaseUrl, request.version);
   return { base, asset: assetFor(latest, arch), installed, arch };
@@ -41,7 +44,10 @@ export async function checkRelease(run: Run): Promise<Target> {
 
 export function assetFor(release: ReleaseManifest, arch: string): ReleaseAsset {
   const asset = release.assets.find((candidate) => candidate.arch === arch);
-  if (!asset) throw new Error(`Release ${release.version} enthält kein Paket für ${arch}`);
+  if (!asset) {
+    const message = `release ${release.version} has no package for ${arch}`;
+    throw updateError("update-package-invalid", message);
+  }
   return asset;
 }
 
@@ -51,23 +57,23 @@ export async function downloadAsset(
   base: string,
   asset: ReleaseAsset,
 ): Promise<Uint8Array> {
-  const bytes = await fetchDeb(deps, `${base}/${asset.name}`, asset.name);
-  if (bytes.length !== asset.size) {
-    throw new Error(`${asset.name} hat ${bytes.length} statt ${asset.size} Bytes`);
-  }
-  verifySha256(bytes, asset.sha256, asset.name);
+  const bytes = await fetchBytes(`${base}/${asset.name}`, {
+    ...{ fetch: deps.fetch, maxBytes: MAX_DEB_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS },
+  });
+  assertMatches(bytes, asset);
   deps.logger.info("update downloaded", { name: asset.name, bytes: bytes.length });
   return bytes;
 }
 
-async function fetchDeb(deps: UpdaterDeps, url: string, name: string): Promise<Uint8Array> {
+function assertMatches(bytes: Uint8Array, asset: ReleaseAsset): void {
+  if (bytes.length !== asset.size) {
+    const message = `${asset.name} has ${bytes.length} bytes, expected ${asset.size}`;
+    throw updateError("update-package-invalid", message);
+  }
   try {
-    return await fetchBytes(url, {
-      ...{ fetch: deps.fetch, maxBytes: MAX_DEB_BYTES, timeoutMs: DOWNLOAD_TIMEOUT_MS },
-    });
+    verifySha256(bytes, asset.sha256, asset.name);
   } catch (err) {
-    if (!(err instanceof HttpError)) throw err;
-    throw new Error(`Download von ${name} fehlgeschlagen: ${err.message}`, { cause: err });
+    throw updateError("update-package-invalid", errorMessage(err));
   }
 }
 

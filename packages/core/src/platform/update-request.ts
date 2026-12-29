@@ -11,12 +11,13 @@ import {
   UPDATE_STATUS_FILE,
   VERSION_PATTERN,
   compareVersions,
+  errorBody,
   errorMessage,
   parseUpdateStatus,
   type UpdateStatus,
 } from "@voltgate/sdk/internal";
 import { writeAtomic } from "@voltgate/sdk/internal/node";
-import type { PlatformInfo } from "@voltgate/sdk/schema";
+import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { randomBytes } from "node:crypto";
 import { access, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -72,7 +73,7 @@ export class PlatformService {
       this.canInstall(),
       this.readStatus(),
     ]);
-    const { release } = check;
+    const { release, checkError } = check;
     return {
       current: this.opts.currentVersion,
       latest: release && {
@@ -80,7 +81,8 @@ export class PlatformService {
         ...{ publishedAt: release.publishedAt, notes: release.notes },
       },
       updateAvailable: isUpdateAvailable(this.opts.currentVersion, check),
-      ...{ canInstall, checkError: check.checkError, update },
+      checkError: checkError && errorBody(checkError),
+      ...{ canInstall, update: update && updateInfo(update) },
     };
   }
 
@@ -118,18 +120,22 @@ export class PlatformService {
     return id;
   }
 
+  /** Jeder Fall mit eigenem Code; eine gescheiterte Release-Prüfung meldet ihren eigenen Fehler */
   private async assertInstallable(version: string): Promise<void> {
     if (!(await this.canInstall())) {
-      throw unavailable(
-        "Automatische Installation ist hier nicht verfügbar (kein .deb unter /opt/voltgate)",
-      );
+      const message = `No updater of the Debian package under ${INSTALL_DIR}`;
+      throw new HttpError(503, "update-not-supported", message);
     }
     const check = await this.opts.releases.check();
+    if (check.checkError) throw check.checkError;
     const latest = check.release?.version;
-    if (!latest || !isUpdateAvailable(this.opts.currentVersion, check)) {
-      throw unavailable("Kein neueres Release verfügbar");
+    const current = this.opts.currentVersion;
+    if (!latest || !isUpdateAvailable(current, check))
+      throw new HttpError(409, "update-unavailable", `No release newer than ${current}`);
+    if (version !== latest) {
+      const message = `Latest release is ${latest}, requested ${version}`;
+      throw new HttpError(409, "update-outdated", message, { latest });
     }
-    if (version !== latest) throw unavailable(`Verfügbar ist ${latest}, angefordert ${version}`);
   }
 
   /** Eine noch nicht abgeholte Anforderung oder ein laufender Updater blockieren */
@@ -141,7 +147,7 @@ export class PlatformService {
       RUNNING.includes(status.state) &&
       this.opts.clock.now() - Date.parse(status.at) < RUN_TIMEOUT_MS;
     if ((pending !== null && pending < REQUEST_PENDING_MS) || running) {
-      throw new HttpError(409, "update-running", "Es läuft bereits eine Aktualisierung");
+      throw new HttpError(409, "update-running", "An update is already running");
     }
   }
 
@@ -152,13 +158,18 @@ export class PlatformService {
       return this.opts.clock.now() - (await stat(file)).mtimeMs;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw new Error(`${file} nicht lesbar: ${errorMessage(err)}`, { cause: err });
+      throw new Error(`${file} not readable: ${errorMessage(err)}`, { cause: err });
     }
   }
 }
 
-function unavailable(message: string): HttpError {
-  return new HttpError(409, "update-unavailable", message);
+/** status.json in der Form der API; ein Updater bis 0.26 schreibt nur `message` ohne Code */
+function updateInfo(status: UpdateStatus): UpdateStatusSchema {
+  const { id, state, version, at, message = "", code, details } = status;
+  const failed = state === "failed" || state === "rolled-back";
+  if (!failed) return { id, state, version, at, error: null };
+  const error = code ? { code, message, details } : { code: "update-failed", message };
+  return { id, state, version, at, error };
 }
 
 /** Fehlt die Datei oder ist sie nicht zugänglich, gibt es den Updater nicht */

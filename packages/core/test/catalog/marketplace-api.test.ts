@@ -1,5 +1,6 @@
 // Marketplace über die API: Kataloge, Installation samt Abhängigkeiten, alles oder nichts,
 // Updates und Kanäle, fremde Kataloge, Sprachpakete
+import type { MarketplaceCatalogError } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { readAddonZip } from "../../src/addons/package.js";
 import { setupAdmin, startTestCore, type TestCore } from "../helpers.js";
@@ -42,6 +43,13 @@ async function marketplaceCore(releases: FixtureRelease[], withKey = true) {
   };
   return { catalog, third, call, fetch };
 }
+
+/** Status-Fehler eines abgelehnten Index: Code für den Text, englische Ursache in `message` */
+const REJECTED = {
+  code: "catalog-invalid",
+  message: expect.stringContaining("signature does not match the file"),
+  details: expect.objectContaining({ reason: expect.any(String) }),
+};
 
 type Ctx = Awaited<ReturnType<typeof marketplaceCore>>;
 
@@ -170,7 +178,7 @@ describe("Marketplace-API", () => {
     ctx.catalog.tamper();
     const res = await ctx.call("POST", "/api/v1/catalogs/refresh");
     expect(res.body.catalogs[0]).toMatchObject({ id: "voltgate", state: "error", entries: 0 });
-    expect(res.body.catalogs[0].error).toContain("rejected");
+    expect(res.body.catalogs[0].error).toEqual(REJECTED);
     expect((await ctx.call("GET", "/api/v1/marketplace")).body.entries).toEqual([]);
   });
 
@@ -205,6 +213,18 @@ describe("Marketplace-API", () => {
     expect((await ctx.call("DELETE", "/api/v1/catalogs/third-test")).status).toBe(200);
   });
 
+  it("trägt einen nicht erreichbaren Katalog nicht ein und nennt den Abruf als Grund", async () => {
+    const ctx = await marketplaceCore([LIB]);
+    const body = { url: ctx.third.url, publicKey: OTHER_PUB, confirm: true };
+    const added = await ctx.call("POST", "/api/v1/catalogs", body);
+    expect(added).toMatchObject({
+      status: 502,
+      body: { code: "download-failed", details: { status: 404 } },
+    });
+    const { catalogs } = (await ctx.call("GET", "/api/v1/catalogs")).body;
+    expect(catalogs.map((c: { id: string }) => c.id)).toEqual(["voltgate"]);
+  });
+
   it("Sprachpaket ergänzt fehlende Texte, ersetzt aber keine eigenen", async () => {
     const pack: FixtureRelease = {
       ...{ id: "locale-fr", version: "1.0.0", categories: ["locale"], locales: ["fr", "de"] },
@@ -237,7 +257,7 @@ type DeviceTypeRow = { addon: string; type: string; catalog: string };
 async function offered(ctx: Ctx) {
   const res = await ctx.call("GET", "/api/v1/marketplace/device-types");
   expect(res.status).toBe(200);
-  const body = res.body as { types: DeviceTypeRow[]; errors: { catalog: string }[] };
+  const body = res.body as { types: DeviceTypeRow[]; errors: MarketplaceCatalogError[] };
   return { types: body.types.map((t) => `${t.catalog}/${t.addon}/${t.type}`), errors: body.errors };
 }
 
@@ -272,14 +292,21 @@ describe("Gerätetypen aus dem Marketplace", () => {
     await ctx.call("POST", "/api/v1/catalogs/refresh");
     const { types, errors } = await offered(ctx);
     expect(types).toEqual(["voltgate/plug/plug-switch"]);
-    expect(errors).toEqual([{ catalog: "third-test", error: expect.stringContaining("404") }]);
+    const error = {
+      code: "download-failed",
+      message: expect.stringContaining("404"),
+      details: expect.objectContaining({ status: 404 }),
+    };
+    expect(errors).toEqual([{ catalog: "third-test", error }]);
+    const { catalogs } = (await ctx.call("GET", "/api/v1/catalogs")).body;
+    expect(catalogs[1]).toMatchObject({ id: "third-test", state: "error", error });
   });
 
   it("lehnt ohne catalogKey einen Index ab, der nicht mit OFFICIAL_CATALOG_KEY signiert ist", async () => {
     const ctx = await marketplaceCore([SWITCH], false);
     expect(await offered(ctx)).toEqual({
       types: [],
-      errors: [{ catalog: "voltgate", error: expect.stringContaining("rejected") }],
+      errors: [{ catalog: "voltgate", error: { ...REJECTED, message: expect.any(String) } }],
     });
   });
 

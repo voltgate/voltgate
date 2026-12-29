@@ -1,5 +1,5 @@
 // Laufzeit im Addon: wartet auf `init`, startet das Addon, meldet `ready` und beantwortet Anfragen
-import { errorMessage, HttpError } from "../internal/errors.js";
+import { errorBody, errorMessage, HttpError } from "../internal/errors.js";
 import { RpcChannel, RpcError } from "../internal/rpc-channel.js";
 import type {
   AddonInit,
@@ -152,10 +152,7 @@ class AddonRuntime {
       return toResponse(await route.handler(request, this.parts.ctx));
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      return {
-        status: err.status,
-        body: { code: err.code, message: err.message, details: err.details },
-      };
+      return { status: err.status, body: errorBody(err) };
     }
   }
 }

@@ -27,26 +27,26 @@ describe("minisign", () => {
   it("lehnt eine manipulierte Datei ab", () => {
     const changed = Buffer.from(data.toString("utf8").replace("0.1.0", "0.1.1"));
     expect(() => verifyMinisignNode(changed, signature, publicKey)).toThrow(
-      "Signatur passt nicht zur Datei",
+      "signature does not match the file",
     );
   });
 
   it("lehnt einen anderen Schlüssel über die Key-ID ab", () => {
     expect(() => verifyMinisignNode(data, signature, text("other.pub"))).toThrow(
-      /Signatur stammt von Schlüssel CFC8CE50829C9CDA, erwartet/,
+      /signature is from key CFC8CE50829C9CDA, expected/,
     );
   });
 
   it("lehnt einen geänderten trusted comment ab", () => {
     const forged = signature.replace("voltgate test release", "voltgate test release 2");
     expect(() => verifyMinisignNode(data, forged, publicKey)).toThrow(
-      "Signatur des trusted comment ist ungültig",
+      "signature of the trusted comment is invalid",
     );
   });
 
   it("lehnt das Legacy-Format Ed ab", () => {
     expect(() => verifyMinisignNode(data, text("signed.json.legacy.minisig"), publicKey)).toThrow(
-      "Signaturformat Ed wird nicht unterstützt (nur ED)",
+      "signature format Ed is not supported (only ED)",
     );
   });
 

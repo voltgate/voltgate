@@ -14,6 +14,17 @@ export class HttpError extends Error {
   }
 }
 
+/** Form eines Fehlers in Antworten und Status-Objekten (→ ADR-021) */
+export interface ErrorBody {
+  code: string;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export function errorBody(err: HttpError): ErrorBody {
+  return { code: err.code, message: err.message, details: err.details };
+}
+
 /** Meldung eines beliebigen Fehlers für Logs und Antworten */
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

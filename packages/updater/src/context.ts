@@ -1,5 +1,5 @@
 // Abhängigkeiten und Zustand eines Updater-Laufs
-import type { ReleaseAsset, UpdateRequest, UpdateState } from "@voltgate/sdk/internal";
+import type { ErrorBody, ReleaseAsset, UpdateRequest, UpdateState } from "@voltgate/sdk/internal";
 import type { UpdaterConfig } from "./config.js";
 import type { SystemTools } from "./dpkg.js";
 import type { UpdaterLogger } from "./log.js";
@@ -28,7 +28,8 @@ export interface UpdaterDeps {
 export interface Run {
   deps: UpdaterDeps;
   request: UpdateRequest;
-  setStatus: (state: UpdateState, message?: string) => Promise<void>;
+  /** Schreibt status.json; `error` ist der Grund bei `failed` und `rolled-back` */
+  setStatus: (state: UpdateState, error?: ErrorBody) => Promise<void>;
 }
 
 /** Geprüftes Release der angeforderten Version für diese Architektur */

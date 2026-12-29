@@ -1,5 +1,6 @@
 // Schemas für das Plattform-Update (GET /api/v1/platform, POST /api/v1/platform/update)
 import Type, { type Static } from "typebox";
+import { ErrorResponse } from "./common.js";
 
 export const UpdateStatusSchema = Type.Object({
   id: Type.String(),
@@ -15,7 +16,8 @@ export const UpdateStatusSchema = Type.Object({
     { description: "rolled-back: neue Version startete nicht gesund, alte Version mit alter DB läuft" },
   ),
   version: Type.String({ description: "Angeforderte Version" }),
-  message: Type.Optional(Type.String({ description: "Grund bei failed und rolled-back" })),
+  /** Grund bei `failed` und `rolled-back`, sonst `null` */
+  error: Type.Union([ErrorResponse, Type.Null()]),
   at: Type.String({ format: "date-time" }),
 });
 export type UpdateStatusSchema = Static<typeof UpdateStatusSchema>;
@@ -33,10 +35,8 @@ export const PlatformInfo = Type.Object({
   latest: Type.Union([PlatformRelease, Type.Null()]),
   updateAvailable: Type.Boolean(),
   canInstall: Type.Boolean({ description: "Paket mit Updater und Path-Unit installiert" }),
-  checkError: Type.Union([
-    Type.Object({ code: Type.String(), message: Type.String() }),
-    Type.Null(),
-  ]),
+  /** Grund, warum sich das neueste Release nicht prüfen ließ */
+  checkError: Type.Union([ErrorResponse, Type.Null()]),
   update: Type.Union([UpdateStatusSchema, Type.Null()]),
 });
 export type PlatformInfo = Static<typeof PlatformInfo>;

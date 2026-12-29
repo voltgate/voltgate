@@ -16,6 +16,7 @@ const status = (state: UpdateStatusSchema["state"]): UpdateStatusSchema => ({
   state,
   version: "1.5.0",
   at: "2026-12-23T10:00:00Z",
+  error: null,
 });
 
 const fresh = { requested: null, observed: null, upToDate: false };

@@ -1,4 +1,7 @@
 {
+  "error": {
+    "technical": "Technical details"
+  },
   "appName": "voltgate",
   "nav": {
     "overview": "Overview",

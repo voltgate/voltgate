@@ -81,11 +81,11 @@ async function serviceUserCommand(
   if (command === "snapshot") return snapshotDatabases(dataDir, version);
   if (command === "restore") return restoreDatabases(dataDir, version);
   if (command === "prune") return void (await pruneSnapshots(dataDir, version));
-  throw new Error(`Unbekannter Befehl ${command}`);
+  throw new Error(`unknown command ${command}`);
 }
 
 function required(value: string | undefined, name: string): string {
-  if (!value) throw new Error(`${name} fehlt`);
+  if (!value) throw new Error(`${name} is missing`);
   return value;
 }
 

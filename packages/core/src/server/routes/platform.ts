@@ -12,6 +12,8 @@ import type { App } from "../types.js";
 const TAGS = ["platform"];
 const ADMIN = { scope: "admin" } as const;
 const ERRORS = { 401: ErrorResponse, 403: ErrorResponse };
+/** 409 läuft bereits bzw. nichts Neueres, 502 Release-Prüfung gescheitert, 503 nicht eingerichtet */
+const UPDATE_ERRORS = { 409: ErrorResponse, 502: ErrorResponse, 503: ErrorResponse };
 
 export function platformRoutes(app: App, ctx: CoreContext): void {
   infoRoute(app, ctx);
@@ -35,7 +37,7 @@ function updateRoute(app: App, ctx: CoreContext): void {
   const updateSchema = {
     tags: TAGS,
     body: PlatformUpdateBody,
-    response: { 202: PlatformUpdateResponse, 409: ErrorResponse, ...ERRORS },
+    response: { 202: PlatformUpdateResponse, ...ERRORS, ...UPDATE_ERRORS },
   };
   app.post(
     "/api/v1/platform/update",

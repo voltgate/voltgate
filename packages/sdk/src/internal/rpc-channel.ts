@@ -2,7 +2,7 @@
 import { Value } from "typebox/value";
 import type { Clock, TimerHandle } from "../clock.js";
 import { RPC_MAX_MESSAGE_BYTES, RpcMessage, type RpcErrorBody } from "../schema/rpc.js";
-import { errorMessage, HttpError, isRecord } from "./errors.js";
+import { errorBody, errorMessage, HttpError, isRecord } from "./errors.js";
 import { realFloor } from "./real-floor.js";
 
 /** Standard-Timeout einer Anfrage */
@@ -187,8 +187,7 @@ export class RpcChannel {
 
 /** Fehler → `{code, message, details}`; unbekannte Fehler als `internal` */
 export function toErrorBody(err: unknown): RpcErrorBody {
-  if (err instanceof HttpError)
-    return { code: err.code, message: err.message, details: err.details };
+  if (err instanceof HttpError) return errorBody(err);
   if (isRecord(err) && typeof err.code === "string" && typeof err.message === "string") {
     return { code: err.code, message: err.message };
   }

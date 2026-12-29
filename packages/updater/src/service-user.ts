@@ -14,13 +14,13 @@ const run = promisify(execFile);
 export function serviceUserRunner(dataDir: string, script: string): AsServiceUser {
   return async (command, version) => {
     const { uid, gid } = await stat(dataDir);
-    if (uid === 0) throw new Error(`${dataDir} gehört root; erwartet ist der Dienst-User`);
+    if (uid === 0) throw new Error(`${dataDir} is owned by root, expected the service user`);
     const args = [script, command, "--data-dir", dataDir, "--version", version];
     try {
       await run(process.execPath, args, { uid, gid, env: { PATH: process.env.PATH } });
     } catch (err) {
       const stderr = (err as { stderr?: string }).stderr?.trim();
-      throw new Error(`${command} als uid ${uid} fehlgeschlagen: ${stderr || errorMessage(err)}`, {
+      throw new Error(`${command} as uid ${uid} failed: ${stderr || errorMessage(err)}`, {
         cause: err,
       });
     }

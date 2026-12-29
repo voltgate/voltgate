@@ -2,14 +2,15 @@
 // den Root-Updater mit Fortschritt (drehendes Icon, solange er läuft); nach einem Rollback ein Hinweis mit
 // Grund. Ist ein Update installierbar, steht nur dessen Knopf da, sonst „Nach Updates suchen“; ohne Update
 // meldet die Suche „auf dem neuesten Stand“ als Text in der Karte (Regeln in `update-model.ts`).
-import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
+import type { ErrorResponse, PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { errorText } from "../../errors.js";
+import { errorText, statusErrorOf } from "../../errors.js";
 import { StoreController, t } from "../../store.js";
 import { cardStyles } from "../../card-styles.js";
 import { statusLine, statusLineStyles, updateLine } from "../../status-line.js";
 import { pageStyles } from "../../styles.js";
+import { technicalDetails, technicalDetailsStyles } from "../../technical-details.js";
 import "../../release-notes-dialog.js";
 import {
   installOffered,
@@ -31,11 +32,13 @@ export class UpdateCard extends LitElement {
     upToDate: { state: true },
     notesOpen: { state: true },
     error: { state: true },
+    rejection: { state: true },
   };
   static override styles = [
     pageStyles,
     cardStyles,
     statusLineStyles,
+    technicalDetailsStyles,
     css`
       .actions {
         display: flex;
@@ -58,6 +61,8 @@ export class UpdateCard extends LitElement {
   declare upToDate: boolean;
   declare notesOpen: boolean;
   declare error: string;
+  /** Antwort auf eine abgelehnte Anforderung, für „Technische Details“ */
+  declare rejection: ErrorResponse | null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** id des hier angeforderten oder laufend gesehenen Updates: nur dafür „Aktualisiert auf …“ */
   observed: string | null = null;
@@ -72,6 +77,7 @@ export class UpdateCard extends LitElement {
     this.upToDate = false;
     this.notesOpen = false;
     this.error = "";
+    this.rejection = null;
   }
 
   override connectedCallback(): void {
@@ -89,10 +95,22 @@ export class UpdateCard extends LitElement {
     return html`<voltgate-card heading=${t("shell.update.title")} data-testid="system-update">
       <div class="stack">
         ${info ? this.renderVersions(info) : nothing} ${info ? this.renderStatus(info) : nothing}
-        ${this.renderActions()} ${this.renderNotes()}
-        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${this.renderActions()} ${this.renderNotes()} ${this.error ? this.renderError() : nothing}
       </div>
     </voltgate-card>`;
+  }
+
+  /** Fehler einer abgelehnten Anforderung merken; `null` räumt Text und Details zusammen */
+  private showRejection(err: unknown): void {
+    this.error = err === null ? "" : errorText(err);
+    this.rejection = statusErrorOf(err);
+  }
+
+  private renderError() {
+    return html`<div>
+      <p class="error" role="alert">${this.error}</p>
+      ${technicalDetails(this.rejection)}
+    </div>`;
   }
 
   private renderVersions(info: PlatformInfo) {
@@ -107,13 +125,16 @@ export class UpdateCard extends LitElement {
           ${available && info.latest?.notes ? this.renderNotesLink() : nothing}
         </dd>
       </dl>
-      ${
-        info.checkError
-          ? html`<p class="hint">
-              ${t("shell.update.checkFailed", { message: info.checkError.message })}
-            </p>`
-          : nothing
-      }`;
+      ${info.checkError ? this.renderCheckError(info.checkError) : nothing}`;
+  }
+
+  private renderCheckError(error: ErrorResponse) {
+    return html`<div>
+      <p class="hint" data-testid="update-check-error">
+        ${t("shell.update.checkFailed", { message: errorText(error) })}
+      </p>
+      ${technicalDetails(error)}
+    </div>`;
   }
 
   private renderNotesLink() {
@@ -149,15 +170,17 @@ export class UpdateCard extends LitElement {
   }
 
   private renderProblem(update: UpdateStatusSchema) {
-    const params = { version: update.version, message: update.message ?? "" };
-    if (update.state === "rolled-back") {
-      return html`<voltgate-banner variant="warning" data-testid="update-rolled-back"
-        >${t("shell.update.rolledBack", params)}</voltgate-banner
-      >`;
-    }
-    return html`<p class="error" data-testid="update-failed">
-      ${t("shell.update.failed", params)}
-    </p>`;
+    const message = update.error ? errorText(update.error) : "";
+    const params = { version: update.version, message };
+    const text =
+      update.state === "rolled-back"
+        ? html`<voltgate-banner variant="warning" data-testid="update-rolled-back"
+            >${t("shell.update.rolledBack", params)}</voltgate-banner
+          >`
+        : html`<p class="error" data-testid="update-failed">
+            ${t("shell.update.failed", params)}
+          </p>`;
+    return html`<div>${text} ${technicalDetails(update.error)}</div>`;
   }
 
   /** Installieren nur mit Root-Updater (Debian-Paket), sonst ein Hinweis */
@@ -199,7 +222,7 @@ export class UpdateCard extends LitElement {
     const version = this.info?.latest?.version;
     if (!version) return;
     try {
-      this.error = "";
+      this.showRejection(null);
       this.busy = true;
       this.requested = { id: null, version };
       const { id } = await api<{ id: string }>("/api/v1/platform/update", {
@@ -212,7 +235,7 @@ export class UpdateCard extends LitElement {
     } catch (err) {
       this.busy = false;
       this.requested = null;
-      this.error = errorText(err);
+      this.showRejection(err);
     }
   };
 
@@ -236,6 +259,7 @@ export class UpdateCard extends LitElement {
       // Während des Neustarts ist der Dienst kurz nicht erreichbar
       if (!this.busy) this.error = errorText(err);
     }
+    this.rejection = null;
     if (this.busy) this.schedule();
   }
 

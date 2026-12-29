@@ -1,6 +1,11 @@
 import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import coreDe from "../../core/i18n/de.json?raw";
+import { useCoreTexts } from "./core-texts.js";
+
+const de = JSON.parse(coreDe) as { error: Record<string, string> };
+
 // Karte „Update“: Rückmeldung nach dem Klick, wenn noch der Stand des letzten Updates vorliegt
 await import("@voltgate/ui");
 await import("../src/pages/settings/update-card.js");
@@ -10,7 +15,7 @@ const status = (
   id: string,
   state: UpdateStatusSchema["state"],
   version: string,
-): UpdateStatusSchema => ({ id, state, version, at: "2026-12-23T10:00:00Z" });
+): UpdateStatusSchema => ({ id, state, version, at: "2026-12-23T10:00:00Z", error: null });
 
 const LATEST = { version: "1.5.0", api: "1.0.0", publishedAt: "2026-12-23", notes: "" };
 const platform = (update: UpdateStatusSchema): PlatformInfo => ({
@@ -46,6 +51,80 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe("Fehler mit „Technische Details“", () => {
+  const checkError = {
+    code: "release-invalid",
+    message: "release.json rejected: signature does not match",
+  };
+  let restore = () => {};
+  beforeEach(() => (restore = useCoreTexts()));
+  afterEach(() => restore());
+
+  it("zeigt die gescheiterte Prüfung übersetzt, die Ursache nur in den Details", async () => {
+    core.info = { ...core.info, checkError };
+    const card = await mount();
+    const hint = find(card, "update-check-error")!.textContent;
+    expect(hint).toContain(de.error["release-invalid"]);
+    expect(hint).not.toContain("rejected");
+    const cause = "release-invalid · release.json rejected: signature does not match";
+    expect(find(card, "error-details")!.textContent).toContain(cause);
+  });
+
+  it("hält aufgeklappte Details offen, während ein laufendes Update abgefragt wird", async () => {
+    core.info = { ...platform(status("run", "downloading", "1.5.0")), checkError };
+    const card = document.createElement("voltgate-update-card") as UpdateCard;
+    document.body.append(card);
+    await vi.waitFor(() => expect(find(card, "error-details")).not.toBeNull());
+    const details = find(card, "error-details") as HTMLDetailsElement;
+    details.open = true;
+    core.info = {
+      ...platform(status("run", "installing", "1.5.0")),
+      checkError: { ...checkError },
+    };
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(text(card)).toContain("Update auf 1.5.0 wird installiert");
+    expect(find(card, "error-details")).toBe(details);
+    expect(details.open).toBe(true);
+  });
+
+  it.each([
+    ["failed", "update-failed"],
+    ["rolled-back", "update-rolled-back"],
+  ] as const)(
+    "zeigt bei %s den Grund übersetzt und die Ursache in den Details",
+    async (state, id) => {
+      const message = "1.4.0 did not report healthy (health.json)";
+      const error = { code: "update-unhealthy", message };
+      core.info = platform({ ...status("old", state, "1.4.0"), error });
+      const card = await mount();
+      expect(find(card, id)!.textContent).toContain(de.error["update-unhealthy"]);
+      expect(find(card, id)!.textContent).not.toContain("healthy (");
+      expect(find(card, "error-details")!.textContent).toContain(`update-unhealthy · ${message}`);
+    },
+  );
+
+  it("zeigt nach einem gelungenen Update keine Details", async () => {
+    core.info = platform(status("old", "done", "1.4.0"));
+    expect(find(await mount(), "error-details")).toBeNull();
+  });
+
+  it("zeigt sie auch nach einer abgelehnten Anforderung und räumt sie beim nächsten Klick", async () => {
+    const card = await mount();
+    expect(find(card, "error-details")).toBeNull();
+    find(card, "update-install")!.click();
+    await card.updateComplete;
+    const body = { code: "update-running", message: "an update is already running" };
+    core.answer(Response.json(body, { status: 409 }));
+    await vi.waitFor(() => expect(find(card, "error-details")).not.toBeNull());
+    const alert = card.shadowRoot!.querySelector("[role=alert]")!.textContent;
+    expect(alert).toBe(de.error["update-running"]);
+    expect(find(card, "error-details")!.textContent).toContain(`${body.code} · ${body.message}`);
+    find(card, "update-install")!.click();
+    await card.updateComplete;
+    expect(find(card, "error-details")).toBeNull();
+  });
 });
 
 describe("voltgate-update-card", () => {

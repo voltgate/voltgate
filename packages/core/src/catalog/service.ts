@@ -175,8 +175,8 @@ export class MarketplaceService {
   private catalogErrors(): MarketplaceCatalogError[] {
     return this.opts.repo.list().flatMap((catalog) => {
       if (catalog.publicKey === null) return [];
-      const info = this.opts.source.info(catalog);
-      return info.state === "error" ? [{ catalog: catalog.id, error: info.error ?? "" }] : [];
+      const { error } = this.opts.source.info(catalog);
+      return error ? [{ catalog: catalog.id, error }] : [];
     });
   }
 

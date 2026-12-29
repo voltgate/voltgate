@@ -1418,7 +1418,12 @@ export declare const CatalogInfo: Type.TObject<{
     /** Key-ID des Public Keys (Hex), `null` ohne Key */
     keyId: Type.TUnion<[Type.TString, Type.TNull]>;
     state: Type.TUnion<[Type.TLiteral<"unknown">, Type.TLiteral<"ok">, Type.TLiteral<"error">]>;
-    error: Type.TUnion<[Type.TString, Type.TNull]>;
+    /** Grund für `error`, z. B. `catalog-invalid` oder `download-failed` */
+    error: Type.TUnion<[Type.TObject<{
+        code: Type.TString;
+        message: Type.TString;
+        details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    }>, Type.TNull]>;
     fetchedAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
     entries: Type.TInteger;
 }>;
@@ -1431,7 +1436,12 @@ export declare const CatalogList: Type.TObject<{
         /** Key-ID des Public Keys (Hex), `null` ohne Key */
         keyId: Type.TUnion<[Type.TString, Type.TNull]>;
         state: Type.TUnion<[Type.TLiteral<"unknown">, Type.TLiteral<"ok">, Type.TLiteral<"error">]>;
-        error: Type.TUnion<[Type.TString, Type.TNull]>;
+        /** Grund für `error`, z. B. `catalog-invalid` oder `download-failed` */
+        error: Type.TUnion<[Type.TObject<{
+            code: Type.TString;
+            message: Type.TString;
+            details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+        }>, Type.TNull]>;
         fetchedAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
         entries: Type.TInteger;
     }>>;
@@ -1563,7 +1573,11 @@ export type MarketplaceDeviceType = Static<typeof MarketplaceDeviceType>;
 /** Fehler eines eingerichteten Katalogs (Katalog ohne Public Key gilt als nicht eingerichtet) */
 export declare const MarketplaceCatalogError: Type.TObject<{
     catalog: Type.TString;
-    error: Type.TString;
+    error: Type.TObject<{
+        code: Type.TString;
+        message: Type.TString;
+        details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    }>;
 }>;
 export type MarketplaceCatalogError = Static<typeof MarketplaceCatalogError>;
 export declare const MarketplaceDeviceTypeList: Type.TObject<{
@@ -1589,7 +1603,11 @@ export declare const MarketplaceDeviceTypeList: Type.TObject<{
     }>>;
     errors: Type.TArray<Type.TObject<{
         catalog: Type.TString;
-        error: Type.TString;
+        error: Type.TObject<{
+            code: Type.TString;
+            message: Type.TString;
+            details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+        }>;
     }>>;
 }>;
 export type MarketplaceDeviceTypeList = Static<typeof MarketplaceDeviceTypeList>;
@@ -1713,7 +1731,12 @@ export declare const UpdateStatusSchema: Type.TObject<{
     id: Type.TString;
     state: Type.TUnion<[Type.TLiteral<"downloading">, Type.TLiteral<"installing">, Type.TLiteral<"verifying">, Type.TLiteral<"done">, Type.TLiteral<"failed">, Type.TLiteral<"rolled-back">]>;
     version: Type.TString;
-    message: Type.TOptional<Type.TString>;
+    /** Grund bei `failed` und `rolled-back`, sonst `null` */
+    error: Type.TUnion<[Type.TObject<{
+        code: Type.TString;
+        message: Type.TString;
+        details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    }>, Type.TNull]>;
     at: Type.TString;
 }>;
 export type UpdateStatusSchema = Static<typeof UpdateStatusSchema>;
@@ -1734,15 +1757,22 @@ export declare const PlatformInfo: Type.TObject<{
     }>, Type.TNull]>;
     updateAvailable: Type.TBoolean;
     canInstall: Type.TBoolean;
+    /** Grund, warum sich das neueste Release nicht prüfen ließ */
     checkError: Type.TUnion<[Type.TObject<{
         code: Type.TString;
         message: Type.TString;
+        details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
     }>, Type.TNull]>;
     update: Type.TUnion<[Type.TObject<{
         id: Type.TString;
         state: Type.TUnion<[Type.TLiteral<"downloading">, Type.TLiteral<"installing">, Type.TLiteral<"verifying">, Type.TLiteral<"done">, Type.TLiteral<"failed">, Type.TLiteral<"rolled-back">]>;
         version: Type.TString;
-        message: Type.TOptional<Type.TString>;
+        /** Grund bei `failed` und `rolled-back`, sonst `null` */
+        error: Type.TUnion<[Type.TObject<{
+            code: Type.TString;
+            message: Type.TString;
+            details: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+        }>, Type.TNull]>;
         at: Type.TString;
     }>, Type.TNull]>;
 }>;
@@ -3708,8 +3738,9 @@ export type BatteryMode = Static<typeof BatteryMode>;
 export declare const DirectiveKind: Type.TUnion<[Type.TLiteral<"force-on">, Type.TLiteral<"force-off">, Type.TLiteral<"min-power">, Type.TLiteral<"battery-mode">]>;
 export type DirectiveKind = Static<typeof DirectiveKind>;
 /**
- * Vorgabe einer Strategie für einen Knoten bis `until` [ms]: `force-on`/`force-off` für
- * Verbraucher, `min-power` (W) für Wallboxen, `battery-mode` für Speicher mit `battery.control@1`
+ * Vorgabe einer Strategie für einen Knoten: `force-on`/`force-off` für Verbraucher, `min-power` (W)
+ * für Wallboxen, `battery-mode` für Speicher mit `battery.control@1`. `until` [ms]:
+ * voraussichtliches Ende für die Anzeige; gilt nur im gelieferten Zyklus
  */
 export declare const Directive: Type.TObject<{
     target: Type.TString;
@@ -9629,7 +9660,10 @@ export interface ViewApiError extends Error {
     code: string;
     details: Record<string, unknown>;
 }
-/** Text eines Fehlers aus `ctx.api`: `core.error.<code>`, ohne Übersetzung die Meldung */
+/**
+ * Text eines Fehlers aus `ctx.api` oder einem Status-Objekt: `core.error.<code>` mit `details` als
+ * Parametern; ohne Übersetzung (z. B. eigene Codes eines Addons) die Meldung, ohne Meldung der Code
+ */
 export declare function apiErrorText(t: ViewContext["t"], err: unknown): string;
 /** Was die Shell einer View gibt; gleich für alle Slots */
 export interface ViewContext {

@@ -211,10 +211,12 @@ describe("runUpdate", () => {
       "restore 1.1.0",
       "apt 1.0.0 downgrade",
     ]);
-    expect(status(env)).toMatchObject({ state: "rolled-back", version: "1.1.0" });
-    expect(status(env).message).toBe(
-      "1.1.0 meldete sich nicht gesund (health.json). Zurück auf 1.0.0",
-    );
+    expect(status(env)).toEqual({
+      ...{ id: "0123abcd", state: "rolled-back", version: "1.1.0", at: expect.any(String) },
+      code: "update-unhealthy",
+      message: "1.1.0 did not report healthy (health.json); rolled back to 1.0.0",
+      details: { installed: "1.0.0" },
+    });
     expect(readMarker(join(env.dataDir, "history.db"))).toBe("vorher");
   });
 
@@ -230,7 +232,13 @@ describe("runUpdate", () => {
     await runUpdate(env.deps);
     expect(restored).toEqual(["vorher"]);
     expect(existsSync(join(env.dataDir, "voltgate.db-wal"))).toBe(false);
-    expect(status(env).message).toContain("auch 1.0.0 meldet sich nicht gesund");
+    expect(status(env)).toMatchObject({
+      ...{ state: "rolled-back", code: "update-rollback-unhealthy" },
+      details: { installed: "1.0.0" },
+    });
+    expect(status(env).message).toBe(
+      "1.1.0 did not report healthy (health.json); rolled back to 1.0.0, which did not report healthy either",
+    );
   });
 
   it("rollt zurück, wenn apt-get scheitert", async () => {
@@ -239,7 +247,9 @@ describe("runUpdate", () => {
     request(env, "6.6.6");
     expect(await runUpdate(env.deps)).toBe(false);
     expect(env.calls).toContain("apt 1.0.0 downgrade");
-    expect(status(env).message).toContain("Installation von 6.6.6 fehlgeschlagen");
+    expect(status(env)).toMatchObject({ state: "rolled-back", code: "update-install-failed" });
+    expect(status(env).message).toContain("installing 6.6.6 failed");
+    expect(status(env).details).toEqual({ installed: "1.0.0" });
   });
 
   it("nutzt den Cache installed.deb statt das alte Release zu laden", async () => {
@@ -265,18 +275,22 @@ describe("runUpdate", () => {
     request(env, "1.1.0");
     expect(await runUpdate(env.deps)).toBe(false);
     expect(env.calls).toEqual([]);
-    expect(status(env)).toMatchObject({ state: "failed" });
-    expect(status(env).message).toContain("Kein Paket von 0.5.0 für einen Rollback");
+    expect(status(env)).toMatchObject({ state: "failed", code: "update-rollback-missing" });
+    expect(status(env).message).toContain("no package of 0.5.0 for a rollback");
   });
 
   it("lehnt eine falsche Prüfsumme und eine andere Version ab", async () => {
     env.publish("1.1.0", { sha: "0".repeat(64) });
     request(env, "1.1.0");
     expect(await runUpdate(env.deps)).toBe(false);
-    expect(status(env).message).toContain("Prüfsumme von voltgate_1.1.0_arm64.deb passt nicht");
+    expect(status(env)).toMatchObject({ state: "failed", code: "update-package-invalid" });
+    expect(status(env).message).toContain("checksum of voltgate_1.1.0_arm64.deb does not match");
     request(env, "9.9.9");
     expect(await runUpdate(env.deps)).toBe(false);
-    expect(status(env).message).toBe("Angefordert ist 9.9.9, das Release bietet 1.1.0 an");
+    expect(status(env)).toMatchObject({
+      ...{ state: "failed", code: "update-outdated", details: { latest: "1.1.0" } },
+      message: "requested 9.9.9, the release offers 1.1.0",
+    });
     expect(env.calls).toEqual([]);
   });
 
@@ -285,14 +299,74 @@ describe("runUpdate", () => {
     env.deps.config.releaseKey = readFileSync(join(FIXTURES, "other.pub"), "utf8");
     request(env, "1.1.0");
     expect(await runUpdate(env.deps)).toBe(false);
-    expect(status(env).message).toContain("release.json abgelehnt");
+    expect(status(env)).toMatchObject({ state: "failed", code: "release-invalid" });
+    expect(status(env).message).toContain("release.json rejected");
+  });
+
+  it("nennt je Ursache vor der Installation einen Code und ändert nichts", async () => {
+    const cases: [string, string, (env: Env) => void][] = [
+      [
+        "update-unavailable",
+        "1.1.0 is not newer",
+        (e) => (e.deps.system.installedVersion = async () => "1.1.0"),
+      ],
+      [
+        "update-package-invalid",
+        "has no package for riscv64",
+        (e) => (e.deps.system.architecture = async () => "riscv64"),
+      ],
+      [
+        "update-package-invalid",
+        "expected voltgate 1.1.0",
+        (e) => (e.deps.system.debFields = async () => ({ package: "anders", version: "1.1.0" })),
+      ],
+      [
+        "update-package-invalid",
+        "would change other packages: libc6",
+        (e) => (e.deps.system.simulateInstall = async () => ["voltgate", "libc6"]),
+      ],
+      ["release-key-missing", "", (e) => (e.deps.config.releaseKey = "")],
+      [
+        "download-failed",
+        "answered 404",
+        (e) => (e.deps.config.releaseUrl = "http://releases.test/fehlt"),
+      ],
+      [
+        "update-failed",
+        "disk full",
+        (e) => (e.deps.system.architecture = () => Promise.reject(new Error("disk full"))),
+      ],
+    ];
+    for (const [code, message, change] of cases) {
+      env = setup();
+      env.publish("1.0.0");
+      env.publish("1.1.0");
+      change(env);
+      request(env, "1.1.0");
+      expect(await runUpdate(env.deps), code).toBe(false);
+      expect(status(env), code).toMatchObject({ state: "failed", code });
+      expect(status(env).message).toContain(message);
+      expect(env.logs.at(-1)).toContain(`"code":"${code}"`);
+      expect(env.calls).toEqual([]);
+      expect(existsSync(join(env.stateDir, "installed.deb"))).toBe(false);
+    }
+  });
+
+  it("reicht einen gescheiterten Abruf des Pakets unverändert weiter", async () => {
+    env.publish("1.1.0");
+    const fetchFn = env.deps.fetch!;
+    env.deps.fetch = async (input: string | URL | Request) =>
+      urlOf(input).endsWith(".deb") ? new Response("", { status: 503 }) : fetchFn(input);
+    request(env, "1.1.0");
+    expect(await runUpdate(env.deps)).toBe(false);
+    expect(status(env)).toMatchObject({ code: "download-failed", details: { status: 503 } });
   });
 
   it("folgt einem Symlink als Anforderung nicht", async () => {
     const { symlinkSync } = await import("node:fs");
     symlinkSync("/etc/hosts", env.requestFile);
     expect(await runUpdate(env.deps)).toBe(false);
-    expect(env.logs.join("\n")).toContain("ist ein Symlink");
+    expect(env.logs.join("\n")).toContain("is a symlink");
     expect(existsSync(env.requestFile)).toBe(false);
   });
 });

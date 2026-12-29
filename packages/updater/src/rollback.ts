@@ -7,6 +7,8 @@ import {
   debianToSemver,
   errorMessage,
   parseHealthReport,
+  type ErrorBody,
+  type HttpError,
 } from "@voltgate/sdk/internal";
 import { readSmallFile } from "@voltgate/sdk/internal/node";
 import { randomBytes } from "node:crypto";
@@ -14,6 +16,7 @@ import { access, copyFile, mkdir, rename, rm, writeFile } from "node:fs/promises
 import { join } from "node:path";
 import type { Run, Target } from "./context.js";
 import { downloadInstalled } from "./download.js";
+import { updateError } from "./errors.js";
 
 export const INSTALLED_DEB = "installed.deb";
 const HEALTH_TIMEOUT_MS = 120_000;
@@ -34,9 +37,8 @@ async function ensureInstalledDeb(run: Run, target: Target): Promise<string> {
   const cached = join(deps.stateDir, INSTALLED_DEB);
   if (await matchesVersion(run, cached, target.installed)) return cached;
   const bytes = await downloadInstalled(run, target).catch((err: unknown) => {
-    throw new Error(`Kein Paket von ${target.installed} für einen Rollback: ${errorMessage(err)}`, {
-      cause: err,
-    });
+    const message = `no package of ${target.installed} for a rollback: ${errorMessage(err)}`;
+    throw updateError("update-rollback-missing", message);
   });
   await mkdir(deps.stateDir, { recursive: true, mode: 0o755 });
   const tmp = `${cached}.${randomBytes(6).toString("hex")}.tmp`;
@@ -84,18 +86,26 @@ export async function rollBack(
   run: Run,
   target: Target,
   deb: string,
-  reason: string,
+  reason: HttpError,
 ): Promise<void> {
   const { deps, request } = run;
-  deps.logger.warn("update rolling back", { version: request.version, reason });
+  const { code, message } = reason;
+  deps.logger.warn("update rolling back", { version: request.version, code, error: message });
   await deps.system.stopService();
   await deps.asServiceUser("restore", request.version);
   const since = (deps.now ?? Date.now)();
   await deps.system.aptInstall(deb, { allowDowngrades: true });
   const healthy = await waitForHealth(run, target.installed, since);
-  const suffix = healthy ? "" : `; auch ${target.installed} meldet sich nicht gesund`;
-  await run.setStatus("rolled-back", `${reason}. Zurück auf ${target.installed}${suffix}`);
+  await run.setStatus("rolled-back", rollbackReason(reason, target.installed, healthy));
   deps.logger.warn("update rolled back", { version: request.version, installed: target.installed });
+}
+
+/** Ursache des Rollbacks; meldet sich auch die alte Version nicht, ein eigener Code mit beiden Ursachen */
+function rollbackReason(reason: HttpError, installed: string, healthy: boolean): ErrorBody {
+  const message = `${reason.message}; rolled back to ${installed}`;
+  if (healthy) return { code: reason.code, message, details: { ...reason.details, installed } };
+  const both = `${message}, which did not report healthy either`;
+  return updateError("update-rollback-unhealthy", both, { installed });
 }
 
 /** Neues Paket wird zum Rollback-Paket des nächsten Updates; ältere Snapshots werden gelöscht */

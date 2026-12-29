@@ -95,7 +95,13 @@ test("manipulierter Index wird abgelehnt, Katalog von Dritten mit Key hinzugefü
     await open(page, core, "/addons/catalogs");
     const official = page.locator("[data-catalog=voltgate]");
     await expect(official.getByTestId("catalog-state")).toHaveText("Abgelehnt");
-    await expect(official.getByTestId("catalog-error")).toContainText("rejected");
+    await expect(official.getByTestId("catalog-error")).toHaveText(
+      "Der Katalog wurde abgelehnt. Signatur oder Inhalt stimmt nicht.",
+    );
+    const details = official.getByTestId("error-details");
+    await expect(details.getByText("catalog-invalid")).toBeHidden();
+    await details.getByText("Technische Details").click();
+    await expect(details.getByText("catalog-invalid")).toBeVisible();
     // Ausdrücklich neu geladen: Popup, hier als Warnung, weil der offizielle Katalog abgelehnt ist
     await page.getByRole("button", { name: "Kataloge neu laden" }).click();
     await expect(page.getByTestId("toast")).toHaveText(

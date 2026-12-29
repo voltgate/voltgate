@@ -26,11 +26,17 @@ export const UPDATE_STATES = [
 ] as const;
 export type UpdateState = (typeof UPDATE_STATES)[number];
 
+const ERROR_CODE = /^[a-z0-9-]+$/;
+
 export interface UpdateStatus {
   id: string;
   state: UpdateState;
   version: string;
+  /** Technische Ursache bei `failed` und `rolled-back` */
   message?: string;
+  /** Fehlercode dazu; fehlt bei einem Updater bis 0.26 */
+  code?: string;
+  details?: Record<string, unknown>;
   /** ISO-Zeitpunkt der letzten Änderung */
   at: string;
 }
@@ -94,17 +100,17 @@ export function releaseBaseFor(releaseUrl: string, version: string): string {
     return `${base.slice(0, -"/latest/download".length)}/download/${version}`;
   }
   if (base.endsWith("/latest")) return `${base.slice(0, -"/latest".length)}/${version}`;
-  throw new Error(`releaseUrl ${releaseUrl} endet nicht auf /latest oder /latest/download`);
+  throw new Error(`releaseUrl ${releaseUrl} does not end with /latest or /latest/download`);
 }
 
 /** Wirft bei ungültigem Inhalt; die Meldung nennt den Inhalt nie (er stammt vom Dienst-User) */
 export function parseUpdateRequest(text: string): UpdateRequest {
-  const raw = parseObject(text, "Anforderung");
+  const raw = parseObject(text, "request");
   if (typeof raw.id !== "string" || !ID_PATTERN.test(raw.id)) {
-    throw new Error("Anforderung hat keine gültige id");
+    throw new Error("request has no valid id");
   }
   if (typeof raw.version !== "string" || !VERSION_PATTERN.test(raw.version)) {
-    throw new Error("Anforderung hat keine gültige Version");
+    throw new Error("request has no valid version");
   }
   return { id: raw.id, version: raw.version };
 }
@@ -113,15 +119,24 @@ export function parseUpdateRequest(text: string): UpdateRequest {
 export function parseUpdateStatus(text: string): UpdateStatus | null {
   let raw: Record<string, unknown>;
   try {
-    raw = parseObject(text, "Status");
+    raw = parseObject(text, "status");
   } catch {
     return null;
   }
-  const { id, state, version, at, message } = raw;
+  const { id, state, version, at } = raw;
   if (typeof id !== "string" || typeof version !== "string" || typeof at !== "string") return null;
   if (!UPDATE_STATES.includes(state as UpdateState)) return null;
-  const status: UpdateStatus = { id, state: state as UpdateState, version, at };
-  return typeof message === "string" ? { ...status, message } : status;
+  return { id, state: state as UpdateState, version, at, ...parseReason(raw) };
+}
+
+/** Grund aus status.json; Felder in unerwarteter Form fehlen, der Rest des Status gilt trotzdem */
+function parseReason(raw: Record<string, unknown>): Partial<UpdateStatus> {
+  const { message, code, details } = raw;
+  return {
+    ...(typeof message === "string" ? { message } : {}),
+    ...(typeof code === "string" && ERROR_CODE.test(code) ? { code } : {}),
+    ...(isRecord(details) ? { details } : {}),
+  };
 }
 
 /** null bei unlesbarem oder unvollständigem Inhalt */
@@ -143,17 +158,17 @@ export function parseReleaseManifest(text: string): ReleaseManifest {
   const raw = parseObject(text, RELEASE_FILE);
   const { version, api, publishedAt, notes, assets } = raw;
   if (typeof version !== "string" || !VERSION_PATTERN.test(version)) {
-    throw new Error(`${RELEASE_FILE} hat keine gültige Version`);
+    throw new Error(`${RELEASE_FILE} has no valid version`);
   }
   if (typeof api !== "string" || typeof publishedAt !== "string" || typeof notes !== "string") {
-    throw new Error(`${RELEASE_FILE} ohne api, publishedAt oder notes`);
+    throw new Error(`${RELEASE_FILE} lacks api, publishedAt or notes`);
   }
-  if (!Array.isArray(assets)) throw new Error(`${RELEASE_FILE} ohne assets`);
+  if (!Array.isArray(assets)) throw new Error(`${RELEASE_FILE} lacks assets`);
   return { version, api, publishedAt, notes, assets: assets.map(parseAsset) };
 }
 
 function parseAsset(value: unknown): ReleaseAsset {
-  if (!isRecord(value)) throw new Error(`${RELEASE_FILE}: Asset ist kein Objekt`);
+  if (!isRecord(value)) throw new Error(`${RELEASE_FILE}: asset is not an object`);
   const { name, arch, sha256, size } = value;
   const valid =
     typeof name === "string" &&
@@ -163,7 +178,7 @@ function parseAsset(value: unknown): ReleaseAsset {
     SHA256_PATTERN.test(sha256) &&
     typeof size === "number" &&
     Number.isInteger(size);
-  if (!valid) throw new Error(`${RELEASE_FILE}: Asset unvollständig oder ungültig`);
+  if (!valid) throw new Error(`${RELEASE_FILE}: asset is incomplete or invalid`);
   return { name, arch, sha256, size };
 }
 
@@ -172,8 +187,8 @@ function parseObject(text: string, what: string): Record<string, unknown> {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error(`${what} ist kein JSON`);
+    throw new Error(`${what} is not JSON`);
   }
-  if (!isRecord(raw)) throw new Error(`${what} ist kein JSON-Objekt`);
+  if (!isRecord(raw)) throw new Error(`${what} is not a JSON object`);
   return raw;
 }

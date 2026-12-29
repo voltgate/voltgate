@@ -36,12 +36,15 @@ export interface ViewApiError extends Error {
   details: Record<string, unknown>;
 }
 
-/** Text eines Fehlers aus `ctx.api`: `core.error.<code>`, ohne Übersetzung die Meldung */
+/**
+ * Text eines Fehlers aus `ctx.api` oder einem Status-Objekt: `core.error.<code>` mit `details` als
+ * Parametern; ohne Übersetzung (z. B. eigene Codes eines Addons) die Meldung, ohne Meldung der Code
+ */
 export function apiErrorText(t: ViewContext["t"], err: unknown): string {
-  const { code, message } = (err ?? {}) as Partial<ViewApiError>;
+  const { code, message, details } = (err ?? {}) as Partial<ViewApiError>;
   const key = `core.error.${code ?? ""}`;
-  const text = code ? t(key) : key;
-  return text === key ? (message ?? String(err)) : text;
+  const text = code ? t(key, details as Record<string, string | number> | undefined) : key;
+  return text === key ? message || code || String(err) : text;
 }
 
 /** Was die Shell einer View gibt; gleich für alle Slots */

@@ -2,6 +2,7 @@
 // Key des Katalogs geprüft, dann gegen das Schema; Cache 10 min, nach einem Fehler 2 min
 import type { Clock } from "@voltgate/sdk";
 import {
+  errorBody,
   errorMessage,
   formatIssues,
   HttpError,
@@ -69,7 +70,8 @@ interface CacheEntry {
   url: string;
   publicKey: string | null;
   index: CatalogIndex | null;
-  error: string | null;
+  /** Gesetzt, wenn `index` fehlt */
+  error: HttpError | null;
   fetchedAt: number | null;
   expires: number;
 }
@@ -92,12 +94,10 @@ export class CatalogSource {
     return (await this.entry(catalog, refresh)).index;
   }
 
-  /** Lädt und prüft sofort; wirft den Fehler (z. B. beim Hinzufügen eines Katalogs) */
-  async verify(catalog: CatalogRecord): Promise<CatalogIndex> {
-    const entry = await this.entry(catalog, true);
-    if (entry.index) return entry.index;
-    const reason = entry.error ?? `catalog ${catalog.url} unavailable`;
-    throw new AddonError("catalog-invalid", reason, { url: catalog.url, reason });
+  /** Lädt und prüft sofort; wirft den Fehler des Abrufs (z. B. beim Hinzufügen eines Katalogs) */
+  async verify(catalog: CatalogRecord): Promise<void> {
+    const { error } = await this.entry(catalog, true);
+    if (error) throw error;
   }
 
   /** Zustand aus dem Cache, ohne zu laden */
@@ -109,7 +109,7 @@ export class CatalogSource {
       tier: catalog.tier,
       keyId: keyIdOf(catalog.publicKey),
       state: entry === null ? "unknown" : entry.index ? "ok" : "error",
-      error: entry?.error ?? null,
+      error: entry?.error ? errorBody(entry.error) : null,
       fetchedAt: entry?.fetchedAt ?? null,
       entries: entry?.index?.entries.length ?? 0,
     };
@@ -153,8 +153,9 @@ export class CatalogSource {
       return this.store(catalog.id, { ...base, index, error: null, expires: now + TTL_MS });
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      this.opts.logger.warn("catalog unavailable", { catalog: catalog.id, error: err.message });
-      const failed = { ...base, index: null, error: err.message, expires: now + ERROR_TTL_MS };
+      const { code, message } = err;
+      this.opts.logger.warn("catalog unavailable", { catalog: catalog.id, code, error: message });
+      const failed = { ...base, index: null, error: err, expires: now + ERROR_TTL_MS };
       return this.store(catalog.id, failed);
     }
   }

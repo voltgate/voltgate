@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.65"
+    "version": "1.0.0-beta.69"
   },
   "components": {
     "securitySchemes": {
@@ -1137,10 +1137,15 @@
                           ],
                           "properties": {
                             "code": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "Stabiler Fehlercode, z. B. `unauthorized`"
                             },
                             "message": {
                               "type": "string"
+                            },
+                            "details": {
+                              "type": "object",
+                              "additionalProperties": {}
                             }
                           }
                         },
@@ -1157,6 +1162,7 @@
                             "id",
                             "state",
                             "version",
+                            "error",
                             "at"
                           ],
                           "properties": {
@@ -1208,9 +1214,32 @@
                               "type": "string",
                               "description": "Angeforderte Version"
                             },
-                            "message": {
-                              "type": "string",
-                              "description": "Grund bei failed und rolled-back"
+                            "error": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string",
+                                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "details": {
+                                      "type": "object",
+                                      "additionalProperties": {}
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "at": {
                               "type": "string",
@@ -1391,6 +1420,60 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -12478,7 +12561,24 @@
                           "error": {
                             "anyOf": [
                               {
-                                "type": "string"
+                                "type": "object",
+                                "required": [
+                                  "code",
+                                  "message"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "details": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                }
                               },
                               {
                                 "type": "null"
@@ -12816,7 +12916,24 @@
                     "error": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "details": {
+                              "type": "object",
+                              "additionalProperties": {}
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -13131,7 +13248,24 @@
                           "error": {
                             "anyOf": [
                               {
-                                "type": "string"
+                                "type": "object",
+                                "required": [
+                                  "code",
+                                  "message"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "details": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                }
                               },
                               {
                                 "type": "null"
@@ -14340,7 +14474,24 @@
                             "type": "string"
                           },
                           "error": {
-                            "type": "string"
+                            "type": "object",
+                            "required": [
+                              "code",
+                              "message"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "details": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            }
                           }
                         }
                       }

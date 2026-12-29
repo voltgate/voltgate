@@ -34,9 +34,9 @@ const TRUSTED_PREFIX = "trusted comment: ";
 /** Public Key als Base64 oder als Datei mit `untrusted comment:`-Zeile */
 export function parseMinisignPublicKey(text: string): MinisignPublicKey {
   const lines = contentLines(text).filter((line) => !line.startsWith("untrusted comment:"));
-  const raw = decodeBase64(lines[0] ?? "", "Public Key");
+  const raw = decodeBase64(lines[0] ?? "", "public key");
   if (raw.length !== KEY_BYTES || ascii(raw.subarray(0, 2)) !== "Ed") {
-    throw new MinisignError("Public Key ist kein minisign-Ed25519-Schlüssel");
+    throw new MinisignError("public key is not a minisign Ed25519 key");
   }
   return { keyId: raw.slice(2, 10), key: raw.slice(10) };
 }
@@ -45,12 +45,12 @@ export function parseMinisignPublicKey(text: string): MinisignPublicKey {
 export function parseMinisignSignature(text: string): MinisignSignature {
   const [untrusted, sigLine, trusted, globalLine] = contentLines(text);
   if (!untrusted?.startsWith("untrusted comment:") || !trusted?.startsWith(TRUSTED_PREFIX)) {
-    throw new MinisignError("Signaturdatei hat nicht das minisign-Format");
+    throw new MinisignError("signature file is not in minisign format");
   }
-  const raw = decodeBase64(sigLine ?? "", "Signatur");
-  const globalSignature = decodeBase64(globalLine ?? "", "globale Signatur");
+  const raw = decodeBase64(sigLine ?? "", "signature");
+  const globalSignature = decodeBase64(globalLine ?? "", "global signature");
   if (raw.length !== SIG_BYTES || globalSignature.length !== GLOBAL_SIG_BYTES) {
-    throw new MinisignError("Signatur hat eine falsche Länge");
+    throw new MinisignError("signature has the wrong length");
   }
   return {
     algorithm: ascii(raw.subarray(0, 2)),
@@ -74,11 +74,11 @@ export function verifyMinisign(
   const key = parseMinisignPublicKey(publicKeyText);
   const sig = parseMinisignSignature(signatureText);
   if (sig.algorithm !== "ED") {
-    throw new MinisignError(`Signaturformat ${sig.algorithm} wird nicht unterstützt (nur ED)`);
+    throw new MinisignError(`signature format ${sig.algorithm} is not supported (only ED)`);
   }
   if (!sameBytes(sig.keyId, key.keyId)) {
     throw new MinisignError(
-      `Signatur stammt von Schlüssel ${keyIdHex(sig.keyId)}, erwartet ${keyIdHex(key.keyId)}`,
+      `signature is from key ${keyIdHex(sig.keyId)}, expected ${keyIdHex(key.keyId)}`,
     );
   }
   checkSignatures(data, sig, key, crypto);
@@ -92,12 +92,12 @@ function checkSignatures(
   crypto: MinisignCrypto,
 ): void {
   if (!crypto.verifyEd25519(key.key, crypto.blake2b512(data), sig.signature)) {
-    throw new MinisignError("Signatur passt nicht zur Datei");
+    throw new MinisignError("signature does not match the file");
   }
   const comment = new TextEncoder().encode(sig.trustedComment);
   const signed = new Uint8Array([...sig.signature, ...comment]);
   if (!crypto.verifyEd25519(key.key, signed, sig.globalSignature)) {
-    throw new MinisignError("Signatur des trusted comment ist ungültig");
+    throw new MinisignError("signature of the trusted comment is invalid");
   }
 }
 
@@ -121,7 +121,7 @@ function decodeBase64(text: string, what: string): Uint8Array {
   try {
     return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
   } catch (err) {
-    throw new MinisignError(`${what} ist kein gültiges Base64`, { cause: err });
+    throw new MinisignError(`${what} is not valid Base64`, { cause: err });
   }
 }
 

@@ -43,7 +43,7 @@ function directiveFor(target: StrategyTargetInput, now: number, timezone: string
   return [{ target: target.node, kind: "force-on", until: window.end, reason }];
 }
 
-/** Läuft in jedem Regelzyklus für die aktiven Ziele; Vorgaben gelten bis `until` */
+/** Läuft in jedem Regelzyklus für die aktiven Ziele; eine Vorgabe gilt nur für diesen Zyklus */
 export const timeWindow: Strategy = {
   evaluate: (image, targets, now) =>
     targets.flatMap((target) => directiveFor(target, now, image.timezone)),

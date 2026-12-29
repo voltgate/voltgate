@@ -28,7 +28,7 @@ export function releasePublicKey(configured?: string): string {
     throw new HttpError(
       503,
       "release-key-missing",
-      "Kein Release-Schlüssel hinterlegt (OFFICIAL_RELEASE_KEY bzw. releaseKey in config.json)",
+      "No release key configured (OFFICIAL_RELEASE_KEY or releaseKey in config.json)",
     );
   }
   return key;
@@ -50,7 +50,7 @@ export async function fetchSignedRelease(
     verifyMinisignNode(data, new TextDecoder().decode(signature), publicKey);
     return parseReleaseManifest(new TextDecoder().decode(data));
   } catch (err) {
-    throw new HttpError(502, "release-invalid", `${RELEASE_FILE} abgelehnt: ${errorMessage(err)}`);
+    throw new HttpError(502, "release-invalid", `${RELEASE_FILE} rejected: ${errorMessage(err)}`);
   }
 }
 
@@ -64,7 +64,11 @@ export async function fetchReleaseOf(
   const base = releaseBaseFor(releaseUrl, version);
   const release = await fetchSignedRelease(base, publicKey, opts);
   if (release.version !== version) {
-    throw new HttpError(502, "release-invalid", `Release ${base} nennt ${release.version}`);
+    throw new HttpError(
+      502,
+      "release-invalid",
+      `Release at ${base} is ${release.version}, expected ${version}`,
+    );
   }
   return { base, release };
 }
@@ -81,12 +85,12 @@ export async function fetchBytes(url: string, opts: FetchOptions = {}): Promise<
     res = await (opts.fetch ?? fetch)(url, init);
   } catch (err) {
     const reason = err instanceof Error && err.name === "TimeoutError" ? "timeout" : "network";
-    const message = `${url} nicht erreichbar: ${errorMessage(err)}`;
+    const message = `${url} not reachable: ${errorMessage(err)}`;
     throw new HttpError(502, "download-failed", message, { reason });
   }
   if (!res.ok) {
     const details = { status: res.status };
-    throw new HttpError(502, "download-failed", `${url} antwortet ${res.status}`, details);
+    throw new HttpError(502, "download-failed", `${url} answered ${res.status}`, details);
   }
   return readLimited(res, url, opts.maxBytes ?? MANIFEST_LIMIT);
 }
@@ -97,7 +101,7 @@ async function readLimited(res: Response, url: string, maxBytes: number): Promis
   try {
     for await (const chunk of res.body ?? []) {
       size += chunk.length;
-      if (size > maxBytes) throw new Error(`größer als ${maxBytes} Bytes`);
+      if (size > maxBytes) throw new Error(`larger than ${maxBytes} bytes`);
       chunks.push(chunk);
     }
   } catch (err) {
@@ -112,6 +116,6 @@ async function readLimited(res: Response, url: string, maxBytes: number): Promis
 export function verifySha256(bytes: Uint8Array, expected: string, name: string): void {
   const actual = createHash("sha256").update(bytes).digest("hex");
   if (actual !== expected) {
-    throw new Error(`Prüfsumme von ${name} passt nicht (erwartet ${expected}, erhalten ${actual})`);
+    throw new Error(`checksum of ${name} does not match (expected ${expected}, got ${actual})`);
   }
 }

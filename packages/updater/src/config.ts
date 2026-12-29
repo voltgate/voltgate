@@ -17,10 +17,9 @@ export async function loadUpdaterConfig(path: string): Promise<UpdaterConfig> {
     raw = JSON.parse(await readFile(path, "utf8"));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") raw = {};
-    else
-      throw new Error(`Konfiguration ${path} nicht lesbar: ${errorMessage(err)}`, { cause: err });
+    else throw new Error(`config ${path} not readable: ${errorMessage(err)}`, { cause: err });
   }
-  if (!isRecord(raw)) throw new Error(`Konfiguration ${path} ist kein JSON-Objekt`);
+  if (!isRecord(raw)) throw new Error(`config ${path} is not a JSON object`);
   return {
     releaseUrl: optionalString(raw, "releaseUrl", path) ?? RELEASE_URL,
     releaseKey: optionalString(raw, "releaseKey", path),
@@ -36,7 +35,7 @@ function optionalString(
   const value = raw[key];
   if (value === undefined) return undefined;
   if (typeof value !== "string" || value === "") {
-    throw new Error(`Konfiguration ${path}: ${key} muss ein Text sein`);
+    throw new Error(`config ${path}: ${key} must be a non-empty string`);
   }
   return value;
 }

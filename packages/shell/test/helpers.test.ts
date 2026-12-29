@@ -6,6 +6,7 @@ import { permissionItems, permissionTexts } from "../src/pages/addons/permission
 import { latestDecisions } from "../src/pages/settings/decisions-card.js";
 import { formatUptimeShort } from "../src/pages/settings/system-card.js";
 import { relativeTime } from "../src/relative-time.js";
+import { useCoreTexts } from "./core-texts.js";
 
 describe("Shell-Hilfen", () => {
   it("formatiert die Laufzeit kurz", () => {
@@ -55,6 +56,14 @@ describe("Shell-Hilfen", () => {
       "Server sagt nein",
     );
     expect(errorText(new Error("kaputt"))).toBe("kaputt");
+  });
+
+  it("setzt `details` in den Text des Cores ein", () => {
+    const restore = useCoreTexts();
+    const err = new ApiError(429, "login-locked", "Locked", { retryAfter: 30 });
+    expect(errorText(err)).toBe("Zu viele Fehlversuche. Bitte in 30 s erneut versuchen.");
+    restore();
+    expect(errorText(err)).toBe("Locked");
   });
 
   it("führt eine Aktion nicht doppelt aus, nach einem Fehler aber erneut", async () => {

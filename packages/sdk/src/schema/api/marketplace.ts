@@ -5,6 +5,7 @@ import { CatalogChannel, CatalogTexts } from "../catalog.js";
 import { AddonCategory, AddonId, AddonPermissions } from "../manifest.js";
 import { I18nKey } from "../settings-schema.js";
 import { AddonInfo, AddonTier } from "./addons.js";
+import { ErrorResponse } from "./common.js";
 
 export const CatalogTier = Type.Union([Type.Literal("official"), Type.Literal("third-party")]);
 export type CatalogTier = Static<typeof CatalogTier>;
@@ -24,7 +25,8 @@ export const CatalogInfo = Type.Object({
   /** Key-ID des Public Keys (Hex), `null` ohne Key */
   keyId: Type.Union([Type.String(), Type.Null()]),
   state: CatalogState,
-  error: Type.Union([Type.String(), Type.Null()]),
+  /** Grund für `error`, z. B. `catalog-invalid` oder `download-failed` */
+  error: Type.Union([ErrorResponse, Type.Null()]),
   fetchedAt: Type.Union([Type.Number(), Type.Null()]),
   entries: Type.Integer({ minimum: 0 }),
 });
@@ -109,7 +111,10 @@ export const MarketplaceDeviceType = Type.Object({
 export type MarketplaceDeviceType = Static<typeof MarketplaceDeviceType>;
 
 /** Fehler eines eingerichteten Katalogs (Katalog ohne Public Key gilt als nicht eingerichtet) */
-export const MarketplaceCatalogError = Type.Object({ catalog: Type.String(), error: Type.String() });
+export const MarketplaceCatalogError = Type.Object({
+  catalog: Type.String(),
+  error: ErrorResponse,
+});
 export type MarketplaceCatalogError = Static<typeof MarketplaceCatalogError>;
 
 export const MarketplaceDeviceTypeList = Type.Object({

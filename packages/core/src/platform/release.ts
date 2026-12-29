@@ -5,14 +5,9 @@ import { HttpError, RELEASE_URL, errorMessage, type ReleaseManifest } from "@vol
 import { fetchSignedRelease, releasePublicKey } from "@voltgate/sdk/internal/node";
 import type { CoreLogger } from "../logger.js";
 
-export interface CheckError {
-  code: string;
-  message: string;
-}
-
 export interface ReleaseCheck {
   release: ReleaseManifest | null;
-  checkError: CheckError | null;
+  checkError: HttpError | null;
 }
 
 export interface ReleaseCheckerOptions {
@@ -57,7 +52,7 @@ export class ReleaseChecker {
     } catch (err) {
       const checkError = toCheckError(err);
       this.opts.logger.warn("platform release unavailable", {
-        url: this.releaseUrl,
+        ...{ url: this.releaseUrl, code: checkError.code },
         error: checkError.message,
       });
       return this.store({ release: null, checkError }, ERROR_TTL_MS);
@@ -70,7 +65,7 @@ export class ReleaseChecker {
   }
 }
 
-function toCheckError(err: unknown): CheckError {
-  if (err instanceof HttpError) return { code: err.code, message: err.message };
-  return { code: "release-unavailable", message: errorMessage(err) };
+function toCheckError(err: unknown): HttpError {
+  if (err instanceof HttpError) return err;
+  return new HttpError(502, "release-unavailable", errorMessage(err));
 }

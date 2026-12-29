@@ -94,6 +94,7 @@ test("nicht erreichbarer Katalog von Dritten: Hinweis, installierte Typen bleibe
     await expect(page.getByTestId("offer-error")).toContainText(
       "Marketplace 127-0-0-1 nicht erreichbar",
     );
+    await expect(page.getByTestId("offer-error")).toContainText("Der Download ist fehlgeschlagen.");
     await expect(
       addDialog(page).getByTestId("offer").filter({ hasText: "Hallo-Schalter" }),
     ).toBeVisible();
