@@ -199,6 +199,9 @@ test("Benutzer: Lesen ohne Anmeldung; Einstellungen: Log-Level und System-Logs i
   await expect(dialog.getByTestId("journal")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Schließen" }).first().click();
   await expect(dialog).toHaveCount(0);
+  // Nach dem Neuladen steht die Auswahl auf dem gespeicherten Level
+  await page.reload();
+  await expect(system.getByTestId("log-level")).toHaveValue("24h");
   await system.getByTestId("log-level").selectOption({ label: "Info" });
   await expect(system.getByTestId("log-level-hint")).toHaveText(
     "Standard · Debug nur zur Fehlersuche",

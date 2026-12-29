@@ -33,7 +33,10 @@ export class BackupCard extends LitElement {
   /** Ergebnis des Imports */
   declare result: ConfigImportResult | undefined;
   declare error: string;
+  /** Inhalt zur gezeigten Vorschau; importiert wird nur, was sie zeigt */
   private backup: unknown = undefined;
+  /** Zuletzt gewählte Datei; Antworten zu einer früheren zählen nicht mehr */
+  private chosen: File | undefined = undefined;
 
   constructor() {
     super();
@@ -118,39 +121,51 @@ export class BackupCard extends LitElement {
   private readonly close = () => {
     const input = this.renderRoot.querySelector<HTMLInputElement>("input[type=file]");
     if (input) input.value = "";
-    Object.assign(this, { importing: false, preview: undefined, error: "" });
-    this.backup = undefined;
+    this.importing = false;
+    this.select(undefined);
   };
+
+  /** Datei wählen bzw. verwerfen: Die bisherige Vorschau gilt nicht mehr */
+  private select(file: File | undefined): void {
+    this.chosen = file;
+    this.backup = undefined;
+    Object.assign(this, { preview: undefined, error: "" });
+  }
 
   /** Fehlergrenze: Datei lesen und die Vorschau holen */
   private readonly choose = async (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0];
+    this.select(file);
     if (!file) return;
+    const isCurrent = () => this.chosen === file;
     await this.run(async () => {
-      this.backup = JSON.parse(await file.text()) as unknown;
-      this.preview = await this.send(true);
-    });
+      const backup = JSON.parse(await file.text()) as unknown;
+      const preview = await this.send(backup, true);
+      if (isCurrent()) Object.assign(this, { backup, preview });
+    }, isCurrent);
   };
 
   private readonly apply = async () => {
     await this.run(async () => {
-      const result = await this.send(false);
+      const result = await this.send(this.backup, false);
       this.close();
       if (result.users === null) this.result = result;
       else await signedOut();
     });
   };
 
-  private send(preview: boolean): Promise<ConfigImportResult> {
+  private send(backup: unknown, preview: boolean): Promise<ConfigImportResult> {
     const path = preview ? "/api/v1/backup/config?preview=true" : "/api/v1/backup/config";
-    return api<ConfigImportResult>(path, { method: "POST", body: this.backup });
+    return api<ConfigImportResult>(path, { method: "POST", body: backup });
   }
 
-  private async run(action: () => Promise<void>): Promise<void> {
+  /** Fehlergrenze; ein Fehler zählt nur, solange `isCurrent` gilt */
+  private async run(action: () => Promise<void>, isCurrent = () => true): Promise<void> {
     try {
       this.error = "";
       await action();
     } catch (err) {
+      if (!isCurrent()) return;
       this.error = err instanceof SyntaxError ? t("shell.backup.invalidFile") : errorText(err);
     }
   }

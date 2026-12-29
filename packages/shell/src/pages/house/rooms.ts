@@ -4,6 +4,7 @@
 import type { Asset, AssetList, Floor, HouseInfo, LiveNode, SiteLive } from "@voltgate/sdk/schema";
 import { formatValue } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
@@ -217,11 +218,12 @@ export class HouseRooms extends LitElement {
     </voltgate-card>`;
   }
 
+  /** `live`: Nach einem Fehler zeigen Zähler und Schalter wieder den gespeicherten Stand */
   private renderFloorControls(floors: Floor[]) {
     const basement = floors.some((floor) => floor.level < 0);
     return html`<span class="muted">${t("shell.house.floorCount")}</span>
       <voltgate-stepper
-        value=${floors.length}
+        .value=${live(floors.length)}
         min=${basement ? 2 : 1}
         max="20"
         label=${t("shell.house.floorCount")}
@@ -230,7 +232,7 @@ export class HouseRooms extends LitElement {
       ></voltgate-stepper>
       <span class="muted">${t("shell.house.basement")}</span>
       <voltgate-toggle
-        ?checked=${basement}
+        .checked=${live(basement)}
         label=${t("shell.house.basement")}
         @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) =>
           this.setFloors(Math.max(floors.length, e.detail.checked ? 2 : 1), e.detail.checked)}

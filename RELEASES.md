@@ -13,11 +13,19 @@
 - Haus: Die Raum-Kacheln zählen nur noch Geräte mit aktuellen Werten zur Leistung
 - Wallbox: Die Karte „Regelung“ zeigt jetzt, ab welchem Überschuss sie einschaltet, z. B. „4,1 kW (Mindestleistung der Wallbox)“. Bei Geräten, die voltgate nicht schalten darf, steht dort „–“
 - Speicher: Die Karte „Regelung“ zeigt Kapazität und Reserve „vom Gerät“ nur noch, solange der Speicher aktuelle Werte meldet. So rechnen auch die Strategien. Sonst steht dort der Standardwert bzw. „–“
+- Gerät hinzufügen: Sendest du das Formular „Einordnen“ sehr schnell zweimal ab, legt voltgate die Geräte nur noch einmal an
+- API-Tokens: Ein Doppelklick auf „Token anlegen“ legt nur noch ein Token an. Vorher entstand ein zweites, das du nie zu sehen bekamst. Steht in deiner Liste ein Token doppelt, das nie benutzt wurde, kannst du es widerrufen
+- Backup importieren: „Übernehmen“ importiert nur noch genau das Backup, dessen Vorschau du siehst. Wähltest du nach einer gültigen Datei eine zweite, deren Vorschau scheiterte, blieb der Knopf bisher aktiv und voltgate importierte die zweite Datei
+- Einstellungen: In der Karte „Historie“ kannst du Schreibintervall und Aufbewahrung wieder speichern. Bisher tat „Speichern“ dort nichts
+- Haus: Lässt sich die Zahl der Etagen oder „unterste ist Keller“ nicht ändern, etwa weil auf der Etage noch Räume sind, zeigen Zähler und Schalter wieder den gespeicherten Stand
+- Einstellungen: Lässt sich das Log-Level nicht ändern, steht die Auswahl wieder auf dem gespeicherten Level
 
 ### Für Addon-Autoren und API-Nutzer
 
 - `error` an Katalogen (`GET /api/v1/catalogs`) und in `errors` von `GET /api/v1/marketplace/device-types` ist jetzt ein Objekt `{code, message, details}` statt eines Textes. `checkError` in `GET /api/v1/platform` enthält zusätzlich `details`
 - Der Grund eines gescheiterten oder zurückgerollten Updates steht in `GET /api/v1/platform` als Objekt in `update.error` statt als Text in `update.message`
+- `voltgate-addon build` und `pack` nennen in `THIRD_PARTY_NOTICES.md` jetzt auch Pakete, die in einem anderen Paket verschachtelt sind (`node_modules/a/node_modules/b`). Vorher fehlte deren Lizenz
+- `voltgate-form`: `validate()` prüft nur noch die Felder des Schemas. Zusätzliche Schlüssel in `values` machten das Formular bisher ungültig, ohne dass ein Fehler zu sehen war
 - Ist ein Katalog beim Hinzufügen nicht erreichbar, antwortet `POST /api/v1/catalogs` mit `download-failed` statt `catalog-invalid`
 - Neu in `@voltgate/sdk/view`: `liveTotal`, `liveConsumption` und `liveSoc` summieren die Werte aus `site.live` und nennen die schlechteste Qualität der Teile. `voltgate-kpi` hat dafür die Eigenschaft `warning`
 - Neu in `@voltgate/sdk/view`: `slotAt` findet den Slot zu einem Zeitpunkt, `mergeDatapoints` führt Snapshot und Änderungen des Themas `datapoints` zusammen (als `reduce` von `LiveController`), `controlledConsumers` liefert die geregelten Verbraucher nach Priorität. `slotAt` aus `@voltgate/sdk/worker` nimmt jetzt jeden Slot mit `start` und `end`

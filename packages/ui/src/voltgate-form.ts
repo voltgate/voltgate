@@ -196,8 +196,9 @@ export class VoltgateForm extends LitElement {
   /** Werte wie beim Core: gespeicherte Secrets zählen als gesetzt */
   private plainValues(): SettingValues {
     const values: SettingValues = {};
-    for (const [key, value] of Object.entries(this.current)) {
-      values[key] = isMasked(value) ? (value.set ? "•" : null) : value;
+    for (const { key } of this.schema.fields) {
+      const value = this.current[key];
+      if (value !== undefined) values[key] = isMasked(value) ? (value.set ? "•" : null) : value;
     }
     return values;
   }

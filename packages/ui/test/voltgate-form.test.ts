@@ -175,6 +175,13 @@ describe("voltgate-form", () => {
     expect(field(form, "name")?.querySelector(".error")).toBeNull();
   });
 
+  it("Werte ohne Feld im Schema machen das Formular nicht ungültig", async () => {
+    const form = await mount({ name: "Boiler", timezone: "Europe/Berlin" });
+    expect(form.validate()).toBe(true);
+    expect(form.errors).toEqual({});
+    expect(form.value).not.toHaveProperty("timezone");
+  });
+
   it("öffnet „Erweitert“, wenn dort ein Fehler steht", async () => {
     const form = await mount();
     form.errors = { interval: { code: "min", params: { min: 5 } } };

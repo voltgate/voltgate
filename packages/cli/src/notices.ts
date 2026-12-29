@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 
 export const NOTICES_FILE = "THIRD_PARTY_NOTICES.md";
 
-const PACKAGE_IN_PATH = /(?:^|[\\/])node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/g;
+/** Der Trenner nach dem Paket bleibt stehen: Mit ihm beginnt der Treffer eines verschachtelten Pakets */
+const PACKAGE_IN_PATH = /(?:^|[\\/])node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)(?=[\\/])/g;
 const LICENSE_FILE = /^(licen[cs]e|copying)(\.(md|txt))?$/i;
 
 interface BundledPackage {
@@ -22,7 +23,7 @@ export function packageRoots(inputs: Iterable<string>, cwd: string): string[] {
     const matches = [...input.matchAll(PACKAGE_IN_PATH)];
     const last = matches.at(-1);
     if (!last) continue;
-    roots.add(resolve(cwd, input.slice(0, (last.index ?? 0) + last[0].length - 1)));
+    roots.add(resolve(cwd, input.slice(0, (last.index ?? 0) + last[0].length)));
   }
   return [...roots].sort();
 }

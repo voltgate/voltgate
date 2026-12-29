@@ -431,8 +431,9 @@ export class AssetForm extends LitElement {
     void this.create();
   };
 
-  /** Fehlergrenze des Anlegens; der Fehler erscheint im passenden Block */
+  /** Fehlergrenze des Anlegens (nur eine Anfrage zugleich); der Fehler erscheint im passenden Block */
   private async create(): Promise<void> {
+    if (this.busy) return;
     Object.assign(this, { busy: true, error: "", errorBlock: -1 });
     try {
       const device = this.draft?.body ?? { id: this.device?.id ?? "" };

@@ -59,11 +59,14 @@ async function installRunning(ctx: Ctx, manifest: Record<string, unknown> = {}) 
   return id;
 }
 
-function route(ctx: Ctx, method: "GET" | "POST", path: string, auth = true) {
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+function route(ctx: Ctx, method: Method, path: string, auth = true, payload?: object) {
   return ctx.core.app.inject({
     method,
     url: `/api/v1/addons/hello-worker/routes${path}`,
     headers: auth ? ctx.headers : {},
+    ...(payload ? { payload } : {}),
   });
 }
 
@@ -119,6 +122,48 @@ describe("Addon-API", () => {
     expect((await route(ctx, "GET", "/fail")).json()).toMatchObject({ code: "addon-error" });
     expect((await route(ctx, "GET", "/nope")).statusCode).toBe(404);
     expect((await route(ctx, "POST", "/greeting")).statusCode).toBe(405);
+  });
+
+  it("reicht PUT, PATCH und DELETE mit Parameter und Body bis zum Worker und zurück", async () => {
+    const ctx = await adminCore();
+    await installRunning(ctx);
+    for (const method of ["PUT", "PATCH"] as const) {
+      const body = { name: "neu", values: [1, 2] };
+      const response = await route(ctx, method, "/items/a%20b", true, body);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toEqual({ method, id: "a b", body });
+    }
+    const removed = await route(ctx, "DELETE", "/items/7");
+    expect(removed.json()).toEqual({ method: "DELETE", id: "7", body: null });
+    for (const method of ["PUT", "PATCH", "DELETE"] as const) {
+      const anonymous = await route(ctx, method, "/items/7", false);
+      expect([anonymous.statusCode, anonymous.json().code]).toEqual([401, "unauthorized"]);
+      const missing = await route(ctx, method, "/greeting");
+      expect([missing.statusCode, missing.json().code]).toEqual([405, "method-not-allowed"]);
+    }
+  });
+
+  it("liefert Schema und Werte der Settings, ein Secret nie im Klartext", async () => {
+    const ctx = await adminCore();
+    await upload(ctx, zipAddon(HELLO_DIST));
+    const get = (id: string) =>
+      ctx.core.app.inject({
+        ...{ method: "GET", url: `/api/v1/addons/${id}/settings`, headers: ctx.headers },
+      });
+    const initial = await get("hello-worker");
+    expect(initial.statusCode, initial.body).toBe(200);
+    const { schema, values } = initial.json();
+    expect(schema.fields.map((field: { key: string }) => field.key)).toContain("token");
+    expect(values).toMatchObject({ greeting: "Hallo", power: 1800, token: { set: false } });
+    const payload = { values: { greeting: "Servus", cloud: true, token: "geheim-token" } };
+    const url = "/api/v1/addons/hello-worker/settings";
+    await ctx.core.app.inject({ method: "PUT", url, headers: ctx.headers, payload });
+    const saved = await get("hello-worker");
+    expect(saved.json().values).toMatchObject({ greeting: "Servus", token: { set: true } });
+    expect(saved.body).not.toContain("geheim-token");
+    // Auch nicht versiegelt
+    expect(saved.body).not.toContain("enc:v1:");
+    expect((await get("weg")).statusCode).toBe(404);
   });
 
   it("speichert Settings, maskiert Secrets und meldet sie dem Worker", async () => {

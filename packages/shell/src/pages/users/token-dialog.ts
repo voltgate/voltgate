@@ -3,7 +3,7 @@
 import type { Scope, TokenCreated } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
-import { guarded } from "../../errors.js";
+import { guardedOnce } from "../../errors.js";
 import { formText } from "../../form.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
@@ -15,6 +15,7 @@ export class TokenDialog extends LitElement {
     open: { type: Boolean },
     created: { state: true },
     error: { state: true },
+    busy: { state: true },
   };
   static override styles = [
     pageStyles,
@@ -33,11 +34,12 @@ export class TokenDialog extends LitElement {
   declare open: boolean;
   declare created: string;
   declare error: string;
+  declare busy: boolean;
 
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { open: false, created: "", error: "" });
+    Object.assign(this, { open: false, created: "", error: "", busy: false });
   }
 
   override render() {
@@ -92,7 +94,7 @@ export class TokenDialog extends LitElement {
   private async onSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const data = new FormData(event.target as HTMLFormElement);
-    await guarded(this, async () => {
+    await guardedOnce(this, async () => {
       const body = { name: formText(data, "name"), scope: formText(data, "scope") };
       this.created = (
         await api<TokenCreated>("/api/v1/auth/tokens", { method: "POST", body })

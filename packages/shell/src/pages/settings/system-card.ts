@@ -2,6 +2,7 @@
 // (Name mit Hinweis, Auswahl rechts) und „Logs anzeigen“ mit den Logs im Dialog
 import type { LogLevelStatus, SystemHealth } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
@@ -122,6 +123,7 @@ export class SystemCard extends LitElement {
     </div>`;
   }
 
+  /** `live`: Nach einem Fehler steht die Auswahl wieder auf dem gespeicherten Level */
   private renderLogLevelSelect(status: LogLevelStatus) {
     const selected = selectedOption(status);
     return html`<select
@@ -131,7 +133,7 @@ export class SystemCard extends LitElement {
     >
       ${LOG_LEVEL_OPTIONS.map(
         (option) =>
-          html`<option value=${option} ?selected=${option === selected}>
+          html`<option value=${option} .selected=${live(option === selected)}>
             ${optionLabel(option, t)}
           </option>`,
       )}

@@ -12,6 +12,7 @@ import {
   type DiscoveredDevice,
   type HistoryImport,
   type MdnsService,
+  type RouteRequest,
   type SettingValues,
   type Strategy,
   type TestResult,
@@ -35,6 +36,13 @@ async function increment(ctx: AddonContext): Promise<number> {
   await ctx.kv.set("counter", counter);
   return counter;
 }
+
+/** Was beim Worker ankam (Routen `PUT`, `PATCH` und `DELETE /items/:id`) */
+const echo = (request: RouteRequest) => ({
+  method: request.method,
+  id: request.params.id,
+  body: request.body ?? null,
+});
 
 /** Gerät `hello-switch`: merkt sich den Zustand, meldet ihn sofort und alle 5 s */
 const helloSwitch: DeviceType = {
@@ -172,6 +180,10 @@ export default defineAddon({
       scope: "read",
       handler: (request) => ({ id: request.params.id, query: request.query }),
     },
+    // Schreibende Methoden neben POST (Test des Routen-Proxys)
+    "PUT /items/:id": { scope: "admin", handler: echo },
+    "PATCH /items/:id": { scope: "control", handler: echo },
+    "DELETE /items/:id": { scope: "admin", handler: echo },
     "POST /events/subscribe": {
       scope: "admin",
       handler: (request, ctx) => (subscribe(ctx, String((request.body as Body).pattern)), {}),
