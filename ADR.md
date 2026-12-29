@@ -360,7 +360,7 @@ Grundsatz: Im Zweifel nicht aus dem Netz laden, aber nichts abschalten, was der 
 
 ## ADR-017: Eigene Uhr mit Zeitraffer
 
-**Status:** Akzeptiert (Plan E20, ergänzt am 2026-12-28)
+**Status:** Akzeptiert (Plan E20, ergänzt am 2026-12-28 und 2026-12-29)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -370,7 +370,7 @@ Uhrzeiten und Tage rechnet der Code nur mit den Funktionen aus `packages/sdk/src
 
 **Konsequenzen:**
 
-- ESLint verbietet `Date.now()`, `new Date()` ohne Argument und globale Timer in `packages/core/src`, `packages/sdk/src` und `addons/*/src`; Ausnahme `clock.ts`.
+- ESLint verbietet `Date.now()`, `new Date()` ohne Argument und globale Timer in `packages/core/src`, `packages/sdk/src` und `addons/*/src`; Ausnahmen sind `packages/core/src/clock.ts` und `packages/sdk/src/worker/clock.ts`. Setzt ein ESLint-Block `no-restricted-globals` neu, übernimmt er die gemeinsame Liste, denn er ersetzt die Regel.
 - Watchdog und Herunterfahren nutzen eine eigene Echtzeit-Uhr.
 - E2E-Tests über einen simulierten Tag sind möglich.
 
@@ -398,7 +398,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-019: Speicher und Migrationen
 
-**Status:** Akzeptiert (Plan E12, ergänzt am 2026-12-16)
+**Status:** Akzeptiert (Plan E12, ergänzt am 2026-12-16 und 2026-12-29)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -408,7 +408,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 - Nummerierte SQL-Migrationen je Datenbank. Eine Datenbank mit neuerem Schema als dem höchsten bekannten bricht den Start ab.
 - Eine Migration, die in einem Release war, wird nie mehr geändert; jede Änderung ist eine neue Datei `NNN_beschreibung.sql` samt Eintrag in `index.ts`.
 - Eine Migration muss auf einem Snapshot der Vorversion laufen, denn der Rollback spielt nur DB-Snapshots zurück (→ ADR-025).
-- Eine Migration darf nach ihrem SQL in derselben Transaktion eine TypeScript-Funktion `up(db)` ausführen, die Daten umwandelt und Hinweise fürs Log liefert (`MigrationNote[]`, ergänzt am 2026-12-18). Ein Fehler in `up` rollt die ganze Migration zurück. `up` nutzt reine, getestete Funktionen und keine Uhr.
+- Eine Migration darf nach ihrem SQL in derselben Transaktion eine TypeScript-Funktion `up(db)` ausführen, die Daten umwandelt und Hinweise fürs Log liefert (`MigrationNote[]`, ergänzt am 2026-12-18). Ein Fehler in `up` rollt die ganze Migration zurück. `up` nutzt reine, getestete Funktionen und keine Uhr. `up` greift nur über eigenes SQL auf die Datenbank zu, nie über Repositories, Dienste oder Schemas des laufenden Codes, denn die ändern sich mit späteren Versionen. Doppeltes SQL ist hier gewollt (Ausnahme zu ADR-006). Der Import alter Backups schreibt ins aktuelle Schema und nutzt die Repositories. (ergänzt am 2026-12-29)
 
 **Konsequenzen:**
 
@@ -449,7 +449,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-021: Fehlerformat und Statuscodes
 
-**Status:** Akzeptiert (2026-12-16)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-29)
 **Datum:** 2026-12-16
 
 **Kontext:**
@@ -459,7 +459,8 @@ voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte
 
 - Fehler entstehen als `HttpError(status, code, message, details)` und gehen als `{code, message, details}` an den Client. Erfolg ist der Rohwert ohne Hülle.
 - `code` ist ein stabiler Bezeichner in kebab-case und Teil der API (→ ADR-005). `message` ist technischer englischer Text für Logs und Skripte, nicht für die Anzeige.
-- Angezeigt wird `core.error.<code>` über `apiErrorText`; ein neuer Code bekommt im selben Schritt seine Übersetzung in de und en.
+- Angezeigt wird `core.error.<code>` über `apiErrorText`, mit `details` als Parametern; Shell und Views nutzen dieselbe Funktion. Jeder Code aus Core, Updater und SDK hat seine Übersetzung in de und en; ein Test gleicht die Codes im Quelltext mit den Sprachdateien ab. Eigene Codes der Addons sind ausgenommen, für sie gilt `message`. (geändert am 2026-12-29)
+- Fehler in Status-Objekten (Release-Prüfung, Update, Katalog) haben dieselbe Form `{code, message, details}`. Die Oberfläche zeigt den übersetzten Text, `message` nur unter „Technische Details“. Der Fehlerzustand eines Addons bleibt technischer Text, weil er aus fremdem Code stammen kann. (ergänzt am 2026-12-29)
 - Schemafehler liefern `validation` mit dem ersten Befund in `details.issues`. Ajv läuft ohne `allErrors`, weil Ajv davon bei Eingaben aus unbekannter Quelle abrät (Validierungszeit wächst mit der Zahl der Fehler).
 - Statuscodes:
 
