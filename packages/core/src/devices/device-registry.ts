@@ -1,6 +1,6 @@
 // Geräteverwaltung: Instanzen anlegen, ändern, löschen; Worker konfigurieren; Status, Test, Befehle
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage, HttpError } from "@voltgate/sdk/internal";
+import { errorMessage, HttpError, resolveSettings } from "@voltgate/sdk/internal";
 import {
   RPC_METHODS,
   type CommandBody,
@@ -86,6 +86,8 @@ export class DeviceManager {
   private readonly createdListeners = new Set<(device: string) => void>();
   private readonly changedListeners = new Set<(device: string) => void>();
   private readonly identities: DeviceIdentities;
+  /** Fehlermeldung des letzten gescheiterten `configure` je Gerät */
+  private readonly configureErrors = new Map<string, string>();
 
   constructor(private readonly opts: DeviceManagerOptions) {
     this.identities = new DeviceIdentities(opts);
@@ -298,6 +300,7 @@ export class DeviceManager {
     await this.unconfigure(device);
     this.opts.commands.forget(id);
     this.identities.clear(id);
+    this.configureErrors.delete(id);
     this.opts.store.delete(id);
     this.opts.logger.info("device removed", { device: id });
   }
@@ -410,16 +413,26 @@ export class DeviceManager {
   private async configure(device: DeviceRecord): Promise<void> {
     const resolved = this.track(device);
     if (!resolved || !device.enabled || !this.opts.addons.host.isRunning(device.addon)) return;
-    const config = revealSettings(resolved.schema, device.config, this.opts.box);
     try {
+      const config = revealSettings(resolved.schema, device.config, this.opts.box);
       const provides = effectiveProvides(device, resolved.def);
       const params = { id: device.id, type: device.type, config, provides };
       await this.opts.addons.host.call(device.addon, "device.configure", params);
+      this.clearConfigureError(device);
     } catch (err) {
       const message = errorMessage(err);
+      this.configureErrors.set(device.id, message);
       this.opts.logger.warn("device configure failed", { device: device.id, error: message });
       this.opts.datapoints.setStatus(device.addon, { device: device.id, state: "error", message });
     }
+  }
+
+  /** Nicht jedes Addon meldet `ok`: Den eigenen Fehler nimmt der Core zurück, andere bleiben */
+  private clearConfigureError({ id, addon }: DeviceRecord): void {
+    const message = this.configureErrors.get(id);
+    this.configureErrors.delete(id);
+    if (message === undefined || this.opts.datapoints.statusOf(id)?.message !== message) return;
+    this.opts.datapoints.setStatus(addon, { device: id, state: "ok", message: null });
   }
 
   private async unconfigure(device: DeviceRecord): Promise<void> {
@@ -442,7 +455,8 @@ export class DeviceManager {
       this.opts.datapoints.untrack(device.id);
       return resolved;
     }
-    const config = revealSettings(resolved.schema, device.config, this.opts.box);
+    // Secrets bleiben zu: Ein nicht lesbares hält weder den Start noch die Anmeldung auf
+    const config = resolveSettings(resolved.schema, device.config);
     const tracked = {
       ...{ id: device.id, addon: device.addon, provides: effectiveProvides(device, resolved.def) },
       staleAfterMs: staleAfterMs(resolved.def, config),

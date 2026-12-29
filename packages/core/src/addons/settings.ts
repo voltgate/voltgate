@@ -31,7 +31,7 @@ export function maskSettings(
   return masked;
 }
 
-/** Aufgelöste Werte mit offenen Secrets (nur für den Worker) */
+/** Aufgelöste Werte mit offenen Secrets (nur für den Worker); wirft bei einem nicht lesbaren Secret */
 export function revealSettings(
   schema: SettingsSchema,
   stored: SettingValues,
@@ -42,7 +42,9 @@ export function revealSettings(
 
 /**
  * Prüft eine Teilmenge neuer Werte und liefert die zu speichernden Werte. Bei Secrets bedeutet
- * `{"set": true}` „unverändert“, `null` oder `""` löscht, ein Text ersetzt den Wert.
+ * `{"set": true}` „unverändert“, `null` oder `""` löscht, ein Text ersetzt den Wert. Ein gespeichertes
+ * Secret, das sich nicht öffnen lässt (anderer `secret.key`), gilt als nicht gesetzt: Sonst ließe es
+ * sich auch durch eine neue Eingabe nicht ersetzen.
  */
 export function applySettingsInput(
   schema: SettingsSchema,
@@ -51,11 +53,8 @@ export function applySettingsInput(
   box: SecretBox,
 ): SettingValues {
   if (!isRecord(input)) throw new AddonError("settings-invalid", "Settings must be an object");
-  const check = checkSettingValues(
-    schema,
-    withoutUnchanged(schema, input),
-    openSecrets(schema, stored, box),
-  );
+  const opened = openSecrets(schema, stored, box, () => null);
+  const check = checkSettingValues(schema, withoutUnchanged(schema, input), opened);
   if (Object.keys(check.errors).length > 0) {
     const keys = Object.keys(check.errors).join(", ");
     throw new AddonError("settings-invalid", `Invalid settings: ${keys}`, { fields: check.errors });
@@ -75,7 +74,19 @@ function withoutUnchanged(
   return result;
 }
 
-function openSecrets(schema: SettingsSchema, stored: SettingValues, box: SecretBox): SettingValues {
+/** Liefert den Ersatzwert für ein nicht lesbares Secret oder wirft */
+type OnUnreadable = (key: string, err: unknown) => SettingValue;
+
+const failUnreadable: OnUnreadable = (key, err) => {
+  throw new Error(`Secret ${key} not readable: ${errorMessage(err)}`, { cause: err });
+};
+
+function openSecrets(
+  schema: SettingsSchema,
+  stored: SettingValues,
+  box: SecretBox,
+  onUnreadable: OnUnreadable = failUnreadable,
+): SettingValues {
   const result = { ...stored };
   for (const field of schema.fields) {
     const value = result[field.key];
@@ -83,7 +94,7 @@ function openSecrets(schema: SettingsSchema, stored: SettingValues, box: SecretB
     try {
       result[field.key] = box.open(value);
     } catch (err) {
-      throw new Error(`Secret ${field.key} not readable: ${errorMessage(err)}`, { cause: err });
+      result[field.key] = onUnreadable(field.key, err);
     }
   }
   return result;

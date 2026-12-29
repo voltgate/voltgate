@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Backup importieren: Stammt das Backup von einer anderen Installation, startet voltgate danach wieder. Betroffene Geräte zeigen einen Fehler, bis du ihre Zugangsdaten neu eingibst. Vorher startete voltgate nicht mehr
+
 ## 0.27.0 (29.12.2026)
 
 - Update: Lehnt voltgate ein Update ab, nennt es jetzt den Grund in deiner Sprache, z. B. dass schon ein Update läuft oder dass es inzwischen eine neuere Version gibt. Lässt sich das Release nicht laden oder prüfen, steht genau das da und nicht mehr „kein neueres Release“
