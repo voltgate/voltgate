@@ -9,7 +9,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.1.5",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.10.0",
     "@fastify/type-provider-typebox": "^6.3.1",
@@ -18,13 +18,13 @@
     "@voltgate/ui": "*",
     "ajv-formats": "^3.0.1",
     "bonjour-service": "^1.4.4",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "fflate": "^0.8.4",
     "lit": "^3.3.3",
     "typebox": "1.4.9"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   }
 }

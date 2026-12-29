@@ -199,7 +199,7 @@ describe("StrategyService", () => {
     const saved = targets.save(ids, { enabled: true, config: { partner: "pumpe" } });
     expect(saved).toMatchObject({ enabled: true, config: { limit: 15, partner: "pumpe" } });
     const bad = { enabled: true, config: { limit: "x", partner: "speicher" } };
-    expect(() => targets.save(ids, bad as never)).toThrow(
+    expect(() => targets.save(ids, bad)).toThrow(
       expect.objectContaining({
         code: "settings-invalid",
         details: { fields: { limit: { code: "type" }, partner: { code: "option" } } },
@@ -440,7 +440,7 @@ describe("StrategyService.preview", () => {
     });
     expect(result).toEqual([expect.objectContaining({ key: "zwei/zwei", state: "none" })]);
     const bad = { enabled: true, config: { limit: "x" } };
-    expect(() => draftTarget(service, ids("zwei"), bad as never, NODES)).toThrow(
+    expect(() => draftTarget(service, ids("zwei"), bad, NODES)).toThrow(
       expect.objectContaining({ code: "settings-invalid" }),
     );
     expect(() => draftTarget(service, ids("weg"), { enabled: true, config: {} }, NODES)).toThrow(

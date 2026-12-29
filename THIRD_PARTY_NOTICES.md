@@ -1,7 +1,7 @@
 # Third-Party Notices
 
-voltgate bündelt Software Dritter in `main.mjs` (Core), in die Shell (`public/assets/*.js`) und in
-mitgelieferte Addons (`addons/<id>/worker.mjs`, z. B. `@noble/curves` in `tapo`).
+voltgate bündelt Software Dritter in `main.mjs` (Core), in die Shell (`public/assets/*.js`), in
+geteilte Module (`vendor/`) und in mitgelieferte Addons (`addons/<id>/`).
 Die Liste unten nennt diese Pakete mit ihrer Lizenz; die Lizenztexte stehen am Ende der Bundles
 (`legalComments: "eof"`). Das Debian-Paket legt diese Datei, `LICENSE` und `NOTICE` unter
 `/usr/share/doc/voltgate/` ab.
@@ -43,7 +43,7 @@ deren vollständige Texte stehen in der `LICENSE` von Node.js, die unter
 
 - @fastify/accept-negotiator 2.1.3
 - @fastify/ajv-compiler 4.0.9
-- @fastify/cookie 11.1.5
+- @fastify/cookie 11.1.6
 - @fastify/deepmerge 3.2.4
 - @fastify/error 4.3.0
 - @fastify/fast-json-stringify-compiler 5.2.0
@@ -57,8 +57,6 @@ deren vollständige Texte stehen in der `LICENSE` von Node.js, die unter
 - @fastify/websocket 11.3.8
 - @leichtgewicht/ip-codec 2.0.5
 - @lukeed/ms 2.0.2
-- @noble/curves 2.5.0
-- @noble/hashes 2.5.0
 - @pinojs/redact 0.4.0
 - abstract-logging 2.0.1
 - ajv 8.20.0
@@ -79,8 +77,9 @@ deren vollständige Texte stehen in der `LICENSE` von Node.js, die unter
 - fast-deep-equal 3.1.3
 - fast-json-stringify 7.4.1
 - fast-querystring 1.1.2
-- fastify 5.12.9
+- fastify 5.12.10
 - fastify-plugin 6.0.1
+- fflate 0.8.4
 - find-my-way 9.10.2
 - http-errors 2.0.1
 - ipaddr.js 2.5.0
@@ -112,8 +111,9 @@ deren vollständige Texte stehen in der `LICENSE` von Node.js, die unter
 - toad-cache 3.7.4
 - toidentifier 1.0.1
 - typebox 1.4.9
+- uplot 1.6.32
 - util-deprecate 1.0.2
-- ws 8.23.2
+- ws 8.23.4
 
 ## Portierter Code und Vorlagen
 
