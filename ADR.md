@@ -125,17 +125,22 @@ Addons und Dritte brauchen eine Zusage, welche Plattform-Version sie mindestens 
 
 ## ADR-006: Gemeinsamer Code genau einmal
 
-**Status:** Akzeptiert (Plan, Abschnitt „Abstractions and Code Reuse“)
+**Status:** Akzeptiert (Plan, Abschnitt „Abstractions and Code Reuse“, ergänzt am 2026-12-29)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
 Code, den Core, Shell, CLI und Katalog-Skripte gemeinsam brauchen, liegt genau einmal in `@voltgate/sdk/internal` (ohne Node und DOM), der Node-Teil in `@voltgate/sdk/internal/node`. Beispiele: `HttpError`, `semver`, `i18n`, `logfmt`, `minisign`, `catalogExcerpt`, Formate der Plattform-Dateien.
+
+Code, den nur Shell und Views teilen, liegt in `@voltgate/sdk/view` (Logik) bzw. `@voltgate/ui` (Elemente). Reine Funktionen, die auch Core oder Worker brauchen, liegen direkt unter `packages/sdk/src/` (z. B. `slots.ts`, `time.ts`) und werden über jeden Einstieg exportiert, der sie braucht.
+
+Fachregeln des Core (Einschaltschwelle, Defaults der Speicher, Qualitätsregel für Summen) bilden Shell und Views nicht nach. Sie kommen über die API oder als reine Funktion aus dem SDK, die auch der Core nutzt.
 
 **Konsequenzen:**
 
 - `internal` ist keine API für Addons; Addons nutzen nur `worker`, `view`, `schema` und `testing`, `voltgate-addons` nutzt `internal` nur in `scripts/`.
 - Neuer gemeinsamer Code kommt hierher statt in eine Kopie, auch wenn die zweite Stelle in einem anderen Repo liegt.
 - Test-Helfer, die beide Addon-Repos brauchen, liegen in `@voltgate/sdk/testing` (z. B. `startVoltgateWithAddon`, `voltgateApi`).
+- Was `@voltgate/sdk/view` exportiert, ist öffentliche API (→ ADR-005). Nutzen es nur Core, Shell oder SDK selbst, bleibt es in `internal`.
 
 ---
 
