@@ -1,6 +1,6 @@
 // Einträge entfernter Knoten löschen: Modus, Parameter und Priorität der Regelung, Ziele der
-// Strategien, „Halten, solange läuft“ der Speicher. Genutzt beim Entfernen eines Geräts, von der
-// Migration 007 und vom Backup-Import.
+// Strategien, „Halten, solange läuft“ der Speicher. Genutzt beim Entfernen eines Geräts und beim
+// Import eines Backups der Version 1.
 import { ControlStore } from "../control/control-store.js";
 import { StrategyRepo } from "../control/strategy-repo.js";
 import type { Database } from "../db/database.js";

@@ -2,15 +2,22 @@
 // Import älterer Backups, gleiche Funktionen). Beide sind idempotent und arbeiten direkt auf den
 // Tabellen `assets` und `strategy_targets`, damit sie zu jedem Schema ab 011 passen.
 import { isRecord, valueError } from "@voltgate/sdk/internal";
-import { STORAGE_SETTINGS_SCHEMA } from "@voltgate/sdk/schema";
+import type { SettingField } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
 import type { MigrationNote } from "../db/migrate.js";
 
 const ADDON = "strategy-battery";
-/** Werte, die aus `forecast` an den Speicher wandern */
-const MOVED = ["capacity", "reserveSoc", "chargePower"] as const;
+/**
+ * Werte, die aus `forecast` an den Speicher wandern, mit den Grenzen zur Zeit der Migration 012;
+ * bewusst nicht aus `STORAGE_SETTINGS_SCHEMA`, das sich ändern kann (→ ADR-019)
+ */
+const MOVED: readonly SettingField[] = [
+  { type: "number", key: "capacity", label: "", min: 0.5, max: 500, step: 0.5 },
+  { type: "number", key: "reserveSoc", label: "", min: 0, max: 90, step: 1 },
+  { type: "number", key: "chargePower", label: "", min: 100, max: 50_000, step: 100 },
+];
 /** Fallen aus den Configs von `forecast` (der Wirkungsgrad entfällt ganz) */
-const DROPPED = [...MOVED, "efficiency"];
+const DROPPED = [...MOVED.map((field) => field.key), "efficiency"];
 
 interface TargetRow {
   strategy: string;
@@ -36,7 +43,8 @@ export function moveStorageValues(db: Database): MigrationNote[] {
   for (const target of targets) {
     const storage = storages.get(target.node);
     if (!storage) continue;
-    const keys = MOVED.filter((key) => takeValue(storage.settings, target.config, key));
+    const taken = MOVED.filter((field) => takeValue(storage.settings, target.config, field));
+    const keys = taken.map((field) => field.key);
     if (keys.length > 0) moved.set(storage.id, [...(moved.get(storage.id) ?? []), ...keys]);
   }
   for (const id of moved.keys()) saveSettings(db, storages.get(id) as StorageRow);
@@ -51,13 +59,12 @@ export function moveStorageValues(db: Database): MigrationNote[] {
 function takeValue(
   settings: Record<string, unknown>,
   config: Record<string, unknown>,
-  key: string,
+  field: SettingField,
 ): boolean {
-  const value = config[key];
-  const field = STORAGE_SETTINGS_SCHEMA.fields.find((each) => each.key === key);
-  if (settings[key] !== undefined || typeof value !== "number" || !field) return false;
+  const value = config[field.key];
+  if (settings[field.key] !== undefined || typeof value !== "number") return false;
   if (valueError(field, value) !== null) return false;
-  settings[key] = value;
+  settings[field.key] = value;
   return true;
 }
 

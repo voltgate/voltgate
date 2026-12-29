@@ -79,6 +79,21 @@ describe("moveStorageValues (Migration 012)", () => {
     expect(configOf(db, "forecast", "zweiter")).toEqual({});
   });
 
+  it.each([
+    { key: "capacity", valid: [0.5, 500], invalid: [0, 0.4, 0.75, 500.5] },
+    { key: "reserveSoc", valid: [0, 90], invalid: [-1, 0.5, 91] },
+    { key: "chargePower", valid: [100, 50_000], invalid: [0, 99, 150, 50_100] },
+  ])("feste Grenzen für $key", ({ key, valid, invalid }) => {
+    const moved = (value: number) => {
+      const db = seeded(12);
+      target(db, "forecast", "speicher", { [key]: value });
+      moveStorageValues(db);
+      return settingsOf(db, "speicher");
+    };
+    for (const value of valid) expect(moved(value)).toEqual({ priorityUntilSoc: 40, [key]: value });
+    for (const value of invalid) expect(moved(value), `${value}`).toEqual({ priorityUntilSoc: 40 });
+  });
+
   it("übernimmt auch Werte inaktiver Ziele; idempotent", () => {
     const db = seeded(12);
     target(db, "forecast", "speicher", { capacity: 5 }, false);

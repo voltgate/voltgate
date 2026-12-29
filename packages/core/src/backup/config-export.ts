@@ -3,7 +3,7 @@
 // Benutzer, Freigaben, Favoriten und Tokens (`users-export.ts`) als versioniertes JSON. Secrets
 // bleiben mit `secret.key` verschlüsselt. Der Import ersetzt alles in einer Transaktion; die Dienste
 // übernehmen die neue Konfiguration nach einem Neustart. Version 1 (Anlagenbaum) wird über
-// `convertSite` umgewandelt wie bei der Migration 007.
+// `convertSite` umgewandelt wie bei der Migration 007 und in `site-v1.ts` geschrieben.
 import { convertSite, HttpError, storedSwitchable } from "@voltgate/sdk/internal";
 import {
   CONFIG_BACKUP_FORMAT,
@@ -25,8 +25,8 @@ import { transaction, type Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import type { DeviceRecord, DeviceStore } from "../devices/device-store.js";
 import type { HouseRepo } from "../house/house-repo.js";
-import { writeConvertedSite } from "../house/migrate-site.js";
 import { SecretBox } from "../secrets/secret-box.js";
+import { writeSiteV1 } from "./site-v1.js";
 import {
   exportUsers,
   importUsers,
@@ -209,7 +209,7 @@ function writeHouse(target: ImportTarget, backup: ConfigBackup, installed: Set<s
   );
   if (backup.version === 1) {
     const converted = convertSite(backup.site?.nodes ?? [], new Set(created.keys()));
-    writeConvertedSite(target.db, converted, created);
+    writeSiteV1(target.db, converted, created);
   } else writeHouseV2(target.repos, backup, new Set(created.keys()));
 }
 

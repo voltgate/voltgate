@@ -9,13 +9,15 @@ const noSystemTime = {
   message: "Zeit über clock.now()",
 };
 
+/** Globale Timer; jeder Block, der `no-restricted-globals` neu setzt, übernimmt die Liste (→ ADR-017) */
+const clockGlobals = [
+  { name: "setTimeout", message: "Timer über ctx.clock bzw. die Core-Uhr" },
+  { name: "setInterval", message: "Timer über ctx.clock bzw. die Core-Uhr" },
+];
+
 /** Zeit und Timer nur über `Clock` (Entscheidung 20); Ausnahmen sind die beiden Uhren selbst */
 const clockRules = {
-  "no-restricted-globals": [
-    "error",
-    { name: "setTimeout", message: "Timer über ctx.clock bzw. die Core-Uhr" },
-    { name: "setInterval", message: "Timer über ctx.clock bzw. die Core-Uhr" },
-  ],
+  "no-restricted-globals": ["error", ...clockGlobals],
   "no-restricted-properties": [
     "error",
     { object: "Date", property: "now", message: "Zeit über clock.now()" },
@@ -132,7 +134,40 @@ export default tseslint.config(
         "error",
         { patterns: [{ group: ["node:*"], message: "internal läuft auch im Browser" }] },
       ],
-      "no-restricted-globals": ["error", "window", "document", "Buffer", "process"],
+      "no-restricted-globals": [
+        "error",
+        ...clockGlobals,
+        "window",
+        "document",
+        "Buffer",
+        "process",
+      ],
+    },
+  },
+  {
+    // Veröffentlichte Migrationen hängen nicht am laufenden Code (→ ADR-019)
+    files: [
+      "packages/core/src/house/migrate-site.ts",
+      "packages/core/src/control/storage-migration.ts",
+    ],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/*-repo.js", "**/*-store.js", "**/*-service.js", "**/forget.js"],
+              message: "Migrationen nutzen eigenes SQL, keine Repositories und Dienste (→ ADR-019)",
+              allowTypeImports: true,
+            },
+            {
+              group: ["@voltgate/sdk/schema"],
+              message: "Migrationen nutzen feste Werte, keine Schemas des Codes (→ ADR-019)",
+              allowTypeImports: true,
+            },
+          ],
+        },
+      ],
     },
   },
 );
