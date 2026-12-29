@@ -550,7 +550,7 @@ Tabellen bekommen ihr Aussehen über `tableStyles` aus `@voltgate/ui` in den `st
 Tokens sind CSS-Variablen `--voltgate-<gruppe>-<name>`:
 
 - Farben (`color-*`): `bg`, `surface`, `surface-sunken`, `border`, `divider`, `text`, `muted`, `placeholder`, `primary`, `on-primary`, `tint-primary`, `focus-ring`, `success`/`warning`/`danger` mit `-subtle` für getönte Flächen, `info-bg`/`info-border`, `warning-bg`/`warning-border`, `danger-border`, `note-bg`, `neutral-subtle`, `neutral-strong`, `control-off`, `checkbox-border`, `disabled-text`, `overlay` und die Energiefarben `pv`, `grid`, `battery`, `home`, `consumer` (mit `consumer-subtle`), dazu `strategy-1` bis `strategy-4` (je mit `-subtle`) für Strategien in ihrer Reihenfolge (ab `1.0.0-beta.59`)
-- Abstände `space-1` bis `space-6` (4–32 px), für dichte Listen und Tabellen die Zwischenstufen `space-0-5` (2 px), `space-1-5` (6 px) und `space-2-5` (10 px). voltgate 0.27.0 und älter kennt die Zwischenstufen nicht, gib deshalb einen Ersatzwert an: `var(--voltgate-space-1-5, 6px)`
+- Abstände `space-1` bis `space-6` (4–32 px), für dichte Listen und Tabellen die Zwischenstufen `space-0-5` (2 px), `space-1-5` (6 px) und `space-2-5` (10 px). Die Zwischenstufen gibt es ab voltgate 0.28, gib für ältere Versionen einen Ersatzwert an: `var(--voltgate-space-1-5, 6px)`
 - Layoutmaße `layout-gap`, `layout-page-x`, `layout-column` (400 px, schmale Kartenspalte), `layout-touch` (40 px Mindesthöhe für Touch-Ziele)
 - Radien `radius-xs`, `-sm`, `-control`, `-md` (Karten), `-modal`, `-lg`, `-full`
 - Schrift `font-family`, `font-family-mono`, Stufen `font-size-caption` (11 px) bis `font-size-title` (24 px) und `size-sm`, `-md`, `-lg`, `-xl`, Gewichte `font-weight-normal`, `-bold` (600), `-heavy` (700)
