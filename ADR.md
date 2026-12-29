@@ -800,7 +800,7 @@ Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und di
 
 ## ADR-037: Ausblick der Strategien
 
-**Status:** Vorgeschlagen (ergänzt am 2026-12-23)
+**Status:** Akzeptiert (2026-12-29, ergänzt am 2026-12-23)
 **Datum:** 2026-12-22
 
 **Kontext:**
@@ -825,7 +825,7 @@ Das Popup „Verhalten im Modus Smart“ in „Favoriten & Aktiv“ soll zeigen,
 
 ## ADR-038: Diagnose-Log und Log-Level zur Laufzeit
 
-**Status:** Vorgeschlagen
+**Status:** Akzeptiert (2026-12-29)
 **Datum:** 2026-12-23
 
 **Kontext:**
@@ -855,7 +855,7 @@ Bevor der Schattenbetrieb (`dryRun`) zum ersten Mal ausgeschaltet wird, soll sic
 
 ## ADR-039: Halten am Speicher
 
-**Status:** Vorgeschlagen (ergänzt am 2026-12-28)
+**Status:** Akzeptiert (2026-12-29, ergänzt am 2026-12-28)
 **Datum:** 2026-12-25
 
 **Kontext:**
