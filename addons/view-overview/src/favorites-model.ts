@@ -2,6 +2,7 @@
 // darunter die übrigen laufenden Verbraucher), das Einpassen in die Höhe der Karte samt „Außerdem an“
 // und der Vorname für „Hallo …“
 import type { Asset, ConsumerStatus, LiveNode, SiteLive } from "@voltgate/sdk/schema";
+import { controlledConsumers } from "@voltgate/sdk/view";
 import { IDLE_POWER } from "./kpis.js";
 
 /** Was eine Zeile vom Gerät braucht (auch aus einem Verbraucher, solange die Geräte laden) */
@@ -39,12 +40,7 @@ export function favoriteRows(
     .map((asset) => rowOf(asset, sources));
 }
 
-/** Geregelte Verbraucher nach Priorität (Zähler ohne Schalter stehen unter „Außerdem an“) */
-export function controlledConsumers(consumers: readonly ConsumerStatus[]): ConsumerStatus[] {
-  return consumers.filter((each) => each.kind !== "meter").sort((a, b) => a.priority - b.priority);
-}
-
-/** Ohne Favoriten: geregelte Verbraucher als Zeilen (Gerät aus der Liste, sonst aus dem Verbraucher) */
+/** Ohne Favoriten: geregelte Verbraucher als Zeilen, Zähler stehen unter „Außerdem an“ (Gerät aus der Liste, sonst aus dem Verbraucher) */
 export function controlledRows(assets: readonly Asset[], sources: RowSources): DeviceRowData[] {
   return controlledConsumers(sources.consumers).map((consumer) => {
     const fallback = { ...consumer, function: "consumer" as const, icon: null, room: null };

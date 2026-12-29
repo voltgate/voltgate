@@ -49,14 +49,15 @@ export interface RoomTile {
   power: number | null;
 }
 
-/** Kacheln der Räume einer Etage (`null` = Außen) in ihrer Reihenfolge */
+/** Kacheln der Räume einer Etage (`null` = Außen); die Leistung summiert Verbraucher mit gutem Wert */
 export function roomTiles(
   rooms: readonly Room[],
   floor: string | null,
   assets: readonly Asset[],
   live: readonly LiveNode[],
 ): RoomTile[] {
-  const power = new Map(live.map((node) => [node.id, node.power]));
+  const good = live.filter((node) => node.quality === "good");
+  const power = new Map(good.map((node) => [node.id, node.power]));
   return rooms
     .filter((room) => room.floor === floor)
     .sort((a, b) => a.sort - b.sort)

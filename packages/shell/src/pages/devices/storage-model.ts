@@ -1,11 +1,12 @@
-// Lesansicht der Karte „Regelung“ eines Speichers, rein: Zeilen aus `STORAGE_SETTINGS_SCHEMA` mit den
-// gespeicherten Settings; „Halten, solange läuft“ als Namen der Verbraucher. Fehlt Kapazität bzw.
-// Reserve am Speicher, zeigt die Zeile den Wert des Geräts mit „(vom Gerät)“, sonst den Default.
+// Lesansicht der Karte „Regelung“ eines Speichers, rein: Zeilen aus `STORAGE_SETTINGS_SCHEMA`, Werte
+// wie in Regelung und Strategien über `resolveStorageSettings`; „Halten, solange läuft“ als Namen der
+// Verbraucher, Werte des Geräts mit „(vom Gerät)“.
 import {
-  CHARGE_POWER_DEFAULT,
-  PRIORITY_UNTIL_SOC_DEFAULT,
-  RESERVE_SOC_DEFAULT,
-} from "@voltgate/sdk/schema";
+  resolveStorageSettings,
+  type ResolvedStorage,
+  type StorageReadings,
+  type StorageSource,
+} from "@voltgate/sdk/internal";
 import type { Translate } from "../../i18n.js";
 
 export interface StorageRow {
@@ -18,45 +19,37 @@ export interface StorageView {
   settings: Record<string, unknown>;
   /** Name je Knoten-ID (unbekannte IDs erscheinen als ID) */
   names: ReadonlyMap<string, string>;
-  /** Gemeldete Werte `battery@1/capacity` [Wh] und `battery@1/reserveSoc` [%] */
-  readings: Readonly<Record<string, unknown>>;
+  /** Gemeldete Kapazität [Wh] und Reserve [%] mit Qualität `good` */
+  readings: StorageReadings;
   t: Translate;
   locale: string;
 }
 
 /** Zeilen der Lesansicht in der Reihenfolge des Formulars */
 export function storageRows(view: StorageView): StorageRow[] {
+  const storage = resolveStorageSettings(view.settings, view.readings);
   const values: Record<string, string> = {
-    priorityUntilSoc: percent(numberOr(view.settings.priorityUntilSoc, PRIORITY_UNTIL_SOC_DEFAULT)),
-    holdWhile: holdText(view.settings.holdWhile, view.names),
-    capacity: capacityText(view),
-    reserveSoc: reserveText(view),
-    chargePower: `${numberText(numberOr(view.settings.chargePower, CHARGE_POWER_DEFAULT), view.locale)} W`,
+    priorityUntilSoc: percent(storage.priorityUntilSoc),
+    holdWhile: holdText(storage.holdWhile, view.names),
+    capacity: capacityText(storage, view),
+    reserveSoc: sourceText(percent(storage.reserveSoc), storage.reserveSource, view.t),
+    chargePower: `${numberText(storage.chargePower, view.locale)} W`,
   };
   return Object.entries(values).map(([key, value]) => ({
     ...{ key, label: view.t(`core.control.field.${key}`), value },
   }));
 }
 
-/** Feld in kWh, sonst die gemeldete Kapazität (Wh) mit „(vom Gerät)“, sonst „–“ */
-function capacityText(view: StorageView): string {
-  const field = numberOr(view.settings.capacity, null);
-  if (field !== null) return `${numberText(field, view.locale)} kWh`;
-  const reported = numberOr(view.readings["battery@1/capacity"], null);
-  if (reported === null || reported <= 0) return "–";
-  return fromDevice(`${numberText(reported / 1000, view.locale)} kWh`, view.t);
+/** Kapazität in kWh, ohne Angabe „–“ */
+function capacityText(storage: ResolvedStorage, view: StorageView): string {
+  if (storage.capacityWh === null) return "–";
+  const kwh = `${numberText(storage.capacityWh / 1000, view.locale)} kWh`;
+  return sourceText(kwh, storage.capacitySource, view.t);
 }
 
-/** Feld, sonst die gemeldete Reserve mit „(vom Gerät)“, sonst 10 % */
-function reserveText(view: StorageView): string {
-  const field = numberOr(view.settings.reserveSoc, null);
-  if (field !== null) return percent(field);
-  const reported = numberOr(view.readings["battery@1/reserveSoc"], null);
-  return reported === null ? percent(RESERVE_SOC_DEFAULT) : fromDevice(percent(reported), view.t);
-}
-
-const fromDevice = (value: string, t: Translate) =>
-  t("shell.devices.control.fromDevice", { value });
+/** Gemeldete Werte mit „(vom Gerät)“ */
+const sourceText = (value: string, source: StorageSource, t: Translate) =>
+  source === "device" ? t("shell.devices.control.fromDevice", { value }) : value;
 
 const percent = (value: number) => `${value} %`;
 
@@ -66,12 +59,8 @@ function numberText(value: number, locale: string): string {
   );
 }
 
-function numberOr<T extends number | null>(value: unknown, fallback: T): number | T {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
 /** Namen mit Komma, ohne Liste „–“ */
-function holdText(list: unknown, names: ReadonlyMap<string, string>): string {
-  if (!Array.isArray(list) || list.length === 0) return "–";
-  return list.map((id) => names.get(String(id)) ?? String(id)).join(", ");
+function holdText(list: readonly string[], names: ReadonlyMap<string, string>): string {
+  if (list.length === 0) return "–";
+  return list.map((id) => names.get(id) ?? id).join(", ");
 }

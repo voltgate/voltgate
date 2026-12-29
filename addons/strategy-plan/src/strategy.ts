@@ -6,12 +6,12 @@ import {
   consumerOf,
   LoadProfile,
   nodeOf,
+  slotAt,
   timeOfDay,
   type AddonContext,
   type Directive,
   type ImageConsumer,
   type LoadProfileOptions,
-  type PlannedSlot,
   type Strategy,
   type StrategyImage,
   type StrategyTargetInput,
@@ -237,7 +237,7 @@ function powerOf(image: StrategyImage, consumer: ImageConsumer): number | null {
 
 /** Vorgabe im aktuellen Netz-Slot; ohne Ladeleistung gibt es keine Slots (`planCharge`) */
 function directiveFor(consumer: ImageConsumer, status: PlanStatus, now: number): Directive | null {
-  const slot: PlannedSlot | undefined = status.slots.find((s) => s.start <= now && now < s.end);
+  const slot = slotAt(status.slots, now);
   if (!slot || status.powerW === null) return null;
   const deadline = timeOfDay(status.deadline, status.timezone);
   const params = { energy: kwh(status.energyWh), deadline };

@@ -1,4 +1,5 @@
-// Werte der Anlage pro Knoten (Leistung, SoC, Qualität) und Hausverbrauch aus den Datenpunkten
+// Werte der Anlage pro Knoten (Leistung, SoC, Qualität) und Hausverbrauch (`liveHome`) aus den Datenpunkten
+import { liveHome } from "@voltgate/sdk/internal";
 import type { DatapointEntry, LiveNode, Quality, SiteLive, SiteNode } from "@voltgate/sdk/schema";
 
 /** Liefert den Datenpunkt eines Geräts oder `undefined` */
@@ -31,18 +32,7 @@ function numberOf(entry: DatapointEntry | undefined): number | null {
   return typeof entry?.value === "number" ? entry.value : null;
 }
 
-/** `home` = Netz + PV + Batterie − Summe(Verbraucher); ohne Netzwert `null` */
-export function homePower(nodes: readonly LiveNode[]): number | null {
-  const grid = nodes.find((node) => node.type === "grid")?.power;
-  if (grid === null || grid === undefined) return null;
-  const sum = (type: LiveNode["type"]) =>
-    nodes
-      .filter((node) => node.type === type)
-      .reduce((total, node) => total + (node.power ?? 0), 0);
-  return grid + sum("producer") + sum("storage") - sum("consumer");
-}
-
 export function computeLive(nodes: readonly SiteNode[], read: ReadDatapoint, ts: number): SiteLive {
   const live = nodes.map((node) => liveNode(node, read));
-  return { ts, home: homePower(live), nodes: live };
+  return { ts, home: liveHome(live), nodes: live };
 }

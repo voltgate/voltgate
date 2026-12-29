@@ -8,7 +8,10 @@ import type { ViewSlot } from "./schema/manifest.js";
 import type { SettingValue } from "./schema/settings-schema.js";
 import type { SiteNode } from "./schema/site.js";
 
-export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { liveConsumption, liveSoc, liveTotal, type LiveTotal } from "./live-totals.js";
+export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { mergeDatapoints } from "./datapoints.js";
+export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
 export {

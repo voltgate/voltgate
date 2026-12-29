@@ -294,13 +294,13 @@ export class ControlService {
    */
   threshold(id: string): OutlookThreshold | null {
     const consumer = this.controlConsumer(id);
-    return consumer ? this.thresholdOf(consumer) : null;
+    return consumer ? this.thresholdOf(consumer, this.currentImage()) : null;
   }
 
   /** Schwelle wie `threshold`, aber mit der Art „als ob erlaubt“ (Vorschau des Gerätedetails) */
   previewThreshold(id: string): OutlookThreshold | null {
     const consumer = this.asIfAllowed(id);
-    return consumer ? this.thresholdOf(consumer) : null;
+    return consumer ? this.thresholdOf(consumer, this.currentImage()) : null;
   }
 
   /**
@@ -334,10 +334,10 @@ export class ControlService {
   }
 
   /** Einschaltschwelle mit derselben Formel wie die Verteilung; `null` für nur gemessene */
-  private thresholdOf(consumer: ControlConsumer): OutlookThreshold | null {
+  private thresholdOf(consumer: ControlConsumer, image: ProcessImage): OutlookThreshold | null {
     const { id } = consumer.node;
     if (consumer.kind === "meter") return null;
-    const charger = consumer.kind === "charger" ? chargerInput(this.currentImage(), id) : undefined;
+    const charger = consumer.kind === "charger" ? chargerInput(image, id) : undefined;
     const learnedPower = this.states.get(id)?.learnedPower ?? null;
     return outlookThreshold({ params: consumer.params, learnedPower, charger });
   }
@@ -858,7 +858,7 @@ export class ControlService {
       current: kind === "charger" ? numberOf(image, id, "charger@1", "current") : null,
       ...{ learnedPower: state?.learnedPower ?? null, circuits: limitNames(nodes, id) },
       sessionEnergy: Math.round(state?.sessionEnergy ?? 0),
-      directive: this.directiveOf(consumer),
+      ...{ directive: this.directiveOf(consumer), threshold: this.thresholdOf(consumer, image) },
     };
   }
 

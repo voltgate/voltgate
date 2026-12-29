@@ -4,7 +4,14 @@
 // Vorschau des Gerätedetails (`POST …/outlook/preview`) rechnet dasselbe mit Entwürfen der Ziele.
 // Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
 import Type, { type Static } from "typebox";
-import { BatteryMode, ConsumerMode, DirectiveKind, ManualOverride, Reason } from "./control.js";
+import {
+  BatteryMode,
+  ConsumerMode,
+  DirectiveKind,
+  ManualOverride,
+  OutlookThreshold,
+  Reason,
+} from "./control.js";
 import { NodeId } from "./site.js";
 import { ImageSlot, StrategyImage, StrategyTargetBody, StrategyTargetInput } from "./strategy.js";
 
@@ -90,23 +97,6 @@ export const OutlookSwitching = Type.Union(
   },
 );
 export type OutlookSwitching = Static<typeof OutlookSwitching>;
-
-/** Einschaltschwelle bei PV-Überschuss wie in der Regelung (`need × sunShare`) */
-export const OutlookThreshold = Type.Object({
-  watts: Type.Union([Type.Number(), Type.Null()], {
-    description: "Überschuss [W], ab dem der Verbraucher einschaltet; null ohne bekannte Leistung",
-  }),
-  need: Type.Union([Type.Number(), Type.Null()], { description: "Bedarf [W]" }),
-  sunShare: Type.Number({ description: "Sonnenanteil 1…100 %" }),
-  basis: Type.Union(
-    [Type.Literal("charger"), Type.Literal("nominal"), Type.Literal("learned"), Type.Null()],
-    {
-      description:
-        "Herkunft des Bedarfs: Mindestleistung der Wallbox, Nennleistung bzw. gelernte Leistung",
-    },
-  ),
-});
-export type OutlookThreshold = Static<typeof OutlookThreshold>;
 
 /** Zeitreihe im Ausblick (Preise in ct/kWh bzw. PV-Leistung in W), auf 24 h geschnitten */
 export const OutlookSeries = Type.Object({

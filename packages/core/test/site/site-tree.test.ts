@@ -1,6 +1,6 @@
 import type { DatapointEntry, SiteNode } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import { computeLive, homePower } from "../../src/site/live.js";
+import { computeLive } from "../../src/site/live.js";
 import { SiteTree } from "../../src/site/site-tree.js";
 
 function node(
@@ -54,8 +54,15 @@ describe("Werte der Anlage", () => {
   });
 
   it("hat ohne Netzwert keinen Hausverbrauch", () => {
-    expect(
-      homePower([{ id: "g", type: "grid", name: "g", parent: null, power: null, quality: null }]),
-    ).toBeNull();
+    expect(computeLive([node("grid", "grid", null), ...BASE.slice(1)], read, 0).home).toBeNull();
+  });
+
+  it("zieht eine Steckdose ohne guten Wert nicht ab, ohne guten PV-Wert gibt es kein Haus", () => {
+    const outage = (failed: string) => (device: string, capability: string, key: string) => {
+      const entry = read(device, capability, key);
+      return entry && device === failed ? { ...entry, quality: "stale" as const } : entry;
+    };
+    expect(computeLive(BASE, outage("plug"), 0).home).toBe(2300);
+    expect(computeLive(BASE, outage("ess"), 0).home).toBeNull();
   });
 });

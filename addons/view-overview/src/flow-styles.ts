@@ -35,6 +35,9 @@ export const flowStyles = css`
     font-weight: var(--voltgate-font-weight-heavy);
     font-variant-numeric: tabular-nums;
   }
+  .value.outdated {
+    fill: var(--voltgate-color-muted);
+  }
   .state {
     fill: var(--voltgate-color-muted);
     font-size: var(--voltgate-font-size-meta);

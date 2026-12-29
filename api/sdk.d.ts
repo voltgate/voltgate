@@ -41,11 +41,56 @@ export interface Clock {
     readonly timeScale: number;
 }
 
+// ── consumers.d.ts ──
+import type { ConsumerStatus } from "./schema/control.js";
+/** Geregelte Verbraucher nach Priorität, ohne nur gemessene (`meter`) */
+export declare function controlledConsumers(consumers: readonly ConsumerStatus[]): ConsumerStatus[];
+
+// ── datapoints.d.ts ──
+import type { DatapointEntry } from "./schema/capabilities.js";
+/**
+ * Legt die Datenpunkte aus `payload` (`{datapoints: [...]}`) über die bisherigen; spätere Werte ersetzen
+ * frühere desselben Geräts, derselben Capability und desselben Schlüssels. Passt als `reduce` von
+ * `LiveController`. Ohne Datenpunkte in `payload` bleibt der alte Stand.
+ */
+export declare function mergeDatapoints(previous: readonly DatapointEntry[] | undefined, payload: unknown): DatapointEntry[];
+
 // ── index.d.ts ──
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger, LogLevel, LogMethod } from "./logger.js";
 export { sunTimes, type SunTimes } from "./sun.js";
 export { canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
+
+// ── live-totals.d.ts ──
+import type { Quality } from "./schema/capabilities.js";
+import type { LiveNode } from "./schema/site.js";
+export interface LiveTotal {
+    value: number;
+    /** Schlechteste Qualität der Teile: `error` vor `stale` vor `good` */
+    quality: Quality;
+}
+/** Unter dieser Leistung [W] gilt ein Erzeuger ohne guten Wert als nachts abgeschaltet (0 W, `good`) */
+export declare const NIGHT_PV_MAX_W = 50;
+/**
+ * Summe der Leistung [W] aller Knoten einer Art. `null` ohne Knoten dieser Art oder wenn einer noch
+ * keinen Wert hat: Eine Teilsumme wäre falsch.
+ */
+export declare function liveTotal(nodes: readonly LiveNode[], type: LiveNode["type"]): LiveTotal | null;
+/**
+ * Verbrauch [W] als Bilanz aus Netz, PV und Batterie; ohne PV bzw. Batterie zählen sie 0. `null` ohne
+ * Netzwert und wenn einem Erzeuger oder Speicher noch der Wert fehlt.
+ */
+export declare function liveConsumption(nodes: readonly LiveNode[]): LiveTotal | null;
+/**
+ * Mittlerer Ladestand [%] der Speicher, die einen melden, sonst `null`. Die Qualität folgt der Leistung
+ * des Speichers; ohne Leistungswert zählt er als `error`.
+ */
+export declare function liveSoc(nodes: readonly LiveNode[]): LiveTotal | null;
+/**
+ * Hausverbrauch [W]: Bilanz ohne die Verbraucher mit gutem Wert (die übrigen stecken im Haus). `null`,
+ * wenn die Bilanz fehlt oder nicht `good` ist.
+ */
+export declare function liveHome(nodes: readonly LiveNode[]): number | null;
 
 // ── logger.d.ts ──
 export type LogFields = Record<string, string | number | boolean | null | undefined>;
@@ -2220,6 +2265,12 @@ export declare const WsConsumersEvent: Type.TObject<{
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>;
             }>, Type.TNull]>;
+            threshold: Type.TUnion<[Type.TObject<{
+                watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                sunShare: Type.TNumber;
+                basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
+            }>, Type.TNull]>;
         }>>;
     }>;
 }>;
@@ -2470,6 +2521,12 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
                     key: Type.TString;
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>;
+            }>, Type.TNull]>;
+            threshold: Type.TUnion<[Type.TObject<{
+                watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                sunShare: Type.TNumber;
+                basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
             }>, Type.TNull]>;
         }>>;
     }>;
@@ -2740,6 +2797,12 @@ export declare const WS_MESSAGES: {
                             key: Type.TString;
                             params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                         }>;
+                    }>, Type.TNull]>;
+                    threshold: Type.TUnion<[Type.TObject<{
+                        watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                        need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                        sunShare: Type.TNumber;
+                        basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
                     }>, Type.TNull]>;
                 }>>;
             }>;
@@ -3925,6 +3988,14 @@ export declare const ManualOverride: Type.TObject<{
     until: Type.TUnion<[Type.TNumber, Type.TNull]>;
 }>;
 export type ManualOverride = Static<typeof ManualOverride>;
+/** Einschaltschwelle bei PV-Überschuss wie in der Regelung (`need × sunShare`) */
+export declare const OutlookThreshold: Type.TObject<{
+    watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    sunShare: Type.TNumber;
+    basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
+}>;
+export type OutlookThreshold = Static<typeof OutlookThreshold>;
 /** Zustand eines Verbrauchers für Liste, Karte und Detail */
 export declare const ConsumerStatus: Type.TObject<{
     id: Type.TString;
@@ -3962,6 +4033,12 @@ export declare const ConsumerStatus: Type.TObject<{
             key: Type.TString;
             params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
         }>;
+    }>, Type.TNull]>;
+    threshold: Type.TUnion<[Type.TObject<{
+        watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        sunShare: Type.TNumber;
+        basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
     }>, Type.TNull]>;
 }>;
 export type ConsumerStatus = Static<typeof ConsumerStatus>;
@@ -4004,6 +4081,12 @@ export declare const ConsumerList: Type.TObject<{
                 params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
             }>;
         }>, Type.TNull]>;
+        threshold: Type.TUnion<[Type.TObject<{
+            watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            sunShare: Type.TNumber;
+            basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
+        }>, Type.TNull]>;
     }>>;
 }>;
 export type ConsumerList = Static<typeof ConsumerList>;
@@ -4044,6 +4127,12 @@ export declare const ConsumerDetail: Type.TObject<{
                 key: Type.TString;
                 params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
             }>;
+        }>, Type.TNull]>;
+        threshold: Type.TUnion<[Type.TObject<{
+            watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            need: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            sunShare: Type.TNumber;
+            basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
         }>, Type.TNull]>;
     }>;
     settings: Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TArray<Type.TUnion<[Type.TString, Type.TNumber]>>, Type.TNull]>>;
@@ -6295,14 +6384,6 @@ export type OutlookStrategy = Static<typeof OutlookStrategy>;
 /** Darf voltgate das Gerät schalten? */
 export declare const OutlookSwitching: Type.TUnion<[Type.TLiteral<"allowed">, Type.TLiteral<"not-allowed">, Type.TLiteral<"unsupported">]>;
 export type OutlookSwitching = Static<typeof OutlookSwitching>;
-/** Einschaltschwelle bei PV-Überschuss wie in der Regelung (`need × sunShare`) */
-export declare const OutlookThreshold: Type.TObject<{
-    watts: Type.TUnion<[Type.TNumber, Type.TNull]>;
-    need: Type.TUnion<[Type.TNumber, Type.TNull]>;
-    sunShare: Type.TNumber;
-    basis: Type.TUnion<[Type.TLiteral<"charger">, Type.TLiteral<"nominal">, Type.TLiteral<"learned">, Type.TNull]>;
-}>;
-export type OutlookThreshold = Static<typeof OutlookThreshold>;
 /** Zeitreihe im Ausblick (Preise in ct/kWh bzw. PV-Leistung in W), auf 24 h geschnitten */
 export declare const OutlookSeries: Type.TObject<{
     slots: Type.TArray<Type.TObject<{
@@ -7627,7 +7708,11 @@ export declare const LiveNode: Type.TObject<{
     quality: Type.TUnion<[Type.TUnion<[Type.TLiteral<"good">, Type.TLiteral<"stale">, Type.TLiteral<"error">]>, Type.TNull]>;
 }>;
 export type LiveNode = Static<typeof LiveNode>;
-/** Werte der Anlage; `home` = Netz + PV + Batterie − Summe der Verbraucher */
+/**
+ * Werte der Anlage; `home` = Netz + PV + Batterie − Summe der Verbraucher mit gutem Wert (die übrigen
+ * stecken im Haus). `null`, solange Netz, ein Erzeuger oder ein Speicher keinen guten Wert hat; ein
+ * Erzeuger, der unter 50 W ausfällt, zählt als 0 W (`liveHome` im SDK).
+ */
 export declare const SiteLive: Type.TObject<{
     ts: Type.TNumber;
     home: Type.TUnion<[Type.TNumber, Type.TNull]>;
@@ -8798,6 +8883,11 @@ export interface ValueSlot {
     end: number;
     value: number;
 }
+/** Slot, der den Zeitpunkt `ts` enthält (Beginn eingeschlossen, Ende nicht), sonst `undefined` */
+export declare function slotAt<T extends {
+    start: number;
+    end: number;
+}>(slots: readonly T[], ts: number): T | undefined;
 /**
  * Energie [Wh] einer Leistungsreihe (`value` in W) im Zeitraum `from`…`to`; Slots, die den Zeitraum
  * nur teilweise abdecken, zählen anteilig (z. B. Rest der PV-Prognose für heute)
@@ -9642,7 +9732,10 @@ import type { WsFilter, WsTopic } from "./schema/api/ws.js";
 import type { ViewSlot } from "./schema/manifest.js";
 import type { SettingValue } from "./schema/settings-schema.js";
 import type { SiteNode } from "./schema/site.js";
-export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { liveConsumption, liveSoc, liveTotal, type LiveTotal } from "./live-totals.js";
+export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { mergeDatapoints } from "./datapoints.js";
+export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
 export { canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
@@ -9927,15 +10020,13 @@ export interface FailureLog {
 export declare function failureLog(logger: Logger, failedMsg: string, recoveredMsg: string): FailureLog;
 
 // ── worker/image.d.ts ──
-import type { ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage } from "../schema/strategy.js";
+import type { ImageConsumer, ImageNode, ImageReading, StrategyImage } from "../schema/strategy.js";
 export declare function nodeOf(image: StrategyImage, id: string): ImageNode | undefined;
 export declare function consumerOf(image: StrategyImage, id: string): ImageConsumer | undefined;
 /** Wert `<capability>/<key>` eines Knotens, z. B. `readingOf(image, "speicher", "battery@1", "soc")` */
 export declare function readingOf(image: StrategyImage, node: string, capability: string, key: string): ImageReading | undefined;
 /** Zahl eines Knotens mit Qualität `good`, sonst `null` */
 export declare function valueOf(image: StrategyImage, node: string, capability: string, key: string): number | null;
-/** Slot, der `ts` enthält */
-export declare function slotAt(slots: readonly ImageSlot[], ts: number): ImageSlot | undefined;
 /**
  * Mindestleistung einer Wallbox [W], mit der die Regelung rechnet (`ImageConsumer.charger`, inklusive
  * `minPower` des Verbrauchers). Ältere Cores ohne das Feld: `minCurrent` × 230 V × Phasen (ohne
@@ -10127,8 +10218,8 @@ export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, S
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
 export { changeLog, type ChangeLog, type ChangeOptions } from "./worker/change-log.js";
 export { failureLog, type FailureLog } from "./worker/failure-log.js";
-export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, slotAt, storageOf, valueOf, type StorageParams, } from "./worker/image.js";
-export { slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, storageOf, valueOf, type StorageParams, } from "./worker/image.js";
+export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { cheapestSlots, QUARTER_MS, quarters, type PlannedSlot } from "./worker/planning.js";
 export { buildLoadProfile, LoadProfile, type LoadProfileOptions, type LoadProfileTable, } from "./worker/load-profile.js";
 export { addDays, atLocalTime, dayOf, endOfDay, parseTimeOfDay, startOfDay, timeOfDay, weekday, } from "./time.js";

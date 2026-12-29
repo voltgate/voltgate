@@ -2,7 +2,7 @@
 // der günstigsten bzw. spätesten, bis eine Dauer gedeckt ist
 import { QUARTER_MS } from "../schema/history.js";
 import type { ImageSlot } from "../schema/strategy.js";
-import { slotAt } from "./image.js";
+import { slotAt } from "../slots.js";
 
 export { QUARTER_MS };
 

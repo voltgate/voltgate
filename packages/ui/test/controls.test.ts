@@ -216,6 +216,25 @@ describe("voltgate-kpi", () => {
     expect(root.querySelector(".note")).toBeNull();
   });
 
+  it("warning: Wert gedämpft, Hinweis statt Zusatz; in strip als Icon mit Beschriftung", async () => {
+    const el = await mount<VoltgateKpi>("voltgate-kpi", (e) => {
+      Object.assign(e, { label: "PV", value: "3,0 kW", note: "Prognose", warning: "veraltet" });
+    });
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".value")!.classList.contains("outdated")).toBe(true);
+    expect(root.querySelector(".note")).toBeNull();
+    expect(root.querySelector(".warning")!.textContent).toBe("veraltet");
+    expect(root.querySelector(".warning voltgate-icon")!.getAttribute("name")).toBe("alert");
+    el.variant = "strip";
+    await el.updateComplete;
+    expect(root.querySelector(".warning")).toBeNull();
+    expect(root.querySelector(".label [role=img]")!.getAttribute("aria-label")).toBe("veraltet");
+    el.warning = "";
+    await el.updateComplete;
+    expect(root.querySelector("[role=img]")).toBeNull();
+    expect(root.querySelector(".value")!.classList.contains("outdated")).toBe(false);
+  });
+
   it("lässt im Ton nur Token-Namen zu", async () => {
     const el = await mount<VoltgateKpi>("voltgate-kpi", (e) => (e.tone = "pv; color: red"));
     expect(el.shadowRoot!.querySelector(".icon")!.getAttribute("style")).toContain(

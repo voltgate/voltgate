@@ -351,6 +351,7 @@
       "changeOrder": "Reihenfolge ändern",
       "threshold": "Einschalten ab Überschuss",
       "learned": "{power} (Nennleistung gelernt)",
+      "charger": "{power} (Mindestleistung der Wallbox)",
       "unknown": "Nennleistung unbekannt",
       "minRuntime": "Mindestlaufzeit",
       "safeState": "Ohne Messwerte",

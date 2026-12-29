@@ -1,8 +1,9 @@
 // Energiefluss ohne DOM: vier feste Knoten um einen Mittelpunkt (PV oben, Netz links, Verbrauch rechts,
 // Batterie unten), Richtung der Pfeilspitzen, Segmente der Batterie und die aktiven Geräte für den Fokus
 // auf „Verbrauch“. Werte summiert über die Knoten einer Art, Verbrauch als Bilanz wie in den Kennzahlen.
-import type { ConsumerMode, ConsumerStatus, SiteLive } from "@voltgate/sdk/schema";
-import { consumptionOf, hasNodes, IDLE_POWER, meanSoc, sumOf, topConsumers } from "./kpis.js";
+import type { ConsumerMode, ConsumerStatus, LiveNode, SiteLive } from "@voltgate/sdk/schema";
+import { liveConsumption, liveSoc, liveTotal, type LiveTotal } from "@voltgate/sdk/view";
+import { hasNodes, IDLE_POWER, isStale, topConsumers } from "./kpis.js";
 
 export type FlowNodeId = "pv" | "grid" | "consumption" | "battery";
 
@@ -13,6 +14,8 @@ export interface FlowNode {
   tone: string;
   power: number | null;
   soc: number | null;
+  /** Mindestens ein Teil der Summe hat keinen guten Wert */
+  stale: boolean;
   /** Drehung der Pfeilspitze in Grad (0 = nach rechts), ohne Fluss bzw. ohne Pfeil `null` */
   arrow: number | null;
   x: number;
@@ -46,19 +49,30 @@ export function arrowOf(id: FlowNodeId, power: number | null): number | null {
   return null;
 }
 
-function flowNode(id: FlowNodeId, power: number | null): FlowNode {
-  return { id, ...LAYOUT[id], power, soc: null, arrow: arrowOf(id, power) };
+function flowNode(id: FlowNodeId, total: LiveTotal | null): FlowNode {
+  const power = total?.value ?? null;
+  return {
+    ...{ id, ...LAYOUT[id], power, soc: null },
+    ...{ stale: isStale(total), arrow: arrowOf(id, power) },
+  };
 }
 
 /** Die Knoten mit Position; Netz und Verbrauch immer, PV und Batterie nur, wenn es sie gibt */
 export function flowNodes(live: SiteLive): FlowNode[] {
   const nodes: FlowNode[] = [];
-  if (hasNodes(live, "producer")) nodes.push(flowNode("pv", sumOf(live, "producer")));
-  nodes.push(flowNode("grid", sumOf(live, "grid")));
-  nodes.push(flowNode("consumption", consumptionOf(live)));
-  if (hasNodes(live, "storage"))
-    nodes.push({ ...flowNode("battery", sumOf(live, "storage")), soc: meanSoc(live) });
+  const sum = (type: LiveNode["type"]) => liveTotal(live.nodes, type);
+  if (hasNodes(live, "producer")) nodes.push(flowNode("pv", sum("producer")));
+  nodes.push(flowNode("grid", sum("grid")));
+  nodes.push(flowNode("consumption", liveConsumption(live.nodes)));
+  if (hasNodes(live, "storage")) nodes.push(batteryNode(live));
   return nodes;
+}
+
+/** Ladestand und Leistung haben ihre eigene Qualität (`liveSoc`); ein Hinweis genügt für beide */
+function batteryNode(live: SiteLive): FlowNode {
+  const node = flowNode("battery", liveTotal(live.nodes, "storage"));
+  const soc = liveSoc(live.nodes);
+  return { ...node, soc: soc?.value ?? null, stale: node.stale || isStale(soc) };
 }
 
 export type BatteryMotion = "charging" | "discharging" | "idle";
@@ -115,7 +129,7 @@ export function flowDevices(live: SiteLive, consumers: readonly ConsumerStatus[]
     power: node.power ?? 0,
     mode: modeOf(node.id),
   }));
-  const total = consumptionOf(live);
+  const total = liveConsumption(live.nodes)?.value ?? null;
   const rest =
     total === null ? null : Math.max(0, total - shown.reduce((sum, d) => sum + d.power, 0));
   return { shown, rest, hidden: active.length - shown.length, count: active.length };

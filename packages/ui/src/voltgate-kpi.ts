@@ -1,5 +1,6 @@
 // Kennzahl („.a-kpi“): Icon in einer getönten Fläche, Label, Wert und Zusatz. `variant="strip"` ist die
-// schmale Zelle der mobilen Kennzahlen-Leiste (Icon, Wert, Label untereinander).
+// schmale Zelle der mobilen Kennzahlen-Leiste (Icon, Wert, Label untereinander). Mit `warning` (z. B.
+// „veraltet“) ist der Wert gedämpft; der Hinweis ersetzt den Zusatz, in `strip` steht er als Icon am Label.
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
 import { toneColor } from "./tone.js";
@@ -14,6 +15,7 @@ export class VoltgateKpi extends LitElement {
     label: { type: String },
     value: { type: String },
     note: { type: String },
+    warning: { type: String },
     variant: { type: String, reflect: true },
   };
   /** Name eines Icons aus `voltgate-icon` */
@@ -24,6 +26,8 @@ export class VoltgateKpi extends LitElement {
   declare value: string;
   /** Zusatz unter dem Wert, z. B. „Prognose heute 41 kWh“ */
   declare note: string;
+  /** Hinweis zum Wert, z. B. „veraltet“; leer = keiner */
+  declare warning: string;
   declare variant: KpiVariant;
 
   static override styles = css`
@@ -64,9 +68,25 @@ export class VoltgateKpi extends LitElement {
       letter-spacing: -0.5px;
       line-height: 1.1;
     }
+    .value.outdated {
+      color: var(--voltgate-color-muted);
+    }
     .note {
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-hint);
+    }
+    .warning {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--voltgate-space-1);
+      color: var(--voltgate-color-warning);
+      font-size: var(--voltgate-font-size-hint);
+    }
+    .mark {
+      display: inline-flex;
+      margin-inline-start: 3px;
+      color: var(--voltgate-color-warning);
+      vertical-align: -1px;
     }
     :host([variant="strip"]) .kpi {
       flex-direction: column;
@@ -101,6 +121,7 @@ export class VoltgateKpi extends LitElement {
     this.label = "";
     this.value = "";
     this.note = "";
+    this.warning = "";
     this.variant = "card";
   }
 
@@ -108,18 +129,36 @@ export class VoltgateKpi extends LitElement {
     const icon = html`<span class="icon" style="--tone: ${toneColor(this.tone)}"
       ><voltgate-icon name=${this.icon} size="18"></voltgate-icon
     ></span>`;
+    const value = html`<span class=${this.warning ? "value outdated" : "value"}
+      >${this.value}</span
+    >`;
     if (this.variant === "strip") {
       return html`<div class="kpi">
-        ${icon}<span class="value">${this.value}</span><span class="label">${this.label}</span>
+        ${icon}${value}<span class="label">${this.label}${this.renderMark()}</span>
       </div>`;
     }
     return html`<div class="kpi">
       ${icon}
-      <div class="text">
-        <span class="label">${this.label}</span><span class="value">${this.value}</span>
-        ${this.note ? html`<span class="note">${this.note}</span>` : nothing}
-      </div>
+      <div class="text"><span class="label">${this.label}</span>${value} ${this.renderNote()}</div>
     </div>`;
+  }
+
+  /** Hinweis mit Icon statt des Zusatzes */
+  private renderNote() {
+    if (this.warning) {
+      return html`<span class="warning"
+        ><voltgate-icon name="alert" size="13"></voltgate-icon>${this.warning}</span
+      >`;
+    }
+    return this.note ? html`<span class="note">${this.note}</span>` : nothing;
+  }
+
+  /** Hinweis in der Leiste nur als Icon; `voltgate-icon` ist `aria-hidden`, den Text trägt der Rahmen */
+  private renderMark() {
+    if (!this.warning) return nothing;
+    return html`<span class="mark" role="img" aria-label=${this.warning} title=${this.warning}
+      ><voltgate-icon name="alert" size="11"></voltgate-icon
+    ></span>`;
   }
 }
 

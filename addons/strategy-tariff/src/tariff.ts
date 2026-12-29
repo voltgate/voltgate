@@ -107,7 +107,7 @@ export class TariffStrategy implements Strategy {
   ): Directive | null {
     if (config.dailyHours <= 0 || config.deadline === null) return this.forget(consumer.id);
     const plan = this.planFor(image, consumer, config, now);
-    const current = plan.slots.find((slot) => slot.start <= now && now < slot.end);
+    const current = slotAt(plan.slots, now);
     if (!current) return null;
     const deadline = formatDeadline(config.deadline);
     const reason: Reason =

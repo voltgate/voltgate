@@ -146,6 +146,23 @@ export const ManualOverride = Type.Object({
 });
 export type ManualOverride = Static<typeof ManualOverride>;
 
+/** Einschaltschwelle bei PV-Überschuss wie in der Regelung (`need × sunShare`) */
+export const OutlookThreshold = Type.Object({
+  watts: Type.Union([Type.Number(), Type.Null()], {
+    description: "Überschuss [W], ab dem der Verbraucher einschaltet; null ohne bekannte Leistung",
+  }),
+  need: Type.Union([Type.Number(), Type.Null()], { description: "Bedarf [W]" }),
+  sunShare: Type.Number({ description: "Sonnenanteil 1…100 %" }),
+  basis: Type.Union(
+    [Type.Literal("charger"), Type.Literal("nominal"), Type.Literal("learned"), Type.Null()],
+    {
+      description:
+        "Herkunft des Bedarfs: Mindestleistung der Wallbox, Nennleistung bzw. gelernte Leistung",
+    },
+  ),
+});
+export type OutlookThreshold = Static<typeof OutlookThreshold>;
+
 /** Zustand eines Verbrauchers für Liste, Karte und Detail */
 export const ConsumerStatus = Type.Object({
   id: NodeId,
@@ -168,6 +185,9 @@ export const ConsumerStatus = Type.Object({
   }),
   directive: Type.Union([AppliedDirective, Type.Null()], {
     description: "Wirksame Vorgabe einer Strategie im letzten Zyklus",
+  }),
+  threshold: Type.Union([OutlookThreshold, Type.Null()], {
+    description: "Einschaltschwelle im Modus Smart, null für nur gemessene Verbraucher",
   }),
 });
 export type ConsumerStatus = Static<typeof ConsumerStatus>;

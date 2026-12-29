@@ -1,6 +1,7 @@
 // Dialog „Reihenfolge der geregelten Verbraucher“: sortierbare Liste (Nummer, Icon, Name) und
 // „Übernehmen“ (`PUT /api/v1/consumers/order`); meldet `voltgate-close`
 import type { ConsumerList, ConsumerStatus } from "@voltgate/sdk/schema";
+import { controlledConsumers } from "@voltgate/sdk/view";
 import type { ReorderDetail } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
@@ -8,11 +9,6 @@ import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
 import { t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
-
-/** Geregelte Verbraucher nach Priorität */
-export function controlledConsumers(consumers: readonly ConsumerStatus[]): ConsumerStatus[] {
-  return consumers.filter((each) => each.kind !== "meter").sort((a, b) => a.priority - b.priority);
-}
 
 export class OrderDialog extends LitElement {
   static override properties = {

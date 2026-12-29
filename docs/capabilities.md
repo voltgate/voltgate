@@ -27,6 +27,12 @@ Der Gerätezustand in der API ist `ok`, `error`, `offline` oder `disabled`.
 
 Die Regelung nutzt für Entscheidungen nur Werte mit `good` (→ ADR-015). Der Netzwert gilt zusätzlich nur, solange er höchstens 30 s alt ist, auch bei einem größeren `staleAfter`: Netzzähler müssen deshalb mindestens alle 30 s einen Wert melden, sonst pausiert die Regelung und geht nach `holdAfterStale` in den sicheren Zustand. Fehlt der Wert eines Zählers an einem Stromkreis oder der Wert eines Speichers, wird nichts eingeschaltet.
 
+Summen aus mehreren Geräten (Netz, PV, Batterie, Verbrauch) tragen die schlechteste Qualität ihrer Teile (`live-totals.ts` im SDK, dieselbe Regel für Übersicht, `site.live` und Verlauf):
+
+- Die Übersicht zeigt den letzten Wert mit dem Hinweis „veraltet“, der Verlauf speichert nur Summen mit `good`. Hat ein Teil noch nie einen Wert gemeldet, gibt es keine Summe („–“).
+- Ein Erzeuger, der mit weniger als 50 W ausfällt (`stale` oder `error`), zählt als 0 W mit `good`: Viele Wechselrichter gehen nachts offline.
+- Der Hausverbrauch (`home`) ist Netz + PV + Batterie ohne die Verbraucher mit `good`. Ein Verbraucher ohne guten Wert wird nicht abgezogen, sein Verbrauch steckt im Haus. Ohne gute Bilanz ist `home` `null`.
+
 ## Vorzeichen
 
 | Wo | Positiv | Negativ |

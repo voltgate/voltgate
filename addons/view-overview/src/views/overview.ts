@@ -17,6 +17,7 @@ import type {
 import {
   apiErrorText,
   LiveController,
+  mergeDatapoints,
   timeOfDay,
   type CardOptionsChange,
   type ViewContext,
@@ -27,7 +28,7 @@ import { repeat } from "lit/directives/repeat.js";
 import "../favorites-card.js";
 import { firstName } from "../favorites-model.js";
 import { LayoutController } from "../layout.js";
-import { forecastSeries, mergeDatapoints, priceSeries, type Datapoints } from "../datapoints.js";
+import { forecastSeries, priceSeries, type Datapoints } from "../datapoints.js";
 import "../flow.js";
 import { kpiFormat, percentText, powerText } from "../format.js";
 import { kpisOf, type Kpi } from "../kpis.js";
@@ -426,6 +427,7 @@ export class OverviewPage extends LitElement {
       label=${t(`view-overview.kpi.${kpi.id}`)}
       value=${this.kpiValue(kpi)}
       note=${kpi.note ? t(kpi.note.key, kpi.note.params) : ""}
+      warning=${kpi.stale ? t("view-overview.stale") : ""}
     ></voltgate-kpi>`;
   }
 

@@ -1,4 +1,4 @@
-import type { DatapointEntry, Quality, Site, SiteNode } from "@voltgate/sdk/schema";
+import type { ConsumerList, DatapointEntry, Quality, Site, SiteNode } from "@voltgate/sdk/schema";
 import { FakeClock } from "@voltgate/sdk/testing";
 import { describe, expect, it, vi } from "vitest";
 import { ControlService } from "../../src/control/service.js";
@@ -35,6 +35,8 @@ class Datapoints {
     ["steckdose", false],
     ["pumpe", false],
   ]);
+  /** Werte weiterer Geräte: `<device> <capability>` → Datenpunkte, z. B. einer Wallbox */
+  readonly values = new Map<string, Record<string, unknown>>();
   /** Qualität und Zeitstempel pro Gerät (Standard: `good`, jetzt) */
   readonly quality = new Map<string, Quality>();
   readonly ts = new Map<string, number>();
@@ -56,6 +58,8 @@ class Datapoints {
       ts: this.ts.get(device ?? "") ?? this.clock.now(),
       quality: this.quality.get(device ?? "") ?? "good",
     });
+    const values = this.values.get(`${device} ${capability}`);
+    if (values) return Object.entries(values).map(([key, value]) => entry(key, value));
     if (device === "zaehler" && capability === "meter.power@1")
       return [entry("power", this.grid())];
     const on = this.switches.get(device ?? "");
@@ -660,5 +664,64 @@ describe("ControlService: gelernte Leistung", () => {
     expect(learned()).toBe(1000);
     service.saveConsumerSettings("trockner", { nominalPower: 1200 });
     expect(learned()).toBeNull();
+  });
+});
+
+describe("ControlService: Einschaltschwelle im Status", () => {
+  const thresholdOf = (service: ControlService, id: string) =>
+    service.consumers().consumers.find((each) => each.id === id)?.threshold;
+
+  it("Nennleistung × Sonnenanteil; gleich `threshold(id)`", () => {
+    const { service } = setup();
+    service.saveConsumerSettings("trockner", { nominalPower: 1800, sunShare: 80 });
+    const expected = { watts: 1440, need: 1800, sunShare: 80, basis: "nominal" };
+    expect(thresholdOf(service, "trockner")).toEqual(expected);
+    expect(service.threshold("trockner")).toEqual(expected);
+  });
+
+  it("ohne Nennleistung unbekannt, danach mit der gelernten Leistung", async () => {
+    const { service, datapoints, cycle } = setup();
+    service.saveConsumerSettings("trockner", { sunShare: 50 });
+    expect(thresholdOf(service, "trockner")).toEqual({
+      ...{ watts: null, need: null, sunShare: 50, basis: null },
+    });
+    datapoints.switches.set("steckdose", true);
+    await cycle();
+    expect(thresholdOf(service, "trockner")).toEqual({
+      ...{ watts: 500, need: 1000, sunShare: 50, basis: "learned" },
+    });
+  });
+
+  it("Wallbox: Mindestleistung ein- und dreiphasig", () => {
+    const { service, datapoints, site } = setup();
+    site.nodes = [
+      ...NODES,
+      node("auto", "consumer", { device: "wallbox", capability: "charger@1" }),
+    ];
+    datapoints.values.set("wallbox charger@1", { enabled: false, minCurrent: 6, maxCurrent: 16 });
+    // Ohne `charger.phases@1` rechnet die Regelung dreiphasig: 6 A × 230 V × 3
+    expect(thresholdOf(service, "auto")).toMatchObject({ watts: 4140, basis: "charger" });
+    datapoints.values.set("wallbox charger.phases@1", { phases: 1 });
+    expect(thresholdOf(service, "auto")).toMatchObject({ watts: 1380, basis: "charger" });
+    expect(service.threshold("auto")).toEqual(thresholdOf(service, "auto"));
+  });
+
+  it("ohne „Schalten erlauben“ null", () => {
+    const { service, site } = setup();
+    site.nodes = [
+      ...NODES,
+      node("tv", "consumer", { device: "pumpe", capability: "meter.power@1" }),
+    ];
+    expect(thresholdOf(service, "tv")).toBeNull();
+    expect(service.threshold("tv")).toBeNull();
+  });
+
+  it("nach dem Speichern der Regelparameter enthält das Ereignis den neuen Wert", () => {
+    const { service, events } = setup();
+    const publish = vi.spyOn(events, "publish");
+    service.saveConsumerSettings("trockner", { nominalPower: 2000 });
+    const lists = publish.mock.calls.filter(([topic]) => topic === "consumers");
+    const { consumers } = lists.at(-1)?.[1] as ConsumerList;
+    expect(consumers.find((each) => each.id === "trockner")?.threshold?.watts).toBe(2000);
   });
 });

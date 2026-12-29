@@ -1,5 +1,6 @@
 // Werte eines Zyklus aus den Anlagenwerten: Netz, PV, Batterie (Leistung, SoC), Haus und jeder
-// Verbraucher-Knoten. Nur Werte mit Qualität `good`; eine Summe fehlt, wenn ein Teil fehlt.
+// Verbraucher-Knoten. Nur Werte mit Qualität `good`; die Regel für Summen steht in `live-totals.ts` im SDK.
+import { liveSoc, liveTotal, slotAt, type LiveTotal } from "@voltgate/sdk/internal";
 import type { DatapointEntry, LiveNode, NodeType, SiteLive } from "@voltgate/sdk/schema";
 
 /** Schlüssel der Netzleistung; nur er trägt Kosten */
@@ -16,13 +17,12 @@ const SUMS: [NodeType, string][] = [
 
 export function sampleOf(live: SiteLive): Map<string, number> {
   const values = new Map<string, number>();
-  for (const [type, key] of SUMS) {
-    const sum = sumOf(live.nodes.filter((node) => node.type === type));
-    if (sum !== null) values.set(key, sum);
-  }
-  const soc = socOf(live.nodes.filter((node) => node.type === "storage"));
-  if (soc !== null) values.set("battery.soc", soc);
-  if (live.home !== null && values.has(GRID_KEY)) values.set("home.power", live.home);
+  const add = (key: string, total: LiveTotal | null) => {
+    if (total?.quality === "good") values.set(key, total.value);
+  };
+  for (const [type, key] of SUMS) add(key, liveTotal(live.nodes, type));
+  add("battery.soc", liveSoc(live.nodes));
+  if (live.home !== null) values.set("home.power", live.home);
   for (const node of live.nodes) {
     if (node.type === "consumer" && isGood(node)) values.set(consumerKey(node.id), node.power ?? 0);
   }
@@ -31,21 +31,6 @@ export function sampleOf(live: SiteLive): Map<string, number> {
 
 function isGood(node: LiveNode): boolean {
   return node.quality === "good" && node.power !== null;
-}
-
-/** Summe der Knoten mit Gerät; `null`, wenn keiner da ist oder einer keinen guten Wert hat */
-function sumOf(nodes: readonly LiveNode[]): number | null {
-  const measured = nodes.filter((node) => node.quality !== null);
-  if (measured.length === 0 || !measured.every(isGood)) return null;
-  return measured.reduce((total, node) => total + (node.power ?? 0), 0);
-}
-
-/** Mittlerer SoC der Speicher mit gutem Wert */
-function socOf(nodes: readonly LiveNode[]): number | null {
-  const socs = nodes
-    .filter((node) => node.quality === "good" && typeof node.soc === "number")
-    .map((node) => node.soc ?? 0);
-  return socs.length > 0 ? socs.reduce((a, b) => a + b, 0) / socs.length : null;
 }
 
 /** Anteil des Netzbezugs an allen Quellen (Netz, PV, Entladung); `null` ohne Netzwert */
@@ -84,9 +69,8 @@ export function tariffAt(
     (entry) => entry.key === "currency" && entry.device === slots?.device,
   );
   const list = Array.isArray(slots?.value) ? slots.value.filter(isSlot) : [];
-  const slot = list.find((each) => each.start <= ts && ts < each.end);
   return {
-    price: slot?.price ?? null,
+    price: slotAt(list, ts)?.price ?? null,
     currency: typeof currency?.value === "string" ? currency.value : null,
   };
 }

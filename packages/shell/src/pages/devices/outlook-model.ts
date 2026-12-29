@@ -2,9 +2,9 @@
 // Dauer, Energie, Ø Preis und Kosten aus dem Ausblick (`AssetOutlook`). Überlappen sich Strategien,
 // zählt je Zeitabschnitt die vorderste (Reihenfolge `control.strategyOrder`). Dazu der Fahrzeugstatus
 // der Wallbox für die Statusleiste.
-import type { AssetOutlook, ImageSlot, OutlookSlot, OutlookStrategy } from "@voltgate/sdk/schema";
+import type { AssetOutlook, OutlookSlot, OutlookStrategy } from "@voltgate/sdk/schema";
 import type { OutlookBar } from "@voltgate/ui";
-import { timeOfDay } from "@voltgate/sdk/view";
+import { slotAt, timeOfDay } from "@voltgate/sdk/view";
 import type { Translate } from "../../i18n.js";
 
 const NS = "shell.devices.strategies.effect";
@@ -135,8 +135,8 @@ export function quarterBars(
 function seriesAt(outlook: AssetOutlook, start: number): Pick<OutlookBar, "price" | "pv"> {
   const at = Math.max(start, outlook.from);
   return {
-    price: priceAt(outlook.prices?.slots ?? [], at),
-    pv: priceAt(outlook.pv?.slots ?? [], at),
+    price: slotAt(outlook.prices?.slots ?? [], at)?.value ?? null,
+    pv: slotAt(outlook.pv?.slots ?? [], at)?.value ?? null,
   };
 }
 
@@ -183,7 +183,7 @@ function piecesOf(strategies: readonly OutlookStrategy[], outlook: AssetOutlook)
     const slot = leaderAt(running, start);
     if (!slot) continue;
     const power = slot.kind === "min-power" && typeof slot.value === "number" ? slot.value : null;
-    const price = priceAt(prices, start);
+    const price = slotAt(prices, start)?.value ?? null;
     pieces.push({ start, end, slot, power: power ?? outlook.power ?? null, price });
   }
   return pieces;
@@ -192,15 +192,10 @@ function piecesOf(strategies: readonly OutlookStrategy[], outlook: AssetOutlook)
 /** Slot der vordersten Strategie, die zur Zeit `at` läuft */
 function leaderAt(running: readonly OutlookSlot[][], at: number): OutlookSlot | undefined {
   for (const slots of running) {
-    const slot = slots.find((each) => each.start <= at && at < each.end);
+    const slot = slotAt(slots, at);
     if (slot) return slot;
   }
   return undefined;
-}
-
-/** Wert des Slots zur Zeit `at` (Preis bzw. PV) */
-function priceAt(prices: readonly ImageSlot[], at: number): number | null {
-  return prices.find((slot) => slot.start <= at && at < slot.end)?.value ?? null;
 }
 
 /** Dauer, Energie, Ø Preis und Kosten der Abschnitte */

@@ -3,6 +3,7 @@
   "description": "Home page with key figures, energy flow, favorites and running devices (for users the granted ones), today and the cards of other add-ons",
   "nav": "Overview",
   "subtitle": "{date} · {time}",
+  "stale": "outdated",
   "kpis": "Key figures",
   "kpi": {
     "pv": "PV",

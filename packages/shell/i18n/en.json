@@ -351,6 +351,7 @@
       "changeOrder": "Change order",
       "threshold": "Switch on at surplus",
       "learned": "{power} (learned nominal power)",
+      "charger": "{power} (minimum power of the charger)",
       "unknown": "Nominal power unknown",
       "minRuntime": "Minimum runtime",
       "safeState": "Without readings",

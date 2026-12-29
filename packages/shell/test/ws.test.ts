@@ -3,7 +3,6 @@ import {
   afterSnapshot,
   connectionCount,
   connectionKey,
-  mergeDatapoints,
   SESSION_ENDED_EVENT,
   subscribe,
 } from "../src/ws.js";
@@ -212,17 +211,12 @@ describe("WebSocket der Shell", () => {
     window.removeEventListener(SESSION_ENDED_EVENT, ended);
   });
 
-  it("afterSnapshot übergeht das erste Ereignis; Datenpunkte zusammenführen", () => {
+  it("afterSnapshot übergeht das erste Ereignis", () => {
     const action = vi.fn();
     const handler = afterSnapshot(action);
     handler({});
     expect(action).not.toHaveBeenCalled();
     handler({});
     expect(action).toHaveBeenCalledTimes(1);
-    const other = { ...point("wb", "power", 3), capability: "switch@1" };
-    expect(
-      mergeDatapoints({ datapoints: [point("wb", "power", 1)] }, { datapoints: [other] }),
-    ).toEqual({ datapoints: [point("wb", "power", 1), other] });
-    expect(mergeDatapoints(undefined, {})).toEqual({ datapoints: [] });
   });
 });

@@ -6,7 +6,8 @@
 // Snapshot (bei `datapoints` die zusammengeführten Werte). Nach einem Abbruch neuer Versuch nach
 // RETRY_MS. Schließt der Core den Socket, weil die Sitzung endete (4401), meldet
 // `SESSION_ENDED_EVENT` das an die Shell.
-import type { DatapointEntry, WsFilter, WsServerMessage, WsTopic } from "@voltgate/sdk/schema";
+import type { DatapointList, WsFilter, WsServerMessage, WsTopic } from "@voltgate/sdk/schema";
+import { mergeDatapoints } from "@voltgate/sdk/view";
 
 const RETRY_MS = 3_000;
 /** Close-Code des Cores für eine beendete Sitzung (Abmelden, Passwort, Benutzer gelöscht) */
@@ -53,27 +54,15 @@ export function connectionCount(): number {
   return connections.size;
 }
 
-type DatapointPayload = { datapoints?: DatapointEntry[] };
-
-/** Datenpunkte zusammenführen: spätere Werte ersetzen frühere desselben Geräts, Capability und Schlüssels */
-export function mergeDatapoints(previous: unknown, payload: unknown): DatapointPayload {
-  const keyOf = (entry: DatapointEntry) => `${entry.device}/${entry.capability}/${entry.key}`;
-  const merged = new Map<string, DatapointEntry>();
-  for (const source of [previous, payload]) {
-    for (const entry of (source as DatapointPayload | undefined)?.datapoints ?? []) {
-      merged.set(keyOf(entry), entry);
-    }
-  }
-  return { datapoints: [...merged.values()] };
-}
-
 /**
  * Stand für spätere Handler nach einem Ereignis: Datenpunkte zusammengeführt (der Snapshot ersetzt),
  * `favorites` ohne Inhalt wie der Snapshot des Cores, sonst das Ereignis selbst (voller Stand)
  */
 function nextState(topic: WsTopic, state: unknown, payload: unknown, snapshot: boolean): unknown {
   if (topic === "favorites") return { user: null };
-  return topic === "datapoints" && !snapshot ? mergeDatapoints(state, payload) : payload;
+  if (topic !== "datapoints" || snapshot) return payload;
+  const known = (state as Partial<DatapointList> | undefined)?.datapoints;
+  return { datapoints: mergeDatapoints(known, payload) };
 }
 
 /** Ein Thema auf einem Socket: Handler und der bekannte Stand für spätere Handler */

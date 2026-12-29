@@ -69,6 +69,13 @@ describe("roomTiles", () => {
     ]);
   });
 
+  it("Verbraucher ohne guten Wert zählen nicht zur Leistung", () => {
+    const stale = { ...live("waschmaschine", 1200), quality: "stale" as const };
+    const power = (...nodes: LiveNode[]) => roomTiles(rooms, "kg", assets, nodes)[1]?.power;
+    expect(power(live("trockner", 800), stale)).toBe(800);
+    expect(power(stale)).toBeNull();
+  });
+
   it("ohne Messwert keine Leistung; Außen = Etage null", () => {
     expect(roomTiles(rooms, "kg", assets, [live("trockner", null)])[1]?.power).toBeNull();
     expect(roomTiles(rooms, null, assets, []).map((tile) => tile.room.id)).toEqual(["garten"]);

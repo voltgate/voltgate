@@ -1,4 +1,5 @@
-// Zeitreihen aus Slots (`{start, end, value}`): Energie in einem Zeitraum und Summe mehrerer Reihen.
+// Zeitreihen aus Slots (`{start, end, value}`): Slot zu einem Zeitpunkt, Energie in einem Zeitraum und
+// Summe mehrerer Reihen.
 // Rein und ohne Abhängigkeiten, damit Core, Worker und Views dieselben Funktionen nutzen.
 
 /** Slot einer Leistungs- oder Preisreihe (gleiche Form wie `ImageSlot`) */
@@ -6,6 +7,14 @@ export interface ValueSlot {
   start: number;
   end: number;
   value: number;
+}
+
+/** Slot, der den Zeitpunkt `ts` enthält (Beginn eingeschlossen, Ende nicht), sonst `undefined` */
+export function slotAt<T extends { start: number; end: number }>(
+  slots: readonly T[],
+  ts: number,
+): T | undefined {
+  return slots.find((slot) => slot.start <= ts && ts < slot.end);
 }
 
 /**

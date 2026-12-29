@@ -1,6 +1,7 @@
 // Anordnung der Übersicht je Benutzer (`user_dashboard`, JSON); beim Entfernen eines Benutzers per
 // CASCADE gelöscht. Gelesen werden nur Listen von Texten und Einstellungen mit einfachen Werten;
 // Fehlendes gilt als Standard.
+import { isRecord } from "@voltgate/sdk/internal";
 import type { CardOptions, DashboardLayout } from "@voltgate/sdk/schema";
 import type { Database } from "../db/database.js";
 
@@ -25,20 +26,16 @@ export function layoutOf(value: unknown): DashboardLayout {
 
 /** Einstellungen je Karte; nur Objekte, darin nur Texte, Zahlen und Wahrheitswerte */
 function cardOptionsOf(value: unknown): Record<string, CardOptions> {
-  if (!isObject(value)) return {};
+  if (!isRecord(value)) return {};
   const result: Record<string, CardOptions> = {};
   for (const [card, options] of Object.entries(value)) {
-    if (!isObject(options)) continue;
+    if (!isRecord(options)) continue;
     const simple = Object.entries(options).filter((entry): entry is [string, Simple] =>
       isSimple(entry[1]),
     );
     result[card] = Object.fromEntries(simple);
   }
   return result;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 type Simple = CardOptions[string];

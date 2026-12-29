@@ -4,7 +4,7 @@
 // `STORAGE_SETTINGS_SCHEMA` (Vorrang bis Ladestand, Halten, solange läuft, unter „Weitere
 // Einstellungen“ Kapazität, Reserve, Ladeleistung), Lesansicht aus `storage-model.ts` mit den
 // Werten des Geräts, „Bearbeiten“ über `voltgate-form`.
-import { consumerSettingsSchema } from "@voltgate/sdk/internal";
+import { consumerSettingsSchema, type StorageReadings } from "@voltgate/sdk/internal";
 import {
   STORAGE_SETTINGS_SCHEMA,
   type Asset,
@@ -13,6 +13,7 @@ import {
   type ConsumerStatus,
   type SettingValues,
 } from "@voltgate/sdk/schema";
+import { controlledConsumers } from "@voltgate/sdk/view";
 import { formatValue, type FormErrors, type NodeOption, type VoltgateForm } from "@voltgate/ui";
 import { html, LitElement, nothing } from "lit";
 import { api, type ApiError } from "../../api.js";
@@ -20,9 +21,8 @@ import { cardStyles } from "../../card-styles.js";
 import { errorText, guarded } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
-import { formValues, switchOnThreshold } from "./consumer-model.js";
+import { formValues } from "./consumer-model.js";
 import { durationText } from "./device-model.js";
-import { controlledConsumers } from "./order-dialog.js";
 import { storageRows } from "./storage-model.js";
 
 const NS = "shell.devices.control";
@@ -30,6 +30,15 @@ const NS = "shell.devices.control";
 function watts(value: number): string {
   const formatted = formatValue(value, "W", store.i18n.locale);
   return `${formatted.number} ${formatted.unit}`;
+}
+
+/** Einschaltschwelle aus dem Core mit Herkunft; ohne „Schalten erlauben“ „–“ */
+function thresholdText(threshold: ConsumerStatus["threshold"]): string {
+  if (threshold === null) return "–";
+  const { basis } = threshold;
+  if (threshold.watts === null) return t(`${NS}.unknown`);
+  const power = watts(threshold.watts);
+  return basis === "learned" || basis === "charger" ? t(`${NS}.${basis}`, { power }) : power;
 }
 
 export class DeviceControlCard extends LitElement {
@@ -50,8 +59,8 @@ export class DeviceControlCard extends LitElement {
   declare consumers: ConsumerStatus[];
   /** Knoten des Baums für „Halten, solange läuft“ (das Formular zeigt nur Verbraucher) */
   declare nodes: NodeOption[];
-  /** Gemeldete Werte des Speichers (`battery@1/capacity`, `battery@1/reserveSoc`) */
-  declare readings: Record<string, unknown>;
+  /** Gemeldete Kapazität und Reserve des Speichers mit Qualität `good` */
+  declare readings: StorageReadings;
   declare settings: SettingValues | undefined;
   declare editing: boolean;
   declare errors: FormErrors;
@@ -121,7 +130,7 @@ export class DeviceControlCard extends LitElement {
     return html`<dl class="dl">
       ${this.renderPriority(consumer)}
       <dt>${t(`${NS}.threshold`)}</dt>
-      <dd data-testid="threshold">${this.thresholdText(consumer, settings)}</dd>
+      <dd data-testid="threshold">${thresholdText(consumer.threshold)}</dd>
       <dt>${t(`${NS}.minRuntime`)}</dt>
       <dd>${durationText(Number(settings.minRuntime ?? 0))}</dd>
       <dt>${t(`${NS}.safeState`)}</dt>
@@ -156,14 +165,6 @@ export class DeviceControlCard extends LitElement {
             : nothing
         }
       </dd>`;
-  }
-
-  private thresholdText(consumer: ConsumerStatus, settings: SettingValues): string {
-    if (consumer.kind === "charger") return "–";
-    const threshold = switchOnThreshold(settings, consumer.learnedPower);
-    if (threshold === null) return t(`${NS}.unknown`);
-    const learned = typeof settings.nominalPower !== "number";
-    return learned ? t(`${NS}.learned`, { power: watts(threshold) }) : watts(threshold);
   }
 
   private manualPolicyText(settings: SettingValues): string {

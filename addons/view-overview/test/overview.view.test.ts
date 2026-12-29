@@ -253,6 +253,16 @@ describe("Übersicht", () => {
     expect(kpis[2]?.getAttribute("note")).toBe("Einspeisung");
   });
 
+  it("PV ohne neue Werte: Hinweis „veraltet“ an PV und Verbrauch", async () => {
+    const nodes = LIVE.nodes.map((node) =>
+      node.id === "pv" ? { ...node, quality: "error" as const } : node,
+    );
+    const view = await render({ live: { ...LIVE, nodes } });
+    const kpis = [...view.root.querySelectorAll("voltgate-kpi")];
+    expect(kpis.map((kpi) => kpi.getAttribute("warning"))).toEqual(["veraltet", "veraltet", ""]);
+    expect(kpis[0]?.getAttribute("value")).toBe("6,7 kW");
+  });
+
   it("meldet die Pause der Regelung im Banner", async () => {
     const view = await render();
     view.ctx.publish("control", {

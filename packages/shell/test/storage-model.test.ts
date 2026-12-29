@@ -41,7 +41,7 @@ describe("storageRows", () => {
   });
 
   it("Werte des Geräts mit „(vom Gerät)“, Kapazität in kWh; das Feld geht vor", () => {
-    const readings = { "battery@1/capacity": 10_000, "battery@1/reserveSoc": 20 };
+    const readings = { capacity: 10_000, reserveSoc: 20 };
     expect(values({ readings })).toMatchObject({
       capacity: "10 kWh (vom Gerät)",
       reserveSoc: "20 % (vom Gerät)",

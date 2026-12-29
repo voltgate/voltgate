@@ -13,7 +13,7 @@ export interface Weather {
 
 /** Datenpunkte des ersten Wetter-Geräts (nach Id) als `key → value`, nur Qualität `good` */
 function firstDevice(datapoints: Datapoints | undefined): Map<string, unknown> | null {
-  const entries = [...(datapoints?.values() ?? [])].filter((e) => e.capability === "weather@1");
+  const entries = (datapoints ?? []).filter((e) => e.capability === "weather@1");
   const device = entries.map((e) => e.device).sort()[0];
   if (device === undefined) return null;
   const good = entries.filter((e) => e.device === device && e.quality === "good");

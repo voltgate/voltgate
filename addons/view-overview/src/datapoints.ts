@@ -1,18 +1,9 @@
 // Anlagenweite Datenpunkte der Übersicht (rein): PV-Prognose (`forecast.pv@1`) und Preise
-// (`tariff.prices@1`) aus dem WS-Thema `datapoints`, das nach dem Snapshot nur Änderungen schickt
-import type { DatapointEntry, DatapointList } from "@voltgate/sdk/schema";
+// (`tariff.prices@1`) aus dem WS-Thema `datapoints`, zusammengeführt mit `mergeDatapoints`
+import type { DatapointEntry } from "@voltgate/sdk/schema";
 import type { ValueSlot } from "@voltgate/sdk/view";
 
-export type Datapoints = ReadonlyMap<string, DatapointEntry>;
-
-/** Snapshot und Änderungen zusammenführen (Schlüssel Gerät, Capability, Datenpunkt) */
-export function mergeDatapoints(previous: Datapoints | undefined, payload: unknown): Datapoints {
-  const next = new Map(previous);
-  for (const entry of (payload as DatapointList).datapoints) {
-    next.set(`${entry.device}/${entry.capability}/${entry.key}`, entry);
-  }
-  return next;
-}
+export type Datapoints = readonly DatapointEntry[];
 
 /** Slots eines Datenpunkts als `{start, end, value}`; `field` ist `power` bzw. `price` */
 function slotsOf(entry: DatapointEntry, field: "power" | "price"): ValueSlot[] {
@@ -27,7 +18,7 @@ function slotsOf(entry: DatapointEntry, field: "power" | "price"): ValueSlot[] {
 }
 
 function entriesOf(datapoints: Datapoints | undefined, capability: string): DatapointEntry[] {
-  return [...(datapoints?.values() ?? [])]
+  return (datapoints ?? [])
     .filter((entry) => entry.capability === capability && entry.key === "slots")
     .sort((a, b) => a.device.localeCompare(b.device));
 }

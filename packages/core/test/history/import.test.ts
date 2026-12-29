@@ -47,7 +47,7 @@ function wallbox(): ConsumerList["consumers"][number] {
     ...{ id: "wallbox", name: "Garage", kind: "charger", device: null, priority: 1 },
     ...{ mode: "smart", on: null, power: null, quality: null, current: null, learnedPower: null },
     ...{ sessionEnergy: 0, reason: null, reachable: true, manual: null, circuits: [] },
-    directive: null,
+    ...{ directive: null, threshold: null },
   };
 }
 

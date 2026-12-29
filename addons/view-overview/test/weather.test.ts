@@ -5,19 +5,16 @@ import { conditionKey, safeUrl, weatherIcon, weatherOf } from "../src/weather.js
 function entries(device: string, values: Record<string, unknown>, quality = "good") {
   return Object.entries(values).map(
     ([key, value]) =>
-      [
-        `${device}/weather@1/${key}`,
-        { device, capability: "weather@1", key, value, ts: 0, quality },
-      ] as [string, DatapointEntry],
+      ({ device, capability: "weather@1", key, value, ts: 0, quality }) as DatapointEntry,
   );
 }
 
 describe("weatherOf", () => {
   it("nimmt das erste Gerät nach Id", () => {
-    const map = new Map([
+    const map = [
       ...entries("z-wetter", { temperature: 3, condition: "snow" }),
       ...entries("a-wetter", { temperature: 20, condition: "clear", isDay: false }),
-    ]);
+    ];
     expect(weatherOf(map)).toEqual({
       ...{ condition: "clear", temperature: 20, isDay: false },
       ...{ source: null, sourceUrl: null },
@@ -26,9 +23,9 @@ describe("weatherOf", () => {
 
   it("ohne Gerät, ohne gute Temperatur oder mit unbekannter Lage", () => {
     expect(weatherOf(undefined)).toBeNull();
-    expect(weatherOf(new Map(entries("w", { temperature: 20 }, "stale")))).toBeNull();
-    expect(weatherOf(new Map(entries("w", { temperature: "warm" })))).toBeNull();
-    const unknown = weatherOf(new Map(entries("w", { temperature: 1, condition: "hail" })));
+    expect(weatherOf(entries("w", { temperature: 20 }, "stale"))).toBeNull();
+    expect(weatherOf(entries("w", { temperature: "warm" }))).toBeNull();
+    const unknown = weatherOf(entries("w", { temperature: 1, condition: "hail" }));
     expect(unknown?.condition).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 // Reine Hilfen für Verbraucher im Gerätedetail (früher in der Verbraucher-Seite): Modi, Begründung,
-// Felder der Regelparameter je Art, Handschaltung, Vorgabe einer Strategie und Einschaltschwelle
+// Felder der Regelparameter je Art, Handschaltung und Vorgabe einer Strategie
 import { consumerSettingsSchema } from "@voltgate/sdk/internal";
 import {
   defaultManualPolicy,
@@ -59,14 +59,4 @@ export function directiveText(
   if (!directive) return null;
   const time = clock(directive.until, locale);
   return t(`${NS}.directive`, { strategy: t(directive.name), time });
-}
-
-/** Einschalten ab `need × sunShare` (Nennleistung, sonst gelernt); `null` ohne bekannte Leistung */
-export function switchOnThreshold(
-  values: SettingValues,
-  learnedPower: number | null,
-): number | null {
-  const nominal = typeof values.nominalPower === "number" ? values.nominalPower : learnedPower;
-  const share = typeof values.sunShare === "number" ? values.sunShare : 100;
-  return nominal === null ? null : Math.round((nominal * share) / 100);
 }

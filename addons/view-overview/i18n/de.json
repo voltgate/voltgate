@@ -3,6 +3,7 @@
   "description": "Startseite mit Kennzahlen, Energiefluss, Favoriten und laufenden Geräten (für Benutzer die freigegebenen), dem heutigen Tag und den Karten anderer Addons",
   "nav": "Übersicht",
   "subtitle": "{date} · {time}",
+  "stale": "veraltet",
   "kpis": "Kennzahlen",
   "kpi": {
     "pv": "PV",

@@ -81,7 +81,11 @@ export const LiveNode = Type.Object({
 });
 export type LiveNode = Static<typeof LiveNode>;
 
-/** Werte der Anlage; `home` = Netz + PV + Batterie − Summe der Verbraucher */
+/**
+ * Werte der Anlage; `home` = Netz + PV + Batterie − Summe der Verbraucher mit gutem Wert (die übrigen
+ * stecken im Haus). `null`, solange Netz, ein Erzeuger oder ein Speicher keinen guten Wert hat; ein
+ * Erzeuger, der unter 50 W ausfällt, zählt als 0 W (`liveHome` im SDK).
+ */
 export const SiteLive = Type.Object({
   ts: Type.Number(),
   home: Type.Union([Type.Number(), Type.Null()]),

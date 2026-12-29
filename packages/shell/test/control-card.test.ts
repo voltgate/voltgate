@@ -1,0 +1,67 @@
+// Karte „Regelung“ eines Verbrauchers: Einschaltschwelle aus `ConsumerStatus.threshold`
+import type { Asset, ConsumerStatus } from "@voltgate/sdk/schema";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { useCoreTexts } from "./core-texts.js";
+
+await import("@voltgate/ui");
+await import("../src/pages/devices/control-card.js");
+type ControlCard = import("../src/pages/devices/control-card.js").DeviceControlCard;
+
+type Threshold = NonNullable<ConsumerStatus["threshold"]>;
+
+const ASSET: Asset = {
+  ...{ id: "trockner", device: "plug", function: "consumer", name: "Trockner", icon: null },
+  ...{ room: null, circuit: null, switchable: true, capability: "switch@1", settings: {} },
+  ...{ sort: 0, created: 0 },
+};
+const consumer = (threshold: Threshold | null): ConsumerStatus => ({
+  ...{ id: "trockner", name: "Trockner", kind: "switch", device: "plug", priority: 1 },
+  ...{ mode: "smart", on: false, power: 0, quality: "good", current: null, learnedPower: null },
+  ...{ sessionEnergy: 0, reason: null, reachable: true, manual: null, circuits: [] },
+  ...{ directive: null, threshold },
+});
+const threshold = (watts: number | null, basis: Threshold["basis"]): Threshold => ({
+  ...{ watts, need: watts, sunShare: 100, basis },
+});
+
+describe("voltgate-device-control-card: Einschalten ab Überschuss", () => {
+  let restore: () => void;
+  beforeAll(() => (restore = useCoreTexts()));
+  afterAll(() => restore());
+  beforeEach(() => {
+    const detail = { consumer: consumer(null), settings: { nominalPower: 9999 } };
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json(detail)));
+  });
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+
+  async function mount(value: Threshold | null): Promise<ControlCard> {
+    const card = document.createElement("voltgate-device-control-card") as ControlCard;
+    Object.assign(card, { asset: ASSET, consumer: consumer(value) });
+    document.body.append(card);
+    await vi.waitFor(() => expect(text(card)).toBeDefined());
+    return card;
+  }
+  const text = (card: ControlCard) =>
+    card.shadowRoot?.querySelector('[data-testid="threshold"]')?.textContent?.trim();
+
+  it.each([
+    ["Nennleistung", threshold(1440, "nominal"), "1,4 kW"],
+    ["gelernt", threshold(500, "learned"), "500 W (Nennleistung gelernt)"],
+    ["Wallbox", threshold(4140, "charger"), "4,1 kW (Mindestleistung der Wallbox)"],
+    ["unbekannt", threshold(null, null), "Nennleistung unbekannt"],
+    ["ohne „Schalten erlauben“", null, "–"],
+  ])("%s", async (_name, value, expected) => {
+    expect(text(await mount(value))).toBe(expected);
+  });
+
+  it("ein neuer Status zeigt den neuen Wert ohne Neuladen", async () => {
+    const card = await mount(threshold(1000, "nominal"));
+    expect(text(card)).toBe("1,0 kW");
+    card.consumer = consumer(threshold(2000, "nominal"));
+    await card.updateComplete;
+    expect(text(card)).toBe("2,0 kW");
+  });
+});

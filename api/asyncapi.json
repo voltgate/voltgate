@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "voltgate WebSocket API",
-    "version": "1.0.0-beta.69"
+    "version": "1.0.0-beta.72"
   },
   "defaultContentType": "application/json",
   "channels": {
@@ -1362,7 +1362,8 @@
                       "reachable",
                       "manual",
                       "circuits",
-                      "directive"
+                      "directive",
+                      "threshold"
                     ],
                     "properties": {
                       "id": {
@@ -1681,6 +1682,71 @@
                           }
                         ],
                         "description": "Wirksame Vorgabe einer Strategie im letzten Zyklus"
+                      },
+                      "threshold": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "watts",
+                              "need",
+                              "sunShare",
+                              "basis"
+                            ],
+                            "properties": {
+                              "watts": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Überschuss [W], ab dem der Verbraucher einschaltet; null ohne bekannte Leistung"
+                              },
+                              "need": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Bedarf [W]"
+                              },
+                              "sunShare": {
+                                "type": "number",
+                                "description": "Sonnenanteil 1…100 %"
+                              },
+                              "basis": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": "charger"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "nominal"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "learned"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Herkunft des Bedarfs: Mindestleistung der Wallbox, Nennleistung bzw. gelernte Leistung"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Einschaltschwelle im Modus Smart, null für nur gemessene Verbraucher"
                       }
                     }
                   }

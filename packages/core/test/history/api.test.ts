@@ -42,6 +42,7 @@ function pumpStatus(power: number): ConsumerStatus {
     ...{ id: "pump", name: "Pumpe", kind: "switch", device: "pump", priority: 1, mode: "smart" },
     ...{ manual: null, on: power > 0, reason: null, reachable: true, power, quality: "good" },
     ...{ current: null, learnedPower: null, sessionEnergy: 0, circuits: [], directive: null },
+    threshold: null,
   };
 }
 

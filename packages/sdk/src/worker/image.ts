@@ -1,18 +1,7 @@
 // Lesehilfen für Strategien: Knoten, Werte und Slots aus dem Prozessabbild (`StrategyImage`)
-import {
-  CHARGE_POWER_DEFAULT,
-  DEFAULT_CHARGER_PHASES,
-  NOMINAL_VOLTAGE,
-  PRIORITY_UNTIL_SOC_DEFAULT,
-  RESERVE_SOC_DEFAULT,
-} from "../schema/control-settings.js";
-import type {
-  ImageConsumer,
-  ImageNode,
-  ImageReading,
-  ImageSlot,
-  StrategyImage,
-} from "../schema/strategy.js";
+import { resolveStorageSettings } from "../internal/storage-settings.js";
+import { DEFAULT_CHARGER_PHASES, NOMINAL_VOLTAGE } from "../schema/control-settings.js";
+import type { ImageConsumer, ImageNode, ImageReading, StrategyImage } from "../schema/strategy.js";
 
 export function nodeOf(image: StrategyImage, id: string): ImageNode | undefined {
   return image.nodes.find((node) => node.id === id);
@@ -41,11 +30,6 @@ export function valueOf(
 ): number | null {
   const reading = readingOf(image, node, capability, key);
   return reading?.quality === "good" && typeof reading.value === "number" ? reading.value : null;
-}
-
-/** Slot, der `ts` enthält */
-export function slotAt(slots: readonly ImageSlot[], ts: number): ImageSlot | undefined {
-  return slots.find((slot) => slot.start <= ts && ts < slot.end);
 }
 
 /**
@@ -100,18 +84,10 @@ export interface StorageParams {
  */
 export function storageOf(image: StrategyImage, node: string): StorageParams {
   const settings = nodeOf(image, node)?.settings ?? {};
-  const field = (key: string) => {
-    const value = settings[key];
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
-  };
-  const capacity = field("capacity");
-  const reported = valueOf(image, node, "battery@1", "capacity") ?? 0;
-  return {
-    holdWhile: Array.isArray(settings.holdWhile) ? settings.holdWhile.map(String) : [],
-    capacityWh: capacity !== null ? capacity * 1000 : reported > 0 ? reported : null,
-    reserveSoc:
-      field("reserveSoc") ?? valueOf(image, node, "battery@1", "reserveSoc") ?? RESERVE_SOC_DEFAULT,
-    chargePower: field("chargePower") ?? CHARGE_POWER_DEFAULT,
-    priorityUntilSoc: field("priorityUntilSoc") ?? PRIORITY_UNTIL_SOC_DEFAULT,
-  };
+  const { holdWhile, capacityWh, reserveSoc, chargePower, priorityUntilSoc } =
+    resolveStorageSettings(settings, {
+      capacity: valueOf(image, node, "battery@1", "capacity"),
+      reserveSoc: valueOf(image, node, "battery@1", "reserveSoc"),
+    });
+  return { holdWhile, capacityWh, reserveSoc, chargePower, priorityUntilSoc };
 }

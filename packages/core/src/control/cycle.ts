@@ -2,10 +2,10 @@
 // → applySafety (`safety.ts`) → write. Jeder Schritt liest nur aus dem Prozessabbild; dazu der
 // Taktgeber mit Überlappungsschutz.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
+import { resolveStorageSettings } from "@voltgate/sdk/internal";
 import {
   DEFAULT_CHARGER_PHASES,
   NOMINAL_VOLTAGE,
-  PRIORITY_UNTIL_SOC_DEFAULT,
   type AppliedDirective,
   type ControlSettings,
   type CycleHealth,
@@ -272,10 +272,7 @@ function displayBattery(node: SiteNode, image: ProcessImage): BatteryInput | nul
   return { power, soc, priorityUntilSoc: priorityOf(node) };
 }
 
-function priorityOf(node: SiteNode): number {
-  const limit = node.settings.priorityUntilSoc;
-  return typeof limit === "number" ? limit : PRIORITY_UNTIL_SOC_DEFAULT;
-}
+const priorityOf = (node: SiteNode) => resolveStorageSettings(node.settings).priorityUntilSoc;
 
 /** Eingangswerte für Log und WS: Netz, PV, Batterie (Summe), Reserve, verfügbarer Überschuss */
 export function cycleInputs(cycle: CycleState, available: number | null): CycleInputs {

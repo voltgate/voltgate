@@ -189,9 +189,10 @@ export class FlowDiagram extends LitElement {
     const x = beside ? node.x + 42 : node.x;
     const anchor = beside ? "start" : "middle";
     const [labelY, valueY] = beside ? [node.y + 5, node.y + 22] : [node.y + 48, node.y + 66];
-    const sub = node.id === "grid" ? this.direction(node) : "";
+    const sub = this.subText(node);
+    const value = node.stale ? "value outdated" : "value";
     return svg`<text class="label" x=${x} y=${labelY} text-anchor=${anchor}>${this.label(node)}</text>
-      <text class="value" x=${x} y=${valueY} text-anchor=${anchor}>${this.value(node)}${this.state(node)}</text>
+      <text class=${value} x=${x} y=${valueY} text-anchor=${anchor}>${this.value(node)}${this.state(node)}</text>
       ${sub ? svg`<text class="sub" x=${x} y=${valueY + 17} text-anchor=${anchor}>${sub}</text>` : nothing}`;
   }
 
@@ -210,6 +211,13 @@ export class FlowDiagram extends LitElement {
     const motion = node.id === "battery" ? batteryMotion(node.power) : "idle";
     if (motion === "idle") return nothing;
     return svg`<tspan class="state" dx="4">${this.t(`view-overview.flow.${motion}`)}</tspan>`;
+  }
+
+  /** Zeile unter dem Wert: Richtung am Netz und „veraltet“, z. B. „Bezug · veraltet“ */
+  private subText(node: FlowNode): string {
+    const direction = node.id === "grid" ? this.direction(node) : "";
+    const stale = node.stale ? this.t("view-overview.stale") : "";
+    return [direction, stale].filter(Boolean).join(" · ");
   }
 
   /** „Bezug“ bzw. „Einspeisung“ unter dem Netz */

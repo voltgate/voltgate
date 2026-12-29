@@ -1,8 +1,20 @@
 // Kennzahlen der Übersicht (rein, ohne DOM): PV, Verbrauch, Batterie und Netz aus `site.live`, dazu
 // Prognose und Preis aus den Datenpunkten. „Jetzt“ ist `live.ts`, nie die Uhr des Browsers.
+// Summen und ihre Qualität liefert das SDK (`liveTotal`), dieselbe Regel wie im Verlauf.
 // Vorzeichen laut docs/capabilities.md: Netz + = Bezug, Erzeuger + = Erzeugung, Speicher + = Entladen.
 import type { LiveNode, SiteLive } from "@voltgate/sdk/schema";
-import { endOfDay, slotEnergy, startOfDay, dayOf, type ValueSlot } from "@voltgate/sdk/view";
+import {
+  dayOf,
+  endOfDay,
+  liveConsumption,
+  liveSoc,
+  liveTotal,
+  slotAt,
+  slotEnergy,
+  startOfDay,
+  type LiveTotal,
+  type ValueSlot,
+} from "@voltgate/sdk/view";
 
 export type KpiId = "pv" | "consumption" | "battery" | "grid";
 
@@ -16,6 +28,8 @@ export interface Kpi {
   value: number | null;
   unit: "W" | "%";
   note: KpiNote | null;
+  /** Der Wert ist veraltet: Mindestens ein Teil der Summe hat keinen guten Wert */
+  stale: boolean;
 }
 
 /** Formatierte Werte für die Zusätze (Leistung W, Energie Wh, Preis ct/kWh) */
@@ -39,20 +53,11 @@ export const IDLE_POWER = 1;
 
 const NOTE = "view-overview.kpi.note";
 
-export function sumOf(live: SiteLive, type: LiveNode["type"]): number | null {
-  const nodes = live.nodes.filter((node) => node.type === type && node.power !== null);
-  return nodes.length === 0 ? null : nodes.reduce((sum, node) => sum + (node.power ?? 0), 0);
-}
+/** Veraltet oder im Fehler; ohne Summe („–“) kein Hinweis */
+export const isStale = (total: LiveTotal | null) => total !== null && total.quality !== "good";
 
 export function hasNodes(live: SiteLive, type: LiveNode["type"]): boolean {
   return live.nodes.some((node) => node.type === type);
-}
-
-/** Verbrauch = Netz + PV + Batterie (Bilanz); verschachtelte Verbraucher zählen so nicht doppelt */
-export function consumptionOf(live: SiteLive): number | null {
-  const grid = sumOf(live, "grid");
-  if (grid === null) return null;
-  return grid + (sumOf(live, "producer") ?? 0) + (sumOf(live, "storage") ?? 0);
 }
 
 /** Messpunkt bzw. Stromkreis mit Zähler (Messwert vorhanden): gemessene Ebene */
@@ -61,7 +66,10 @@ export function isMetered(node: LiveNode): boolean {
   return node.type === "circuit" && node.quality !== null;
 }
 
-/** Verbraucher ohne Verbraucher oder Messung über sich (Stromkreise ohne Zähler zählen nicht als Ebene) */
+/**
+ * Verbraucher mit gutem Wert ohne Verbraucher oder Messung über sich (Stromkreise ohne Zähler zählen
+ * nicht als Ebene); die übrigen stecken im Haus
+ */
 export function topConsumers(live: SiteLive): LiveNode[] {
   const byId = new Map(live.nodes.map((node) => [node.id, node]));
   const nested = (node: LiveNode): boolean => {
@@ -69,7 +77,9 @@ export function topConsumers(live: SiteLive): LiveNode[] {
     if (!parent) return false;
     return parent.type === "consumer" || isMetered(parent) || nested(parent);
   };
-  return live.nodes.filter((node) => node.type === "consumer" && !nested(node));
+  return live.nodes.filter(
+    (node) => node.type === "consumer" && node.quality === "good" && !nested(node),
+  );
 }
 
 /** Kacheln in fester Reihenfolge; PV und Batterie nur mit Knoten dieser Art */
@@ -83,11 +93,16 @@ export function kpisOf(input: KpiInput, format: KpiFormat): Kpi[] {
   return kpis;
 }
 
+/** Wert und Hinweis einer Summe */
+function reading(total: LiveTotal | null): Pick<Kpi, "value" | "stale"> {
+  return { value: total?.value ?? null, stale: isStale(total) };
+}
+
 function pvKpi(input: KpiInput, format: KpiFormat): Kpi {
   const today = forecastToday(input);
   const note =
     today === null ? null : { key: `${NOTE}.forecast`, params: { energy: format.energy(today) } };
-  return { id: "pv", value: sumOf(input.live, "producer"), unit: "W", note };
+  return { id: "pv", unit: "W", note, ...reading(liveTotal(input.live.nodes, "producer")) };
 }
 
 /** Erwartete PV-Erzeugung des ganzen heutigen Tages in der Zeitzone der Anlage, ohne Prognose `null` */
@@ -99,8 +114,9 @@ export function forecastToday({ live, forecasts, timezone }: KpiInput): number |
 }
 
 function consumptionKpi(live: SiteLive, format: KpiFormat): Kpi {
-  const value = consumptionOf(live);
-  return { id: "consumption", value, unit: "W", note: consumptionNote(live, value, format) };
+  const total = reading(liveConsumption(live.nodes));
+  const note = consumptionNote(live, total.value, format);
+  return { id: "consumption", unit: "W", note, ...total };
 }
 
 /** „Haus 1,4 kW · Wallbox 3,7 kW“ mit dem größten Verbraucher der ersten Ebene */
@@ -117,17 +133,14 @@ function consumptionNote(live: SiteLive, total: number | null, format: KpiFormat
   return { key: `${NOTE}.consumption`, params };
 }
 
-/** Mittlerer Ladestand aller Speicher (die Kapazität steht nicht in `site.live`) */
-export function meanSoc(live: SiteLive): number | null {
-  const socs = live.nodes.flatMap((node) =>
-    node.type === "storage" && typeof node.soc === "number" ? [node.soc] : [],
-  );
-  return socs.length === 0 ? null : socs.reduce((a, b) => a + b, 0) / socs.length;
-}
-
 function batteryKpi(live: SiteLive, format: KpiFormat): Kpi {
-  const note = batteryNote(sumOf(live, "storage"), format);
-  return { id: "battery", value: meanSoc(live), unit: "%", note };
+  const power = liveTotal(live.nodes, "storage")?.value ?? null;
+  return {
+    id: "battery",
+    unit: "%",
+    note: batteryNote(power, format),
+    ...reading(liveSoc(live.nodes)),
+  };
 }
 
 function batteryNote(power: number | null, format: KpiFormat): KpiNote | null {
@@ -139,19 +152,13 @@ function batteryNote(power: number | null, format: KpiFormat): KpiNote | null {
 
 /** Netz als Betrag; Zusatz Einspeisung bzw. Bezug, mit Tarif und Preis des aktuellen Slots */
 function gridKpi(input: KpiInput, format: KpiFormat): Kpi {
-  const grid = sumOf(input.live, "grid");
-  const value = grid === null ? null : Math.abs(grid);
-  if (grid === null) return { id: "grid", value, unit: "W", note: null };
+  const { value: grid, stale } = reading(liveTotal(input.live.nodes, "grid"));
+  if (grid === null) return { id: "grid", value: null, unit: "W", note: null, stale };
   const direction = grid < 0 ? "export" : "import";
-  const price = priceAt(input.prices, input.live.ts);
+  const price = slotAt(input.prices ?? [], input.live.ts)?.value ?? null;
   const note: KpiNote =
     price === null
       ? { key: `${NOTE}.${direction}`, params: {} }
       : { key: `${NOTE}.${direction}Price`, params: { price: format.price(price) } };
-  return { id: "grid", value, unit: "W", note };
-}
-
-/** Preis des Slots, in dem `ts` liegt */
-export function priceAt(prices: readonly ValueSlot[] | null, ts: number): number | null {
-  return prices?.find((slot) => slot.start <= ts && ts < slot.end)?.value ?? null;
+  return { id: "grid", value: Math.abs(grid), unit: "W", note, stale };
 }

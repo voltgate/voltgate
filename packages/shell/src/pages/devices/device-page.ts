@@ -29,7 +29,7 @@ import type {
   StrategyInfo,
   StrategyList,
 } from "@voltgate/sdk/schema";
-import { hasSwitchOption } from "@voltgate/sdk/internal";
+import { hasSwitchOption, type StorageReadings } from "@voltgate/sdk/internal";
 import { canSetTarget } from "@voltgate/sdk/view";
 import type { NodeOption } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
@@ -362,11 +362,13 @@ export class DevicePage extends LitElement {
     return { name: storage ? "storage.actions" : "consumer.actions", props };
   }
 
-  /** Gemeldete Werte von `battery@1` eines Speichers (`<capability>/<key>`) aus dem Cache */
-  private batteryReadings(asset: Asset): Record<string, unknown> {
+  /** Werte von `battery@1` eines Speichers mit Qualität `good` aus dem Cache */
+  private batteryReadings(asset: Asset): StorageReadings {
     if (asset.function !== "storage") return {};
-    const entries = this.cache.forDevice(asset.device).filter((e) => e.capability === "battery@1");
-    return Object.fromEntries(entries.map((e) => [`${e.capability}/${e.key}`, e.value]));
+    const entries = this.cache
+      .forDevice(asset.device)
+      .filter((e) => e.capability === "battery@1" && e.quality === "good");
+    return Object.fromEntries(entries.map((e) => [e.key, e.value]));
   }
 
   private nodeOptions(): NodeOption[] {

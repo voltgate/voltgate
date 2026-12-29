@@ -127,6 +127,26 @@ describe("Energiefluss", () => {
     expect(el.shadowRoot!.textContent).toContain("view-overview.flow.import");
   });
 
+  it("veraltete Werte sind gedämpft, darunter „veraltet“, am Netz hinter der Richtung", async () => {
+    const outage = (...ids: string[]): SiteLive => ({
+      ...LIVE,
+      nodes: LIVE.nodes.map((node) =>
+        ids.includes(node.id) ? { ...node, quality: "stale" as const } : node,
+      ),
+    });
+    const subs = (el: FlowDiagram) =>
+      [...el.shadowRoot!.querySelectorAll(".sub")].map((text) => text.textContent);
+    const pv = await render(outage("pv"));
+    // PV und Verbrauch; das Netz behält nur die Richtung
+    expect(pv.shadowRoot!.querySelectorAll(".value.outdated")).toHaveLength(2);
+    expect(subs(pv)).toEqual([
+      ...["view-overview.stale", "view-overview.flow.export", "view-overview.stale"],
+    ]);
+    const grid = await render(outage("netz"));
+    expect(subs(grid)[0]).toBe("view-overview.flow.export · view-overview.stale");
+    expect((await render(LIVE)).shadowRoot!.querySelector(".outdated")).toBeNull();
+  });
+
   it("die Sonne glüht nur, solange PV erzeugt", async () => {
     const el = await render(LIVE);
     expect(el.shadowRoot!.querySelector(".wrap")!.classList.contains("pv-on")).toBe(true);
@@ -176,6 +196,13 @@ describe("Energiefluss: Fokus auf Verbrauch", () => {
     expect(devices.hidden).toBe(1);
     // 4100 − 3200 − 500 − 84; der Drucker steckt im Rest
     expect(devices.rest).toBe(316);
+  });
+
+  it("ein veralteter Verbraucher zählt nicht als aktives Gerät", () => {
+    const stale = { ...consumerNode("fön", 500), quality: "stale" as const };
+    const devices = flowDevices({ ...LIVE, nodes: [...LIVE.nodes, stale] }, []);
+    expect(devices.shown.map((device) => device.id)).toEqual(["auto"]);
+    expect(devices.rest).toBe(900);
   });
 
   it("ohne Fokus kein Knopf und keine Zahl (Telefon)", async () => {

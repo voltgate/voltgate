@@ -1,6 +1,7 @@
 import type { LiveNode, SiteLive } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
-import { forecastSeries, mergeDatapoints, priceSeries } from "../src/datapoints.js";
+import { mergeDatapoints } from "@voltgate/sdk/view";
+import { forecastSeries, priceSeries } from "../src/datapoints.js";
 import { kpisOf, type KpiInput } from "../src/kpis.js";
 
 const FORMAT = {
@@ -103,6 +104,48 @@ describe("kpisOf", () => {
     });
     const noMeter = input([{ ...node("grid", "grid", null), parent: null, quality: null }]);
     expect(byId(kpisOf(noMeter, FORMAT)).consumption).toMatchObject({ value: null, note: null });
+  });
+
+  it("PV veraltet: letzter Wert mit Hinweis, auch beim Verbrauch, nicht am Netz", () => {
+    const pv = node("dach", "producer", 3000, { quality: "stale" });
+    const kpis = byId(kpisOf(input([pv, node("akku", "storage", 0, { soc: 50 })]), FORMAT));
+    expect(kpis.pv).toMatchObject({ value: 3000, stale: true });
+    expect(kpis.consumption).toMatchObject({ value: 3000, stale: true });
+    expect(kpis.battery).toMatchObject({ value: 50, stale: false });
+    expect(kpis.grid).toMatchObject({ value: 0, stale: false });
+  });
+
+  it("Batterie im Fehler: Ladestand mit Hinweis", () => {
+    const akku = node("akku", "storage", 500, { soc: 50, quality: "error" });
+    expect(byId(kpisOf(input([akku]), FORMAT)).battery).toMatchObject({ value: 50, stale: true });
+  });
+
+  it("PV nachts offline zählt 0 W ohne Hinweis", () => {
+    const pv = node("dach", "producer", 12, { quality: "error" });
+    const kpis = byId(kpisOf(input([pv]), FORMAT));
+    expect(kpis.pv).toMatchObject({ value: 0, stale: false });
+    expect(kpis.consumption).toMatchObject({ value: 0, stale: false });
+  });
+
+  it("ein Teil ohne Wert: „–“ ohne Hinweis", () => {
+    const nodes = [
+      node("dach", "producer", 3000),
+      node("neu", "producer", null, { quality: null }),
+    ];
+    const kpis = byId(kpisOf(input(nodes), FORMAT));
+    expect(kpis.pv).toMatchObject({ value: null, stale: false });
+    expect(kpis.consumption).toMatchObject({ value: null, stale: false });
+  });
+
+  it("ein veralteter Verbraucher ist nicht der größte und steckt im Haus", () => {
+    const nodes = [
+      { ...node("netz", "grid", 4000), parent: null },
+      node("wallbox", "consumer", 3700, { quality: "stale" }),
+      node("trockner", "consumer", 800),
+    ];
+    expect(byId(kpisOf(input(nodes), FORMAT)).consumption?.note?.params).toEqual({
+      ...{ home: "3200 W", name: "trockner", power: "800 W" },
+    });
   });
 
   it("ohne laufende Verbraucher kein Zusatz beim Verbrauch", () => {

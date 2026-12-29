@@ -7,12 +7,22 @@
 - Scheitert ein Update oder rollt voltgate es zurück, steht auch dieser Grund in deiner Sprache in der Karte „Update“, z. B. dass sich die neue Version nicht rechtzeitig gemeldet hat
 - Kataloge: Ist ein Katalog beim Hinzufügen nicht erreichbar, sagt voltgate das jetzt auch so. Vorher hieß es, der Katalog sei abgelehnt
 - Fehlermeldungen in Übersicht und Verlauf zeigen Angaben wie Namen und Zeiten jetzt richtig an. Vorher standen dort manchmal Platzhalter wie `{name}`
+- Übersicht: Meldet PV, Netz oder Batterie keine neuen Werte mehr, zeigen Kacheln und Energiefluss den letzten Wert jetzt gedämpft mit dem Hinweis „veraltet“, auch beim Verbrauch. Geht dein Wechselrichter nachts offline, stehen dort 0 W ohne Hinweis
+- Verlauf: Fällt ein Gerät aus, fließt sein alter Wert nicht mehr in den Hausverbrauch ein. Ohne aktuelle Werte von Netz, PV oder Batterie bleibt dort eine Lücke. Eine ausgesteckte Steckdose wird nicht mehr vom Hausverbrauch abgezogen. Schon gespeicherte Werte bleiben, wie sie sind
+- Verlauf: Hast du mehrere Speicher, speichert voltgate den Ladestand nur noch, wenn alle aktuelle Werte melden. Vorher galt der Mittelwert der übrigen
+- Haus: Die Raum-Kacheln zählen nur noch Geräte mit aktuellen Werten zur Leistung
+- Wallbox: Die Karte „Regelung“ zeigt jetzt, ab welchem Überschuss sie einschaltet, z. B. „4,1 kW (Mindestleistung der Wallbox)“. Bei Geräten, die voltgate nicht schalten darf, steht dort „–“
+- Speicher: Die Karte „Regelung“ zeigt Kapazität und Reserve „vom Gerät“ nur noch, solange der Speicher aktuelle Werte meldet. So rechnen auch die Strategien. Sonst steht dort der Standardwert bzw. „–“
 
 ### Für Addon-Autoren und API-Nutzer
 
 - `error` an Katalogen (`GET /api/v1/catalogs`) und in `errors` von `GET /api/v1/marketplace/device-types` ist jetzt ein Objekt `{code, message, details}` statt eines Textes. `checkError` in `GET /api/v1/platform` enthält zusätzlich `details`
 - Der Grund eines gescheiterten oder zurückgerollten Updates steht in `GET /api/v1/platform` als Objekt in `update.error` statt als Text in `update.message`
 - Ist ein Katalog beim Hinzufügen nicht erreichbar, antwortet `POST /api/v1/catalogs` mit `download-failed` statt `catalog-invalid`
+- Neu in `@voltgate/sdk/view`: `liveTotal`, `liveConsumption` und `liveSoc` summieren die Werte aus `site.live` und nennen die schlechteste Qualität der Teile. `voltgate-kpi` hat dafür die Eigenschaft `warning`
+- Neu in `@voltgate/sdk/view`: `slotAt` findet den Slot zu einem Zeitpunkt, `mergeDatapoints` führt Snapshot und Änderungen des Themas `datapoints` zusammen (als `reduce` von `LiveController`), `controlledConsumers` liefert die geregelten Verbraucher nach Priorität. `slotAt` aus `@voltgate/sdk/worker` nimmt jetzt jeden Slot mit `start` und `end`
+- `home` in `site.live` ist öfter `null`: immer dann, wenn Netz, ein Erzeuger oder ein Speicher keinen guten Wert hat. In `home.power` der Historie fehlen diese Zeiten
+- Verbraucher haben in `GET /api/v1/consumers` und im WS-Thema `consumers` das neue Feld `threshold`: Einschaltschwelle im Modus Smart mit Bedarf, Sonnenanteil und Herkunft (`charger`, `nominal`, `learned`), `null` für nur gemessene Verbraucher
 - `apiErrorText` aus `@voltgate/sdk/view` setzt `details` in den Text ein. Ohne Übersetzung erscheint wie bisher `message`, bei leerer Meldung der Code
 
 ## 0.26.0 (28.12.2026)

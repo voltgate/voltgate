@@ -56,6 +56,30 @@ test("Kennzahlen und Energiefluss zeigen die Werte der Anlage", async ({ page, c
   await expect(page.getByTestId("today")).toBeVisible();
 });
 
+test("Fällt die PV aus, zeigen Kacheln und Energiefluss „veraltet“", async ({ page, core }) => {
+  await login(page, core, "/login");
+  await plant(page, core);
+  const kpi = (id: string) => page.locator(`voltgate-kpi[data-kpi=${id}]`);
+  // Erst mit Leistung ausfallen: Unter 50 W gilt PV als nachts abgeschaltet
+  await expect(kpi("pv")).toHaveAttribute("value", /kW/);
+  const api = voltgateApi(page, core.url);
+  const { assets } = await api.get<{ assets: { name: string; device: string }[] }>(
+    "/api/v1/assets",
+  );
+  const pv = assets.find((asset) => asset.name === "Dach")?.device;
+  const fault = (value: string) =>
+    api.post(`/api/v1/addons/simulator/routes/fault/${pv}`, { fault: value });
+  await fault("timeout");
+  for (const id of ["pv", "consumption"]) {
+    await expect(kpi(id)).toHaveAttribute("warning", "veraltet");
+    await expect(kpi(id)).not.toHaveAttribute("value", "–");
+    await expect(page.locator("view-overview-flow").getByText("veraltet")).toHaveCount(2);
+  }
+  await expect(kpi("grid")).toHaveAttribute("warning", "");
+  await fault("none");
+  for (const id of ["pv", "consumption"]) await expect(kpi(id)).toHaveAttribute("warning", "");
+});
+
 test("Klick auf den Ring „Verbrauch“ zeigt die aktiven Geräte", async ({ page, core }) => {
   test.skip(isMobile(), "auf dem Telefon ohne Fokus");
   await login(page, core, "/login");

@@ -8,7 +8,6 @@ import {
   manualText,
   modeOptions,
   reasonText,
-  switchOnThreshold,
 } from "../src/pages/devices/consumer-model.js";
 
 const status = (id: string, extra: Partial<ConsumerStatus> = {}): ConsumerStatus => ({
@@ -29,6 +28,7 @@ const status = (id: string, extra: Partial<ConsumerStatus> = {}): ConsumerStatus
   manual: null,
   circuits: [],
   directive: null,
+  threshold: null,
   ...extra,
 });
 
@@ -46,7 +46,7 @@ describe("consumer-model", () => {
     ]);
   });
 
-  it("wählt Felder je Art und rechnet die Einschaltschwelle", () => {
+  it("wählt Felder je Art", () => {
     const keys = (kind: ConsumerStatus["kind"]) =>
       consumerSettingsSchema(kind).fields.map((f) => f.key);
     expect(keys("switch")).toContain("nominalPower");
@@ -58,9 +58,6 @@ describe("consumer-model", () => {
       consumerSettingsSchema(kind).fields.find((f) => f.key === "onManual");
     expect(onManual("charger")).toMatchObject({ default: "keep" });
     expect(onManual("switch")).toMatchObject({ default: "expire" });
-    expect(switchOnThreshold({ nominalPower: 1800, sunShare: 80 }, null)).toBe(1440);
-    expect(switchOnThreshold({ sunShare: 50 }, 1000)).toBe(500);
-    expect(switchOnThreshold({}, null)).toBeNull();
   });
 
   it("sicherer Zustand: Wallbox nur „Aus“ und „Halten“, Schaltgerät alle drei", () => {

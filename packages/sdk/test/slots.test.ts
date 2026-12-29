@@ -1,7 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { slotEnergy, sumSlots } from "../src/slots.js";
+import { slotAt, slotEnergy, sumSlots } from "../src/slots.js";
 
 const H = 3_600_000;
+
+describe("slotAt", () => {
+  const slots = [
+    { start: 0, end: H, price: 20 },
+    { start: H, end: 2 * H, price: 30 },
+    { start: 3 * H, end: 4 * H, price: 40 },
+  ];
+
+  it("Beginn eingeschlossen, Ende gehört zum nächsten Slot", () => {
+    expect(slotAt(slots, 0)?.price).toBe(20);
+    expect(slotAt(slots, H - 1)?.price).toBe(20);
+    expect(slotAt(slots, H)?.price).toBe(30);
+  });
+
+  it("ohne Treffer undefined: davor, in einer Lücke, danach, leer", () => {
+    for (const ts of [-1, 2 * H, 4 * H]) expect(slotAt(slots, ts)).toBeUndefined();
+    expect(slotAt([], 0)).toBeUndefined();
+  });
+});
 
 describe("slotEnergy", () => {
   it("zählt Slots anteilig im Zeitraum", () => {

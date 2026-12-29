@@ -80,7 +80,7 @@ const consumer = (extra: Partial<ConsumerStatus> = {}): ConsumerStatus => ({
   ...{ id: "heizstab", name: "Heizstab", kind: "switch", device: "d-heizstab", priority: 1 },
   ...{ mode: "smart", on: true, power: 0, quality: "good", current: null, learnedPower: null },
   ...{ sessionEnergy: 0, reason: null, reachable: true, manual: null, circuits: [] },
-  directive: null,
+  ...{ directive: null, threshold: null },
   ...extra,
 });
 

@@ -137,8 +137,13 @@ test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ au
   await edit.getByLabel("Nennleistung").fill("1000");
   await edit.getByRole("button", { name: "Speichern" }).click();
   await expect(edit).toHaveCount(0);
-  await expect(control.getByTestId("threshold")).toContainText("W");
-  await expect(control.getByTestId("threshold")).not.toContainText("gelernt");
+  // Die Schwelle kommt aus dem Core und folgt der Nennleistung ohne Neuladen
+  await expect(control.getByTestId("threshold")).toHaveText("1,0 kW");
+  await control.getByRole("button", { name: "Bearbeiten" }).click();
+  await edit.getByLabel("Nennleistung").fill("600");
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(control.getByTestId("threshold")).toHaveText("600 W");
 
   // Karte „Strategien“ mit der Zeile des Strompreis-Addons (aus)
   const strategies = page.getByTestId("strategies");
