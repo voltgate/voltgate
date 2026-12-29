@@ -204,12 +204,12 @@ voltgate-catalog/    addons/<id>.yaml ◄── voltgate-addon release (aus beid
 
 - Das Core-Repo hängt nie am Addons-Repo. `voltgate-addons` baut und testet gegen die gepackten Pakete; eine API-Änderung für ein Geräte-Addon heißt: im Core-Repo ändern und packen, dann im Addons-Repo mit `npm run sdk:pack` übernehmen.
 - Releases der App (Tag `<version>` ohne `v`, derselbe Tag wie der Release-Commit; Asset `release.json` für das Self-Update über `/releases/latest/download`) und Releases der Addons (`<id>-v<version>`, immer mit `--latest=false`) liegen in verschiedenen Repos bzw. stören sich nicht.
-- `npm run ship -- core` baut die Pakete unsigniert und lädt die `.deb` als Entwurf hoch; `release.json` signiert es erst nach der Rückfrage. Freigeschaltet wird der Entwurf, wenn der Tag gepusht ist und die SHA-256 auf GitHub den lokalen Dateien entsprechen, `releases/latest` zeigt also nie auf ein halbes Release (→ ADR-026).
+- `npm run release -- core` baut die Pakete unsigniert und lädt die `.deb` als Entwurf hoch; `release.json` signiert es erst nach der Rückfrage. Freigeschaltet wird der Entwurf, wenn der Tag gepusht ist und die SHA-256 auf GitHub den lokalen Dateien entsprechen, `releases/latest` zeigt also nie auf ein halbes Release (→ ADR-026).
 - `voltgate-addon validate` prüft, dass die `PLATFORM_API_VERSION` des SDK in `engines.voltgate` liegt; so fällt ein Addon auf, das gegen eine nicht passende Plattform gebaut wird.
 
 ## Paket
 
-`npm run package` (`scripts/release.mjs`) baut für `arm64` und `amd64`:
+`npm run package` (`scripts/package.mjs`) baut für `arm64` und `amd64`:
 
 ```
 /opt/voltgate/node/bin/node        Node 26 (gepinnt in packaging/node-version.json, OpenPGP-geprüft)

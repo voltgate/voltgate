@@ -32,7 +32,7 @@ def _api_version() -> str:
     return match.group(1)
 
 
-# Versionen aus dem Repo statt fest: `npm run ship` bricht bei einer übrig gebliebenen Core-Version ab
+# Versionen aus dem Repo statt fest: `npm run release` bricht bei einer übrig gebliebenen Core-Version ab
 API_VERSION = _api_version()
 CORE_VERSION = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
 VERSION = f"voltgate {CORE_VERSION} · Plattform-API {API_VERSION}"

@@ -2,7 +2,7 @@ import type { PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import { installOffered, updateNote } from "../src/pages/settings/update-model.js";
 
-// Feste Versionen ohne Bezug zur echten, damit der Wächter von `ship` sie nicht meldet
+// Feste Versionen ohne Bezug zur echten, damit der Wächter von `release` sie nicht meldet
 const LATEST = { version: "1.5.0", api: "1.0.0", publishedAt: "2026-12-23", notes: "- Neu" };
 
 const info = (fields: Partial<PlatformInfo> = {}): PlatformInfo => ({

@@ -1,5 +1,5 @@
 # Debian-Paket mit eigener Node-Runtime unter /opt/voltgate/node (arm64 für den Pi 5, amd64)
-# Vorlage für scripts/release.mjs, das ${ARCH} (Debian-Architektur) und ${VERSION} (Debian-Schreibweise)
+# Vorlage für scripts/package.mjs, das ${ARCH} (Debian-Architektur) und ${VERSION} (Debian-Schreibweise)
 # ersetzt und dist/nfpm-<arch>.yaml an nfpm übergibt
 name: voltgate
 arch: ${ARCH}

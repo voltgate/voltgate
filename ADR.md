@@ -594,15 +594,15 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 **Ergänzung „Ablauf“ (Status: Akzeptiert, 2026-12-19):**
 
 - Release-Hinweise entstehen mit der Änderung unter `## Unveröffentlicht` oben in `RELEASES.md` (Core und je Addon); beim Release wird daraus `## X.Y.Z (Datum)` und darüber eine neue, leere `## Unveröffentlicht`.
-- Veröffentlicht wird über `npm run ship -- core <stufe>` bzw. `npm run ship -- addons <id>:<stufe> …` im Core-Repo: Vorbedingungen und Prüfungen, alles lokal vorbereitet (Commit, Tag, signiertes Paket, Vendor), dann eine Zusammenfassung und genau eine Rückfrage, bevor etwas nach außen geht. `--yes` überspringt sie nur auf ausdrücklichen Wunsch; das echte Signieren mit Passwort bleibt beim Menschen im Terminal.
+- Veröffentlicht wird über `npm run release -- core <stufe>` bzw. `npm run release -- addons <id>:<stufe> …` im Core-Repo: Vorbedingungen und Prüfungen, alles lokal vorbereitet (Commit, Tag, signiertes Paket, Vendor), dann eine Zusammenfassung und genau eine Rückfrage, bevor etwas nach außen geht. `--yes` überspringt sie nur auf ausdrücklichen Wunsch; das echte Signieren mit Passwort bleibt beim Menschen im Terminal.
 - Die Vendor-Tarballs in `voltgate-addons` und `voltgate-catalog` heißen fest `vendor/voltgate-{sdk,cli,ui}.tgz`; ein Vendor-Update ändert `package.json` nicht.
 
 **Ergänzung „Entwurf vor der Rückfrage“ (Status: Akzeptiert, 2026-12-29):**
 
-- `ship core` lädt die `.deb` vor der Rückfrage als Entwurf eines GitHub-Releases hoch, sichtbar nur für Personen mit Schreibrecht am Repo. Tag, Commits, `release.json` und Signatur gehen erst nach der Rückfrage nach außen.
+- `release core` lädt die `.deb` vor der Rückfrage als Entwurf eines GitHub-Releases hoch, sichtbar nur für Personen mit Schreibrecht am Repo. Tag, Commits, `release.json` und Signatur gehen erst nach der Rückfrage nach außen.
 - Rückfrage und Passwort des Release-Schlüssels liegen direkt hintereinander am Ende. Signiert wird weiterhin nur vom Menschen im Terminal.
 - Freigeschaltet wird der Entwurf erst, wenn der Tag gepusht ist und die SHA-256 aller Dateien auf GitHub den lokalen entsprechen.
-- `ship core` wartet nicht auf die Freigabe des Katalogs; `ship addons` wartet und prüft den Index.
+- `release core` wartet nicht auf die Freigabe des Katalogs; `release addons` wartet und prüft den Index.
 
 ---
 

@@ -1,4 +1,4 @@
-// Signiert release.json im minisign-Format, für `npm run package` und `npm run ship`. minisign und Docker
+// Signiert release.json im minisign-Format, für `npm run package` und `npm run release`. minisign und Docker
 // laufen über ein übergebenes `exec` (`ok`, `interactive`), damit Tests nicht von der Installation abhängen
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";

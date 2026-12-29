@@ -51,7 +51,7 @@ Danach in voltgate:
   **Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe
   „Im Marketplace“ und installiert das Addon bei der Auswahl. Shellys und das LG ESS erscheinen unter
   „Gefunden im Netzwerk“ mit dem Vorschlag „Addon installieren“. Solange der offizielle Katalog noch
-  nicht online ist, die ZIPs aus dem Repository `voltgate-addons` (`npm run release` erzeugt sie
+  nicht online ist, die ZIPs aus dem Repository `voltgate-addons` (`npm run pack` erzeugt sie
   unter `dist/addons/`) unter **Verwaltung → Addons** mit „Addon hochladen“ hochladen.
 - Unter **Geräte** jede Verbindung einordnen: Netzanschluss, PV, Speicher, Wallbox, Steckdosen
   und Haus, je mit Raum und Funktion; „Schalten erlauben“ nur für Geräte, die voltgate schalten
@@ -100,7 +100,7 @@ Grenze gegriffen hat. Abweichungen, die gewollt sind (z. B. eine andere Priorit�
 
 Das Addon `evcc-import` übernimmt den Verlauf aus der `evcc.db`. Es ist nicht mitgeliefert:
 unter **Verwaltung → Addons → Marketplace** installieren oder als ZIP (`evcc-import-<version>.zip`, erzeugt mit
-`npm run release` im Repository `voltgate-addons`) unter **Verwaltung → Addons** mit „Addon
+`npm run pack` im Repository `voltgate-addons`) unter **Verwaltung → Addons** mit „Addon
 hochladen“ laden. Beim Aktivieren fragt voltgate nach zwei Berechtigungen: Historie schreiben und Dateien
 hochladen.
 

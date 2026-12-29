@@ -2,7 +2,7 @@
 // Offizielle Addons des Core-Repos (Views, Strategien, Simulator) für den Katalog: `releaseAddons` der CLI
 // packt jedes Addon, dessen Version noch nicht im Katalog steht, nach dist/addons/<id>-<version>.zip und
 // schreibt bzw. ergänzt ../voltgate-catalog/addons/<id>.yaml. Die Hersteller-Addons liegen in
-// ../voltgate-addons (`npm run release` dort). Hochladen bleibt manuell, und zwar immer mit
+// ../voltgate-addons (`npm run pack` dort). Hochladen bleibt manuell, und zwar immer mit
 // `--latest=false`, damit `releases/latest` das Core-Release bleibt (Self-Update).
 // Aufruf: node scripts/release-addons.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]
 import { REPOSITORY_URL } from "@voltgate/sdk/internal";

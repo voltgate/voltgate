@@ -1,190 +1,99 @@
-// Baut die Debian-Pakete (arm64, amd64) mit eigener Node-Runtime und das signierte release.json:
-//   dist/package-<arch>/opt/voltgate/{node/bin/node, app/, updater/}   (app/ = packages/core/dist)
-//   dist/releases/<version>/{voltgate_<version>_<arch>.deb, release.json, release.json.minisig}
-// Signiert wird mit dem minisign-Schlüssel aus VOLTGATE_RELEASE_KEY (Pfad außerhalb des Repos); ohne
-// VOLTGATE_RELEASE_KEY mit dem Test-Schlüssel aus packaging/test/fixtures (nur für Tests und lokale Updates).
-// `--official` (für `npm run ship`) verlangt VOLTGATE_RELEASE_KEY und einen nicht leeren Abschnitt der Version
-// in RELEASES.md; beides wird vor dem Paketbau geprüft. `--unsigned` lässt die Signatur weg: `npm run ship`
-// signiert erst nach der Rückfrage.
-// Aufruf: node scripts/release.mjs [--skip-build] [--official] [--unsigned] [--arch arm64,amd64]
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+#!/usr/bin/env node
+// Release in einem Befehl, für Core-Repo, ../voltgate-addons und ../voltgate-catalog (→ ADR-026):
+//   npm run release -- core <patch|minor|major> [--continue] [--dry-run] [--yes] [--skip-e2e]
+//                         [--package-tests] [--no-vendor]
+//   npm run release -- addons <id>:<patch|minor|major> … [--continue] [--dry-run] [--yes] [--skip-e2e]
+//                         [--no-wait]
+// Gemeinsam: [--addons-dir ../voltgate-addons] [--catalog-dir ../voltgate-catalog]
+// Eine Checkliste zeigt alle Schritte, die Ausgaben stehen unter dist/release/. Vor der einen Rückfrage geht
+// nichts nach außen, außer bei `core` die .deb als Entwurf eines GitHub-Releases; dessen Passwort für den
+// Release-Schlüssel kommt direkt nach der Rückfrage. `core` wartet nicht auf die Freigabe des Katalogs.
+// Braucht den Build von @voltgate/sdk (`npm run build`).
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { fetchNode } from "./fetch-node.mjs";
-import { signRelease } from "./lib/release-sign.mjs";
-import { createExec } from "./lib/ship/exec.mjs";
+import { createExec } from "./lib/release/exec.mjs";
+import { askTerminal } from "./lib/release/prompt.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const NFPM_IMAGE = "goreleaser/nfpm:v2.49.2";
-const TEST_KEY = join(ROOT, "packaging/test/fixtures/test-release.key");
-const MAX_DEB_BYTES = 50 * 1024 * 1024;
+const USAGE =
+  "npm run release -- core <patch|minor|major> [Optionen] | addons <id>:<stufe> … [--no-wait] [Optionen]";
 
-const log = (line) => process.stdout.write(`${line}\n`);
-const run = (command, args, opts = {}) =>
-  execFileSync(command, args, { cwd: ROOT, stdio: "inherit", ...opts });
+const OPTIONS = {
+  continue: { type: "boolean", default: false },
+  "dry-run": { type: "boolean", default: false },
+  yes: { type: "boolean", default: false },
+  "skip-e2e": { type: "boolean", default: false },
+  "package-tests": { type: "boolean", default: false },
+  vendor: { type: "boolean", default: true },
+  wait: { type: "boolean", default: true },
+  "addons-dir": { type: "string", default: resolve(ROOT, "../voltgate-addons") },
+  "catalog-dir": { type: "string", default: resolve(ROOT, "../voltgate-catalog") },
+};
 
-function packageVersion() {
-  return JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
-}
-
-function build() {
-  run("npm", ["run", "build"]);
-}
-
-/** dist/package-<arch>/opt/voltgate mit Node, Core (samt Shell, Vendor, Addons) und Updater */
-async function stage(arch) {
-  const node = await fetchNode(arch);
-  const opt = join(ROOT, `dist/package-${arch}/opt/voltgate`);
-  rmSync(dirname(dirname(opt)), { recursive: true, force: true });
-  mkdirSync(join(opt, "node/bin"), { recursive: true });
-  cpSync(join(node, "bin/node"), join(opt, "node/bin/node"));
-  // dist/dev-addons (mit Simulator) ist nur für Entwicklung und Tests
-  const devAddons = join(ROOT, "packages/core/dist/dev-addons");
-  cpSync(join(ROOT, "packages/core/dist"), join(opt, "app"), {
-    recursive: true,
-    filter: (source) => source !== devAddons && !source.startsWith(`${devAddons}/`),
+/** Befehl und Optionen aus der Kommandozeile */
+function parse(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: OPTIONS,
+    allowPositionals: true,
+    allowNegative: true,
   });
-  mkdirSync(join(opt, "updater"));
-  cpSync(join(ROOT, "packages/updater/dist/updater.mjs"), join(opt, "updater/updater.mjs"));
+  const [command, ...rest] = positionals;
+  if (command !== "core" && command !== "addons") throw new Error(`Aufruf: ${USAGE}`);
+  return { command, rest, options: toOptions(values) };
 }
 
-/** @voltgate/sdk/internal aus dist; erst nach dem Build vorhanden */
-const sdk = () => import("@voltgate/sdk/internal");
-
-/** packaging/nfpm.yaml mit ARCH und VERSION (nfpm ersetzt Variablen nicht in `src`) */
-async function nfpmConfig(arch, version) {
-  const { semverToDebian } = await sdk();
-  const template = readFileSync(join(ROOT, "packaging/nfpm.yaml"), "utf8");
-  const config = template
-    .replaceAll("${ARCH}", arch)
-    .replaceAll("${VERSION}", semverToDebian(version));
-  const file = `dist/nfpm-${arch}.yaml`;
-  writeFileSync(join(ROOT, file), config);
-  return file;
-}
-
-/** nfpm im Docker-Image; Dateien gehören dem aufrufenden User */
-async function nfpm(arch, version, target) {
-  const uid = process.getuid?.() ?? 0;
-  const gid = process.getgid?.() ?? 0;
-  const config = await nfpmConfig(arch, version);
-  const env = [];
-  const args = ["pkg", "--packager", "deb", "--config", config, "--target", target];
-  run("docker", [
-    "run",
-    "--rm",
-    "--user",
-    `${uid}:${gid}`,
-    "-v",
-    `${ROOT}:/src`,
-    "-w",
-    "/src",
-    ...env,
-    NFPM_IMAGE,
-    ...args,
-  ]);
-}
-
-function asset(file, arch) {
-  const bytes = readFileSync(file);
-  if (bytes.length > MAX_DEB_BYTES) {
-    throw new Error(
-      `${basename(file)} ist ${bytes.length} Bytes groß (höchstens ${MAX_DEB_BYTES})`,
-    );
-  }
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  return { name: basename(file), arch, sha256, size: bytes.length };
-}
-
-/** Signiert mit VOLTGATE_RELEASE_KEY, sonst mit dem Test-Schlüssel */
-async function sign(file, version) {
-  const keyPath = process.env.VOLTGATE_RELEASE_KEY ?? TEST_KEY;
-  if (!process.env.VOLTGATE_RELEASE_KEY)
-    log("WARNUNG: VOLTGATE_RELEASE_KEY fehlt, signiert mit dem Test-Schlüssel");
-  await signRelease(file, keyPath, `voltgate ${version}`, createExec());
-}
-
-/** Hinweise der Version aus RELEASES.md; ohne Datei oder Abschnitt leer */
-async function notesOf(version) {
-  const file = join(ROOT, "RELEASES.md");
-  if (!existsSync(file)) return "";
-  return (await sdk()).releaseNotes(readFileSync(file, "utf8"), version);
-}
-
-/** `--official`: nie mit dem Test-Schlüssel; geprüft vor dem Build */
-function assertReleaseKey() {
-  if (!process.env.VOLTGATE_RELEASE_KEY) {
-    throw new Error("--official braucht VOLTGATE_RELEASE_KEY (Pfad zum Release-Schlüssel)");
-  }
-}
-
-/** `--official`: nie ohne Release-Hinweise; geprüft nach dem Build (braucht @voltgate/sdk), vor dem Paket */
-async function assertNotes(version) {
-  if (!(await notesOf(version))) {
-    throw new Error(`--official: RELEASES.md hat keinen Abschnitt „## ${version}“ mit Hinweisen`);
-  }
-}
-
-async function release(options) {
-  const version = packageVersion();
-  if (options.official) assertReleaseKey();
-  if (!options["skip-build"]) build();
-  if (options.official) await assertNotes(version);
-  const dir = join(ROOT, `dist/releases/${version}`);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  const assets = [];
-  for (const arch of options.arch.split(",")) {
-    await stage(arch);
-    const target = join(dir, (await sdk()).debAssetName(version, arch));
-    await nfpm(arch, version, target.slice(ROOT.length + 1));
-    assets.push(asset(target, arch));
-    log(`${basename(target)}: ${(statSync(target).size / 1024 / 1024).toFixed(1)} MB`);
-  }
-  await writeManifest(dir, version, assets, options.unsigned);
-}
-
-/** release.json und Signatur; mit `unsigned` signiert `npm run ship` erst nach seiner Rückfrage */
-async function writeManifest(dir, version, assets, unsigned) {
-  const { PLATFORM_API_VERSION } = await sdk();
-  const manifest = {
-    version,
-    api: PLATFORM_API_VERSION,
-    publishedAt: new Date().toISOString(),
-    notes: await notesOf(version),
-    assets,
+function toOptions(values) {
+  return {
+    root: ROOT,
+    continue: values.continue,
+    dryRun: values["dry-run"],
+    yes: values.yes,
+    skipE2e: values["skip-e2e"],
+    packageTests: values["package-tests"],
+    vendor: values.vendor,
+    wait: values.wait,
+    addonsDir: resolve(values["addons-dir"]),
+    catalogDir: resolve(values["catalog-dir"]),
   };
-  const file = join(dir, "release.json");
-  writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
-  if (unsigned) return log(`release.json (ohne Signatur) in ${dir}`);
-  await sign(file, version);
-  log(`release.json und release.json.minisig in ${dir}`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    const { values } = parseArgs({
-      options: {
-        "skip-build": { type: "boolean" },
-        official: { type: "boolean" },
-        unsigned: { type: "boolean" },
-        arch: { type: "string", default: "arm64,amd64" },
-      },
-    });
-    await release(values);
-  } catch (err) {
-    process.stderr.write(`Release fehlgeschlagen: ${err.message}\n`);
-    process.exit(1);
+/** Echte Abhängigkeiten; Tests übergeben eigene */
+async function realDeps() {
+  const { OFFICIAL_CATALOG_KEY, OFFICIAL_RELEASE_KEY } = await import("@voltgate/sdk/internal");
+  return {
+    exec: createExec(),
+    fetch: globalThis.fetch,
+    ask: askTerminal,
+    isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    log: (line) => process.stdout.write(`${line}\n`),
+    out: process.stdout,
+    platform: process.platform,
+    env: process.env,
+    keys: { release: OFFICIAL_RELEASE_KEY, catalog: OFFICIAL_CATALOG_KEY },
+  };
+}
+
+/** Core-Ablauf bzw. Addon-Ablauf; Module erst hier laden, sie brauchen den Build von @voltgate/sdk */
+async function main(argv) {
+  const { command, rest, options } = parse(argv);
+  const deps = await realDeps();
+  if (command === "core") {
+    const { runCoreRelease } = await import("./lib/release/core.mjs");
+    if (!options.continue && rest.length !== 1) throw new Error(`Aufruf: ${USAGE}`);
+    return runCoreRelease({ ...options, level: rest[0] }, deps);
   }
+  const { runAddonsRelease } = await import("./lib/release/addons.mjs");
+  return runAddonsRelease({ ...options, addons: rest }, deps);
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (err) {
+  const missingBuild = err?.code === "ERR_MODULE_NOT_FOUND" && /@voltgate\/sdk/.test(err.message);
+  const message = missingBuild ? "@voltgate/sdk ist nicht gebaut (npm run build)" : err.message;
+  process.stderr.write(`release fehlgeschlagen: ${message}\n`);
+  process.exitCode = 1;
 }
