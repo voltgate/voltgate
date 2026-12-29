@@ -618,7 +618,7 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 
 ## ADR-028: Teststrategie
 
-**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-26)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-26 und 2026-12-29)
 **Datum:** 2026-12-16
 
 **Kontext:**
@@ -628,8 +628,9 @@ Eine Prozentzahl für die Coverage passt nicht zugleich zu reiner Logik (Regelun
 Kein Prozent-Ziel für die Coverage, sondern Pflicht-Testfälle:
 
 - Jede Route unter `/api/` hat einen Test über den echten Server (`startTestCore` + `inject`), auch für die abgelehnte Stufe (401/403).
-- Jedes Modul mit eigener Logik hat Unit-Tests; Regelung, Allokator und Strategien mit festen Prozessabbildern.
+- Jedes Modul mit eigener Logik hat Unit-Tests; Regelung, Allokator und Strategien mit festen Prozessabbildern. Eine eigene Testdatei ist nicht nötig, wenn Tests des aufrufenden Moduls das Verhalten nachweislich vollständig prüfen.
 - Jede View hat einen `*.view.test.ts` (happy-dom); Abläufe über mehrere Seiten testet Playwright (`desktop` und `mobile`).
+- Jedes Element der Shell, das über die API schreibt (direkt oder über einen Helfer), hat einen Test mit happy-dom in `packages/shell/test/`. Er prüft die Anfrage (Methode, Pfad, Body), die Anzeige eines Fehlers und bei Rückfragen den Abbruch ohne Anfrage. Ein Test in `scripts/test/` stellt sicher, dass es zu jedem dieser Elemente einen Test gibt. Elemente, die nur anzeigen, brauchen keinen; Modelle und Controller der Shell haben Unit-Tests wie jedes Modul mit eigener Logik.
 - Addon-Worker werden mit `createWorkerHarness` gegen den Fake-Core getestet, Geräteprotokolle gegen HTTP-Fakes, nie gegen echte Hardware.
 - Kryptografie, die ein fremdes Werkzeug oder Protokoll nachbildet (minisign, Tapo KLAP/TPAP), wird gegen Testvektoren geprüft, die das Original erzeugt hat, nicht nur im Roundtrip.
 - Änderungen an `packaging/` oder `packages/updater` laufen zusätzlich durch `npm run test:package`.

@@ -69,7 +69,7 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 - Fehler aus `async`-Abläufen enden an einer Grenze, die sie fängt und meldet bzw. loggt (Error-Handler von Fastify, `main`, UI-Handler). Lokales try/catch nur, um Kontext zu ergänzen oder erwartete Fehler zu behandeln. Fehler nie verschlucken.
 - Kein `console.*` (ESLint `no-console`); der Core loggt logfmt über `createLogger`. Nie in Log, Fehlertext oder `details`: Passwörter, Session-Cookies, API-Tokens, Secrets der Addons, `secret.key`, private Schlüssel (→ ADR-022)
 - Schema nur über eine neue Migration `NNN_beschreibung.sql` samt Eintrag in `index.ts`; eine veröffentlichte Migration wird nie geändert (→ ADR-019)
-- Tests sind Pflicht: jede Route unter `/api/` über `startTestCore` + `inject` (auch abgelehnte Stufe), jede Logik mit Unit-Tests, jede View mit `*.view.test.ts`, keine echte Hardware (→ ADR-028)
+- Tests sind Pflicht: jede Route unter `/api/` über `startTestCore` + `inject` (auch abgelehnte Stufe), jede Logik mit Unit-Tests, jede View mit `*.view.test.ts`, jedes schreibende Element der Shell mit einem happy-dom-Test (geprüft in `scripts/test/shell-tests.test.mjs`), keine echte Hardware (→ ADR-028)
 - Inkrementell arbeiten: lieber ein vollständiges, getestetes Feature als drei halbfertige
 - Commits: Conventional Commits auf Deutsch, z. B. `feat(core): Login-Sperre nach Fehlversuchen`; Release-Commits tragen nur die Versionsnummer (→ ADR-026)
 - Lizenz Apache-2.0; fremder Code nur unter freizügigen Lizenzen und mit Eintrag in `THIRD_PARTY_NOTICES.md`, Beiträge mit DCO (`Signed-off-by`, geprüft in Pull Requests von `.github/workflows/dco.yml`, gleiche Datei in `voltgate-addons` und `voltgate-catalog`), siehe `CONTRIBUTING.md` (→ ADR-004)
