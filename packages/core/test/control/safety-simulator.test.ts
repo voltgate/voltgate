@@ -131,9 +131,12 @@ describe("Sicherheit mit dem Simulator: Halten am Speicher", () => {
   it("Beenden 5 s nach einem Wechsel des Modus: setMode normal ohne Mindestabstand", async () => {
     const clock = createClock(30, NOON);
     const { core: c, ids } = await holding(clock);
-    const changedAt = c.ctx.control["lastModeChange"].get("speicher")?.at ?? 0;
+    const changedAt = c.ctx.control["storages"]["lastModeChange"].get("speicher")?.at ?? 0;
     // Als läge der letzte Wechsel genau 5 s zurück
-    c.ctx.control["lastModeChange"].set("speicher", { mode: "hold", at: clock.now() - 5000 });
+    c.ctx.control["storages"]["lastModeChange"].set("speicher", {
+      mode: "hold",
+      at: clock.now() - 5000,
+    });
     expect(changedAt).toBeGreaterThan(0);
     const commands = vi.spyOn(c.ctx.devices, "command");
     const stopAddons = vi.spyOn(c.ctx.addons, "stop");

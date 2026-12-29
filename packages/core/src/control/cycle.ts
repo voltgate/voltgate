@@ -25,9 +25,17 @@ import { consumerLoad, headroomsOf, limitPath, type Headrooms, type Load } from 
 import type { ConsumerState, DeviceObservation } from "./consumer-state.js";
 import type { ControlConsumer } from "./consumers.js";
 import { numberOf, readingOf, type ProcessImage, type Reading } from "./process-image.js";
+import type { CollectInput } from "./strategies.js";
 
 /** So lange zählt die Leistung eines nicht erreichbaren Verbrauchers noch als letzter Wert */
 export const LAST_POWER_MS = 60_000;
+
+/** Vorgaben der Strategien (`StrategyService`) */
+export interface DirectiveSource {
+  collect(input: CollectInput): Promise<AppliedDirective[]>;
+  /** Speicher, die Ziel einer aktiven Strategie sind */
+  storageTargets(nodes: readonly SiteNode[]): Set<string>;
+}
 
 export interface CycleState {
   nodes: readonly SiteNode[];

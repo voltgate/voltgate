@@ -1,6 +1,7 @@
 // Prozessabbild: friert zu Zyklusbeginn die Datenpunkte aller Anlagenknoten ein (Wert, Qualität,
 // Zeitstempel). Alle Schritte eines Zyklus lesen nur daraus.
 import type { DatapointEntry, Quality, SiteNode } from "@voltgate/sdk/schema";
+import type { DeviceManager } from "../devices/device-manager.js";
 
 /** Capabilities, die die Regelung liest */
 export const CONTROL_CAPABILITIES = [
@@ -28,6 +29,11 @@ export interface ProcessImage {
 
 /** Liefert alle Datenpunkte eines Geräts und einer Capability */
 export type ReadEntries = (device: string, capability: string) => DatapointEntry[];
+
+/** Liest aus den Datenpunkten der Geräte */
+export function readerOf(devices: Pick<DeviceManager, "datapoints">): ReadEntries {
+  return (device, capability) => devices.datapoints.entries({ device, capability });
+}
 
 export function buildImage(
   nodes: readonly SiteNode[],
