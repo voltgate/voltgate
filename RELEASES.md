@@ -3,6 +3,7 @@
 ## Unveröffentlicht
 
 - Backup importieren: Stammt das Backup von einer anderen Installation, startet voltgate danach wieder. Betroffene Geräte zeigen einen Fehler, bis du ihre Zugangsdaten neu eingibst. Vorher startete voltgate nicht mehr
+- Übersicht: Änderst du die Reihenfolge der Strategien, zeigt „Verhalten im Modus Smart“ sie jetzt sofort. Vorher stand dort bis zu 30 Sekunden die alte
 
 ## 0.27.0 (29.12.2026)
 

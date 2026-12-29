@@ -57,6 +57,8 @@ const CAPABILITY_OF: Record<ConsumerKind, string> = {
 export class OutlookService {
   /** Ausblick der Strategien je Gerät mit Zeitpunkt */
   private readonly cache = new Map<string, { at: number; strategies: OutlookStrategy[] }>();
+  /** Zählt `forget`: erkennt Antworten, die eine Änderung überholt hat */
+  private changes = 0;
 
   constructor(private readonly opts: OutlookServiceOptions) {}
 
@@ -83,9 +85,14 @@ export class OutlookService {
     return { ...this.base(id, fn, now), strategies };
   }
 
-  /** Vorgehaltenen Ausblick eines Geräts verwerfen (nach dem Speichern eines Ziels) */
-  forget(id: string): void {
-    this.cache.delete(id);
+  /**
+   * Vorgehaltenen Ausblick eines Geräts verwerfen (geänderte Ziele), mit `null` den aller Geräte (neue
+   * Reihenfolge). Antworten, die noch unterwegs sind, kommen nicht mehr in den Cache
+   */
+  forget(id: string | null): void {
+    this.changes++;
+    if (id === null) this.cache.clear();
+    else this.cache.delete(id);
   }
 
   private functionOf(id: string): OutlookFunction {
@@ -171,8 +178,9 @@ export class OutlookService {
   private async strategiesOf(id: string, now: number): Promise<OutlookStrategy[]> {
     const cached = this.cache.get(id);
     if (cached && now - cached.at < OUTLOOK_CACHE_MS && now >= cached.at) return cached.strategies;
+    const { changes } = this;
     const strategies = await this.opts.strategies.outlook(this.opts.site.get().nodes, id, now);
-    this.cache.set(id, { at: now, strategies });
+    if (changes === this.changes) this.cache.set(id, { at: now, strategies });
     this.forgetOld(now);
     return strategies;
   }

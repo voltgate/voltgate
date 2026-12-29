@@ -23,7 +23,7 @@ import type {
   OutlookSwitching,
 } from "@voltgate/sdk/schema";
 import { transaction, type Database } from "../db/database.js";
-import type { DeviceManager, PreparedDevice } from "../devices/device-registry.js";
+import type { DeviceManager, PreparedDevice } from "../devices/device-manager.js";
 import { DeviceError } from "../devices/errors.js";
 import type { HouseRepo } from "../house/house-repo.js";
 import { listenersOf } from "../listeners.js";
@@ -31,6 +31,7 @@ import type { CoreLogger } from "../logger.js";
 import { checkAsset, storedSettings, type AssetCheck } from "./asset-check.js";
 import { AssetRepo, type AssetRecord } from "./asset-repo.js";
 import { forgetNodes } from "./forget.js";
+import { removeFromHoldLists } from "./hold-lists.js";
 import { nextNodeSort, uniqueNodeId } from "./node-ids.js";
 
 /** Regelung: Modus „Aus“ und Handschaltung beenden, ohne einen Befehl zu senden */
@@ -104,7 +105,7 @@ export class AssetService {
     transaction(this.opts.db, () => {
       this.repo.update(next);
       // Kein Verbraucher mehr: aus „Halten, solange läuft“ aller Speicher nehmen
-      if (asset.function === "consumer" && fn !== "consumer") this.repo.removeFromHoldLists([id]);
+      if (asset.function === "consumer" && fn !== "consumer") removeFromHoldLists(this.repo, [id]);
     });
     this.listeners.notify();
     this.opts.logger.info("asset changed", { asset: id });

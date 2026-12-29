@@ -182,6 +182,30 @@ describe("POST /api/v1/assets/:id/outlook/preview", () => {
     expect((await api("GET", url)).json().strategies).toHaveLength(1);
   });
 
+  it("nach dem Umsortieren der Strategien zeigt GET …/outlook sofort die neue Reihenfolge", async () => {
+    const { api } = await previewSetup();
+    const created = await api("POST", "/api/v1/assets", {
+      device: sim("sim-battery", "Akku"),
+      assets: [{ function: "storage", name: "Akku" }],
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const keys = ["strategy-battery/battery", "strategy-battery/forecast"];
+    for (const key of keys) {
+      const target = { enabled: true, config: {} };
+      const put = await api("PUT", `/api/v1/strategies/${key}/targets/akku`, target);
+      expect(put.statusCode, put.body).toBe(200);
+    }
+    const shown = async () =>
+      (await api("GET", "/api/v1/assets/akku/outlook"))
+        .json<AssetOutlook>()
+        .strategies.map((each) => each.key);
+    for (const order of [keys, [...keys].reverse()]) {
+      const put = await api("PUT", "/api/v1/strategies/order", { order });
+      expect(put.statusCode, put.body).toBe(200);
+      expect(await shown()).toEqual(order);
+    }
+  });
+
   it("Benutzer: mit Freigabe 200, ohne 403, ohne Erlaubnis not-granted", async () => {
     const { core: c } = await previewSetup();
     const granted = userSession(c, { grants: ["trockner", "lampe"] });

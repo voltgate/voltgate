@@ -18,6 +18,7 @@ import {
 } from "@voltgate/sdk/schema";
 import type { AddonStore } from "../addons/store.js";
 import type { AssetRepo } from "../assets/asset-repo.js";
+import { removeFromHoldLists } from "../assets/hold-lists.js";
 import { moveStorageValues, splitBatteryStrategy } from "../control/storage-migration.js";
 import type { MigrationNote } from "../db/migrate.js";
 import type { StrategyRepo } from "../control/strategy-repo.js";
@@ -230,7 +231,7 @@ function writeHouseV2(repos: ConfigRepos, backup: ConfigBackup, devices: Set<str
   for (const circuit of circuits.filter((c) => c.meter !== null && imported.has(c.meter)))
     house.updateCircuit(circuit);
   house.setGrid(grid);
-  repo.removeFromHoldLists(missingHoldTargets(assets));
+  removeFromHoldLists(repo, missingHoldTargets(assets));
 }
 
 /** IDs aus „Halten, solange läuft“, die keine importierten Verbraucher sind (Addon fehlt) */

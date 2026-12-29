@@ -4,7 +4,7 @@ import type { Clock, TimerHandle } from "@voltgate/sdk";
 import type { Site, SiteLive, SiteNode } from "@voltgate/sdk/schema";
 import type { AssetRepo } from "../assets/asset-repo.js";
 import type { DatapointStore } from "../devices/datapoints.js";
-import type { DeviceManager } from "../devices/device-registry.js";
+import type { DeviceManager } from "../devices/device-manager.js";
 import type { HouseRepo } from "../house/house-repo.js";
 import type { EventHub } from "../server/events.js";
 import { deriveNodes } from "./derive.js";

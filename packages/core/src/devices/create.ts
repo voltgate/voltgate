@@ -5,7 +5,7 @@ import { SecretBox } from "../secrets/secret-box.js";
 import { CapabilityRegistry } from "./capability-registry.js";
 import { CommandService } from "./commands.js";
 import { DATAPOINTS_TOPIC, DatapointStore, narrowDatapoints } from "./datapoints.js";
-import { DeviceManager } from "./device-registry.js";
+import { DeviceManager } from "./device-manager.js";
 import { DeviceStore } from "./device-store.js";
 
 type Deps = Pick<CoreContext, "config" | "db" | "clock" | "logger" | "events" | "addons">;

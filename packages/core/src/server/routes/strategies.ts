@@ -8,7 +8,6 @@ import {
   StrategyTargetBody,
 } from "@voltgate/sdk/schema";
 import type { CoreContext } from "../../context.js";
-import { readTarget, saveTarget } from "../../control/strategy-targets.js";
 import { grantParam } from "../plugins/auth.js";
 import type { App } from "../types.js";
 
@@ -43,23 +42,12 @@ function targetRoutes(app: App, ctx: CoreContext): void {
     response: { 200: StrategyTarget, ...errors },
   };
   app.get(TARGET_PATH, { config: READ, schema: base }, async (request) =>
-    readTarget(ctx.strategies, request.params, ctx.site.get().nodes),
+    ctx.strategyTargets.read(request.params),
   );
   const putSchema = { ...base, body: StrategyTargetBody };
   // User-Sitzungen mit Freigabe für das Gerät des Knotens
   const config = { ...ADMIN, grant: grantParam("node") };
-  app.put(TARGET_PATH, { config, schema: putSchema }, async (request) => {
-    const target = saveTarget(ctx.strategies, request.params, request.body, ctx.site.get().nodes);
-    // Der Ausblick des Geräts zeigt sofort den neuen Stand
-    ctx.outlook.forget(target.node);
-    logTarget(ctx, target, request.auth.actor?.by);
-    return target;
-  });
-}
-
-function logTarget(ctx: CoreContext, target: StrategyTarget, by: string | undefined): void {
-  ctx.logger.info("strategy target changed", {
-    ...{ strategy: `${target.addon}/${target.strategy}`, node: target.node },
-    ...{ enabled: target.enabled, by },
-  });
+  app.put(TARGET_PATH, { config, schema: putSchema }, async (request) =>
+    ctx.strategyTargets.save(request.params, request.body, request.auth.actor?.by),
+  );
 }

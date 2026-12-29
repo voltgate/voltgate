@@ -31,6 +31,7 @@ import { OutlookService } from "./control/outlook.js";
 import { ControlService, type ControlServiceOptions } from "./control/service.js";
 import { StrategyRepo } from "./control/strategy-repo.js";
 import { StrategyService } from "./control/strategies.js";
+import { StrategyTargetService } from "./control/strategy-targets.js";
 import { historyMigrations } from "./db/migrations/history/index.js";
 import { HistoryService } from "./history/service.js";
 import { LogLevelService } from "./settings/log-level.js";
@@ -46,6 +47,7 @@ import {
   type PlatformPaths,
 } from "./platform/update-request.js";
 import { VERSION } from "./version.js";
+import { AddonAccessService } from "./addons/addon-access.js";
 import { registerCoreMethods } from "./addons/core-methods.js";
 import { AddonEventRouter } from "./events/addon-events.js";
 import { EventBus } from "./events/bus.js";
@@ -94,6 +96,7 @@ export function createContext(config: CoreConfig, overrides: CoreOverrides = {})
   const geocode = createGeocode(config, clock, logger, overrides.fetch);
   const front = createFrontServices(base, services);
   const outlook = new OutlookService({ ...services, clock });
+  services.strategies.onChanged((node) => outlook.forget(node));
   logLevel.onChange((level) => services.addons.host.setLogLevel(level));
   const all = {
     ...{ ...base, ...services, ...front, outlook, platform, marketplace, geocode },
@@ -167,9 +170,10 @@ function createDiagnostics(
 function createEvents(
   ctx: Omit<CoreContext, "eventSources" | "logRing" | "startedAt">,
 ): CoreEventSources {
-  const { bus, addons, logger } = ctx;
+  const { bus, addons, i18n, system, history, logger } = ctx;
   const router = new AddonEventRouter({ bus, host: addons.host, logger });
-  registerCoreMethods({ ...ctx, host: addons.host, router });
+  const access = new AddonAccessService({ store: addons.store, system, history, logger });
+  registerCoreMethods({ host: addons.host, router, i18n, access });
   return new CoreEventSources({ ...ctx, host: addons.host });
 }
 
@@ -270,25 +274,35 @@ function createServices(base: ServiceBase) {
   return { ...services, house, assets, history, discovery, bus };
 }
 
-/** Dienste, die nur der Server nutzt: Favoriten, Anordnung der Übersicht, Backup, Views, Domains */
+/** Dienste, die nur der Server nutzt: Favoriten, Übersicht, Backup, Views, Domains, Strategie-Ziele */
 function createFrontServices(
   base: Pick<CoreContext, "config" | "db" | "historyDb" | "clock" | "logger" | "settings">,
-  deps: Pick<CoreContext, "auth" | "events" | "assets" | "history" | "addons" | "site" | "devices">,
+  deps: Pick<
+    CoreContext,
+    "auth" | "events" | "assets" | "history" | "addons" | "site" | "devices" | "strategies"
+  >,
 ) {
-  const { auth, events, assets, addons, site, devices } = deps;
+  const { auth, events, assets, site, strategies } = deps;
   const favorites = new FavoriteService({
     ...{ favorites: auth.favorites, users: auth.users },
     assets: assets.repo,
     events,
   });
-  const views = new ViewService({
+  const views = createViews(deps);
+  const dashboard = new DashboardService(auth.dashboards);
+  const hosts = new AllowedHosts(base.settings, base.config.allowedHosts);
+  const strategyTargets = new StrategyTargetService({ strategies, site, logger: base.logger });
+  const backup = createBackup(base, deps);
+  return { favorites, dashboard, backup, views, hosts, strategyTargets };
+}
+
+function createViews(deps: Pick<CoreContext, "addons" | "site" | "devices">): ViewService {
+  const { addons, site, devices } = deps;
+  return new ViewService({
     addons: () => addons.store.list(),
     siteNodes: () => site.get().nodes,
     devices: () => devices.list(),
   });
-  const dashboard = new DashboardService(auth.dashboards);
-  const hosts = new AllowedHosts(base.settings, base.config.allowedHosts);
-  return { favorites, dashboard, backup: createBackup(base, deps), views, hosts };
 }
 
 function createBackup(

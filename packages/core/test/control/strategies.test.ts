@@ -9,7 +9,7 @@ import { SettingsRepo } from "../../src/db/settings-repo.js";
 import { buildImage } from "../../src/control/process-image.js";
 import { StrategyRepo } from "../../src/control/strategy-repo.js";
 import { StrategyService, type CollectInput } from "../../src/control/strategies.js";
-import { draftTarget, readTarget, saveTarget } from "../../src/control/strategy-targets.js";
+import { draftTarget, StrategyTargetService } from "../../src/control/strategy-targets.js";
 import { createLogger } from "../../src/logger.js";
 
 const node = (id: string, type: SiteNode["type"], capability?: string): SiteNode => ({
@@ -91,7 +91,9 @@ function setup(addons: FakeAddon[]) {
     consumers: [],
     dryRun: true,
   });
-  return { clock, service, repo, logs, input };
+  const site = { get: () => ({ nodes: NODES }) as never };
+  const targets = new StrategyTargetService({ strategies: service, site, logger });
+  return { clock, service, targets, repo, logs, input };
 }
 
 /** Startzeit der FakeClock */
@@ -188,28 +190,66 @@ describe("StrategyService", () => {
   });
 
   it("Config pro Ziel: Art des Knotens, Schema und nodeRef werden geprüft", () => {
-    const { service } = setup([addon("eins", async () => ({}))]);
+    const { targets } = setup([addon("eins", async () => ({}))]);
     const ids = { addon: "eins", id: "eins", node: "heizstab" };
-    expect(readTarget(service, ids, NODES)).toMatchObject({
+    expect(targets.read(ids)).toMatchObject({
       enabled: false,
       config: { limit: 15 },
     });
-    const saved = saveTarget(service, ids, { enabled: true, config: { partner: "pumpe" } }, NODES);
+    const saved = targets.save(ids, { enabled: true, config: { partner: "pumpe" } });
     expect(saved).toMatchObject({ enabled: true, config: { limit: 15, partner: "pumpe" } });
     const bad = { enabled: true, config: { limit: "x", partner: "speicher" } };
-    expect(() => saveTarget(service, ids, bad as never, NODES)).toThrow(
+    expect(() => targets.save(ids, bad as never)).toThrow(
       expect.objectContaining({
         code: "settings-invalid",
         details: { fields: { limit: { code: "type" }, partner: { code: "option" } } },
       }),
     );
     const storage = { ...ids, node: "speicher" };
-    expect(() => readTarget(service, storage, NODES)).toThrow(
+    expect(() => targets.read(storage)).toThrow(
       expect.objectContaining({ code: "strategy-target-invalid" }),
     );
-    expect(() => readTarget(service, { ...ids, node: "fehlt" }, NODES)).toThrow(
+    expect(() => targets.read({ ...ids, node: "fehlt" })).toThrow(
       expect.objectContaining({ code: "node-not-found" }),
     );
+  });
+});
+
+describe("StrategyService.onChanged", () => {
+  const ids = { addon: "eins", id: "eins", node: "heizstab" };
+
+  function changedSetup() {
+    const env = setup([addon("eins", async () => ({})), addon("zwei", async () => ({}))]);
+    const changes: (string | null)[] = [];
+    env.service.onChanged((node) => void changes.push(node));
+    return { ...env, changes };
+  }
+
+  it("meldet den Knoten nach dem Speichern eines Ziels, mit Log samt Urheber", () => {
+    const { targets, changes, logs } = changedSetup();
+    targets.save(ids, { enabled: true, config: {} }, "anna");
+    expect(changes).toEqual(["heizstab"]);
+    const line =
+      /msg="strategy target changed" strategy=eins\/eins node=heizstab enabled=true by=anna/;
+    expect(logs.join("")).toMatch(line);
+  });
+
+  it("meldet null nach einer neuen Reihenfolge, wenn sie gespeichert ist", () => {
+    const { service, changes } = changedSetup();
+    const orders: string[][] = [];
+    service.onChanged(() => void orders.push(service.list(NODES).map((s) => s.key)));
+    service.setOrder(["zwei/zwei", "eins/eins"]);
+    expect(changes).toEqual([null]);
+    expect(orders).toEqual([["zwei/zwei", "eins/eins"]]);
+  });
+
+  it("meldet und loggt nichts nach einem Fehler", () => {
+    const { service, targets, changes, logs } = changedSetup();
+    expect(() => targets.save(ids, { enabled: true, config: { limit: "x" } })).toThrow();
+    expect(() => targets.save({ ...ids, node: "fehlt" }, { enabled: true, config: {} })).toThrow();
+    expect(() => service.setOrder(["drei/drei"])).toThrow();
+    expect(changes).toEqual([]);
+    expect(logs).toEqual([]);
   });
 });
 

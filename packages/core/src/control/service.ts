@@ -36,7 +36,7 @@ import type {
 import { within } from "../clock.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import { COMMAND_TIMEOUT_MS } from "../devices/commands.js";
-import type { DeviceManager } from "../devices/device-registry.js";
+import type { DeviceManager } from "../devices/device-manager.js";
 import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";

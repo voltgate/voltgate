@@ -4,7 +4,13 @@
 // Auf Abruf `strategy.outlook` für den Ausblick eines Geräts, mit dem Abbild des letzten Zyklus;
 // die Vorschau des Gerätedetails ersetzt dabei gespeicherte Ziele durch Entwürfe.
 import type { Clock, TimerHandle } from "@voltgate/sdk";
-import { errorMessage, HttpError, realFloor, resolveSettings } from "@voltgate/sdk/internal";
+import {
+  errorMessage,
+  HttpError,
+  type Listeners,
+  realFloor,
+  resolveSettings,
+} from "@voltgate/sdk/internal";
 import type {
   AppliedDirective,
   DatapointEntry,
@@ -20,6 +26,7 @@ import type {
   StrategyTargetType,
 } from "@voltgate/sdk/schema";
 import type { AddonManager } from "../addons/manager.js";
+import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import { arbitrate, checkDirective, type Candidate, type StrategyRef } from "./directives.js";
 import type { ProcessImage } from "./process-image.js";
@@ -81,7 +88,21 @@ export class StrategyService {
   /** Zeit des letzten Warn-Logs zum Ausblick je Strategie */
   private readonly outlookLogged = new Map<string, number>();
 
-  constructor(private readonly opts: StrategyServiceOptions) {}
+  private readonly listeners: Listeners<string | null>;
+
+  constructor(private readonly opts: StrategyServiceOptions) {
+    this.listeners = listenersOf(opts.logger, "strategy");
+  }
+
+  /** Geänderte Ziele eines Knotens bzw. mit `null` aller Knoten (neue Reihenfolge) */
+  onChanged(listener: (node: string | null) => void): () => void {
+    return this.listeners.add(listener);
+  }
+
+  /** Meldet geänderte Ziele (`StrategyTargetService`) */
+  changed(node: string | null): void {
+    this.listeners.notify(node);
+  }
 
   get repo(): StrategyRepo {
     return this.opts.repo;
@@ -116,6 +137,7 @@ export class StrategyService {
     if (unknown !== undefined) throw strategyNotFound(unknown);
     this.opts.repo.setOrder(order);
     this.opts.logger.info("strategy order changed", { order: order.join(",") });
+    this.changed(null);
   }
 
   /** Strategie nach `<addon>/<id>`, sonst 404 */

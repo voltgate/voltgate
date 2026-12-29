@@ -222,6 +222,28 @@ describe("OutlookService", () => {
     expect(service.calls).toHaveLength(2);
   });
 
+  it("forget(null): nach einer neuen Reihenfolge alle Geräte neu", async () => {
+    const service = setup();
+    for (const id of ["trockner", "speicher"]) await service.outlook(id);
+    service.forget(null);
+    for (const id of ["trockner", "speicher"]) await service.outlook(id);
+    expect(service.calls).toHaveLength(4);
+  });
+
+  it.each([null, "trockner"])(
+    "eine Antwort, die forget(%s) überholt, kommt nicht in den Cache",
+    async (id) => {
+      const service = setup();
+      const pending = service.outlook("trockner");
+      service.forget(id);
+      await pending;
+      await service.outlook("trockner");
+      expect(service.calls).toHaveLength(2);
+      await service.outlook("trockner");
+      expect(service.calls).toHaveLength(2);
+    },
+  );
+
   it("404 für unbekannte, 422 outlook-unsupported für andere Funktionen", async () => {
     const service = setup();
     await expect(service.outlook("weg")).rejects.toMatchObject({ code: "asset-not-found" });

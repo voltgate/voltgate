@@ -8,7 +8,7 @@ import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../../src/db/migrations/voltgate/index.js";
 import { SettingsRepo } from "../../src/db/settings-repo.js";
-import { createLogger } from "../../src/logger.js";
+import { createLogger, type CoreLogLevel } from "../../src/logger.js";
 import { EventHub } from "../../src/server/events.js";
 
 const STEP_MS = 1000;
@@ -68,11 +68,14 @@ export interface PlantOptions {
   db?: ReturnType<typeof freshDb>;
   clock?: FakeClock;
   strategies?: DirectiveSource;
+  /** Log-Level (Standard `info`) */
+  level?: CoreLogLevel;
 }
 
 export class Plant {
   readonly clock: FakeClock;
   readonly db: ReturnType<typeof freshDb>;
+  readonly events: EventHub;
   readonly service: ControlService;
   readonly sent: SentCommand[] = [];
   readonly lines: string[] = [];
@@ -83,15 +86,16 @@ export class Plant {
     this.db = opts.db ?? freshDb();
     const add = (line: string) => void this.lines.push(line);
     const logger = createLogger({
-      level: "info",
+      level: opts.level ?? "info",
       now: () => this.clock.now(),
       sink: { out: add, err: add },
     });
+    this.events = new EventHub(logger);
     this.service = new ControlService({
       settings: new SettingsRepo(this.db),
       site: { get: () => ({ nodes: opts.nodes }) } as never,
       devices: this.devices() as never,
-      events: new EventHub(logger),
+      events: this.events,
       clock: this.clock,
       logger,
       strategies: opts.strategies,
@@ -156,8 +160,17 @@ export class Plant {
       list: () => [],
       onExternalChange: () => () => undefined,
       isMismatched: () => false,
+      providesMap: this.provides,
     };
   }
+
+  /** Capabilities je Gerät aus seinen Werten */
+  private readonly provides = () => {
+    const capabilities = (fake: FakeDevice) =>
+      new Set(Object.keys(fake.values()).map((key) => key.split("/")[0] ?? ""));
+    const devices = Object.entries(this.opts.devices);
+    return new Map(devices.map(([id, fake]) => [id, [...capabilities(fake)]]));
+  };
 
   private readonly entries = (query: { device?: string; capability?: string }) => {
     const { device = "", capability = "" } = query;

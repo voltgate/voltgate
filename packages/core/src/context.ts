@@ -4,7 +4,7 @@ import type { AddonManager } from "./addons/manager.js";
 import type { AuthService } from "./auth/service.js";
 import type { CoreConfig } from "./config.js";
 import type { Database } from "./db/database.js";
-import type { DeviceManager } from "./devices/device-registry.js";
+import type { DeviceManager } from "./devices/device-manager.js";
 import type { SettingsRepo } from "./db/settings-repo.js";
 import type { I18nRegistry } from "./i18n/registry.js";
 import type { CoreLogger, LogRing } from "./logger.js";
@@ -14,6 +14,7 @@ import type { AssetService } from "./assets/asset-service.js";
 import type { HouseService } from "./house/house-service.js";
 import type { ControlService } from "./control/service.js";
 import type { StrategyService } from "./control/strategies.js";
+import type { StrategyTargetService } from "./control/strategy-targets.js";
 import type { OutlookService } from "./control/outlook.js";
 import type { HistoryService } from "./history/service.js";
 import type { LogLevelService } from "./settings/log-level.js";
@@ -60,6 +61,8 @@ export interface CoreContext {
   control: ControlService;
   /** Strategien aktiver Addons, Reihenfolge und Config pro Ziel */
   strategies: StrategyService;
+  /** Ziele der Strategien lesen und speichern */
+  strategyTargets: StrategyTargetService;
   /** Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (Popup der Übersicht) */
   outlook: OutlookService;
   system: SystemSettingsService;

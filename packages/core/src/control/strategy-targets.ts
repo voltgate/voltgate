@@ -11,38 +11,66 @@ import type {
   StrategyTargetInput,
   StrategyTargetType,
 } from "@voltgate/sdk/schema";
+import type { CoreLogger } from "../logger.js";
+import type { SiteService } from "../site/service.js";
 import { nodeRefErrors } from "./node-refs.js";
 import { targetTypeOf, type ActiveStrategy, type StrategyService } from "./strategies.js";
 
-export function readTarget(
-  service: StrategyService,
-  ids: { addon: string; id: string; node: string },
-  nodes: readonly SiteNode[],
-): StrategyTarget {
-  const strategy = service.find(ids.addon, ids.id);
-  const type = assertTarget(strategy, nodes, ids.node);
-  const schema = schemaOf(strategy, type);
-  const stored = service.repo.get(ids.addon, ids.id, ids.node);
-  return {
-    ...{ addon: ids.addon, strategy: ids.id, node: ids.node, type, schema },
-    enabled: stored?.enabled ?? false,
-    config: resolveSettings(schema, stored?.config ?? {}),
-    directive: service.lastDirective(strategy, ids.node),
-  };
+/** Strategie und Zielknoten einer Anfrage */
+export interface TargetIds {
+  addon: string;
+  id: string;
+  node: string;
 }
 
-/** Ersetzt die Config (nicht gesetzte Felder fallen auf den Default zurück) */
-export function saveTarget(
-  service: StrategyService,
-  ids: { addon: string; id: string; node: string },
-  body: StrategyTargetBody,
-  nodes: readonly SiteNode[],
-): StrategyTarget {
-  const strategy = service.find(ids.addon, ids.id);
-  const type = assertTarget(strategy, nodes, ids.node);
-  const config = validConfig(schemaOf(strategy, type), body.config, nodes);
-  service.repo.save({ addon: ids.addon, strategy: ids.id, node: ids.node, ...body, config });
-  return readTarget(service, ids, nodes);
+export interface StrategyTargetOptions {
+  strategies: StrategyService;
+  site: Pick<SiteService, "get">;
+  logger: CoreLogger;
+}
+
+/** Ziele der Strategien lesen und speichern */
+export class StrategyTargetService {
+  constructor(private readonly opts: StrategyTargetOptions) {}
+
+  read(ids: TargetIds): StrategyTarget {
+    const { strategies } = this.opts;
+    const strategy = strategies.find(ids.addon, ids.id);
+    const type = assertTarget(strategy, this.nodes(), ids.node);
+    const schema = schemaOf(strategy, type);
+    const stored = strategies.repo.get(ids.addon, ids.id, ids.node);
+    return {
+      ...{ addon: ids.addon, strategy: ids.id, node: ids.node, type, schema },
+      enabled: stored?.enabled ?? false,
+      config: resolveSettings(schema, stored?.config ?? {}),
+      directive: strategies.lastDirective(strategy, ids.node),
+    };
+  }
+
+  /**
+   * Ersetzt die Config (nicht gesetzte Felder fallen auf den Default zurück) und meldet den Knoten
+   * über `StrategyService.onChanged`; `by` ist der Urheber fürs Log
+   */
+  save(ids: TargetIds, body: StrategyTargetBody, by?: string): StrategyTarget {
+    const { strategies, logger } = this.opts;
+    const strategy = strategies.find(ids.addon, ids.id);
+    const nodes = this.nodes();
+    const schema = schemaOf(strategy, assertTarget(strategy, nodes, ids.node));
+    const config = validConfig(schema, body.config, nodes);
+    strategies.repo.save({
+      ...{ addon: ids.addon, strategy: ids.id, node: ids.node },
+      ...{ ...body, config },
+    });
+    logger.info("strategy target changed", {
+      ...{ strategy: `${ids.addon}/${ids.id}`, node: ids.node, enabled: body.enabled, by },
+    });
+    strategies.changed(ids.node);
+    return this.read(ids);
+  }
+
+  private nodes(): readonly SiteNode[] {
+    return this.opts.site.get().nodes;
+  }
 }
 
 /**
@@ -51,7 +79,7 @@ export function saveTarget(
  */
 export function draftTarget(
   service: Pick<StrategyService, "find">,
-  ids: { addon: string; id: string; node: string },
+  ids: TargetIds,
   body: StrategyTargetBody,
   nodes: readonly SiteNode[],
 ): StrategyTargetInput | null {

@@ -18,7 +18,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import type { ControlService } from "../control/service.js";
 import type { Database } from "../db/database.js";
-import type { DeviceManager } from "../devices/device-registry.js";
+import type { DeviceManager } from "../devices/device-manager.js";
 import type { CoreLogger } from "../logger.js";
 import type { SystemSettingsService } from "../settings/system-settings.js";
 import type { SiteService } from "../site/service.js";
@@ -79,7 +79,7 @@ export class HistoryService {
     });
   }
 
-  /** RPC `history.import` eines Addons (die Berechtigung prüft `core-methods.ts`) */
+  /** RPC `history.import` eines Addons (die Berechtigung prüft `AddonAccessService`) */
   import(addon: string, batch: HistoryImport): HistoryImportResult {
     const consumers = new Map(this.opts.control.consumers().consumers.map((c) => [c.id, c]));
     const result = importHistory(this.repo, addon, batch, consumers);
