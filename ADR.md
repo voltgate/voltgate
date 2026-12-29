@@ -807,6 +807,8 @@ Shell, Views und Dritte (Home Assistant, Skripte) sollen dasselbe können und di
 - Secrets bleiben im Core; Views bekommen Settings ohne Secrets (→ ADR-020).
 - Jede Abweichung von der Schichtentrennung ist ein Fehler. Die Abweichungen von Stand 0.11.0 sind seit dem 2026-12-20 behoben: Die Fachlogik der Routen `favorites.ts`, `devices.ts`, `sessions.ts`, `auth.ts` (Token widerrufen), `backup.ts` und `views.ts` liegt in Diensten (`FavoriteService`, `AssetService.updateDevice`, `AuthService`, `BackupService`, `ViewService`); das SQL von `backup/config-export.ts`, `backup/users-export.ts`, `history/import.ts` und `assets/node-ids.ts` liegt in den Repositories der jeweiligen Tabellen.
 
+ADR-036: reserviert für das Docker-Image (Plan 3).
+
 ## ADR-037: Ausblick der Strategien
 
 **Status:** Akzeptiert (2026-12-29, ergänzt am 2026-12-23)

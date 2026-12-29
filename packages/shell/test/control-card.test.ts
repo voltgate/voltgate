@@ -8,6 +8,7 @@ import {
   click,
   type FakeCore,
   fakeCore,
+  find,
   hold,
   mount as mountIn,
   signIn,
@@ -87,9 +88,10 @@ describe("voltgate-device-control-card: „Bearbeiten“", () => {
   });
   afterEach(() => core.restore());
 
-  async function edit(): Promise<ControlCard> {
+  async function edit(kind: ConsumerStatus["kind"] = "switch"): Promise<ControlCard> {
+    const capability = kind === "charger" ? "charger@1" : "switch@1";
     const card = await mountIn<ControlCard>("voltgate-device-control-card", {
-      ...{ asset: ASSET, consumer: consumer(null) },
+      ...{ asset: { ...ASSET, capability }, consumer: { ...consumer(null), kind } },
     });
     await click(button(card, t("shell.devices.control.edit")));
     return card;
@@ -102,5 +104,16 @@ describe("voltgate-device-control-card: „Bearbeiten“", () => {
     expect(core.writes()).toHaveLength(1);
     await release();
     expect(card.editing).toBe(false);
+  });
+
+  it.each([
+    ["einer Wallbox", "charger", ["Aus", "Zustand halten"]],
+    ["einer Steckdose", "switch", ["Aus", "An", "Zustand halten"]],
+  ] as const)("„Sicherer Zustand“ bei %s", async (_name, kind, labels) => {
+    const card = await edit(kind);
+    const field = find(card, "voltgate-form", '[data-key="safeState"]');
+    // Ohne „keine Auswahl“ (leerer Wert): Dann gilt im Core der Default „Aus“
+    const states = [...field.querySelectorAll("option")].filter((each) => each.value !== "");
+    expect(states.map((each) => each.textContent.trim())).toEqual(labels);
   });
 });

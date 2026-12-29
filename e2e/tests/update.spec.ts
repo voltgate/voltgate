@@ -1,6 +1,6 @@
 // Einstellungen → System → Update gegen ein signiertes Test-Release von serve-release.mjs
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createReleaseServer } from "../../scripts/serve-release.mjs";
@@ -98,5 +98,43 @@ test("„Nach Updates suchen“ meldet ohne neue Version „aktuell“ in der Ka
     await expect(section.getByTestId("update-up-to-date")).toHaveCount(0);
   } finally {
     await cleanup();
+  }
+});
+
+/** Lokaler Port, auf dem nichts lauscht: vom System vergeben und wieder freigegeben */
+async function closedPort(): Promise<number> {
+  const server = createServer().listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const { port } = server.address() as AddressInfo;
+  await new Promise((r) => server.close(r));
+  return port;
+}
+
+test("nicht erreichbare Quelle: übersetzter Text, lange Adresse unter „Technische Details“", async ({
+  page,
+}) => {
+  // Ohne Bindestriche: Dort bräche der Browser auch von selbst um
+  const path = "langerordner".repeat(16);
+  const core = await startCore({
+    config: { releaseUrl: `http://127.0.0.1:${await closedPort()}/${path}/latest` },
+  });
+  try {
+    await login(page, core, "/settings");
+    const section = page.getByTestId("system-update");
+    await expect(section.getByTestId("update-check-error")).toHaveText(
+      "Prüfung fehlgeschlagen: Der Download ist fehlgeschlagen.",
+    );
+    const details = section.getByTestId("error-details");
+    const technical = details.getByText(path);
+    await expect(technical).toBeHidden();
+    await details.getByText("Technische Details").click();
+    await expect(technical).toBeVisible();
+    await expect(technical).toContainText("download-failed");
+    for (const part of [section, technical]) {
+      const overflow = await part.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await core.stop();
   }
 });
