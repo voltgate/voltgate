@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.29.0 (30.12.2026)
+
 - Neu: voltgate merkt, wann ein Gerät fertig ist, auch wenn die Steckdose an oder das Auto angesteckt bleibt. Auf der Seite eines Geräts stellst du in der Karte **Benachrichtigungen** ein, ob „Gestartet“, „Fertig“, „Nicht erreichbar“ und „Ladeplan verfehlt“ nie, nur einmal oder immer gemeldet werden. „Nur einmal“ gilt für den laufenden bzw. nächsten Lauf und steht danach wieder auf „Aus“
 - „Gestartet“ und „Fertig“ sind anfangs aus, „Nicht erreichbar“ und „Ladeplan verfehlt“ an. „Gestartet“ und „Fertig“ kann jeder angemeldete Benutzer ändern, alles andere nur ein Admin
 - Fertig ist ein Gerät, wenn es 5 Minuten lang höchstens 10 W braucht, eine Wallbox, wenn das Auto 5 Minuten lang „fertig geladen“ meldet. Kommt die Meldung zu früh oder nie, ändere die Werte als Admin in derselben Karte über **Bearbeiten**
