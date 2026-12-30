@@ -317,3 +317,37 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
     await expect(bars.locator("voltgate-readout")).toContainText("Autarkie");
   } else await touchMonth(page);
 });
+
+/** Zeichnet das Canvas die Gitterlinien in der Farbe, die der Token gerade hat? */
+const gridFollowsTheme = (page: Page) =>
+  page.getByTestId("day-chart").evaluate((chart) => {
+    const canvas = chart.shadowRoot!.querySelector("canvas")!;
+    const hex = getComputedStyle(chart).getPropertyValue("--voltgate-color-divider").trim();
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255)
+        return true;
+    return false;
+  });
+
+test("Hell/Dunkel bei offener Seite: das Diagramm wechselt mit", async ({ page, core }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await login(page, core);
+  await apiOf(page, core).put("/api/v1/settings/system", { historyFlushInterval: 60 });
+  await createAsset(page, core, sim("sim-grid", "Netz"), { function: "grid" });
+  await createAsset(page, core, sim("sim-pv", "PV", { kwp: 8 }), { function: "producer" });
+  await page.goto(`${core.url}/#/history`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByTestId("day-chart")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect.poll(() => gridFollowsTheme(page)).toBe(true);
+  // Das System wechselt
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => gridFollowsTheme(page)).toBe(true);
+  // Der Knopf in der App wechselt
+  await page.getByRole("button", { name: "Hell oder dunkel" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => gridFollowsTheme(page)).toBe(true);
+});

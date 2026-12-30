@@ -16,7 +16,12 @@ class FakePlot {
   height: number;
   destroyed = false;
   constructor(
-    readonly options: { hooks?: Record<string, Hook[]>; width: number; height: number },
+    readonly options: {
+      hooks?: Record<string, Hook[]>;
+      axes?: { grid?: { stroke?: string } }[];
+      width: number;
+      height: number;
+    },
     readonly data: [number[], ...(number | null)[][]],
   ) {
     ({ width: this.width, height: this.height } = options);
@@ -165,6 +170,34 @@ describe("voltgate-chart mit describe", () => {
     await settle(el);
     expect(FakePlot.instances).toHaveLength(3);
     expect(find(el, ".surface")).toBeNull();
+  });
+
+  it("zeichnet bei Hell/Dunkel mit den neuen Farben neu, der Zeitraum bleibt", async () => {
+    const system = new EventTarget();
+    vi.spyOn(window, "matchMedia").mockReturnValue(system as MediaQueryList);
+    const el = await mount({
+      describe: describeIndex,
+      range: { from: 10 * MINUTE, to: 20 * MINUTE },
+    });
+    const ranges = vi.fn();
+    el.addEventListener("voltgate-range", ranges);
+    const gridColor = () => FakePlot.instances.at(-1)!.options.axes?.[0]?.grid?.stroke;
+    el.style.setProperty("--voltgate-color-divider", "#111111");
+    document.documentElement.dataset.theme = "dark";
+    await vi.waitFor(() => expect(gridColor()).toBe("#111111"));
+    el.style.setProperty("--voltgate-color-divider", "#222222");
+    system.dispatchEvent(new Event("change"));
+    await settle(el);
+    expect(gridColor()).toBe("#222222");
+    expect(FakePlot.instances.map((plot) => plot.destroyed)).toEqual([true, true, false]);
+    expect(readoutOf(el)!.readout?.title).toBe("#10–20");
+    expect(ranges).not.toHaveBeenCalled();
+    // Ausgehängt hört es auf nichts mehr
+    el.remove();
+    system.dispatchEvent(new Event("change"));
+    delete document.documentElement.dataset.theme;
+    await settle(el);
+    expect(FakePlot.instances).toHaveLength(3);
   });
 
   it("hält den Punkt bei neuer Zeitachse am Zeitpunkt, außerhalb entfällt er", async () => {

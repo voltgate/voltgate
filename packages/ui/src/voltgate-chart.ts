@@ -22,6 +22,7 @@ import {
   type ChartSelection,
   type PointerState,
 } from "./range-pointer.js";
+import { ThemeChangeController } from "./theme-change.js";
 import { readoutText, type Readout } from "./voltgate-readout.js";
 
 export interface ChartSeries {
@@ -290,6 +291,10 @@ export class VoltgateChart extends LitElement {
     this.hint = "";
     this.reserve = 0;
     this.area = null;
+    // Das Canvas behält seine Farben: bei Hell/Dunkel neu zeichnen, Auswahl und Zeitraum bleiben
+    new ThemeChangeController(this, () => {
+      if (this.plot) this.draw();
+    });
   }
 
   override render() {
@@ -391,7 +396,7 @@ export class VoltgateChart extends LitElement {
     if (this.needsPlot(changed)) this.draw();
   }
 
-  /** Neu zeichnen nur bei neuen Daten, nicht beim Bewegen des Zeigers */
+  /** Neu zeichnen nur bei neuen Daten (und bei Hell/Dunkel), nicht beim Bewegen des Zeigers */
   private needsPlot(changed: PropertyValues<this>): boolean {
     const toggled = changed.has("describe") && !changed.get("describe") !== !this.describe;
     return !this.plot || toggled || PLOT_PROPERTIES.some((name) => changed.has(name));

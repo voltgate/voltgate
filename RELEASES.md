@@ -3,6 +3,7 @@
 ## Unveröffentlicht
 
 - Verlauf: Die Karte **Leistung** zeigt nur noch die eingeblendeten Kurven als Pills, ein Klick blendet eine aus. Alle anderen findest du hinter „+9 weitere“, bei den Geräten mit dem größten Verbrauch des Tages zuerst. Der Titel steht jetzt immer oben links, egal wie viele Zeilen die Pills brauchen
+- Diagramme: Wechselst du bei offener Seite zwischen Hell und Dunkel, passen sich Gitterlinien, Beschriftung und Kurven jetzt sofort an
 
 ## 0.31.0 (30.12.2026)
 
