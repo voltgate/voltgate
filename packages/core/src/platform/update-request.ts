@@ -120,13 +120,16 @@ export class PlatformService {
     return id;
   }
 
-  /** Jeder Fall mit eigenem Code; eine gescheiterte Release-Prüfung meldet ihren eigenen Fehler */
+  /**
+   * Jeder Fall mit eigenem Code; eine gescheiterte Release-Prüfung meldet ihren eigenen Fehler. Fragt
+   * am Cache vorbei: Ein seither erschienenes Release lehnte sonst erst der Updater ab
+   */
   private async assertInstallable(version: string): Promise<void> {
     if (!(await this.canInstall())) {
       const message = `No updater of the Debian package under ${INSTALL_DIR}`;
       throw new HttpError(503, "update-not-supported", message);
     }
-    const check = await this.opts.releases.check();
+    const check = await this.opts.releases.check(true);
     if (check.checkError) throw check.checkError;
     const latest = check.release?.version;
     const current = this.opts.currentVersion;

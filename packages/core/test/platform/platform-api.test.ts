@@ -182,6 +182,26 @@ describe("POST /api/v1/platform/update", () => {
     });
   });
 
+  it("bemerkt ein seither erschienenes Release trotz Cache und bietet es danach an", async () => {
+    let fake = fakeFetch(release("9.9.0"));
+    const { cookie, paths } = await start((...args) => fake.fetch(...args));
+    const latest = async () => {
+      const cookies = { voltgate_session: cookie };
+      return (await core.app.inject({ url: "/api/v1/platform", cookies })).json().latest.version;
+    };
+    expect(await latest()).toBe("9.9.0");
+    fake = fakeFetch(release("9.10.0"));
+    expect(await latest()).toBe("9.9.0");
+    const response = await post(cookie, "9.9.0");
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      ...{ code: "update-outdated", details: { latest: "9.10.0" } },
+    });
+    expect(existsSync(paths.requestFile)).toBe(false);
+    expect(await latest()).toBe("9.10.0");
+    expect((await post(cookie, "9.10.0")).statusCode).toBe(202);
+  });
+
   it("lehnt ab, wenn es kein neueres Release gibt", async () => {
     const { cookie, paths } = await start(fakeFetch(release("0.0.0-alpha")).fetch);
     const response = await post(cookie, "0.0.0-alpha");

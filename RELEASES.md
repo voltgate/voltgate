@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Update: Erscheint eine neue Version, während die Einstellungen offen sind, bietet die Karte **Update** sie nach dem Klick auf „Auf … aktualisieren“ gleich an. Bisher blieb der Knopf mit der alten Version stehen, bis du die Seite neu geladen hast
+
 ## 0.30.0 (30.12.2026)
 
 - Auf der Seite eines Geräts stehen die Strategien ohne Nummer vor dem Namen. Sie zählte alle Strategien im Haus und begann deshalb oft nicht bei 1. Die Reihenfolge siehst und änderst du weiter unter **Addons → Strategien**

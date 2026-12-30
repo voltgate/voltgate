@@ -108,7 +108,7 @@
     "update-unhealthy": "The new version did not report in time.",
     "update-rollback-unhealthy": "The previous version {installed} does not respond either. Check the log of the service.",
     "update-failed": "Unexpected error. See “Technical details” for more.",
-    "update-outdated": "{latest} is available by now. Check for updates again.",
+    "update-outdated": "{latest} is available by now. Start the update again.",
     "release-invalid": "The release was rejected. Its signature or content is not valid.",
     "release-key-missing": "No release key is configured for updates.",
     "release-unavailable": "The release can't be checked right now.",

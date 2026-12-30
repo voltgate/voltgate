@@ -108,7 +108,7 @@
     "update-unhealthy": "Die neue Version hat sich nicht rechtzeitig gemeldet.",
     "update-rollback-unhealthy": "Auch die vorherige Version {installed} meldet sich nicht. Prüf das Log des Dienstes.",
     "update-failed": "Unerwarteter Fehler. Mehr steht unter „Technische Details“.",
-    "update-outdated": "Inzwischen gibt es {latest}. Such noch einmal nach Updates.",
+    "update-outdated": "Inzwischen gibt es {latest}. Starte das Update noch einmal.",
     "release-invalid": "Das Release wurde abgelehnt. Signatur oder Inhalt stimmt nicht.",
     "release-key-missing": "Für Updates ist kein Release-Schlüssel hinterlegt.",
     "release-unavailable": "Das Release lässt sich gerade nicht prüfen.",

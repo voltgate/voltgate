@@ -1,7 +1,8 @@
 // Karte „Update“: installierte und verfügbare Version, Release-Hinweise im Dialog, Installation über
 // den Root-Updater mit Fortschritt (drehendes Icon, solange er läuft); nach einem Rollback ein Hinweis mit
 // Grund. Ist ein Update installierbar, steht nur dessen Knopf da, sonst „Nach Updates suchen“; ohne Update
-// meldet die Suche „auf dem neuesten Stand“ als Text in der Karte (Regeln in `update-model.ts`).
+// meldet die Suche „auf dem neuesten Stand“ als Text in der Karte (Regeln in `update-model.ts`). Lehnt der
+// Core ab, weil es inzwischen ein anderes Release gibt, bietet die Karte gleich dieses an.
 import type { ErrorResponse, PlatformInfo, UpdateStatusSchema } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
@@ -22,6 +23,8 @@ import {
 
 /** Abfrage während eines Updates; der Dienst startet dabei neu, Fehler sind dann erwartbar */
 const POLL_MS = 3000;
+/** Ablehnungen, nach denen die angebotene Version nicht mehr stimmt; der Core kennt schon die neue */
+const STALE_OFFER = ["update-outdated", "update-unavailable"];
 
 export class UpdateCard extends LitElement {
   static override properties = {
@@ -233,11 +236,17 @@ export class UpdateCard extends LitElement {
       this.observed = id;
       this.schedule();
     } catch (err) {
-      this.busy = false;
-      this.requested = null;
-      this.showRejection(err);
+      await this.onRejected(err);
     }
   };
+
+  /** Der Grund bleibt stehen, auch wenn die Karte danach eine neuere Version anbietet */
+  private async onRejected(err: unknown): Promise<void> {
+    this.busy = false;
+    this.requested = null;
+    if (STALE_OFFER.includes(statusErrorOf(err)?.code ?? "")) await this.load(false);
+    this.showRejection(err);
+  }
 
   /** Ausdrücklich gesucht: ohne Update (und ohne Fehler) die Rückmeldung „aktuell“ als Text */
   private readonly check = async () => {

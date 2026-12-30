@@ -127,6 +127,43 @@ describe("Fehler mit „Technische Details“", () => {
   });
 });
 
+describe("Angebotene Version ist überholt", () => {
+  let restore = () => {};
+  beforeEach(() => (restore = useCoreTexts()));
+  afterEach(() => restore());
+
+  async function reject(card: UpdateCard, body: object): Promise<void> {
+    find(card, "update-install")!.click();
+    await card.updateComplete;
+    core.answer(Response.json(body, { status: 409 }));
+    await vi.waitFor(() => expect(card.shadowRoot!.querySelector("[role=alert]")).not.toBeNull());
+  }
+  const alert = (card: UpdateCard) => card.shadowRoot!.querySelector("[role=alert]")!.textContent;
+
+  it("bietet nach der Ablehnung die neuere Version an, mit Grund", async () => {
+    const card = await mount();
+    core.info = { ...core.info, latest: { ...LATEST, version: "1.6.0" } };
+    await reject(card, { code: "update-outdated", message: "x", details: { latest: "1.6.0" } });
+    expect(find(card, "update-latest")!.textContent).toBe("1.6.0");
+    expect(find(card, "update-install")!.textContent).toContain("1.6.0");
+    expect(find(card, "update-install")!.hasAttribute("disabled")).toBe(false);
+    expect(alert(card)).toBe(de.error["update-outdated"].replace("{latest}", "1.6.0"));
+    // Der zweite Klick fordert die neue Version an und räumt den Grund weg
+    find(card, "update-install")!.click();
+    await card.updateComplete;
+    expect(card.requested?.version).toBe("1.6.0");
+    expect(card.shadowRoot!.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("ohne neueres Release verschwindet der Knopf", async () => {
+    const card = await mount();
+    core.info = { ...core.info, updateAvailable: false };
+    await reject(card, { code: "update-unavailable", message: "x" });
+    expect(find(card, "update-install")).toBeNull();
+    expect(alert(card)).toBe(de.error["update-unavailable"]);
+  });
+});
+
 describe("voltgate-update-card", () => {
   it("zeigt nach dem Klick sofort das neue Update, nie den Text des letzten", async () => {
     const card = await mount();
