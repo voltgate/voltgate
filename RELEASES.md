@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+- Verlauf: Fährst du mit der Maus über das Tagesdiagramm, siehst du die Werte zu dieser Uhrzeit: beim Haus alle eingeschalteten Reihen, bei den Geräten die sechs größten Verbraucher und den Rest zusammengefasst. Mit den Pfeiltasten geht es auch ohne Maus, und Screenreader lesen die Werte vor
+- Verlauf: Ziehst du mit der Maus über das Tagesdiagramm, summiert voltgate den Zeitraum: Dauer, kWh je eingeschalteter Reihe, Änderung des Ladestands, Netzbezug und Autarkie, bei den Geräten den Verbrauch je Gerät. Mit der Tastatur geht es mit Umschalt und den Pfeiltasten. Der Zeitraum bleibt stehen, bis du klickst, Esc drückst oder blätterst. Die Summen kommen aus Minutenwerten und können leicht von der Karte **Energie** abweichen
+- Verlauf: Bei Woche, Monat und Jahr geht beides auch an den Balken. Du siehst PV, Eigenversorgung, Netzbezug, Verbrauch, Autarkie und mit Tarif die Kosten für einen Tag oder Monat, beim Ziehen für mehrere zusammen
+- Verlauf auf dem Handy: Wischst du über Kurve oder Balken, stehen die Werte in einer festen Zeile darüber und bleiben dort, wenn du loslässt. Hältst du kurz und ziehst dann, summiert voltgate den Zeitraum. Tippen hebt ihn auf, senkrechtes Wischen scrollt wie gewohnt die Seite. Die Balken eines Monats passen jetzt immer in die Breite
+- Verlauf: Das Tagesdiagramm zeigt immer die Uhrzeit des Hauses, auch wenn dein Gerät in einer anderen Zeitzone ist
+
+### Für Addon-Autoren und API-Nutzer
+
+- `voltgate-chart` kann Werte am Zeiger zeigen: `describe` bekommt die Auswahl und liefert Titel und Zeilen der Karte, dazu gehören `label` (Name für Screenreader) und `step` (Werte je Pfeiltaste). Ziehen wählt einen Zeitraum, den `voltgate-range` meldet und `range` setzt. Unter 760 px Fensterbreite stehen die Werte fest über der Kurve: `hint` ist der Text ohne Auswahl, `reserve` hält die Höhe fest. Ohne `describe` bleibt das Diagramm, wie es war. `timezone` setzt die Zeitzone der Zeitachse (Plattform-API `1.0.0-beta.75`)
+- Neu in `@voltgate/ui`: `voltgate-readout` und `RangePointerController` für eigene Diagramme mit derselben Bedienung
+- Neu in `@voltgate/sdk/view`: `energyRatios` rechnet Autarkie und Eigenverbrauch wie der Core
+
 ## 0.30.2 (30.12.2026)
 
 - Addons: Der Hinweis auf verfügbare Updates hat jetzt immer den Knopf **Alle aktualisieren**, und jedes Addon darin ist ein Link auf seine Seite, auch wenn nur noch ein Update offen ist. Dort stehen die Release-Hinweise. Schlägt ein Update fehl, laufen die übrigen weiter

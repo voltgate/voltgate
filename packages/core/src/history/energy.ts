@@ -1,5 +1,6 @@
 // Energie pro Tag (Stunden), Woche und Monat (Tage) sowie Jahr (Monate) mit Autarkie und
 // Eigenverbrauch. Tage kommen aus `energy_day`, die Stunden eines Tages aus den 15-Minuten-Werten.
+import { energyRatios } from "@voltgate/sdk/internal";
 import type { EnergyBucket, EnergyReport, EnergyTotals, Period } from "@voltgate/sdk/schema";
 import type { DayRow, QuarterRow } from "./aggregate.js";
 import { GRID_KEY } from "./sample.js";
@@ -39,7 +40,7 @@ export function energyReport(request: EnergyRequest, source: EnergySource): Ener
   const totals = totalsOf(rows);
   const from = startOfDay(first, timezone);
   const to = startOfDay(addDays(last, 1), timezone);
-  return { period, date, from, to, timezone, currency, buckets, totals, ...ratios(totals) };
+  return { period, date, from, to, timezone, currency, buckets, totals, ...energyRatios(totals) };
 }
 
 /** Alle Tage des Zeitraums, in dem `date` liegt (Woche ab Montag) */
@@ -148,16 +149,5 @@ function roundTotals(totals: EnergyTotals): EnergyTotals {
     },
     consumers,
     cost: totals.cost === null ? null : Math.round(totals.cost * 10_000) / 10_000,
-  };
-}
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-
-/** Autarkie: Verbrauch ohne Netzbezug; Eigenverbrauch: nicht eingespeister Teil der PV */
-export function ratios(totals: EnergyTotals) {
-  const { consumption, gridImport, pv, gridExport } = totals;
-  return {
-    autarky: consumption > 0 ? clamp01(1 - gridImport / consumption) : null,
-    selfConsumption: pv > 0 ? clamp01((pv - gridExport) / pv) : null,
   };
 }

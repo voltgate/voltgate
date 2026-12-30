@@ -109,7 +109,11 @@ export class HistoryPage extends LitElement {
           ></view-history-day>`
         : nothing;
     return html`${day}
-      <view-history-energy .ctx=${this.ctx} .report=${report}></view-history-energy>
+      <view-history-energy
+        .ctx=${this.ctx}
+        .report=${report}
+        .today=${this.today}
+      ></view-history-energy>
       ${this.renderPair(report, consumers)}`;
   }
 

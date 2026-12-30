@@ -36,6 +36,24 @@
     "title": "Leistung",
     "series": "Angezeigte Werte"
   },
+  "readout": {
+    "chart": "Leistung im Tagesverlauf",
+    "time": "{time} Uhr",
+    "battery": "Batterie",
+    "batteryCharging": "Batterie lädt",
+    "batteryDischarging": "Batterie entlädt",
+    "moreOne": "{count} weiteres",
+    "more": "{count} weitere",
+    "idle": "Kein Gerät in Betrieb",
+    "noValues": "Keine Werte",
+    "range": "{from}–{to} · {duration}",
+    "dragHint": "Ziehen summiert einen Zeitraum",
+    "touchHint": "Wischen zeigt Werte, Halten und Ziehen summiert",
+    "batteryCharged": "Batterie geladen",
+    "batteryDischarged": "Batterie entladen",
+    "barsDay": "Energie je Tag",
+    "barsMonth": "Energie je Monat"
+  },
   "energy": {
     "title": "Energie",
     "pv": "PV-Erzeugung",

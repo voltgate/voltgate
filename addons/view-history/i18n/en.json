@@ -36,6 +36,24 @@
     "title": "Power",
     "series": "Shown values"
   },
+  "readout": {
+    "chart": "Power over the day",
+    "time": "{time}",
+    "battery": "Battery",
+    "batteryCharging": "Battery charging",
+    "batteryDischarging": "Battery discharging",
+    "moreOne": "{count} more",
+    "more": "{count} more",
+    "idle": "No device running",
+    "noValues": "No values",
+    "range": "{from}–{to} · {duration}",
+    "dragHint": "Drag to sum up a time range",
+    "touchHint": "Swipe to read values, hold and drag to add up",
+    "batteryCharged": "Battery charged",
+    "batteryDischarged": "Battery discharged",
+    "barsDay": "Energy per day",
+    "barsMonth": "Energy per month"
+  },
   "energy": {
     "title": "Energy",
     "pv": "PV production",

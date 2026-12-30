@@ -431,6 +431,22 @@ describe("voltgate-chart", () => {
     expect(scalesOf([null])).toEqual({ pct: { auto: false, range: [0, 100] } });
   });
 
+  it("Zeitachse in der Zeitzone des Hauses: Beschriftung und Lage der Striche", () => {
+    const axisOf = (timezone: string) => {
+      const { options } = chartConfig({
+        timestamps: [0],
+        series: [],
+        ...{ unit: "W", locale: "de", colorOf: (token) => token, width: 300, height: 150 },
+        timezone,
+      });
+      const values = options.axes![0].values as (u: unknown, splits: number[]) => string[];
+      const noon = Date.UTC(2026, 5, 1, 12) / 1000;
+      return [values(undefined, [noon])[0], options.tzDate!(noon).getHours()];
+    };
+    expect(axisOf("Europe/Berlin")).toEqual(["14:00", 14]);
+    expect(axisOf("America/New_York")).toEqual(["08:00", 8]);
+  });
+
   it("mischt Farben ohne Hex-Wert über color-mix", () => {
     expect(translucent("rgb(1, 2, 3)", 0.22)).toBe(
       "color-mix(in srgb, rgb(1, 2, 3) 22%, transparent)",

@@ -1,5 +1,10 @@
 // Gemeinsame Stile der Historie (nur Theme-Tokens)
-import { css } from "lit";
+import { css, html } from "lit";
+import type { Translate } from "./model.js";
+
+/** Hinweis auf das Ziehen mit der Maus im Kopf einer Karte; schmal verborgen */
+export const dragHint = (t: Translate) =>
+  html`<span slot="actions" class="hint drag-hint">${t("view-history.readout.dragHint")}</span>`;
 
 export const historyStyles = css`
   :host {
@@ -112,6 +117,14 @@ export const historyStyles = css`
     color: var(--voltgate-color-muted);
     font-size: var(--voltgate-font-size-hint);
   }
+  .drag-hint {
+    white-space: nowrap;
+  }
+  @media (max-width: 759px) {
+    .drag-hint {
+      display: none;
+    }
+  }
   .tiles dd {
     margin: 0;
     font-size: var(--voltgate-font-size-stat);
@@ -123,18 +136,49 @@ export const historyStyles = css`
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
+  .bars-plot,
   .bars {
+    position: relative;
+  }
+  .bars {
+    height: 160px;
+  }
+  .bars > .surface,
+  .bar-list {
+    position: absolute;
+    inset: 0;
+  }
+  .bars > .surface:focus-visible {
+    outline: 3px solid var(--voltgate-color-focus-ring);
+  }
+  .bar-list {
     display: flex;
     align-items: stretch;
     gap: var(--voltgate-space-0-5);
-    height: 160px;
-    overflow-x: auto;
+  }
+  /* Hinter den gewählten Balken, mit dem halben Abstand auf beiden Seiten */
+  .bar-band {
+    --gap: var(--voltgate-space-0-5);
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc((100% + var(--gap)) * var(--from) - var(--gap) / 2);
+    box-sizing: border-box;
+    width: calc((100% + var(--gap)) * var(--share));
+    border-radius: var(--voltgate-radius-xs);
+    background: var(--voltgate-color-neutral-strong);
+  }
+  .bar-band.range {
+    border: solid var(--voltgate-color-primary);
+    border-width: 0 1.5px;
+    border-radius: 0;
+    background: var(--voltgate-color-tint-primary);
   }
   .bucket {
-    flex: 1 0 10px;
+    flex: 1 1 0;
     display: grid;
     grid-template-rows: 1fr auto;
-    min-width: 10px;
+    min-width: 0;
   }
   .columns {
     display: flex;
@@ -162,6 +206,17 @@ export const historyStyles = css`
     color: var(--voltgate-color-muted);
     text-align: center;
     white-space: nowrap;
+  }
+  /* Ein Balken des Monats ist schmaler als eine zweistellige Zahl: nur jeder fünfte Tag, mittig */
+  @media (max-width: 759px) {
+    .bucket-label {
+      display: flex;
+      justify-content: center;
+      overflow: visible;
+    }
+    .bucket-label.minor {
+      visibility: hidden;
+    }
   }
   .legend {
     display: flex;

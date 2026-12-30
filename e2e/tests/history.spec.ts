@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { AssetFunction, SessionList } from "@voltgate/sdk/schema";
 import { voltgateApi } from "@voltgate/sdk/testing/playwright";
 import { expect, test } from "../helpers/fixtures.js";
 import { createAsset, login, sameOrigin } from "../helpers/session.js";
 import type { StartedCore } from "../helpers/start-core.js";
+import { swipe } from "../helpers/touch.js";
 
 /** Sonniger Junitag ab 6 Uhr Ortszeit; Zeitraffer 600: 1 s echte Zeit = 10 min, ein Tag = 144 s */
 const START = new Date(2026, 5, 21, 6, 0).toISOString();
@@ -64,10 +65,118 @@ async function plant(page: Page, core: StartedCore) {
 
 const consumersOf = (list: SessionList) => new Set(list.sessions.map((s) => s.consumer));
 
+/** Karte am Zeiger im Tagesdiagramm (schwebend bzw. auf dem Handy fest über der Kurve) */
+const readoutOf = (page: Page) => page.getByTestId("day-chart").locator("voltgate-readout");
+/** Titel und Werte; ohne Auswahl nicht vorhanden */
+const cardOf = (readout: Locator) => readout.locator(".card");
+const surfaceOf = (page: Page) => page.getByTestId("day-chart").getByRole("slider");
+
+/** Maus auf einen Anteil der Breite des Elements setzen */
+async function pointAt(page: Page, target: Locator, share: number) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width * share, box.y + box.height / 2);
+}
+
+/** Desktop: Werte mit Maus und Pfeiltasten ablesen */
+async function readDay(page: Page) {
+  const [readout, surface] = [readoutOf(page), surfaceOf(page)];
+  await pointAt(page, surface, 0.6);
+  await expect(readout).toContainText("Uhr");
+  await expect(readout).toContainText("PV");
+  await expect(readout).toContainText("Verbrauch");
+  await surface.focus();
+  const before = await surface.getAttribute("aria-valuetext");
+  await page.keyboard.press("ArrowLeft");
+  await expect(surface).not.toHaveAttribute("aria-valuetext", before!);
+  await expect(surface).toHaveAttribute("aria-valuetext", /^\d\d:\d\d Uhr, PV /);
+  await page.keyboard.press("Escape");
+  await expect(cardOf(readout)).toHaveCount(0);
+}
+
+/** Mit der Maus einen Zeitraum aufziehen (Anteile der Breite) */
+async function dragAcross(page: Page, target: Locator, from: number, to: number) {
+  await pointAt(page, target, from);
+  await page.mouse.down();
+  await pointAt(page, target, (from + to) / 2);
+  await pointAt(page, target, to);
+  await page.mouse.up();
+}
+
+/** Desktop: Zeitraum summieren; er übersteht die Chips und fällt mit Esc und beim Blättern weg */
+async function sumDay(page: Page, gridChip: Locator) {
+  const [readout, surface] = [readoutOf(page), surfaceOf(page)];
+  await dragAcross(page, surface, 0.2, 0.6);
+  await expect(readout).toContainText("kWh");
+  await expect(readout).toContainText("Autarkie");
+  await expect(readout).toContainText("Einspeisung");
+  await gridChip.click();
+  await expect(readout).not.toContainText("Einspeisung");
+  await expect(readout).toContainText("Autarkie");
+  await gridChip.click();
+  await expect(readout).toContainText("Einspeisung");
+  await surface.focus();
+  await page.keyboard.press("Escape");
+  await expect(cardOf(readout)).toHaveCount(0);
+  await dragAcross(page, surface, 0.6, 0.2);
+  await expect(readout).toContainText("Autarkie");
+  await page.getByTestId("previous").click();
+  await expect(page.getByTestId("next")).toBeEnabled();
+  await page.getByTestId("next").click();
+  await expect(page.getByTestId("next")).toBeDisabled();
+  await expect(cardOf(readout)).toHaveCount(0);
+}
+
+/** Stelle auf dem Element als Anteil der Breite, auf halber Höhe */
+async function spotOn(target: Locator, share: number) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  return { x: box.x + box.width * share, y: box.y + box.height / 2 };
+}
+
+/** Handy: Wischen liest ab, Halten und Ziehen summiert, senkrecht scrollt; die Höhe bleibt gleich */
+async function touchDay(page: Page) {
+  const [readout, surface] = [readoutOf(page), surfaceOf(page)];
+  const height = async () => (await page.getByTestId("day-chart").boundingBox())!.height;
+  await expect(readout).toContainText("Wischen zeigt Werte");
+  const before = await height();
+  await swipe(page, await spotOn(surface, 0.3), await spotOn(surface, 0.6));
+  await expect(cardOf(readout)).toContainText("Uhr");
+  expect(await height()).toBe(before);
+  await swipe(page, await spotOn(surface, 0.3), await spotOn(surface, 0.7), { hold: 600 });
+  await expect(cardOf(readout)).toContainText("Autarkie");
+  expect(await height()).toBe(before);
+  const range = await cardOf(readout).textContent();
+  const start = await spotOn(surface, 0.5);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await swipe(page, start, { x: start.x, y: start.y - 150 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrolled);
+  expect(await cardOf(readout).textContent()).toBe(range);
+}
+
+/** Handy: Balken des Monats passen in die Breite, die Karte steht fest darüber */
+async function touchMonth(page: Page) {
+  await page.getByRole("radio", { name: "Monat" }).click();
+  const bars = page.getByTestId("energy-bars");
+  // Der 21. Juni ist heute, der Balken liegt bei etwa zwei Dritteln
+  const surface = bars.getByRole("slider");
+  await swipe(page, await spotOn(surface, 0.4), await spotOn(surface, 0.68));
+  await expect(cardOf(bars.locator("voltgate-readout"))).toContainText("Eigenversorgung");
+  const layout = await bars.locator(".bar-list").evaluate((list) => {
+    const page = document.documentElement;
+    list.scrollLeft = page.scrollLeft = 50;
+    const [last, right] = [list.lastElementChild!, list.getBoundingClientRect().right];
+    const fits = last.getBoundingClientRect().right <= right + 0.5;
+    return { fits, scrolled: [list.scrollLeft, page.scrollLeft] };
+  });
+  expect(layout).toEqual({ fits: true, scrolled: [0, 0] });
+}
+
 test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async ({
   page,
   core,
-}) => {
+}, testInfo) => {
+  const desktop = testInfo.project.name === "desktop";
   test.setTimeout(200_000);
   await login(page, core);
   const { api, ids } = await plant(page, core);
@@ -114,6 +223,10 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
   await page.reload();
   await expect(chip("Netz")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("day-chart")).toBeVisible();
+  if (desktop) {
+    await readDay(page);
+    await sumDay(page, chip("Netz"));
+  } else await touchDay(page);
   const pv = page.getByTestId("total-pv").locator("dd");
   await expect(pv).toContainText("kWh");
   await expect(page.getByTestId("total-autarky").locator("dd")).toContainText("%");
@@ -171,6 +284,11 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
   await expect(devices.filter({ hasText: "Wallbox" })).toContainText("kWh");
   await expect(devices.filter({ hasText: "Trockner" })).toContainText("kWh");
   await expect(page.getByTestId("rooms")).toHaveCount(0);
+  if (desktop) {
+    await pointAt(page, surfaceOf(page), 0.6);
+    await expect(readoutOf(page)).toContainText("Uhr");
+    await expect(readoutOf(page)).not.toContainText("PV");
+  }
   await page.getByRole("radio", { name: "Haus" }).click();
   await expect(chip("PV")).toHaveAttribute("aria-pressed", "true");
 
@@ -179,4 +297,11 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
   await expect(page.getByTestId("energy-bars")).toBeVisible();
   await expect(dayCsv).toHaveCount(0);
   await expect(page.getByTestId("day-chart")).toHaveCount(0);
+  // Der Balken von heute (Sonntag) ist der letzte
+  if (desktop) {
+    const bars = page.getByTestId("energy-bars");
+    await pointAt(page, bars.getByRole("slider"), 0.95);
+    await expect(bars.locator("voltgate-readout")).toContainText("Eigenversorgung");
+    await expect(bars.locator("voltgate-readout")).toContainText("Autarkie");
+  } else await touchMonth(page);
 });

@@ -6,10 +6,10 @@ import type {
   EnergyBucket,
   EnergyReport,
   EnergyTotals,
-  HistorySeries,
   Period,
   Room,
 } from "@voltgate/sdk/schema";
+import { sumOf, type DaySamples } from "./samples.js";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -38,10 +38,16 @@ export const SCOPES: readonly Scope[] = ["house", "devices"];
 /** Beim Haus standardmäßig sichtbar: PV, Verbrauch und Ladestand */
 export const DEFAULT_VISIBLE = ["pv", "consumption", "soc"];
 
+/**
+ * Netz, PV und Batterie ergeben den Verbrauch (ohne Netzwert eine Lücke). Die Karte eines Zeitraums
+ * braucht sie beim Haus auch ohne ihre Chips.
+ */
+export const READOUT_KEYS: readonly string[] = [GRID, PV, BATTERY];
+
 /** Reihen der Anlage ohne Namen; Verbrauch = Netz + PV + Batterie wie in der Energie-Rechnung */
 const SITE_SERIES: Omit<SeriesDef, "label">[] = [
   { id: "pv", color: "pv", keys: [PV], fill: true },
-  { id: "consumption", color: "home", keys: [GRID, PV, BATTERY] },
+  { id: "consumption", color: "home", keys: READOUT_KEYS },
   { id: "soc", color: "battery", keys: [SOC], axis: "percent", dash: [5, 4] },
   { id: "grid", color: "grid", keys: [GRID] },
   { id: "battery", color: "battery", keys: [BATTERY] },
@@ -118,30 +124,13 @@ export interface ChartData {
   series: ChartSeriesData[];
 }
 
-/** Gemeinsame Zeitachse aller Reihen; ohne ersten Schlüssel ist der Wert `null` (Lücke) */
-export function chartData(result: HistorySeries, defs: readonly SeriesDef[]): ChartData {
-  const timestamps = [...new Set(result.series.flatMap((s) => s.points.map((p) => p.ts)))].sort(
-    (a, b) => a - b,
-  );
-  const byKey = new Map(
-    result.series.map((s) => [s.key, new Map(s.points.map((p) => [p.ts, p.avg]))]),
-  );
+/** Kurven der Reihen; ohne ersten Schlüssel ist der Wert `null` (Lücke) */
+export function chartData(samples: DaySamples, defs: readonly SeriesDef[]): ChartData {
   const series = defs.map(({ id: _id, keys, ...style }) => ({
     ...style,
-    values: timestamps.map((ts) => sumAt(keys, ts, byKey)),
+    values: sumOf(samples, keys),
   }));
-  return { timestamps, series };
-}
-
-/** Summe der Schlüssel; fehlt der erste (z. B. Netz beim Verbrauch), ist es eine Lücke */
-function sumAt(
-  keys: readonly string[],
-  ts: number,
-  byKey: ReadonlyMap<string, ReadonlyMap<number, number | null>>,
-): number | null {
-  const [first, ...rest] = keys.map((key) => byKey.get(key)?.get(ts) ?? null);
-  if (first === null || first === undefined) return null;
-  return rest.reduce<number>((total, value) => total + (value ?? 0), first);
+  return { timestamps: samples.timestamps, series };
 }
 
 /** Balken eines Abschnitts in Wh; Verbrauch = Eigenversorgung + Netzbezug */
@@ -160,12 +149,23 @@ export function barsOf(report: EnergyReport, t: Translate, locale: string) {
 }
 
 function barOf(bucket: EnergyBucket, period: string, locale: string, t: Translate): Bar {
-  const consumption = Math.max(0, bucket.consumption);
-  const grid = Math.min(consumption, bucket.gridImport);
-  return {
-    label: bucketLabel(bucket.label, period, locale, t),
-    ...{ pv: Math.max(0, bucket.pv), self: consumption - grid, grid, consumption },
-  };
+  return { label: bucketLabel(bucket.label, period, locale, t), ...sharesOf(bucket) };
+}
+
+/** Verbrauch, aufgeteilt in Eigenversorgung und den Teil aus dem Netz */
+export function sharesOf(totals: EnergyTotals): Omit<Bar, "label"> {
+  const consumption = Math.max(0, totals.consumption);
+  const grid = Math.min(consumption, totals.gridImport);
+  return { pv: Math.max(0, totals.pv), self: consumption - grid, grid, consumption };
+}
+
+/** Anzahl der Abschnitte (`YYYY-MM-DD` bzw. `YYYY-MM`), die nicht nach `today` beginnen */
+export function selectableBuckets(
+  buckets: readonly Pick<EnergyBucket, "label">[],
+  today: string | null,
+): number {
+  if (today === null) return buckets.length;
+  return buckets.filter(({ label }) => label <= today.slice(0, label.length)).length;
 }
 
 /** Stunde `HH`, Tag als Wochentag bzw. Tag des Monats, Monat als Kurzname */

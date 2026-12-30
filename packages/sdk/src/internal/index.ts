@@ -33,3 +33,4 @@ export * from "./platform.js";
 export * from "../time.js";
 export * from "../slots.js";
 export * from "../live-totals.js";
+export * from "../energy-ratios.js";

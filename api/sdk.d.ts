@@ -62,6 +62,17 @@ import type { DatapointEntry } from "./schema/capabilities.js";
  */
 export declare function mergeDatapoints(previous: readonly DatapointEntry[] | undefined, payload: unknown): DatapointEntry[];
 
+// ── energy-ratios.d.ts ──
+import type { EnergyTotals } from "./schema/history.js";
+export interface EnergyRatios {
+    /** Anteil 0–1 des Verbrauchs ohne Netzbezug; `null` ohne Verbrauch */
+    autarky: number | null;
+    /** Anteil 0–1 der PV-Energie, der nicht eingespeist wurde; `null` ohne PV */
+    selfConsumption: number | null;
+}
+/** Autarkie: Verbrauch ohne Netzbezug; Eigenverbrauch: nicht eingespeister Teil der PV (alles in Wh) */
+export declare function energyRatios(totals: Pick<EnergyTotals, "consumption" | "gridImport" | "pv" | "gridExport">): EnergyRatios;
+
 // ── index.d.ts ──
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger, LogLevel, LogMethod } from "./logger.js";
@@ -9867,6 +9878,7 @@ import type { SettingValue } from "./schema/settings-schema.js";
 import type { SiteNode } from "./schema/site.js";
 export { liveConsumption, liveSoc, liveTotal, type LiveTotal } from "./live-totals.js";
 export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
+export { energyRatios, type EnergyRatios } from "./energy-ratios.js";
 export { mergeDatapoints } from "./datapoints.js";
 export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";

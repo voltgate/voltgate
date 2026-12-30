@@ -5,6 +5,6 @@
     "rootDir": ".",
     "outDir": "../../node_modules/.tsbuild/addon-view-history"
   },
-  "include": ["src", "test"],
+  "include": ["src", "test", "i18n/*.json"],
   "references": [{ "path": "../../packages/sdk" }, { "path": "../../packages/ui" }]
 }

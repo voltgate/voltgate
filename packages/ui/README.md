@@ -20,7 +20,8 @@ import "@voltgate/ui"; // registriert voltgate-card, voltgate-value, voltgate-fo
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `@voltgate/ui`            | `voltgate-card`, `voltgate-value`, `voltgate-badge`, `voltgate-banner`, `voltgate-button`,            |
 |                           | `voltgate-chart` (uPlot), `voltgate-form` (Formular aus dem Settings-Schema), `voltgate-mode-switch`, |
-|                           | `voltgate-sortable-list`, `voltgate-strategy-target`, `formatValue`, `defineElement`                  |
+|                           | `voltgate-sortable-list`, `voltgate-strategy-target`, `voltgate-readout` (Werte am Zeiger),           |
+|                           | `RangePointerController` (Bedienung eigener Diagramme), `formatValue`, `defineElement`                |
 | `@voltgate/ui/tokens.css` | Theme-Tokens als CSS-Variablen `--voltgate-*`                                                         |
 
 Die Komponenten verwenden nur die Theme-Tokens. Eigene Elemente einer View sollten das ebenso tun, damit

@@ -17,6 +17,7 @@ import {
   percent,
   periodStart,
   roomEnergy,
+  selectableBuckets,
   seriesDefs,
   sessionFilters,
   sessionQuery,
@@ -24,6 +25,7 @@ import {
   startText,
   visibleSeries,
 } from "../src/model.js";
+import { daySamples } from "../src/samples.js";
 
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key} ${JSON.stringify(params)}` : key;
@@ -97,7 +99,7 @@ describe("Modell der Historie", () => {
       ],
     };
     const defs = seriesDefs(t, []);
-    const data = chartData(result, defs.slice(0, 2));
+    const data = chartData(daySamples(result), defs.slice(0, 2));
     expect(data.timestamps).toEqual([1, 2]);
     expect(data.series[0]).toMatchObject({ color: "pv", fill: true, values: [1000, 2000] });
     expect(data.series[1]).toMatchObject({ color: "home", values: [1200, null] });
@@ -142,6 +144,15 @@ describe("Modell der Historie", () => {
     expect(bars[0]).toMatchObject({ pv: 4000, self: 2000, grid: 1000 });
     expect(bars[0]?.label).toMatch(/^Mo/);
     expect(bars[1]).toMatchObject({ self: 0, grid: 2000 });
+  });
+
+  it("wählbare Balken: bis heute, ohne bekanntes Heute alle", () => {
+    const labels = (...list: string[]) => list.map((label) => ({ label }));
+    const days = labels("2026-06-01", "2026-06-02", "2026-06-03");
+    expect(selectableBuckets(days, "2026-06-02")).toBe(2);
+    expect(selectableBuckets(days, "2026-07-01")).toBe(3);
+    expect(selectableBuckets(days, null)).toBe(3);
+    expect(selectableBuckets(labels("2026-05", "2026-06", "2026-07"), "2026-06-02")).toBe(2);
   });
 
   it("Beginn des Zeitraums: Tag, Woche ab Montag, Monat, Jahr", () => {

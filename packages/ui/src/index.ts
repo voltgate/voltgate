@@ -23,6 +23,13 @@ export {
   type SortBox,
 } from "./drag-sort.js";
 export { formatValue, type FormattedValue } from "./format.js";
+export {
+  RangePointerController,
+  selectionOf,
+  type ChartSelection,
+  type PointerState,
+  type RangePointerOptions,
+} from "./range-pointer.js";
 export { VoltgateAvatar } from "./voltgate-avatar.js";
 export { VoltgateBadge, type BadgeVariant } from "./voltgate-badge.js";
 export { VoltgateBanner, type BannerVariant } from "./voltgate-banner.js";
@@ -42,7 +49,15 @@ export {
 export { iconParts, VoltgateIcon } from "./voltgate-icon.js";
 export { VoltgateIconPicker, type IconOption } from "./voltgate-icon-picker.js";
 export { VoltgateKpi, type KpiVariant } from "./voltgate-kpi.js";
-export { VoltgateChart, chartConfig, type ChartInput, type ChartSeries } from "./voltgate-chart.js";
+export {
+  VoltgateChart,
+  chartConfig,
+  type ChartInput,
+  type ChartRange,
+  type ChartRangeDetail,
+  type ChartSeries,
+} from "./voltgate-chart.js";
+export { readoutText, VoltgateReadout, type Readout, type ReadoutRow } from "./voltgate-readout.js";
 export {
   CONSUMER_MODE_BUTTONS,
   consumerModeButtons,

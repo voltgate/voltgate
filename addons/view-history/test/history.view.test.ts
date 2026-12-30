@@ -1,12 +1,20 @@
-import type { ConsumerList, EnergyReport, HistorySeries, SessionList } from "@voltgate/sdk/schema";
-import type { ViewContext } from "@voltgate/sdk/view";
+import type {
+  ConsumerList,
+  EnergyReport,
+  HistorySeries,
+  Period,
+  SessionList,
+} from "@voltgate/sdk/schema";
+import { startOfDay, type ViewContext } from "@voltgate/sdk/view";
 import "@voltgate/ui";
+import type { ChartRange, ChartSelection, Readout } from "@voltgate/ui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // uPlot braucht ein Canvas, das happy-dom nicht hat: Diagramm als leeres Element
 vi.hoisted(() => customElements.define("voltgate-chart", class extends HTMLElement {}));
 import "../src/views/history.js";
 import type { HistoryPage } from "../src/views/history.js";
+import { periodStart, shiftDate } from "../src/model.js";
 import { SERIES_KEY } from "../src/series-choice.js";
 
 const FROM = Date.UTC(2026, 5, 1, 22);
@@ -27,11 +35,38 @@ const HOUSE = {
   ],
 };
 
-function report(period: string, date: string): EnergyReport {
+const TODAY = "2026-06-02";
+const TIMEZONE = "Europe/Berlin";
+const EMPTY = {
+  ...{ gridImport: 0, gridExport: 0, pv: 0, batteryCharge: 0, batteryDischarge: 0 },
+  ...{ consumption: 0, consumers: {}, cost: null },
+};
+
+/** Beschriftung der Abschnitte wie im Core: Stunden, Tage bzw. Monate des Zeitraums */
+function labelsOf(period: Period, first: string, end: string): string[] {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  if (period === "day") return Array.from({ length: 24 }, (_, i) => pad(i));
+  if (period === "year")
+    return Array.from({ length: 12 }, (_, i) => `${first.slice(0, 4)}-${pad(i + 1)}`);
+  const days: string[] = [];
+  for (let day = first; day < end; day = shiftDate(day, "day", 1)) days.push(day);
+  return days;
+}
+
+/** Bericht wie vom Core: jeder Abschnitt bis heute mit `totals`, danach leer */
+function report(period: Period, date: string): EnergyReport {
+  const first = periodStart(date, period);
+  const end = periodStart(shiftDate(date, period, 1), period);
+  const from = startOfDay(first, TIMEZONE);
+  const buckets = labelsOf(period, first, end).map((label, hour) => {
+    const day = period === "year" ? `${label}-01` : label;
+    const start = period === "day" ? from + hour * 3_600_000 : startOfDay(day, TIMEZONE);
+    return { start, label, ...(period === "day" || day <= TODAY ? totals : EMPTY) };
+  });
   return {
-    ...{ period, date, from: FROM, to: FROM + 86_400_000, timezone: "Europe/Berlin" },
+    ...{ period, date, from, to: startOfDay(end, TIMEZONE), timezone: TIMEZONE },
     currency: null,
-    buckets: [{ start: FROM, label: "00", ...totals }],
+    buckets,
     totals,
     autarky: 0.8,
     selfConsumption: 0.667,
@@ -95,8 +130,8 @@ function fakeApi(house = HOUSE) {
     if (path === "/api/v1/assets") return Promise.resolve({ assets: house.assets });
     if (path === "/api/v1/house") return Promise.resolve({ rooms: house.rooms });
     if (path.startsWith("/api/v1/history/energy")) {
-      const period = /period=(\w+)/.exec(path)?.[1] ?? "day";
-      const date = /date=([\d-]+)/.exec(path)?.[1] ?? "2026-06-02";
+      const period = (/period=(\w+)/.exec(path)?.[1] ?? "day") as Period;
+      const date = /date=([\d-]+)/.exec(path)?.[1] ?? TODAY;
       return Promise.resolve(report(period, date));
     }
     if (path.startsWith("/api/v1/history/series")) return Promise.resolve(SERIES);
@@ -176,6 +211,76 @@ describe("Seite Historie", () => {
     el.remove();
   });
 
+  it("Karte am Zeiger: Inhalt aus der geladenen Antwort, Uhrzeit des Hauses", async () => {
+    const { el, api } = await mount();
+    const chart = dayOf(el)?.querySelector("voltgate-chart") as unknown as {
+      describe: (selection: ChartSelection) => Readout;
+      timezone: string;
+      label: string;
+      step: number;
+    };
+    expect(chart).toMatchObject({ timezone: "Europe/Berlin", step: 5 });
+    expect(chart.label).toBe("view-history.readout.chart");
+    const describePoint = chart.describe;
+    const labels = () => describePoint({ kind: "point", index: 0 }).rows.map((row) => row.label);
+    expect(describePoint({ kind: "point", index: 0 }).title).toContain("00:00");
+    expect(labels()).toHaveLength(3);
+
+    // Bis die Werte der Geräte da sind, bleibt die Karte beim Haus wie die Kurve
+    let answer: (value: HistorySeries) => void = () => undefined;
+    const pending = new Promise<HistorySeries>((resolve) => (answer = resolve));
+    api.mockImplementationOnce(() => pending);
+    await showScope(el, "devices");
+    expect(labels()).toHaveLength(3);
+    const points = [{ ts: FROM, avg: 50, min: 50, max: 50, energy: null }];
+    answer({ resolution: "1m", series: [{ key: "consumer:wallbox.power", points }] });
+    await settle(el);
+    expect(labels()).toEqual(["Wallbox", "Zähler"]);
+    // Neu rendern gibt dem Diagramm dieselbe Funktion
+    expect(chart.describe).toBe(describePoint);
+    el.remove();
+  });
+
+  it("lädt beim Haus Netz, PV und Batterie auch ohne ihre Chips", async () => {
+    const { el, api } = await mount();
+    await clickSeries(el, "pv");
+    await clickSeries(el, "consumption");
+    expect(selectedSeries(el)).toEqual(["soc"]);
+    const keys = encodeURIComponent("battery.soc,grid.power,pv.power,battery.power");
+    expect(api).toHaveBeenLastCalledWith(expect.stringContaining(`key=${keys}&`));
+    const calls = api.mock.calls.length;
+    await clickSeries(el, "soc");
+    expect(api.mock.calls).toHaveLength(calls);
+    expect(dayOf(el)?.querySelector("voltgate-chart")).toBeNull();
+    el.remove();
+  });
+
+  it("Zeitraum bleibt bei Chips und Haus/Geräte, verfällt beim Blättern", async () => {
+    const { el } = await mount();
+    const chart = () =>
+      dayOf(el)?.querySelector("voltgate-chart") as Element & {
+        range: ChartRange | null;
+      };
+    const range = { from: FROM + 60_000, to: FROM + 600_000 };
+    expect(chart().range).toBeNull();
+    chart().dispatchEvent(new CustomEvent("voltgate-range", { detail: { range } }));
+    await settle(el);
+    expect(chart().range).toEqual(range);
+    // Ohne sichtbare Reihe verschwindet das Diagramm, der Zeitraum nicht
+    for (const id of ["pv", "consumption", "soc"]) await clickSeries(el, id);
+    expect(chart()).toBeNull();
+    await clickSeries(el, "pv");
+    expect(chart().range).toEqual(range);
+    await showScope(el, "devices");
+    expect(chart().range).toEqual(range);
+    await showScope(el, "house");
+    expect(chart().range).toEqual(range);
+    (inner(el, '[data-testid="previous"]') as HTMLElement).click();
+    await settle(el);
+    expect(chart().range).toBeNull();
+    el.remove();
+  });
+
   it("CSV des ganzen Tages nur bei „Tag“, Balken nur bei Woche, Monat und Jahr", async () => {
     const { el } = await mount();
     const dayCsv = inner(el, '[data-testid="day-csv"]');
@@ -190,6 +295,98 @@ describe("Seite Historie", () => {
     const energy = inner(el, "view-history-energy")?.shadowRoot;
     expect(energy?.querySelector('[data-testid="energy-bars"]')).toBeTruthy();
     el.remove();
+  });
+
+  /** Balken auf 700 px Breite; happy-dom kennt kein Layout */
+  async function mountBars(period: Period) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 700, 160),
+    );
+    const page = await mount();
+    const select = async (value: Period) => {
+      const detail = { value };
+      inner(page.el, "voltgate-mode-switch.periods")?.dispatchEvent(
+        new CustomEvent("voltgate-change", { detail }),
+      );
+      await settle(page.el);
+    };
+    await select(period);
+    const root = () =>
+      inner(page.el, "view-history-energy")?.shadowRoot?.querySelector("view-history-bars")
+        ?.shadowRoot;
+    const send = async (type: string, x = 0) => {
+      const init = { clientX: x, pointerId: 1, isPrimary: true, pointerType: "mouse" };
+      root()?.querySelector(".surface")?.dispatchEvent(new PointerEvent(type, init));
+      await settle(page.el);
+    };
+    const card = () =>
+      (root()?.querySelector("voltgate-readout") as (Element & { readout: Readout | null }) | null)
+        ?.readout ?? null;
+    return { ...page, select, root, send, card };
+  }
+
+  it("Woche: Karte am Balken, Zeitraum, Zukunft nicht wählbar", async () => {
+    // Heute ist Dienstag, der 2. Juni: Montag und Dienstag sind wählbar
+    const { el, root, send, card } = await mountBars("week");
+    const surface = root()?.querySelector(".surface");
+    expect(root()?.querySelectorAll('[role="listitem"]')).toHaveLength(7);
+    expect(root()?.querySelector("[title]")).toBeNull();
+    expect(surface?.getAttribute("aria-label")).toBe("view-history.readout.barsDay");
+    expect(surface?.getAttribute("aria-valuemax")).toBe("1");
+    await send("pointermove", 50);
+    expect(card()?.title).toBe("Mo., 1. Juni");
+    expect(surface?.getAttribute("aria-valuetext")).toContain("Mo., 1. Juni, ");
+    expect(root()?.querySelector(".bar-band")?.className).toContain("point");
+    await send("pointermove", 150);
+    expect(card()?.title).toBe("Di., 2. Juni");
+    await send("pointermove", 650);
+    expect(card()?.title).toBe("Di., 2. Juni");
+    // Ziehen bis in die Zukunft endet heute
+    await send("pointerdown", 50);
+    await send("pointermove", 650);
+    await send("pointerup", 650);
+    expect(card()?.title).toBe("1.–2. Juni 2026");
+    expect(root()?.querySelector(".bar-band")?.className).toContain("range");
+    el.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("Zeitraum über drei Tage, fällt beim Blättern und beim Wechsel weg", async () => {
+    const { el, select, send, card } = await mountBars("week");
+    const drag = async (from: number, to: number) => {
+      await send("pointerdown", from);
+      await send("pointermove", to);
+      await send("pointerup", to);
+    };
+    await drag(50, 150);
+    (inner(el, '[data-testid="previous"]') as HTMLElement).click();
+    await settle(el);
+    expect(card()).toBeNull();
+    // Vorwoche: alle sieben Tage, der letzte auch einzeln
+    await drag(150, 350);
+    expect(card()?.title).toBe("26.–28. Mai 2026");
+    expect(card()?.rows[0]?.value).toBe("18,0 kWh");
+    await drag(550, 690);
+    expect(card()?.title).toBe("30.–31. Mai 2026");
+    await send("pointerdown", 690);
+    await send("pointerup", 690);
+    expect(card()?.title).toBe("So., 31. Mai");
+    await drag(150, 350);
+    await select("year");
+    expect(card()).toBeNull();
+    await send("pointermove", 10);
+    expect(card()?.title).toBe("Januar 2026");
+    el.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("Monat: nur jeder fünfte Tag trägt auch schmal eine Beschriftung", async () => {
+    const { el, root } = await mountBars("month");
+    const major = [...(root()?.querySelectorAll(".bucket-label:not(.minor)") ?? [])];
+    const numbers = major.map((label) => Number.parseInt(label.textContent ?? "", 10));
+    expect(numbers).toEqual([1, 5, 10, 15, 20, 25, 30]);
+    el.remove();
+    vi.restoreAllMocks();
   });
 
   it("blendet Reihen per Chip ein und filtert Sitzungen", async () => {
