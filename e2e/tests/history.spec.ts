@@ -103,7 +103,19 @@ async function dragAcross(page: Page, target: Locator, from: number, to: number)
   await page.mouse.up();
 }
 
-/** Desktop: Zeitraum summieren; er übersteht die Chips und fällt mit Esc und beim Blättern weg */
+/** Ausgeblendete Reihe über das Menü hinter den Pills einblenden; das Menü ist danach wieder zu */
+async function showSeries(page: Page, id: string) {
+  const menu = page.locator("view-history-series-menu");
+  const more = menu.locator(".more");
+  await more.click();
+  await expect(menu.locator(".menu")).toBeInViewport({ ratio: 1 });
+  await menu.locator(`.entry[data-series="${id}"]`).click();
+  await expect(menu.locator(`.entry[data-series="${id}"]`)).toHaveCount(0);
+  await more.click();
+  await expect(menu.locator(".menu")).toHaveCount(0);
+}
+
+/** Desktop: Zeitraum summieren; er übersteht die Pills und fällt mit Esc und beim Blättern weg */
 async function sumDay(page: Page, gridChip: Locator) {
   const [readout, surface] = [readoutOf(page), surfaceOf(page)];
   await dragAcross(page, surface, 0.2, 0.6);
@@ -113,7 +125,7 @@ async function sumDay(page: Page, gridChip: Locator) {
   await gridChip.click();
   await expect(readout).not.toContainText("Einspeisung");
   await expect(readout).toContainText("Autarkie");
-  await gridChip.click();
+  await showSeries(page, "grid");
   await expect(readout).toContainText("Einspeisung");
   await surface.focus();
   await page.keyboard.press("Escape");
@@ -211,13 +223,13 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
 
   await page.goto(`${core.url}/#/history`);
   await expect(page.getByTestId("day-chart")).toBeVisible();
-  // Reihen-Chips: PV, Verbrauch und Batterie % an, Netz aus; ein Klick blendet Netz ein
+  // Pills nur für eingeblendete Reihen: PV, Verbrauch und Batterie %; Netz kommt aus dem Menü
   const day = page.locator("view-history-day");
   const chip = (name: string) => day.getByRole("button", { name, exact: true });
   await expect(chip("PV")).toHaveAttribute("aria-pressed", "true");
   await expect(chip("Verbrauch")).toHaveAttribute("aria-pressed", "true");
-  await expect(chip("Netz")).toHaveAttribute("aria-pressed", "false");
-  await chip("Netz").click();
+  await expect(chip("Netz")).toHaveCount(0);
+  await showSeries(page, "grid");
   await expect(chip("Netz")).toHaveAttribute("aria-pressed", "true");
   // Der Browser merkt sich die Auswahl über das Neuladen hinweg
   await page.reload();

@@ -34,7 +34,10 @@
   },
   "day": {
     "title": "Power",
-    "series": "Shown values"
+    "series": "Shown values",
+    "hide": "Hide",
+    "show": "Show",
+    "allHidden": "No curve selected."
   },
   "readout": {
     "chart": "Power over the day",

@@ -90,6 +90,36 @@ export function visibleSeries(
   return defs.map((def) => def.id).filter((id) => choice[id] ?? standard.includes(id));
 }
 
+/** Ausgeblendete Reihe im Menü; Energie des Tages [Wh], `null` ohne Wert (z. B. Ladestand) */
+export interface HiddenSeries {
+  id: string;
+  label: string;
+  color: string;
+  wh: number | null;
+}
+
+/** Ausgeblendete Reihen absteigend nach Energie, gleiche in der Reihenfolge der Ansicht, ohne Wert zuletzt */
+export function hiddenSeries(
+  defs: readonly SeriesDef[],
+  visible: readonly string[],
+  totals: EnergyTotals,
+): HiddenSeries[] {
+  return defs
+    .filter((def) => !visible.includes(def.id))
+    .map(({ id, label, color }) => ({ id, label, color, wh: seriesEnergy(id, totals) }))
+    .sort((a, b) => (b.wh ?? -1) - (a.wh ?? -1));
+}
+
+/** Energie einer Reihe: Netz = Bezug, Batterie = Entladung (wie die positive Seite der Kurve) */
+function seriesEnergy(id: string, totals: EnergyTotals): number | null {
+  const house: Record<string, number | null> = {
+    ...{ pv: totals.pv, consumption: totals.consumption, soc: null },
+    ...{ grid: totals.gridImport, battery: totals.batteryDischarge },
+  };
+  if (id in house) return house[id] ?? null;
+  return totals.consumers[id.replace("consumer:", "")] ?? null;
+}
+
 /** Schlüssel, die für die sichtbaren Reihen geladen werden müssen (ohne Doppelte) */
 export function keysOf(defs: readonly SeriesDef[], visible: readonly string[]): string[] {
   const shown = defs.filter((def) => visible.includes(def.id));

@@ -97,6 +97,30 @@ export const historyStyles = css`
     outline: 3px solid var(--voltgate-color-focus-ring);
     outline-offset: 1px;
   }
+  /* Titel und erste Zeile der Pills auf einer Grundlinie, egal wie viele Zeilen es sind */
+  .day-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--voltgate-space-1-5) var(--voltgate-space-3);
+    margin-bottom: var(--voltgate-space-2-5);
+  }
+  .day-head h2 {
+    margin: 0;
+    font-size: var(--voltgate-font-size-card-title);
+    font-weight: var(--voltgate-font-weight-bold);
+  }
+  .day-head .chips {
+    position: relative;
+    flex: 1 1 340px;
+    justify-content: flex-end;
+  }
+  @media (max-width: 759px) {
+    .day-head .chips {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+  }
   .chips {
     display: flex;
     flex-wrap: wrap;

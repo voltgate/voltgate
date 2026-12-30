@@ -162,8 +162,28 @@ const selectedSeries = (el: HistoryPage) =>
     chip.getAttribute("data-series"),
   );
 
+const menuOf = (el: HistoryPage) =>
+  dayOf(el)?.querySelector("view-history-series-menu")?.shadowRoot ?? null;
+const moreButton = (el: HistoryPage) => menuOf(el)?.querySelector<HTMLElement>(".more") ?? null;
+/** Einträge des offenen Menüs als „Id Energie“ */
+const menuEntries = (el: HistoryPage) =>
+  [...(menuOf(el)?.querySelectorAll(".entry") ?? [])].map((entry) =>
+    [entry.getAttribute("data-series"), entry.querySelector(".energy")?.textContent]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+async function toggleMenu(el: HistoryPage) {
+  moreButton(el)?.click();
+  await settle(el);
+}
+
+/** Reihe über ihre Pill aus- bzw. über das Menü einblenden */
 async function clickSeries(el: HistoryPage, id: string) {
-  (dayOf(el)?.querySelector(`voltgate-chip[data-series="${id}"]`) as HTMLElement).click();
+  const pill = dayOf(el)?.querySelector<HTMLElement>(`voltgate-chip[data-series="${id}"]`);
+  if (!pill && !menuOf(el)?.querySelector(".menu")) await toggleMenu(el);
+  const target = pill ?? menuOf(el)?.querySelector<HTMLElement>(`.entry[data-series="${id}"]`);
+  target!.click();
   await settle(el);
 }
 
@@ -389,11 +409,11 @@ describe("Seite Historie", () => {
     vi.restoreAllMocks();
   });
 
-  it("blendet Reihen per Chip ein und filtert Sitzungen", async () => {
+  it("blendet Reihen über das Menü ein und filtert Sitzungen", async () => {
     const { el, api } = await mount();
     const day = inner(el, "view-history-day")?.shadowRoot;
-    (day?.querySelector('voltgate-chip[data-series="grid"]') as HTMLElement).click();
-    await settle(el);
+    expect(day?.querySelector('voltgate-chip[data-series="grid"]')).toBeNull();
+    await clickSeries(el, "grid");
     const keys = encodeURIComponent("pv.power,grid.power,battery.power,battery.soc");
     expect(api).toHaveBeenLastCalledWith(expect.stringContaining(`key=${keys}&`));
     expect(day?.querySelector('voltgate-chip[data-series="grid"]')?.hasAttribute("selected")).toBe(
@@ -407,6 +427,71 @@ describe("Seite Historie", () => {
     expect(api).toHaveBeenCalledWith(
       `/api/v1/history/sessions?consumer=wallbox&from=${FROM}&to=${FROM + 86_400_000}`,
     );
+    el.remove();
+  });
+
+  it("Pills nur für eingeblendete Reihen in fester Reihenfolge, Titel ohne Kartenkopf", async () => {
+    const { el } = await mount();
+    const pills = () =>
+      [...dayOf(el)!.querySelectorAll("voltgate-chip")].map((c) => c.getAttribute("data-series"));
+    expect(dayOf(el)?.querySelector(".day-head > h2")?.textContent).toBe("view-history.day.title");
+    expect(pills()).toEqual(["pv", "consumption", "soc"]);
+    await clickSeries(el, "pv");
+    expect(pills()).toEqual(["consumption", "soc"]);
+    await clickSeries(el, "grid");
+    await clickSeries(el, "pv");
+    expect(pills()).toEqual(["pv", "consumption", "soc", "grid"]);
+    el.remove();
+  });
+
+  it("Menü: absteigend nach Energie, bleibt beim Einblenden offen, Esc und Klick daneben schließen", async () => {
+    const { el } = await mount();
+    const button = () => moreButton(el);
+    expect(button()?.textContent).toContain('"count":2');
+    expect(button()?.getAttribute("aria-expanded")).toBe("false");
+    for (const id of ["pv", "consumption", "soc"]) await clickSeries(el, id);
+    expect(dayOf(el)?.querySelector('[data-testid="no-data"]')?.textContent).toBe(
+      "view-history.day.allHidden",
+    );
+    await toggleMenu(el);
+    expect(button()?.getAttribute("aria-expanded")).toBe("true");
+    // Ladestand hat keine Energie und steht am Ende
+    expect(menuEntries(el)).toEqual([
+      ...["pv 6,0 kWh", "consumption 5,0 kWh", "grid 1,0 kWh", "battery 0 Wh", "soc"],
+    ]);
+    await clickSeries(el, "consumption");
+    expect(menuEntries(el)).toHaveLength(4);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle(el);
+    expect(menuOf(el)?.querySelector(".menu")).toBeNull();
+    expect(menuOf(el)?.activeElement).toBe(button());
+    await toggleMenu(el);
+    button()?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+    await settle(el);
+    expect(menuOf(el)?.querySelector(".menu")).toBeTruthy();
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await settle(el);
+    expect(menuOf(el)?.querySelector(".menu")).toBeNull();
+    el.remove();
+  });
+
+  it("Fokus geht beim Aus- und Einblenden nicht verloren", async () => {
+    const { el } = await mount();
+    await showScope(el, "devices");
+    expect(moreButton(el)).toBeNull();
+    const pills = () => [...dayOf(el)!.querySelectorAll<HTMLElement>("voltgate-chip")];
+    pills()[1].focus();
+    pills()[1].click();
+    await settle(el);
+    expect(menuOf(el)?.activeElement).toBe(moreButton(el));
+    await clickSeries(el, "consumer:wallbox");
+    await toggleMenu(el);
+    expect(menuEntries(el)).toEqual(["consumer:wallbox 3,0 kWh", "consumer:meter"]);
+    await clickSeries(el, "consumer:meter");
+    expect(menuOf(el)?.activeElement?.getAttribute("data-series")).toBe("consumer:wallbox");
+    // Nach dem letzten Eintrag verschwinden Menü und Knopf
+    await clickSeries(el, "consumer:wallbox");
+    expect(moreButton(el)).toBeNull();
     el.remove();
   });
 

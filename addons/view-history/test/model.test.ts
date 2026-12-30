@@ -11,6 +11,7 @@ import {
   DEVICE_COLORS,
   deviceEnergy,
   duration,
+  hiddenSeries,
   keysOf,
   money,
   MAX_ENTRIES,
@@ -49,6 +50,38 @@ describe("Modell der Historie", () => {
       "battery.power",
       "battery.soc",
     ]);
+  });
+
+  it("Ausgeblendete Reihen: absteigend nach Energie, gleiche in fester Reihenfolge, ohne Wert zuletzt", () => {
+    const house = seriesDefs(t, [], "house");
+    const day = { ...totals, gridImport: 900, gridExport: 9000, batteryDischarge: 1200 };
+    const idsOf = (list: { id: string; wh: number | null }[]) => list.map((e) => [e.id, e.wh]);
+    expect(idsOf(hiddenSeries(house, ["pv"], day))).toEqual([
+      ...[
+        ["battery", 1200],
+        ["grid", 900],
+        ["consumption", 0],
+        ["soc", null],
+      ],
+    ]);
+    const devices = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase() }));
+    const defs = seriesDefs(t, devices, "devices");
+    const used = { ...totals, consumers: { b: 50, c: 700, d: 50 } };
+    expect(idsOf(hiddenSeries(defs, [], used))).toEqual([
+      ...[
+        ["consumer:c", 700],
+        ["consumer:b", 50],
+        ["consumer:d", 50],
+        ["consumer:a", null],
+      ],
+    ]);
+    expect(
+      hiddenSeries(
+        defs,
+        defs.map((d) => d.id),
+        used,
+      ),
+    ).toEqual([]);
   });
 
   it("Geräte: eine Reihe je Verbraucher mit eigener Farbe, alle sichtbar", () => {

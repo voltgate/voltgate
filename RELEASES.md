@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Verlauf: Die Karte **Leistung** zeigt nur noch die eingeblendeten Kurven als Pills, ein Klick blendet eine aus. Alle anderen findest du hinter „+9 weitere“, bei den Geräten mit dem größten Verbrauch des Tages zuerst. Der Titel steht jetzt immer oben links, egal wie viele Zeilen die Pills brauchen
+
 ## 0.31.0 (30.12.2026)
 
 - Verlauf: Fährst du mit der Maus über das Tagesdiagramm, siehst du die Werte zu dieser Uhrzeit: beim Haus alle eingeschalteten Reihen, bei den Geräten die sechs größten Verbraucher und den Rest zusammengefasst. Mit den Pfeiltasten geht es auch ohne Maus, und Screenreader lesen die Werte vor

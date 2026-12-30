@@ -1,6 +1,7 @@
-// Tagesdiagramm „Leistung“: Minutenwerte, Reihen über Chips ein- und ausschalten. Beim Haus PV als
+// Tagesdiagramm „Leistung“: Minutenwerte. Pills zeigen nur die eingeblendeten Reihen, ein Klick blendet
+// aus; die übrigen stehen im Menü dahinter (`view-history-series-menu`). Beim Haus PV als
 // Fläche und Ladestand gestrichelt auf der Prozent-Achse rechts, bei den Geräten eine Reihe je
-// Verbraucher; die Auswahl der Chips merkt sich der Browser. Geladen wird nur, wenn sich Zeitraum
+// Verbraucher; die Auswahl merkt sich der Browser. Geladen wird nur, wenn sich Zeitraum
 // oder Schlüssel ändern (nicht bei jedem Live-Wert). Am Zeiger zeigt eine Karte die Werte,
 // Ziehen summiert einen Zeitraum.
 import type { ConsumerStatus, EnergyReport, HistorySeries } from "@voltgate/sdk/schema";
@@ -9,6 +10,7 @@ import type { ChartRange, ChartRangeDetail, ChartSelection, Readout } from "@vol
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import {
   chartData,
+  hiddenSeries,
   keysOf,
   READOUT_KEYS,
   seriesDefs,
@@ -20,6 +22,8 @@ import {
 import { pointReadout, rangeReadout, readoutRows, type DayInput } from "./readout.js";
 import { daySamples } from "./samples.js";
 import { loadSeriesChoice, saveSeriesChoice, type SeriesChoice } from "./series-choice.js";
+import "./series-menu.js";
+import type { HistorySeriesMenu, SeriesShowDetail } from "./series-menu.js";
 import { dragHint, historyStyles } from "./styles.js";
 
 /** Pfeiltasten springen um so viele Minuten */
@@ -80,8 +84,11 @@ export class HistoryDay extends LitElement {
   }
 
   override render() {
-    return html`<voltgate-card heading=${this.ctx.t("view-history.day.title")}>
-      ${this.data?.chart.timestamps.length ? dragHint(this.ctx.t) : nothing} ${this.renderChips()}
+    return html`<voltgate-card>
+      <div class="day-head">
+        <h2>${this.ctx.t("view-history.day.title")}</h2>
+        ${this.data?.chart.timestamps.length ? dragHint(this.ctx.t) : nothing} ${this.renderChips()}
+      </div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.renderChart()}
     </voltgate-card>`;
@@ -101,6 +108,14 @@ export class HistoryDay extends LitElement {
     saveSeriesChoice(this.choice);
   }
 
+  /** Mit der letzten Pill verschwindet auch der Fokus: weiter beim Menü */
+  private async hide(id: string): Promise<void> {
+    this.toggle(id);
+    await this.updateComplete;
+    if (this.shadowRoot?.activeElement) return;
+    this.renderRoot.querySelector<HistorySeriesMenu>("view-history-series-menu")?.focus();
+  }
+
   /** Sichtbare Reihen */
   private shown(): SeriesDef[] {
     const visible = this.visibleIds();
@@ -118,23 +133,26 @@ export class HistoryDay extends LitElement {
   }
 
   private renderChips() {
-    return html`<div
-      slot="actions"
-      class="chips"
-      role="group"
-      aria-label=${this.ctx.t("view-history.day.series")}
-    >
-      ${this.defs().map(
-        (def) =>
-          html`<voltgate-chip
-            data-series=${def.id}
-            color=${def.color}
-            ?selected=${this.visibleIds().includes(def.id)}
-            @click=${() => this.toggle(def.id)}
-            >${def.label}</voltgate-chip
-          >`,
-      )}
+    const hidden = hiddenSeries(this.defs(), this.visibleIds(), this.report.totals);
+    return html`<div class="chips" role="group" aria-label=${this.ctx.t("view-history.day.series")}>
+      ${this.shown().map((def) => this.renderChip(def))}
+      <view-history-series-menu
+        .ctx=${this.ctx}
+        .entries=${hidden}
+        @series-show=${(event: CustomEvent<SeriesShowDetail>) => this.toggle(event.detail.id)}
+      ></view-history-series-menu>
     </div>`;
+  }
+
+  private renderChip({ id, color, label }: SeriesDef) {
+    return html`<voltgate-chip
+      data-series=${id}
+      color=${color}
+      title=${this.ctx.t("view-history.day.hide")}
+      selected
+      @click=${() => void this.hide(id)}
+      >${label}</voltgate-chip
+    >`;
   }
 
   /** Karte zur Auswahl; festes Feld, damit das Diagramm nicht bei jedem Rendern neu rechnet */
@@ -155,8 +173,7 @@ export class HistoryDay extends LitElement {
 
   private renderChart() {
     const data = this.data;
-    if (!data?.chart.timestamps.length)
-      return html`<p class="hint" data-testid="no-data">${this.ctx.t("view-history.noData")}</p>`;
+    if (!data?.chart.timestamps.length) return this.renderEmpty();
     return html`<voltgate-chart
       data-testid="day-chart"
       unit="W"
@@ -172,6 +189,13 @@ export class HistoryDay extends LitElement {
       .reserve=${readoutRows(data.scope, data.defs)}
       @voltgate-range=${this.onRange}
     ></voltgate-chart>`;
+  }
+
+  /** Ohne Kurve: keine Werte oder alle Reihen ausgeblendet */
+  private renderEmpty() {
+    const allHidden = this.shown().length === 0 && this.defs().length > 0;
+    const text = this.ctx.t(allHidden ? "view-history.day.allHidden" : "view-history.noData");
+    return html`<p class="hint" data-testid="no-data">${text}</p>`;
   }
 
   /** Fehlergrenze: Minutenwerte der sichtbaren Reihen laden; eine überholte Antwort verfällt */

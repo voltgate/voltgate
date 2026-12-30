@@ -34,7 +34,10 @@
   },
   "day": {
     "title": "Leistung",
-    "series": "Angezeigte Werte"
+    "series": "Angezeigte Werte",
+    "hide": "Ausblenden",
+    "show": "Einblenden",
+    "allHidden": "Keine Kurve ausgewählt."
   },
   "readout": {
     "chart": "Leistung im Tagesverlauf",
