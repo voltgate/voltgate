@@ -161,7 +161,7 @@
     "updateMany": "{count} Updates verfügbar:",
     "upToDate": "Alle Addons sind auf dem neuesten Stand.",
     "upToDateUnchecked": "Kein Update gefunden, aber nicht alle Kataloge waren erreichbar. Details unter „Kataloge“.",
-    "updateNow": "Aktualisieren",
+    "updateAll": "Alle aktualisieren",
     "updateBadge": "Update {version}",
     "column": {
       "addon": "Addon",

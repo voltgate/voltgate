@@ -22,15 +22,54 @@ export async function setAddonEnabled(
   return updated;
 }
 
-/**
- * Update im Kanal; verlangt der Core eine Bestätigung, wird nachgefragt. Liefert die installierte Version
- * bzw. `null` bei Abbruch. `onRunning` meldet, ob gerade installiert wird: nicht, solange der Dialog fragt.
- */
+/** Meldet, ob gerade installiert wird: nicht, solange der Dialog fragt */
+type OnRunning = (running: boolean) => void;
+
+/** Update im Kanal; liefert die installierte Version bzw. `null` bei Abbruch */
 export async function updateAddon(
   dialog: ConfirmDialog,
   addon: AddonInfo,
-  onRunning: (running: boolean) => void = () => undefined,
+  onRunning: OnRunning = () => undefined,
 ): Promise<string | null> {
+  const installed = await installUpdate(dialog, addon, onRunning);
+  if (!installed) return null;
+  return installed.find((each) => each.id === addon.id)?.version ?? addon.version;
+}
+
+/**
+ * Alle Updates nacheinander. Ein Fehler oder Abbruch hält die übrigen nicht auf. Was als Abhängigkeit eines
+ * anderen Updates schon mitkam, wird übersprungen; ein früherer Fehler dieses Addons gilt dann als erledigt.
+ * Liefert die Fehler je Addon.
+ */
+export async function updateAllAddons(
+  dialog: ConfirmDialog,
+  addons: readonly AddonInfo[],
+  onRunning: OnRunning,
+): Promise<Map<AddonInfo, unknown>> {
+  const versions = new Map<string, string>();
+  const failures = new Map<AddonInfo, unknown>();
+  const isDone = (addon: AddonInfo) => versions.get(addon.id) === addon.update;
+  for (const addon of addons) {
+    if (isDone(addon)) continue;
+    try {
+      const installed = await installUpdate(dialog, addon, onRunning);
+      installed?.forEach((each) => versions.set(each.id, each.version));
+    } catch (err) {
+      failures.set(addon, err);
+    }
+  }
+  return new Map([...failures].filter(([addon]) => !isDone(addon)));
+}
+
+/**
+ * Update samt Abhängigkeiten; verlangt der Core eine Bestätigung, wird nachgefragt. Liefert alle beteiligten
+ * Addons bzw. `null` bei Abbruch.
+ */
+async function installUpdate(
+  dialog: ConfirmDialog,
+  addon: AddonInfo,
+  onRunning: OnRunning,
+): Promise<AddonInfo[] | null> {
   let result: MarketplaceInstallResult;
   onRunning(true);
   try {
@@ -43,7 +82,7 @@ export async function updateAddon(
     result = await postUpdate(addon.id, { confirm: true });
   }
   await store.reloadTexts();
-  return result.installed.find((each) => each.id === addon.id)?.version ?? addon.version;
+  return result.installed;
 }
 
 function postUpdate(id: string, body: { confirm?: true }): Promise<MarketplaceInstallResult> {

@@ -208,16 +208,25 @@ test("„neu“, Empfehlung „Passt zu deinem Haus“ nach dem Standort und Rel
     await expect(page.getByRole("status")).toContainText("ist installiert und aktiv.");
     await expect(banner).toHaveCount(0);
 
-    // Update mit Release-Hinweisen: Knopf im Banner der Seite „Installiert“
+    // Update mit Release-Hinweisen: Link im Banner der Seite „Installiert“ zur Seite des Addons
     const notes = "Neu: Luftdruck.\nBehoben: Zeitzone im Winter.";
     catalog.publish([lib, weather, { ...weather, version: "1.1.0", notes }]);
     await open(page, core, "/addons");
     await page.getByRole("button", { name: "Nach Updates suchen" }).click();
     const updates = page.getByTestId("updates");
     await expect(updates).toContainText("1.0.0 → 1.1.0");
-    await updates.getByRole("button", { name: "Release-Hinweise" }).click();
+    await updates.getByRole("link", { name: "Demo Wetter 1.0.0 → 1.1.0" }).click();
+    await page.getByRole("button", { name: "Release-Hinweise" }).click();
     const notesDialog = page.getByRole("dialog", { name: "Release-Hinweise Demo Wetter 1.1.0" });
     await expect(notesDialog.getByTestId("release-notes")).toHaveText(notes);
+
+    // „Alle aktualisieren“ im Banner, auch bei nur einem Update
+    await open(page, core, "/addons");
+    await updates.getByRole("button", { name: "Alle aktualisieren" }).click();
+    await expect(updates).toHaveCount(0);
+    await expect(page.locator("tr[data-addon=demo-weather]").getByTestId("version")).toHaveText(
+      "1.1.0",
+    );
   } finally {
     await cleanup();
   }
