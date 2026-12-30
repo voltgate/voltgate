@@ -215,6 +215,16 @@ describe("runAddonsRelease", { timeout: 30_000 }, () => {
     );
   });
 
+  it("zeigt die Release-Hinweise weder vor der Rückfrage noch bei --dry-run", async () => {
+    const { options, deps } = setup();
+    await runAddonsRelease({ ...options, dryRun: true }, deps);
+    deps.ask = async () => "n";
+    await runAddonsRelease(options, deps);
+    const out = deps.logs.join("\n");
+    expect(out).toContain("lg-ess 2.2.0 (Tag lg-ess-v2.2.0, --latest=false)");
+    expect(out).not.toContain("- Neu: Speicher");
+  });
+
   it("erinnert an Addons mit Hinweisen, die nicht im Aufruf stehen", async () => {
     const { options, deps } = setup();
     expect(

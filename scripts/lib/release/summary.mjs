@@ -4,12 +4,6 @@ import { basename } from "node:path";
 import { BRANCH, changedFiles, git, localTag, remoteTag } from "./git.mjs";
 import { foreignFiles, localCommits } from "./guard.mjs";
 
-const indent = (text, prefix) =>
-  text
-    .split("\n")
-    .map((line) => (line ? `${prefix}${line}` : line))
-    .join("\n");
-
 function sizeOf(file) {
   if (!existsSync(file)) return "fehlt";
   const kilobytes = statSync(file).size / 1024;
@@ -24,9 +18,9 @@ function fileLine(file, notes = {}) {
 }
 
 /**
- * Was veröffentlicht wird: je Release Titel, Dateien mit Größe und Hinweise, dann die Pushes samt
- * früheren, noch nicht gepushten Commits der Repos (`repos` aus `startState`)
- * @param {{releases: {title: string, files: string[], notes: string,
+ * Was veröffentlicht wird: je Release Titel und Dateien mit Größe, dann die Pushes samt früheren, noch
+ * nicht gepushten Commits der Repos (`repos` aus `startState`). Die Release-Hinweise stehen in RELEASES.md
+ * @param {{releases: {title: string, files: string[],
  *   fileNotes?: Record<string, string>}[], pushes: string[],
  *   repos?: {dir: string, earlier: string[]}[]}} plan
  */
@@ -35,7 +29,6 @@ export function formatSummary({ releases, pushes, repos = [] }) {
   for (const release of releases) {
     lines.push(`  ${release.title}`);
     lines.push(...release.files.map((file) => fileLine(file, release.fileNotes)));
-    lines.push("    Hinweise:", indent(release.notes, "      "));
   }
   lines.push(`  push: ${pushes.join(", ")}`, ...formatEarlier(repos, "  "));
   return lines.join("\n");

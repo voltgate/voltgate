@@ -133,7 +133,6 @@ function summary(ctx) {
     title: `${PACKAGE_NAME} ${ctx.version} (latest)`,
     files: ["release.json", ...debs].map((name) => join(ctx.releaseDir, name)),
     fileNotes: Object.fromEntries(debs.map((name) => [name, note])),
-    notes: ctx.notes,
   };
   const [, ...vendor] = ctx.repos;
   const pushes = vendor.map(({ dir }) => `${basename(dir)} main`);
@@ -286,8 +285,7 @@ function published(ctx) {
 function dryRun(ctx, deps, heading) {
   const problems = inspect(ctx, deps);
   const tests = ctx.packageChanged ? "läuft" : `entfällt (unverändert seit ${ctx.previous})`;
-  const details = ["Hinweise:", ctx.notes || "(leer)", `test:package: ${tests}`];
-  details.push(...formatEarlier(ctx.repos));
+  const details = [`test:package: ${tests}`, ...formatEarlier(ctx.repos)];
   deps.log(formatDryRun(heading, problems, details));
   return problems.length ? 1 : 0;
 }

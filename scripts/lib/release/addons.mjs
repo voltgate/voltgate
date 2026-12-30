@@ -217,7 +217,6 @@ function summary(ctx) {
   const releases = ctx.plan.map((a) => ({
     title: `${a.id} ${a.version} (Tag ${a.tag}, --latest=false)`,
     files: [a.zip],
-    notes: a.notes,
   }));
   const pushes = [
     `${basename(ctx.addonsDir)} main`,
@@ -315,8 +314,6 @@ async function prepareAndPublish(ctx, deps) {
 
 function dryRun(ctx, deps, heading) {
   const problems = inspect(ctx, deps);
-  const details = ctx.plan.flatMap((a) => [`Hinweise ${a.id}:`, a.notes || "(leer)"]);
-  details.push(...formatEarlier(ctx.repos));
-  deps.log(formatDryRun(heading, problems, details));
+  deps.log(formatDryRun(heading, problems, formatEarlier(ctx.repos)));
   return problems.length ? 1 : 0;
 }

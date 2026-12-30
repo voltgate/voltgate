@@ -106,6 +106,14 @@ describe("runCoreRelease", { timeout: 30_000 }, () => {
     expect(texts(bad.exec)).toEqual(["0.10.3 fehlgeschlagen: Lint"]);
   });
 
+  it("zeigt vor der Rückfrage Titel und Dateien, aber nicht die Release-Hinweise", async () => {
+    const { options, deps } = setup();
+    expect(await runCoreRelease(options, deps)).toBe(0);
+    const out = deps.logs.join("\n");
+    expect(out).toContain("Veröffentlichen:\n  voltgate 0.10.3 (latest)\n    release.json");
+    expect(out).not.toContain("Pläne für den Speicher");
+  });
+
   it("nimmt frühere, noch nicht gepushte Commits mit und nennt sie vor der Rückfrage", async () => {
     const { root, addonsDir, options, deps, bases } = withEarlier();
     expect(await runCoreRelease(options, deps)).toBe(0);
@@ -209,7 +217,7 @@ describe("runCoreRelease", { timeout: 30_000 }, () => {
     const ok = setup();
     expect(await runCoreRelease({ ...ok.options, dryRun: true }, ok.deps)).toBe(0);
     expect(ok.deps.logs[0]).toBe(
-      "release core 0.10.2 → 0.10.3\n✓ Vorbedingungen erfüllt\nHinweise:\n- Neu: Pläne für den Speicher\ntest:package: läuft",
+      "release core 0.10.2 → 0.10.3\n✓ Vorbedingungen erfüllt\ntest:package: läuft",
     );
     const empty = setup({ notes: "" });
     expect(await runCoreRelease({ ...empty.options, dryRun: true }, empty.deps)).toBe(1);
