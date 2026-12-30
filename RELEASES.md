@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.30.1 (30.12.2026)
+
 - Update: Erscheint eine neue Version, während die Einstellungen offen sind, bietet die Karte **Update** sie nach dem Klick auf „Auf … aktualisieren“ gleich an. Bisher blieb der Knopf mit der alten Version stehen, bis du die Seite neu geladen hast
 
 ## 0.30.0 (30.12.2026)
