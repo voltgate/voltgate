@@ -108,6 +108,12 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren());
 
 describe("voltgate-device-strategies", () => {
+  it("zeigt den Namen ohne die hausweite Nummer", async () => {
+    const element = await mount({ strategies: [info("strategy-tariff", "tariff", 5)] });
+    const name = inRow(element, "strategy-tariff/tariff", ".name");
+    expect(name!.textContent).toBe(t("strategy-tariff.strategy.name"));
+  });
+
   it("lädt die Ziele, Zeilen in der Reihenfolge; Aufklappen zeigt das Formular auch bei „Aus“", async () => {
     const element = await mount();
     expect(rows(element).map((each) => each.dataset.strategy)).toEqual([

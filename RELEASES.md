@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Auf der Seite eines Geräts stehen die Strategien ohne Nummer vor dem Namen. Sie zählte alle Strategien im Haus und begann deshalb oft nicht bei 1. Die Reihenfolge siehst und änderst du weiter unter **Addons → Strategien**
+
 ## 0.29.0 (30.12.2026)
 
 - Neu: voltgate merkt, wann ein Gerät fertig ist, auch wenn die Steckdose an oder das Auto angesteckt bleibt. Auf der Seite eines Geräts stellst du in der Karte **Benachrichtigungen** ein, ob „Gestartet“, „Fertig“, „Nicht erreichbar“ und „Ladeplan verfehlt“ nie, nur einmal oder immer gemeldet werden. „Nur einmal“ gilt für den laufenden bzw. nächsten Lauf und steht danach wieder auf „Aus“

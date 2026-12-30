@@ -1,8 +1,9 @@
 // Zeile der Karte „Strategien“ im Gerätedetail (Entwurf F): Schalter, Knopf mit Farbe der Strategie
-// in der Vorschau, „Nummer · Name“ und Kurzinfo; aufgeklappt eingerückt auf grauer Fläche die
-// Beschreibung, das kompakte Formular aus dem Settings-Schema (auch bei ausgeschalteter Strategie)
-// und die Wirkungszeile „→ …“. Auf- und Zuklappen entscheidet die Karte (`voltgate-row-open`), damit
-// nur eine Zeile offen ist. Ändert nichts selbst: meldet den Entwurf als `voltgate-draft-change`.
+// in der Vorschau, Name (ohne Nummer: `priority` zählt über alle Strategien des Hauses, hier stehen
+// nur die passenden) und Kurzinfo; aufgeklappt eingerückt auf grauer Fläche die Beschreibung, das
+// kompakte Formular aus dem Settings-Schema (auch bei ausgeschalteter Strategie) und die
+// Wirkungszeile „→ …“. Auf- und Zuklappen entscheidet die Karte (`voltgate-row-open`), damit nur
+// eine Zeile offen ist. Ändert nichts selbst: meldet den Entwurf als `voltgate-draft-change`.
 import { checkSettingValues } from "@voltgate/sdk/internal";
 import type {
   AssetOutlook,
@@ -168,7 +169,7 @@ export class StrategyRow extends LitElement {
     >
       <span class="swatch" style="background: ${this.color}" aria-hidden="true"></span>
       <span class="text">
-        <span class="name">${this.strategy.priority} · ${t(this.strategy.name)}</span>
+        <span class="name">${t(this.strategy.name)}</span>
         <span class="muted" data-testid="strategy-summary">${this.summary()}</span>
       </span>
       <voltgate-icon
