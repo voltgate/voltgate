@@ -153,9 +153,15 @@ test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ au
   // Befehl an die Verbindung, solange Schalten erlaubt ist
   await showTechnik(page);
   const connection = page.getByTestId("connection");
-  await connection.getByText("Befehle senden (Test)").click();
-  await connection.getByRole("button", { name: "Schalten" }).click();
-  await expect(connection.getByRole("status")).toContainText("Bestätigt nach");
+  await expect(connection.getByTestId("state")).toHaveText("verbunden");
+  await expect(connection.getByTestId("enabled")).toHaveText("aktiv");
+  const openCommands = page.getByTestId("commands");
+  const commands = page.getByRole("dialog", { name: "Befehle senden (Test)" });
+  await openCommands.click();
+  await commands.getByRole("button", { name: "Einschalten" }).click();
+  await expect(commands.getByRole("status")).toContainText("Bestätigt nach");
+  await commands.getByText("Schließen", { exact: true }).click();
+  await expect(commands).toHaveCount(0);
 
   // Verbindung bearbeiten: Formular des Typs, Speichern über PUT
   await connection.getByRole("button", { name: "Bearbeiten" }).click();
@@ -167,6 +173,20 @@ test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ au
   const { devices } = await api.get<{ devices: { name: string }[] }>("/api/v1/devices");
   expect(devices.map((each) => each.name)).toContain("Trockner-Steckdose");
 
+  // Verbindung über den Schalter im Dialog deaktivieren und wieder aktivieren
+  const setActive = async () => {
+    await connection.getByRole("button", { name: "Bearbeiten" }).click();
+    await connectionDialog.getByRole("switch", { name: "Verbindung aktiv" }).click();
+    await connectionDialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(connectionDialog).toHaveCount(0);
+  };
+  await setActive();
+  await expect(connection.getByTestId("state")).toHaveText("getrennt");
+  await expect(connection.getByTestId("enabled")).toHaveText("inaktiv");
+  await expect(openCommands).toHaveCount(0);
+  await setActive();
+  await expect(connection.getByTestId("state")).toHaveText("verbunden");
+
   // „Schalten erlauben“ aus: Rückfrage, dann „Nur Messen“, Modus „Aus“, Befehle gesperrt
   await page.getByTestId("switchable").click();
   const confirm = page.getByRole("dialog", { name: "Schalten nicht mehr erlauben?" });
@@ -174,7 +194,9 @@ test("Gerätedetail: Regelung, Strategien, Befehl und „Schalten erlauben“ au
   await expect(page.getByTestId("now")).toContainText("Nur Messen.");
   await expect(page.getByTestId("pill")).toHaveText("Nur Messen");
   await expect.poll(async () => (await consumer(api, "trockner"))?.mode).toBe("off");
-  await expect(connection).toContainText("Steuernde Befehle gibt es nur mit „Schalten erlauben“.");
+  await openCommands.click();
+  await expect(commands).toContainText("Steuernde Befehle gibt es nur mit „Schalten erlauben“.");
+  await commands.getByText("Schließen", { exact: true }).click();
   // Strategien bleiben sichtbar mit Hinweis; die Vorschau ist grau, ihr Knopf führt zum Schalter
   await expect(strategies.getByTestId("strategy-locked")).toContainText(
     "Wirkt erst, wenn du Schalten erlaubst.",
@@ -417,9 +439,11 @@ test("Kennung: vorläufig, anderes Gerät unter der Adresse, Test bestätigt die
     "Anderes Gerät unter dieser Adresse – keine Befehle",
     { timeout: 20_000 },
   );
-  await connection.getByText("Befehle senden (Test)").click();
-  await connection.getByRole("button", { name: "Schalten" }).click();
-  await expect(connection.getByRole("alert")).toContainText("antwortet ein anderes Gerät");
+  await page.getByTestId("commands").click();
+  const commands = page.getByRole("dialog", { name: "Befehle senden (Test)" });
+  await commands.getByRole("button", { name: "Einschalten" }).click();
+  await expect(commands.getByRole("alert")).toContainText("antwortet ein anderes Gerät");
+  await commands.getByText("Schließen", { exact: true }).click();
 
   // „Verbindung testen“ zeigt die neue Kennung; Speichern bestätigt sie und hebt die Sperre auf
   await connection.getByRole("button", { name: "Bearbeiten" }).click();

@@ -1,24 +1,19 @@
-// Linke Spalte im Bereich „Technik“ des Gerätedetails (Entwurf F): Karte „Verbindung“ mit Addon und
-// Version, Typ, Host (Admin), Kennung (→ ADR-009) mit Hinweis „vorläufig“ bzw. Warnung „anderes
-// Gerät“, Zustand, Schalter „aktiv“ (Admin), „Auch an dieser Verbindung“, bei einer unvollständig
-// eingeordneten Verbindung „kann noch ein Gerät tragen“ (Admin mit „Gerät anlegen“), Slot
-// `device.detail`, „+ Weiteres Gerät dieser Verbindung“ und „Bearbeiten“; darunter die Karte
-// „Befehle senden (Test)“ (ab `control`, steuernde nur mit Erlaubnis) und „Gerät entfernen“.
-// Messwerte: `datapoints-card.ts`.
-import { controlOwner, missingSuggested, openFunctions } from "@voltgate/sdk/internal";
+// Linke Spalte im Bereich „Technik“ des Gerätedetails (Entwurf F): Karte „Verbindung“ mit Zustand
+// („verbunden“) und Status („aktiv“), Addon und Version, Typ, Host (Admin), Kennung (→ ADR-009) mit
+// Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, „Auch an dieser Verbindung“, bei einer
+// unvollständig eingeordneten Verbindung „kann noch ein Gerät tragen“ (Admin mit „Gerät anlegen“),
+// Slot `device.detail`, „Bearbeiten“ (samt Schalter „Verbindung aktiv“) und unten „Gerät entfernen“.
+// Messwerte und Befehle: `datapoints-card.ts`.
+import { missingSuggested, openFunctions } from "@voltgate/sdk/internal";
 import type {
   AddonList,
   Asset,
-  CapabilityDef,
-  CommandDef,
-  DatapointEntry,
   DeviceConfig,
   DeviceInfo,
   DeviceTypeInfo,
   HouseInfo,
 } from "@voltgate/sdk/schema";
 import { css, html, LitElement, nothing } from "lit";
-import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { cardStyles } from "../../card-styles.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
@@ -30,11 +25,8 @@ import { pageStyles } from "../../styles.js";
 import "../../confirm-dialog.js";
 import "../../slot-host.js";
 import "./asset-form.js";
-import "./device-command.js";
 import "./connection-form.js";
-import { STATE_VARIANT } from "./device-view.js";
 import { typeFactOf } from "./type-name.js";
-import { canSwitchAsset } from "../../access.js";
 
 const NS = "shell.devices.connection";
 
@@ -45,8 +37,6 @@ export class ConnectionCard extends LitElement {
     assets: { attribute: false },
     house: { attribute: false },
     types: { attribute: false },
-    capabilities: { attribute: false },
-    entries: { attribute: false },
     addon: { state: true },
     host: { state: true },
     dialog: { state: true },
@@ -57,25 +47,23 @@ export class ConnectionCard extends LitElement {
     pageStyles,
     cardStyles,
     css`
-      :host {
-        display: grid;
-        gap: var(--voltgate-space-4);
-        align-content: start;
-      }
       .row {
         margin-top: var(--voltgate-space-2);
       }
-      summary {
-        cursor: pointer;
+      .state {
         font-weight: 600;
       }
-      h4 {
-        margin: var(--voltgate-space-3) 0 var(--voltgate-space-1-5);
+      .state[data-state="ok"] {
+        color: var(--voltgate-color-success);
       }
-      .commands {
-        display: grid;
-        gap: var(--voltgate-space-3);
-        margin-top: var(--voltgate-space-3);
+      .state[data-state="error"] {
+        color: var(--voltgate-color-danger);
+      }
+      .state[data-state="offline"] {
+        color: var(--voltgate-color-warning);
+      }
+      .state[data-state="disabled"] {
+        color: var(--voltgate-color-muted);
       }
       .open {
         margin-top: var(--voltgate-space-2-5);
@@ -89,14 +77,10 @@ export class ConnectionCard extends LitElement {
         gap: var(--voltgate-space-2);
         justify-items: start;
       }
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--voltgate-space-2);
+      .foot {
         margin-top: var(--voltgate-space-3);
-      }
-      details > .hint {
-        margin: var(--voltgate-space-2) 0 0;
+        padding-top: var(--voltgate-space-3);
+        border-top: 1px solid var(--voltgate-color-divider);
       }
     `,
   ];
@@ -105,8 +89,6 @@ export class ConnectionCard extends LitElement {
   declare assets: Asset[];
   declare house: HouseInfo;
   declare types: DeviceTypeInfo[];
-  declare capabilities: CapabilityDef[];
-  declare entries: DatapointEntry[];
   /** Name und Version des Addons */
   declare addon: { name: string; version: string } | undefined;
   declare host: string;
@@ -119,7 +101,7 @@ export class ConnectionCard extends LitElement {
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { assets: [], types: [], capabilities: [], entries: [], addon: undefined });
+    Object.assign(this, { assets: [], types: [], addon: undefined });
     Object.assign(this, { host: "", dialog: null, busy: false, error: "" });
   }
 
@@ -136,13 +118,13 @@ export class ConnectionCard extends LitElement {
     const admin = this.admin();
     return html`<voltgate-card heading=${t(`${NS}.title`)}>
         ${admin && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
-        ${this.renderIdentityNote()} ${this.renderState()} ${this.renderSiblings()}
+        ${this.renderMessage()} ${this.renderIdentityNote()} ${this.renderSiblings()}
         ${this.renderOpen()}
         <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
-        ${admin ? this.renderAddAsset() : nothing}
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${admin ? this.renderRemove() : nothing}
       </voltgate-card>
-      ${this.renderCommandList()} ${admin ? this.renderRemove() : nothing} ${this.renderDialog()}
+      ${this.renderDialog()}
       <voltgate-confirm-dialog></voltgate-confirm-dialog>`;
   }
 
@@ -166,12 +148,23 @@ export class ConnectionCard extends LitElement {
     const identity = this.identityFact();
     if (identity) facts.push([t(`${NS}.identity`), identity]);
     return html`<dl class="dl">
+      ${this.renderState()}
       ${facts.map(
         ([label, value]) =>
           html`<dt>${label}</dt>
             <dd>${value}</dd>`,
       )}
     </dl>`;
+  }
+
+  /** „Verbindung: verbunden“ in der Farbe des Zustands und „Status: aktiv“ */
+  private renderState() {
+    const { state } = this.device.status;
+    const word = state === "disabled" ? `${NS}.disconnected` : `shell.devices.status.${state}`;
+    return html`<dt>${t(`${NS}.title`)}</dt>
+      <dd class="state" data-state=${state} data-testid="state">${t(word)}</dd>
+      <dt>${t(`${NS}.status`)}</dt>
+      <dd data-testid="enabled">${t(this.device.enabled ? `${NS}.active` : `${NS}.inactive`)}</dd>`;
   }
 
   /** „SN-1234“ bzw. „SN-1234 (vorläufig)“; ohne Kennung keine Zeile */
@@ -206,97 +199,12 @@ export class ConnectionCard extends LitElement {
     </voltgate-banner>`;
   }
 
-  private renderState() {
-    const { state, message } = this.device.status;
-    return html`<div class="row">
-        <voltgate-badge variant=${STATE_VARIANT[state]} data-testid="state"
-          >${t(`core.device.state.${state}`)}</voltgate-badge
-        >
-        ${
-          this.admin()
-            ? html`<voltgate-toggle
-                  data-testid="enabled"
-                  .checked=${live(this.device.enabled)}
-                  label=${t(`${NS}.active`)}
-                  @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) => void this.setEnabled(e.detail.checked)}
-                ></voltgate-toggle
-                ><span class="muted">${t(`${NS}.active`)}</span>`
-            : nothing
-        }
-      </div>
-      ${message ? html`<p class="error" data-testid="status-message">${t(message)}</p>` : nothing}`;
-  }
-
-  /** „Befehle senden (Test)“: je Capability mit Befehlen, die die Sitzung sehen darf */
-  private renderCommandList() {
-    const sections = this.device.provides
-      .map((id) => this.capabilities.find((each) => each.id === id))
-      .map((capability) => (capability ? this.renderCommands(capability) : nothing))
-      .filter((section) => section !== nothing);
-    if (sections.length === 0) return nothing;
-    return html`<voltgate-card>
-      <details data-testid="commands">
-        <summary>${t("shell.devices.technik.commands")}</summary>
-        <p class="hint">${t("shell.devices.technik.commandsHint")}</p>
-        ${sections}
-      </details>
-    </voltgate-card>`;
-  }
-
-  /** Befehle nach `commandAccess`; ohne Erlaubnis an der Verbindung ein Hinweis */
-  private renderCommands(capability: CapabilityDef) {
-    const commands = capability.commands ?? [];
-    if (commands.length === 0 || !this.device.enabled) return nothing;
-    const access = this.commandAccess(capability.id);
-    if (access === "none") return nothing;
-    const heading = html`<h4>${t(capability.name)}</h4>`;
-    if (access === "locked")
-      return html`${heading}
-        <p class="hint">${t(`${NS}.locked`)}</p>`;
-    return html`${heading}${this.renderCommandButtons(capability.id, commands)}`;
-  }
-
-  private renderCommandButtons(capability: string, commands: CommandDef[]) {
-    const values = this.valuesOf(capability);
-    return html`<div class="commands" data-capability=${capability}>
-      ${commands.map(
-        (command) =>
-          html`<voltgate-device-command
-            device=${this.device.id}
-            capability=${capability}
-            .command=${command}
-            .current=${values}
-          ></voltgate-device-command>`,
-      )}
-    </div>`;
-  }
-
-  private valuesOf(capability: string): Record<string, unknown> {
-    const own = this.entries.filter((entry) => entry.capability === capability);
-    return Object.fromEntries(own.map((entry) => [entry.key, entry.value]));
-  }
-
-  /**
-   * Nicht steuernde Befehle ab Stufe `control`; steuernde, wenn die Sitzung ein zuständiges Gerät der
-   * Verbindung schalten darf (Admin bzw. Freigabe). „locked“ = niemand darf (keine Erlaubnis)
-   */
-  private commandAccess(capability: string): "ok" | "locked" | "none" {
-    const scope = store.info?.session.scope;
-    const full = scope === "control" || scope === "admin";
-    const owner = controlOwner(capability);
-    if (owner === null) return full ? "ok" : "none";
-    if (this.locked(capability)) return full ? "locked" : "none";
-    const own = this.assets.filter(
-      (each) => each.device === this.device.id && each.function === owner,
-    );
-    return own.some((each) => canSwitchAsset(each)) ? "ok" : "none";
-  }
-
-  private locked(capability: string): boolean {
-    const owner = controlOwner(capability);
-    if (owner === null) return false;
-    const own = this.assets.filter((each) => each.device === this.device.id);
-    return !own.some((each) => each.function === owner && each.switchable);
+  /** Meldung zum Zustand, z. B. der Fehler des Geräts */
+  private renderMessage() {
+    const { message } = this.device.status;
+    return message
+      ? html`<p class="error row" data-testid="status-message">${t(message)}</p>`
+      : nothing;
   }
 
   private renderSiblings() {
@@ -340,17 +248,9 @@ export class ConnectionCard extends LitElement {
     return fn ? t(`${NS}.open`, { fn: t(`shell.devices.fn.${fn}`) }) : t(`${NS}.unused`);
   }
 
-  private renderAddAsset() {
-    return html`<div class="actions">
-      <voltgate-button size="sm" icon="plus" @click=${() => (this.dialog = "asset")}
-        >${t(`${NS}.addAsset`)}</voltgate-button
-      >
-    </div>`;
-  }
-
-  /** „Gerät entfernen“ als eigener Knopf unter den Karten */
+  /** „Gerät entfernen“ unten in der Karte */
   private renderRemove() {
-    return html`<div>
+    return html`<div class="foot">
       <voltgate-button size="sm" variant="danger" icon="trash" @click=${this.removeAsset}
         >${t(`${NS}.remove`)}</voltgate-button
       >
@@ -405,13 +305,6 @@ export class ConnectionCard extends LitElement {
     this.dialog = null;
     this.changed();
   };
-
-  private setEnabled(enabled: boolean): Promise<void> {
-    return guarded(this, async () => {
-      await api(`/api/v1/devices/${this.device.id}`, { method: "PUT", body: { enabled } });
-      this.changed();
-    });
-  }
 
   /** Gerät entfernen; ist es das letzte der Verbindung, geht die Verbindung mit */
   private readonly removeAsset = () =>

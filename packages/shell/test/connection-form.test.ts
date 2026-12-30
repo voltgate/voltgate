@@ -74,6 +74,9 @@ describe("voltgate-connection-form", () => {
     const form = await open({ device: deviceInfo("plug") });
     await twice(() => submit(form));
     expect(core.writes()).toHaveLength(1);
+    expect(core.writes()[0].body).toEqual({
+      ...{ name: "Steckdose", enabled: true, config: { host: "192.0.2.1" } },
+    });
     await release();
     expect(form.busy).toBe(false);
   });

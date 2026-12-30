@@ -256,12 +256,6 @@
     "error": "Fehler"
   },
   "device": {
-    "state": {
-      "ok": "OK",
-      "error": "Fehler",
-      "disabled": "Deaktiviert",
-      "offline": "Offline"
-    },
     "typeMissing": "Der Gerätetyp ist nicht mehr verfügbar.",
     "identityMismatch": "Anderes Gerät unter dieser Adresse"
   },

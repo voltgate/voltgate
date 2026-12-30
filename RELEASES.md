@@ -3,6 +3,9 @@
 ## Unveröffentlicht
 
 - Auf der Seite eines Geräts stehen die Strategien ohne Nummer vor dem Namen. Sie zählte alle Strategien im Haus und begann deshalb oft nicht bei 1. Die Reihenfolge siehst und änderst du weiter unter **Addons → Strategien**
+- Auf der Seite eines Geräts ist der Bereich **Technik** aufgeräumt: Die Karte **Verbindung** zeigt oben „Verbindung: verbunden“ und „Status: aktiv“. Aktivieren und deaktivieren kannst du die Verbindung jetzt unter **Bearbeiten**
+- **Befehle senden** steht unten in der Karte **Messwerte** und öffnet ein eigenes Fenster. „Einschalten“ und „Ausschalten“ senden direkt
+- Der Knopf „Weiteres Gerät dieser Verbindung“ ist weg. Kann eine Verbindung noch ein Gerät tragen, zeigt die Karte **Verbindung** wie bisher einen Hinweis mit **Gerät anlegen**
 
 ## 0.29.0 (30.12.2026)
 

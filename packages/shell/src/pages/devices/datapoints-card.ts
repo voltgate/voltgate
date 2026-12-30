@@ -1,12 +1,20 @@
 // Karte „Messwerte“ im Bereich „Technik“ des Gerätedetails (Entwurf F): im Kopf das Alter der
 // jüngsten Messung („vor 2 s“), darunter je Capability der Verbindung eine Gruppenzeile und je
-// Datenpunkt Name und Wert; abweichende Qualität als Badge am Wert, Quellen als Link.
-import type { CapabilityDef, DatapointDef, DatapointEntry, DeviceInfo } from "@voltgate/sdk/schema";
+// Datenpunkt Name und Wert; abweichende Qualität als Badge am Wert, Quellen als Link. Unten nach
+// einer Trennlinie „Befehle senden“ (`device-commands.ts`).
+import type {
+  Asset,
+  CapabilityDef,
+  DatapointDef,
+  DatapointEntry,
+  DeviceInfo,
+} from "@voltgate/sdk/schema";
 import { tableStyles } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { cardStyles } from "../../card-styles.js";
 import { StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
+import "./device-commands.js";
 import { capabilityName, entryTemplate, qualityBadge } from "./device-view.js";
 import { ageText } from "./outlook-model.js";
 
@@ -15,6 +23,7 @@ const NS = "shell.devices.datapoints";
 export class DatapointsCard extends LitElement {
   static override properties = {
     device: { attribute: false },
+    assets: { attribute: false },
     capabilities: { attribute: false },
     entries: { attribute: false },
   };
@@ -23,6 +32,10 @@ export class DatapointsCard extends LitElement {
     cardStyles,
     tableStyles,
     css`
+      /* Ohne Linien zwischen den Werten; die Gruppen trennt ihre Fläche */
+      .table td {
+        border-bottom: 0;
+      }
       td.value {
         text-align: end;
       }
@@ -32,6 +45,7 @@ export class DatapointsCard extends LitElement {
     `,
   ];
   declare device: DeviceInfo;
+  declare assets: Asset[];
   declare capabilities: CapabilityDef[];
   /** Letzter Stand der Datenpunkte dieser Verbindung */
   declare entries: DatapointEntry[];
@@ -39,7 +53,7 @@ export class DatapointsCard extends LitElement {
   constructor() {
     super();
     new StoreController(this);
-    Object.assign(this, { capabilities: [], entries: [] });
+    Object.assign(this, { assets: [], capabilities: [], entries: [] });
   }
 
   override render() {
@@ -52,6 +66,12 @@ export class DatapointsCard extends LitElement {
           </tbody>
         </table>
       </div>
+      <voltgate-device-commands
+        .device=${this.device}
+        .assets=${this.assets}
+        .capabilities=${this.capabilities}
+        .entries=${this.entries}
+      ></voltgate-device-commands>
     </voltgate-card>`;
   }
 

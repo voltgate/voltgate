@@ -6,6 +6,8 @@ import { t } from "../src/store.js";
 import {
   alertText,
   ApiFailure,
+  button,
+  click,
   coreError,
   type FakeCore,
   fakeCore,
@@ -14,6 +16,7 @@ import {
   findAll,
   mount,
   submit,
+  twice,
 } from "./fake-core.js";
 
 await import("@voltgate/ui");
@@ -42,13 +45,24 @@ const open = (command: CommandDef, current: Record<string, unknown> = {}) =>
   });
 
 describe("voltgate-device-command", () => {
-  it("schlägt das Gegenteil des Zustands vor und meldet die Bestätigung", async () => {
+  it("„Ausschalten“ und „Einschalten“ senden direkt und melden die Bestätigung", async () => {
     const form = await open(SET, { on: true });
-    expect(find<HTMLInputElement>(form, "input[name=on]").checked).toBe(false);
-    await submit(form);
+    expect(findAll(form, "input")).toEqual([]);
+    await click(button(form, t("shell.devices.technik.turnOff")));
     const body = { capability: "switch@1", name: "set", args: { on: false } };
     expect(core.writes()).toEqual([{ method: "POST", path: PATH, body }]);
     expect(find(form, "[role=status]").textContent).toBe(t("shell.devices.confirmed", { ms: 42 }));
+    await click(button(form, t("shell.devices.technik.turnOn")));
+    expect(core.writes()[1].body).toMatchObject({ args: { on: true } });
+  });
+
+  it("mit weiteren Argumenten schlägt ein Ja/Nein-Feld das Gegenteil des Zustands vor", async () => {
+    const args = [...SET.args, ...CONFIGURE.args];
+    const form = await open({ ...SET, args }, { on: true });
+    expect(find<HTMLInputElement>(form, "input[name=on]").checked).toBe(false);
+    await fill(find(form, "input[name=power]"), "1500");
+    await submit(form);
+    expect(core.writes()[0].body).toMatchObject({ args: { on: false, power: 1500 } });
   });
 
   it("sendet Zahlen als Zahlen, ohne Eingabe den ersten erlaubten Wert", async () => {
@@ -77,8 +91,7 @@ describe("voltgate-device-command", () => {
 
   it("zweimal absenden ergibt einen Befehl", async () => {
     const form = await open(SET);
-    void submit(form);
-    await submit(form);
+    await twice(() => button(form, t("shell.devices.technik.turnOn")).click());
     expect(core.writes()).toHaveLength(1);
   });
 });

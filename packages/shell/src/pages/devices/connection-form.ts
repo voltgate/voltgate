@@ -4,7 +4,9 @@
 // Bearbeiten speichert „Speichern“ über `PUT /api/v1/devices/:id` und meldet `voltgate-saved`; nach
 // einem erfolgreichen neuen Test mit den erkannten Capabilities und der Kennung (→ ADR-009; weicht
 // sie von der gespeicherten ab, sagt es das vor dem Speichern). Fällt dabei das Schalten weg, fragt
-// es vorher nach („Schalten fällt weg“); passt eine Funktion nicht mehr, speichert es nicht.
+// es vorher nach („Schalten fällt weg“); passt eine Funktion nicht mehr, speichert es nicht. Oben
+// steht beim Bearbeiten der Schalter „Verbindung aktiv“; ist nur er geändert, geht nur `enabled` an
+// den Core, damit sich auch eine Verbindung mit unvollständigen Angaben deaktivieren lässt.
 import { capabilityLoss, type CapabilityLoss } from "@voltgate/sdk/internal";
 import type {
   Asset,
@@ -12,10 +14,12 @@ import type {
   DeviceInfo,
   DeviceTestResult,
   DeviceTypeInfo,
+  DeviceUpdateBody,
   SettingsSchema,
 } from "@voltgate/sdk/schema";
 import type { DeviceOption, FormErrors, FormValue, VoltgateForm } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { api } from "../../api.js";
 import { fieldErrorsOf, guarded, guardedOnce, type GuardOptions } from "../../errors.js";
 import type { ConfirmDialog } from "../../confirm-dialog.js";
@@ -37,6 +41,7 @@ export class ConnectionForm extends LitElement {
     host: { attribute: false },
     deviceOptions: { attribute: false },
     schema: { state: true },
+    enabled: { state: true },
     errors: { state: true },
     busy: { state: true },
     testing: { state: true },
@@ -55,6 +60,19 @@ export class ConnectionForm extends LitElement {
         display: flex;
         gap: var(--voltgate-space-2);
       }
+      .enabled {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--voltgate-space-4);
+        padding: var(--voltgate-space-2-5) var(--voltgate-space-3);
+        border-radius: var(--voltgate-radius-control);
+        background: var(--voltgate-color-surface-sunken);
+      }
+      .enabled p {
+        margin: var(--voltgate-space-0-5) 0 0;
+        font-size: var(--voltgate-font-size-hint);
+      }
     `,
   ];
   declare type: DeviceTypeInfo;
@@ -70,18 +88,22 @@ export class ConnectionForm extends LitElement {
   declare host: string | undefined;
   declare deviceOptions: DeviceOption[];
   declare schema: SettingsSchema | undefined;
+  /** Entwurf von „Verbindung aktiv“ (beim Bearbeiten) */
+  declare enabled: boolean;
   declare errors: FormErrors;
   declare busy: boolean;
   /** Verbindungstest läuft (auch der von „Weiter“) */
   declare testing: boolean;
   declare error: string;
+  /** Name oder Werte des Formulars geändert */
+  private edited = false;
 
   constructor() {
     super();
     new StoreController(this);
     Object.assign(this, { device: undefined, assets: [], name: "", values: {}, result: undefined });
     Object.assign(this, { host: undefined, deviceOptions: [], schema: undefined, errors: {} });
-    Object.assign(this, { busy: false, testing: false, error: "" });
+    Object.assign(this, { enabled: true, busy: false, testing: false, error: "" });
   }
 
   override connectedCallback(): void {
@@ -91,6 +113,7 @@ export class ConnectionForm extends LitElement {
       this.schema = this.type.config;
       return;
     }
+    this.enabled = device.enabled;
     void guarded(this, async () => {
       const config = await api<DeviceConfig>(`/api/v1/devices/${device.id}/config`);
       Object.assign(this, { schema: config.schema, values: config.values });
@@ -99,11 +122,27 @@ export class ConnectionForm extends LitElement {
 
   override render() {
     return html`<form class="stack" data-testid="connection-form" @submit=${this.submit}>
-      ${this.renderType()} ${this.renderName()}
+      ${this.device ? this.renderEnabled() : nothing} ${this.renderType()} ${this.renderName()}
       ${this.schema ? this.renderForm(this.schema) : nothing} ${this.renderResult()}
       ${this.renderActions()}
       <voltgate-confirm-dialog></voltgate-confirm-dialog>
     </form>`;
+  }
+
+  private renderEnabled() {
+    const label = t("shell.devices.connection.enable");
+    return html`<div class="enabled">
+      <div>
+        <strong>${label}</strong>
+        <p class="hint">${t("shell.devices.connection.enableHint")}</p>
+      </div>
+      <voltgate-toggle
+        data-testid="enabled"
+        label=${label}
+        .checked=${live(this.enabled)}
+        @voltgate-change=${(e: CustomEvent<{ checked: boolean }>) => (this.enabled = e.detail.checked)}
+      ></voltgate-toggle>
+    </div>`;
   }
 
   private renderType() {
@@ -117,15 +156,14 @@ export class ConnectionForm extends LitElement {
   private renderName() {
     return html`<label
       >${t("shell.devices.name")}
-      <input
-        name="name"
-        maxlength="80"
-        required
-        .value=${this.name}
-        @input=${(event: Event) => (this.name = (event.target as HTMLInputElement).value)}
-      />
+      <input name="name" maxlength="80" required .value=${this.name} @input=${this.rename} />
     </label>`;
   }
+
+  private readonly rename = (event: Event) => {
+    this.name = (event.target as HTMLInputElement).value;
+    this.edited = true;
+  };
 
   private renderForm(schema: SettingsSchema) {
     return html`<voltgate-form
@@ -134,9 +172,15 @@ export class ConnectionForm extends LitElement {
       .errors=${this.errors}
       .devices=${this.deviceOptions.filter((option) => option.value !== this.device?.id)}
       .t=${translate}
-      @voltgate-change=${() => (this.result = undefined)}
+      @voltgate-change=${this.changeValues}
     ></voltgate-form>`;
   }
+
+  /** Ein Testergebnis gilt nur für die getesteten Werte */
+  private readonly changeValues = () => {
+    this.result = undefined;
+    this.edited = true;
+  };
 
   private renderResult() {
     if (this.error) return html`<p class="error" role="alert">${this.error}</p>`;
@@ -223,16 +267,27 @@ export class ConnectionForm extends LitElement {
     this.emit("voltgate-connected", draftOf(body, this.type, result, this.host));
   }
 
+  /** Nur „Verbindung aktiv“ geändert: ohne Prüfung des Formulars und ohne seine Werte speichern */
+  private onlyEnabledChanged(device: DeviceInfo): boolean {
+    return this.enabled !== device.enabled && !this.edited && !this.result;
+  }
+
+  private async put(device: DeviceInfo, body: DeviceUpdateBody): Promise<void> {
+    const saved = await api<DeviceInfo>(`/api/v1/devices/${device.id}`, { method: "PUT", body });
+    this.emit("voltgate-saved", saved);
+  }
+
   /** Mit erkannten Capabilities nur nach erfolgreichem Test und, falls nötig, nach Rückfrage */
   private async save(device: DeviceInfo): Promise<void> {
+    const { enabled } = this;
+    if (this.onlyEnabledChanged(device))
+      return guardedOnce(this, () => this.put(device, { enabled }));
     const config = this.formValues();
     if (!config) return;
     const save = async () => {
       const detected = detectedOf(this.result);
       if (detected.provides && !(await this.acceptLoss(device, detected.provides))) return;
-      const body = { name: this.name.trim(), config, ...detected };
-      const saved = await api<DeviceInfo>(`/api/v1/devices/${device.id}`, { method: "PUT", body });
-      this.emit("voltgate-saved", saved);
+      await this.put(device, { name: this.name.trim(), enabled, config, ...detected });
     };
     await guardedOnce(this, save, this.markFields);
   }

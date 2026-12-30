@@ -13,7 +13,6 @@ import type {
   ConsumerList,
   ConsumerStatus,
   ControlSummary,
-  DatapointEntry,
   DatapointList,
   DeviceInfo,
   DeviceList,
@@ -398,21 +397,17 @@ export class DevicePage extends LitElement {
     if (!device || !this.house) return nothing;
     const entries = this.cache.forDevice(device.id);
     return html`<voltgate-device-technik data-testid="technik">
-      ${this.renderConnection(asset, device, this.house, entries)}
+      ${this.renderConnection(asset, device, this.house)}
       <voltgate-device-datapoints
         .device=${device}
+        .assets=${this.assets}
         .capabilities=${this.capabilities}
         .entries=${entries}
       ></voltgate-device-datapoints>
     </voltgate-device-technik>`;
   }
 
-  private renderConnection(
-    asset: Asset,
-    device: DeviceInfo,
-    house: HouseInfo,
-    entries: DatapointEntry[],
-  ) {
+  private renderConnection(asset: Asset, device: DeviceInfo, house: HouseInfo) {
     return html`<voltgate-connection-card
       data-testid="connection"
       .device=${device}
@@ -420,8 +415,6 @@ export class DevicePage extends LitElement {
       .assets=${this.assets}
       .house=${house}
       .types=${this.types}
-      .capabilities=${this.capabilities}
-      .entries=${entries}
     ></voltgate-connection-card>`;
   }
 

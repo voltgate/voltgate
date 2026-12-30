@@ -256,12 +256,6 @@
     "error": "Error"
   },
   "device": {
-    "state": {
-      "ok": "OK",
-      "error": "Error",
-      "disabled": "Disabled",
-      "offline": "Offline"
-    },
     "typeMissing": "The device type is no longer available.",
     "identityMismatch": "Different device at this address"
   },
