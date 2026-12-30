@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.30.2 (30.12.2026)
+
 - Addons: Der Hinweis auf verfügbare Updates hat jetzt immer den Knopf **Alle aktualisieren**, und jedes Addon darin ist ein Link auf seine Seite, auch wenn nur noch ein Update offen ist. Dort stehen die Release-Hinweise. Schlägt ein Update fehl, laufen die übrigen weiter
 
 ## 0.30.1 (30.12.2026)
