@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.31.0 (30.12.2026)
+
 - Verlauf: Fährst du mit der Maus über das Tagesdiagramm, siehst du die Werte zu dieser Uhrzeit: beim Haus alle eingeschalteten Reihen, bei den Geräten die sechs größten Verbraucher und den Rest zusammengefasst. Mit den Pfeiltasten geht es auch ohne Maus, und Screenreader lesen die Werte vor
 - Verlauf: Ziehst du mit der Maus über das Tagesdiagramm, summiert voltgate den Zeitraum: Dauer, kWh je eingeschalteter Reihe, Änderung des Ladestands, Netzbezug und Autarkie, bei den Geräten den Verbrauch je Gerät. Mit der Tastatur geht es mit Umschalt und den Pfeiltasten. Der Zeitraum bleibt stehen, bis du klickst, Esc drückst oder blätterst. Die Summen kommen aus Minutenwerten und können leicht von der Karte **Energie** abweichen
 - Verlauf: Bei Woche, Monat und Jahr geht beides auch an den Balken. Du siehst PV, Eigenversorgung, Netzbezug, Verbrauch, Autarkie und mit Tarif die Kosten für einen Tag oder Monat, beim Ziehen für mehrere zusammen
