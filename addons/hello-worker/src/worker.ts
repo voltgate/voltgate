@@ -193,7 +193,18 @@ export default defineAddon({
       scope: "admin",
       handler: async (request, ctx) => {
         const body = request.body as Body;
-        await ctx.events.emit(String(body.name), { key: String(body.key) }, { from: "hello" });
+        const assets = Array.isArray(body.assets) ? body.assets.map(String) : undefined;
+        const options = assets && { assets };
+        const text = { key: String(body.key) };
+        await ctx.events.emit(String(body.name), text, { from: "hello" }, options);
+        return {};
+      },
+    },
+    // Zustell-Addon mit so vielen Kanälen (Tests der Benachrichtigungen)
+    "POST /notifications": {
+      scope: "admin",
+      handler: async (request, ctx) => {
+        await ctx.notifications.status(Number((request.body as Body).channels));
         return {};
       },
     },

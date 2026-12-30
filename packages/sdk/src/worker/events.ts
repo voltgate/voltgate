@@ -4,7 +4,7 @@ import { eventMatches } from "../internal/events.js";
 import type { RpcChannel } from "../internal/rpc-channel.js";
 import type { Reason } from "../schema/control.js";
 import type { VoltgateEvent } from "../schema/events.js";
-import type { AddonEvents, Logger } from "../worker.js";
+import type { AddonEvents, EmitOptions, Logger } from "../worker.js";
 
 type EventListener = (event: VoltgateEvent) => void | Promise<void>;
 
@@ -18,7 +18,7 @@ export class EventHub {
   ) {
     this.api = {
       on: (pattern, listener) => this.on(pattern, listener),
-      emit: (name, text, data) => this.emit(name, text, data),
+      emit: (name, text, data, options) => this.emit(name, text, data, options),
     };
   }
 
@@ -42,8 +42,13 @@ export class EventHub {
     };
   }
 
-  private async emit(name: string, text: Reason, data: Record<string, unknown> = {}) {
-    await this.channel.request("events.emit", { name, text, data });
+  private async emit(
+    name: string,
+    text: Reason,
+    data: Record<string, unknown> = {},
+    { assets }: EmitOptions = {},
+  ) {
+    await this.channel.request("events.emit", { name, text, data, ...(assets && { assets }) });
   }
 
   /** Fehlergrenze: Abonnement im Core ersetzen */

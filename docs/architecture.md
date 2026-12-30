@@ -60,7 +60,27 @@ Alles andere ergibt 421 `host-not-allowed`, für Browser als reinen Text; das Lo
 
 - Jedes aktive Addon läuft in einem eigenen Worker-Thread (`resourceLimits`) oder als Prozess (`runtime: "process"`). Es spricht mit dem Core per RPC über einen MessagePort bzw. über stdio.
 - Ein Watchdog erkennt hängende oder abgestürzte Addons und startet sie mit wachsender Wartezeit neu. Der Rest des Cores läuft weiter. Geräte eines hängenden Addons werden `unreachable` und bekommen keine Befehle.
-- Ereignisse: Der Core sendet seine Ereignisse (`session.started`/`session.ended`, `device.unreachable`, `control.paused`, `update.available`, `addon.failed`) über den `EventBus` (`core/src/events/`). Addons abonnieren sie mit `events.subscribe` (Name, `präfix.*` oder `*`) und bekommen sie als RPC-Ereignis `event`. Eigene Ereignisse sendet ein Addon mit `events.emit` unter `<addon-id>.<name>`. Weitere Core-Methoden für Addons sind `core.location`, `history.query` (nur 15 min/Tag, höchstens 31 Tage) und `i18n.translate`.
+- Ereignisse: Der Core sendet seine Ereignisse (`session.started`/`session.ended`, `consumer.started`/`consumer.finished`, `device.unreachable`, `control.paused`, `update.available`, `addon.failed`) über den `EventBus` (`core/src/events/`). Addons abonnieren sie mit `events.subscribe` (Name, `präfix.*` oder `*`) und bekommen sie als RPC-Ereignis `event`. Eigene Ereignisse sendet ein Addon mit `events.emit` unter `<addon-id>.<name>`. Weitere Core-Methoden für Addons sind `core.location`, `history.query` (nur 15 min/Tag, höchstens 31 Tage) und `i18n.translate`.
+- Läufe der Verbraucher: Eine Sitzung endet erst mit dem Ausschalten bzw. Abstecken; Verlauf, CSV und Kosten hängen daran. Wann ein Gerät _fertig_ ist, erkennt deshalb `RunMonitor` (`events/run-monitor.ts`) getrennt davon: Er liest nach jedem Regelzyklus die Datenpunkte aller Verbraucher, auch der nur gemessenen, und führt sie durch den reinen `RunTracker` (`events/run-tracker.ts`). Die Art folgt aus den Capabilities der Verbindung:
+
+  | Art | Läuft | `consumer.started` | `consumer.finished` |
+  | --- | --- | --- | --- |
+  | Mit `meter.power@1` | Leistung über der Schwelle (10 W) | nach 1 min über der Schwelle, Beginn = erster Wert darüber | Wartezeit (5 min) lang höchstens die Schwelle, Ende = letzter Wert darüber |
+  | Wallbox (`charger@1`) | `status = charging` | nach 1 min, einmal je Anstecken | Wartezeit (5 min) lang `complete` und `enabled`, einmal je Anstecken |
+  | Nur `switch@1` | eingeschaltet | sofort | sofort beim Ausschalten |
+
+  Ein Lauf endet nie, weil Daten fehlen: Ohne Qualität `good` (Wallbox auch bei `error`) bleibt er stehen, und die Wartezeit beginnt danach neu. Dasselbe gilt, solange voltgate das Gerät im Modus Smart selbst ausgeschaltet hat, höchstens 12 h. Der go-e meldet `complete` auch kurz beim Phasenwechsel und bei gesperrter Wallbox, deshalb zählt es nur freigegeben und über die ganze Wartezeit. Abstecken vor dem Ende verwirft den Lauf ohne Ereignis. Der Stand liegt als `events.consumerRuns` in `settings` (bei jedem Phasenwechsel, während eines Laufs alle 5 min und beim Beenden; nicht im Backup) und gilt nach einem Neustart, wenn er höchstens 12 h alt ist; eine fertige Wallbox bleibt bis zum Abstecken fertig. Schwelle und Wartezeit sind Vorgaben und je Gerät änderbar.
+
+- Benachrichtigungen je Gerät (→ ADR-040): `NotificationService` (`notifications/service.ts`) hält je Gerät und Meldung die Regel `off`, `once` oder `always`, dazu Schwelle und Wartezeit der Erkennung (Tabelle `asset_notifications`, fehlende Einträge = Vorgabe). Der `EventBus` fragt vor dem Verteilen `decide(event, assets)` und schreibt das Ergebnis als `notify` ins Ereignis:
+
+  | Ereignis | Regel | Vorgabe | Ändern |
+  | --- | --- | --- | --- |
+  | `consumer.started` | `started` | `off` | jeder angemeldete Benutzer |
+  | `consumer.finished` | `finished` | `off` | jeder angemeldete Benutzer |
+  | `device.unreachable` | `unreachable` | `always` | Admin |
+  | `strategy-plan.plan.missed` | `planMissed` | `always` | Admin |
+
+  Bei mehreren Geräten an einer Verbindung genügt eines, das die Meldung will. `session.*` bekommt immer `notify = false`, Ereignisse ohne Regel kein `notify`. `once` steht danach auf `off`, aber nur, wenn ein laufendes Addon über den RPC `notifications.status` mindestens einen Kanal gemeldet hat; die Angabe entfällt, sobald das Addon nicht mehr läuft. Scheitert die Entscheidung, loggt der Bus `notification decision failed` und setzt `notify = true`. Das WS-Thema `notifications` nennt nur das Gerät, dessen Regeln, Lauf oder Zustellung sich geändert haben (`null` = alle); den Stand liefert `GET /api/v1/assets/:id/notifications`. Regeln stehen im Backup der Konfiguration (`notifications`), ohne das Feld gelten die Vorgaben.
 - Views der Addons lädt die Shell über eine Import Map (`/vendor/<core-version>/`). So teilen sich alle Views lit, `@voltgate/ui` und `@voltgate/sdk/view`.
 
 ## Marketplace
@@ -128,6 +148,9 @@ Die Reihenfolge in `CycleRunner.run` und `apply` gehört zum Verhalten: Handscha
 | `HOLD_AFTER_MS` | `control/battery-hold.ts` | 60 s | So lange hält ein Speicher nach dem Stopp des letzten Verbrauchers aus „Halten, solange läuft“ |
 | `HOLD_MAX_MS` | `control/consumer-running.ts` | 12 h | So lange nach dem Einschalten zählt ein Verbraucher ohne Messwert höchstens als laufend (Halten am Speicher) |
 | `RUNNING_POWER_W` | `control/consumer-running.ts` | 100 W | Darüber läuft ein Verbraucher ohne Ladestatus (Halten am Speicher) |
+| `RUN_MIN_MS` | `events/run-tracker.ts` | 1 min | So lange muss ein Verbraucher arbeiten, bevor er als „gestartet“ gilt (nur Ereignisse) |
+| `RUN_PAUSE_MAX_MS` | `events/run-tracker.ts` | 12 h | Danach entfällt ein Lauf, den voltgate im Modus Smart angehalten hat, ohne `consumer.finished` |
+| `RUN_STATE_MAX_AGE_MS` | `events/run-tracker.ts` | 12 h | Höchstalter gespeicherter Läufe nach einem Neustart |
 | `NORMALIZE_RETRY_MS` | `control/write.ts` | 60 s | Abstand zwischen zwei Versuchen, einen Speicher auf `normal` zu setzen, nach einem Fehler |
 | `HOLD_AFTER_MODE_MS` | `control/write.ts` | 2 s | Gegenläufige Entscheidungen nach Modus oder Handschaltung verworfen |
 | `REVERT_INTERVAL_MS` | `control/manual-override.ts` | 10 min | Höchstens eine Rückschaltung („ignorieren“) je Verbraucher, danach „Modus mit Ablauf“; die Zeit steht in `settings` (`control.manualReverts`) |
@@ -201,7 +224,7 @@ level=debug msg="battery decision" cycle=8123 storage=ess mode=normal changed=fa
 
 ## Speicher
 
-- `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Benutzer, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.
+- `voltgate.db`: Einstellungen (auch die Netzgrenzen `house.grid`), Benutzer, Tokens, Addons (KV, Secrets verschlüsselt mit `secret.key`), Verbindungen (`devices`), Geräte (`assets`) mit ihren Benachrichtigungen (`asset_notifications`), Etagen, Räume, Stromkreise, Sitzungen. Die Tabelle `site` mit dem Baum bis 0.6 bleibt nach der Migration 007 unverändert liegen.
 - `history.db`: Messreihen mit 1 min, 15 min und Tag. Nach jedem Zyklus kommt ein Sample in einen 24-h-Ringpuffer im RAM. Der Writer schreibt alle `historyFlushInterval` in einer Transaktion, um die SD-Karte zu schonen. Summen (`grid.power`, `pv.power`, `battery.power`, `battery.soc`) entstehen nur, wenn alle Teile die Qualität `good` haben (`history/sample.ts`, Regel in `live-totals.ts` im SDK, siehe [capabilities.md](capabilities.md#qualität)). `home.power` entsteht nur, wenn Netz, PV und Batterie so gültig sind; ein Wechselrichter, der unter 50 W offline geht, zählt als 0 W, damit die Nächte im Verbrauchsprofil bleiben. Reihen von einzelnen Verbrauchern hängen nicht davon ab.
 - Beide Datenbanken laufen im WAL-Modus. Migrationen sind nummeriert; eine Migration kann nach ihrem SQL in derselben Transaktion `up(db)` ausführen und Hinweise fürs Log liefern (007 wandelt so den alten Baum um). `up` nutzt nur eigenes SQL und feste Werte, nie Repositories oder Schemas des laufenden Codes (ESLint, → ADR-019); der Import eines Backups der Version 1 schreibt dagegen über die Repositories ins aktuelle Schema (`backup/site-v1.ts`). Eine Datenbank mit einem neueren Schema als dem höchsten bekannten bricht den Start ab („Datenbank stammt von einer neueren Version“).
 

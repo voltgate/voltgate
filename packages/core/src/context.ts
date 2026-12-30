@@ -23,6 +23,7 @@ import type { AllowedHosts } from "./settings/allowed-hosts.js";
 import type { SystemSettingsService } from "./settings/system-settings.js";
 import type { DiscoveryService } from "./devices/discovery.js";
 import type { PlatformService } from "./platform/update-request.js";
+import type { NotificationService } from "./notifications/service.js";
 import type { EventBus } from "./events/bus.js";
 import type { CoreEventSources } from "./events/sources.js";
 import type { MarketplaceService } from "./catalog/service.js";
@@ -70,6 +71,8 @@ export interface CoreContext {
   discovery: DiscoveryService;
   /** Ereignisse für Addons (Benachrichtigungen) */
   bus: EventBus;
+  /** Benachrichtigungen je Gerät: Regeln und Entscheidung beim Senden */
+  notifications: NotificationService;
   /** Core-Ereignisse: Gerät nicht erreichbar, Regelung pausiert, Update, Addon-Fehler */
   eventSources: CoreEventSources;
   /** Kataloge, Marketplace, Addon-Updates */

@@ -1,5 +1,6 @@
-// Gerätedetail: Favorit im Seitenkopf und Vorschau eines Entwurfs der Strategien
-import type { StrategyInfo, StrategyTarget } from "@voltgate/sdk/schema";
+// Gerätedetail: Favorit im Seitenkopf, Vorschau eines Entwurfs der Strategien, Karte
+// „Benachrichtigungen“
+import type { AssetNotifications, StrategyInfo, StrategyTarget } from "@voltgate/sdk/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DevicePage } from "../src/pages/devices/device-page.js";
 import { t } from "../src/store.js";
@@ -43,6 +44,10 @@ const totals = {
   ...{ gridImport: 0, gridExport: 0, pv: 0, batteryCharge: 0, batteryDischarge: 0 },
   ...{ consumption: 0, consumers: {}, cost: null },
 };
+const notifications: AssetNotifications = {
+  ...{ asset: "boiler", rules: [{ kind: "finished", mode: "off" }], run: null, running: false },
+  delivery: "ready",
+};
 
 let core: FakeCore;
 beforeEach(() => {
@@ -59,6 +64,7 @@ beforeEach(() => {
     "GET /api/v1/users": { users: [] },
     "GET /api/v1/addons": { addons: [] },
     "GET /api/v1/devices/d-boiler/config": { values: {}, schema: { fields: [] } },
+    "GET /api/v1/assets/boiler/notifications": notifications,
     "GET /api/v1/consumers/boiler": { consumer: consumerStatus("boiler"), settings: {} },
     [`GET ${TARGET}`]: target,
     [`POST ${PREVIEW}`]: assetOutlook("boiler"),
@@ -141,4 +147,15 @@ describe("voltgate-device-page: Vorschau", () => {
     await vi.waitFor(() => expect(find(outlook(page), "voltgate-banner").textContent).toBe(failed));
     expect(outlook(page)).toMatchObject({ outlook: assetOutlook("boiler"), drafted: true });
   });
+});
+
+it("voltgate-device-page: „Benachrichtigungen“ steht rechts unter „Regelung“", async () => {
+  const page = await open();
+  const cards = findAll(page, ".columns > .stack:last-child > *").map((each) => each.localName);
+  expect(cards).toEqual([
+    ...["voltgate-asset-card", "voltgate-device-control-card"],
+    "voltgate-device-notifications-card",
+  ]);
+  const card = find(page, "voltgate-device-notifications-card");
+  expect(findAll(card, "[data-kind=finished]")).toHaveLength(1);
 });

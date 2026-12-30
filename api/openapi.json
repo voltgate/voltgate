@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.72"
+    "version": "1.0.0-beta.74"
   },
   "components": {
     "securitySchemes": {
@@ -27135,6 +27135,1078 @@
         }
       }
     },
+    "/api/v1/assets/{id}/notifications": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "description": "Notification rules of a device, detection of finished runs and delivery",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asset",
+                    "rules",
+                    "run",
+                    "running",
+                    "delivery"
+                  ],
+                  "properties": {
+                    "asset": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "mode"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "started"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "finished"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unreachable"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "planMissed"
+                                ]
+                              }
+                            ]
+                          },
+                          "mode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "off"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "once"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "always"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "description": "Nur die Meldungen, die es für dieses Gerät gibt; ohne Einstellung die Vorgabe"
+                    },
+                    "run": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "threshold",
+                            "delay",
+                            "source"
+                          ],
+                          "properties": {
+                            "threshold": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5000,
+                              "description": "Fertig, wenn die Leistung höchstens so hoch ist [W]; bei Wallboxen ohne Wirkung"
+                            },
+                            "delay": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 60,
+                              "description": "Wartezeit bis „fertig“ [min]"
+                            },
+                            "source": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "power"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "charger"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Erkennung von „fertig“; null ohne Messung und Wallbox"
+                    },
+                    "running": {
+                      "type": "boolean",
+                      "description": "Das Gerät läuft gerade"
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no-channel"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "missing"
+                          ]
+                        }
+                      ],
+                      "description": "`ready`: ein Addon stellt zu; `no-channel`: das Addon läuft, aber kein Kanal nimmt Meldungen der Geräte an; `missing`: kein laufendes Addon stellt zu"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{id}/notifications/rules/{kind}": {
+      "put": {
+        "tags": [
+          "assets"
+        ],
+        "description": "Set a rule; started and finished need a user session or scope admin, all others scope admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "off"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "once"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "always"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "started"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "finished"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unreachable"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "planMissed"
+                  ]
+                }
+              ]
+            },
+            "in": "path",
+            "name": "kind",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asset",
+                    "rules",
+                    "run",
+                    "running",
+                    "delivery"
+                  ],
+                  "properties": {
+                    "asset": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "mode"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "started"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "finished"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unreachable"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "planMissed"
+                                ]
+                              }
+                            ]
+                          },
+                          "mode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "off"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "once"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "always"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "description": "Nur die Meldungen, die es für dieses Gerät gibt; ohne Einstellung die Vorgabe"
+                    },
+                    "run": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "threshold",
+                            "delay",
+                            "source"
+                          ],
+                          "properties": {
+                            "threshold": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5000,
+                              "description": "Fertig, wenn die Leistung höchstens so hoch ist [W]; bei Wallboxen ohne Wirkung"
+                            },
+                            "delay": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 60,
+                              "description": "Wartezeit bis „fertig“ [min]"
+                            },
+                            "source": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "power"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "charger"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Erkennung von „fertig“; null ohne Messung und Wallbox"
+                    },
+                    "running": {
+                      "type": "boolean",
+                      "description": "Das Gerät läuft gerade"
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no-channel"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "missing"
+                          ]
+                        }
+                      ],
+                      "description": "`ready`: ein Addon stellt zu; `no-channel`: das Addon läuft, aber kein Kanal nimmt Meldungen der Geräte an; `missing`: kein laufendes Addon stellt zu"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{id}/notifications/run": {
+      "put": {
+        "tags": [
+          "assets"
+        ],
+        "description": "When a consumer counts as finished; for chargers only delay applies",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "threshold",
+                  "delay"
+                ],
+                "properties": {
+                  "threshold": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "description": "Fertig, wenn die Leistung höchstens so hoch ist [W]; bei Wallboxen ohne Wirkung"
+                  },
+                  "delay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60,
+                    "description": "Wartezeit bis „fertig“ [min]"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "asset",
+                    "rules",
+                    "run",
+                    "running",
+                    "delivery"
+                  ],
+                  "properties": {
+                    "asset": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "mode"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "started"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "finished"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unreachable"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "planMissed"
+                                ]
+                              }
+                            ]
+                          },
+                          "mode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "off"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "once"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "always"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "description": "Nur die Meldungen, die es für dieses Gerät gibt; ohne Einstellung die Vorgabe"
+                    },
+                    "run": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "threshold",
+                            "delay",
+                            "source"
+                          ],
+                          "properties": {
+                            "threshold": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5000,
+                              "description": "Fertig, wenn die Leistung höchstens so hoch ist [W]; bei Wallboxen ohne Wirkung"
+                            },
+                            "delay": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 60,
+                              "description": "Wartezeit bis „fertig“ [min]"
+                            },
+                            "source": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "power"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "charger"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Erkennung von „fertig“; null ohne Messung und Wallbox"
+                    },
+                    "running": {
+                      "type": "boolean",
+                      "description": "Das Gerät läuft gerade"
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no-channel"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "missing"
+                          ]
+                        }
+                      ],
+                      "description": "`ready`: ein Addon stellt zu; `no-channel`: das Addon läuft, aber kein Kanal nimmt Meldungen der Geräte an; `missing`: kein laufendes Addon stellt zu"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/house": {
       "get": {
         "tags": [
@@ -45086,6 +46158,144 @@
                         }
                       },
                       "maxItems": 200
+                    },
+                    "notifications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "asset",
+                          "rules",
+                          "threshold",
+                          "delay"
+                        ],
+                        "properties": {
+                          "asset": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          },
+                          "rules": {
+                            "type": "object",
+                            "properties": {
+                              "started": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "off"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "once"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "always"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "finished": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "off"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "once"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "always"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "unreachable": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "off"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "once"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "always"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "planMissed": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "off"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "once"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "always"
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "threshold": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 5000,
+                                "description": "Fertig, wenn die Leistung höchstens so hoch ist [W]; bei Wallboxen ohne Wirkung"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "delay": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 60,
+                                "description": "Wartezeit bis „fertig“ [min]"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 2000
                     }
                   }
                 }
@@ -46015,6 +47225,144 @@
                       }
                     },
                     "maxItems": 200
+                  },
+                  "notifications": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset",
+                        "rules",
+                        "threshold",
+                        "delay"
+                      ],
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                        },
+                        "rules": {
+                          "type": "object",
+                          "properties": {
+                            "started": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "off"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "once"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "always"
+                                  ]
+                                }
+                              ]
+                            },
+                            "finished": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "off"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "once"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "always"
+                                  ]
+                                }
+                              ]
+                            },
+                            "unreachable": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "off"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "once"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "always"
+                                  ]
+                                }
+                              ]
+                            },
+                            "planMissed": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "off"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "once"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "always"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "threshold": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5000,
+                              "description": "Fertig, wenn die Leistung höchstens so hoch ist [W]; bei Wallboxen ohne Wirkung"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "delay": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 60,
+                              "description": "Wartezeit bis „fertig“ [min]"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "maxItems": 2000
                   }
                 }
               }

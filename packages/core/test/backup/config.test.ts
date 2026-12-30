@@ -263,6 +263,47 @@ describe("Backup der Konfiguration", () => {
     expect(akku.settings).toEqual({ holdWhile: ["wallbox"] });
   });
 
+  it("Benachrichtigungen je Gerät: Roundtrip, ohne Feld Vorgaben, fehlende Geräte entfallen", async () => {
+    const a = await adminCore();
+    for (const [name, type] of [
+      ["Trockner", "sim-switch"],
+      ["Wallbox", "sim-charger"],
+    ]) {
+      const device = { addon: "simulator", type, name, config: {} };
+      const assets = [{ function: "consumer", name }];
+      expect((await a.api("POST", "/api/v1/assets", { device, assets })).statusCode).toBe(201);
+    }
+    const url = "/api/v1/assets/trockner/notifications";
+    await a.api("PUT", `${url}/rules/finished`, { mode: "once" });
+    await a.api("PUT", `${url}/run`, { threshold: 4, delay: 12 });
+    const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const stored = { asset: "trockner", rules: { finished: "once" }, threshold: 4, delay: 12 };
+    expect(backup.notifications).toEqual([stored]);
+
+    const b = await adminCore(a.core.ctx.config.dataDir);
+    const plug = { ...simDevice("plugdev", "hello-plug"), addon: "hello-worker" };
+    const foreign = { ...backup.assets![0], id: "plug", device: "plugdev", name: "Plug" };
+    const withForeign = {
+      ...backup,
+      devices: [...backup.devices, plug],
+      assets: [...backup.assets!, foreign],
+      notifications: [stored, { ...stored, asset: "plug" }],
+    };
+    const imported = await b.api("POST", "/api/v1/backup/config", withForeign);
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(await b.login("admin", "geheim123")).toBe(200);
+    const after = (await b.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    expect(after.notifications).toEqual([stored]);
+
+    const old = { ...backup };
+    delete old.notifications;
+    expect((await b.api("POST", "/api/v1/backup/config", old)).statusCode).toBe(200);
+    expect(await b.login("admin", "geheim123")).toBe(200);
+    const read = (await b.api("GET", url)).json();
+    expect(read.rules).toContainEqual({ kind: "finished", mode: "off" });
+    expect(read.run).toMatchObject({ threshold: 10, delay: 5 });
+  });
+
   it("älteres Backup: Reserve aus „Netzladen nach Prognose“ kommt an den Speicher", async () => {
     const a = await adminCore();
     const device = { addon: "simulator", type: "sim-battery", name: "Akku", config: {} };

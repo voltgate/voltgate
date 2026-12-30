@@ -1,5 +1,6 @@
 // ── access.d.ts ──
 import { type AssetFn } from "./internal/asset-capability.js";
+import type { NotificationKind } from "./schema/notifications.js";
 /** Teil der Sitzung, den die Regel braucht (`SessionInfo`) */
 export interface SwitchSession {
     scope?: "read" | "control" | "admin" | null;
@@ -22,6 +23,12 @@ export declare function canSwitch(session: SwitchSession, asset: SwitchAsset): b
  * darf (Tokens `control` setzen keine Ziele)
  */
 export declare function canSetTarget(session: SwitchSession, asset?: SwitchAsset): boolean;
+/**
+ * Darf diese Sitzung die Meldung eines Geräts einstellen? „Gestartet“ und „Fertig“ jeder angemeldete
+ * Benutzer an jedem Gerät (eine Waschmaschine ohne Schalter ist nicht freigebbar), alles andere nur
+ * Stufe `admin`; Tokens ohne `admin` und ohne Anmeldung nie
+ */
+export declare function canSetNotification(session: SwitchSession, kind: NotificationKind): boolean;
 /** Lässt sich das Gerät freigeben? Verbraucher mit Schalter bzw. Wallbox und Speicher */
 export declare function grantable(fn: AssetFn, provides: readonly string[]): boolean;
 
@@ -59,7 +66,7 @@ export declare function mergeDatapoints(previous: readonly DatapointEntry[] | un
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger, LogLevel, LogMethod } from "./logger.js";
 export { sunTimes, type SunTimes } from "./sun.js";
-export { canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
+export { canSetNotification, canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
 
 // ── live-totals.d.ts ──
 import type { Quality } from "./schema/capabilities.js";
@@ -2032,7 +2039,7 @@ export type ViewList = Static<typeof ViewList>;
 // ── schema/api/ws.d.ts ──
 import Type, { type Static } from "typebox";
 /** Themen, die ein Client abonnieren kann */
-export declare const WsTopic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+export declare const WsTopic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
 export type WsTopic = Static<typeof WsTopic>;
 /** Filter eines Abos; nur `datapoints` wertet ihn aus */
 export declare const WsFilter: Type.TObject<{
@@ -2042,7 +2049,7 @@ export declare const WsFilter: Type.TObject<{
 export type WsFilter = Static<typeof WsFilter>;
 export declare const WsSubscribe: Type.TObject<{
     type: Type.TLiteral<"subscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
     filter: Type.TOptional<Type.TObject<{
         device: Type.TOptional<Type.TString>;
         capability: Type.TOptional<Type.TString>;
@@ -2050,19 +2057,19 @@ export declare const WsSubscribe: Type.TObject<{
 }>;
 export declare const WsUnsubscribe: Type.TObject<{
     type: Type.TLiteral<"unsubscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
 }>;
 /** Nachrichten vom Client an den Core */
 export declare const WsClientMessage: Type.TUnion<[Type.TObject<{
     type: Type.TLiteral<"subscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
     filter: Type.TOptional<Type.TObject<{
         device: Type.TOptional<Type.TString>;
         capability: Type.TOptional<Type.TString>;
     }>>;
 }>, Type.TObject<{
     type: Type.TLiteral<"unsubscribe">;
-    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+    topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
 }>]>;
 export type WsClientMessage = Static<typeof WsClientMessage>;
 export declare const WsHello: Type.TObject<{
@@ -2329,6 +2336,14 @@ export declare const WsFavoritesEvent: Type.TObject<{
         user: Type.TUnion<[Type.TInteger, Type.TNull]>;
     }>;
 }>;
+/** Benachrichtigungen je Gerät: Regel, Lauf oder Zustellung geändert (ohne Inhalt) */
+export declare const WsNotificationsEvent: Type.TObject<{
+    type: Type.TLiteral<"event">;
+    topic: Type.TLiteral<"notifications">;
+    payload: Type.TObject<{
+        asset: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>;
+}>;
 export declare const WsError: Type.TObject<{
     type: Type.TLiteral<"error">;
     code: Type.TString;
@@ -2582,6 +2597,12 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
         user: Type.TUnion<[Type.TInteger, Type.TNull]>;
     }>;
 }>, Type.TObject<{
+    type: Type.TLiteral<"event">;
+    topic: Type.TLiteral<"notifications">;
+    payload: Type.TObject<{
+        asset: Type.TUnion<[Type.TString, Type.TNull]>;
+    }>;
+}>, Type.TObject<{
     type: Type.TLiteral<"error">;
     code: Type.TString;
     message: Type.TString;
@@ -2592,7 +2613,7 @@ export declare const WS_MESSAGES: {
     readonly send: {
         readonly subscribe: Type.TObject<{
             type: Type.TLiteral<"subscribe">;
-            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
             filter: Type.TOptional<Type.TObject<{
                 device: Type.TOptional<Type.TString>;
                 capability: Type.TOptional<Type.TString>;
@@ -2600,7 +2621,7 @@ export declare const WS_MESSAGES: {
         }>;
         readonly unsubscribe: Type.TObject<{
             type: Type.TLiteral<"unsubscribe">;
-            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">]>;
+            topic: Type.TUnion<[Type.TLiteral<"system">, Type.TLiteral<"addons">, Type.TLiteral<"datapoints">, Type.TLiteral<"site">, Type.TLiteral<"site.live">, Type.TLiteral<"control">, Type.TLiteral<"consumers">, Type.TLiteral<"discovery">, Type.TLiteral<"favorites">, Type.TLiteral<"notifications">]>;
         }>;
     };
     readonly receive: {
@@ -2858,6 +2879,13 @@ export declare const WS_MESSAGES: {
             topic: Type.TLiteral<"favorites">;
             payload: Type.TObject<{
                 user: Type.TUnion<[Type.TInteger, Type.TNull]>;
+            }>;
+        }>;
+        readonly notificationsEvent: Type.TObject<{
+            type: Type.TLiteral<"event">;
+            topic: Type.TLiteral<"notifications">;
+            payload: Type.TObject<{
+                asset: Type.TUnion<[Type.TString, Type.TNull]>;
             }>;
         }>;
         readonly error: Type.TObject<{
@@ -3211,6 +3239,18 @@ export declare const ConfigBackup: Type.TObject<{
             devices: Type.TOptional<Type.TArray<Type.TString>>;
             cardOptions: Type.TOptional<Type.TRecord<"^.*$", Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean]>>>>;
         }>;
+    }>>>;
+    /** Ab Version 3 (ab 0.29), Benachrichtigungen je Gerät; ohne gelten die Vorgaben */
+    notifications: Type.TOptional<Type.TArray<Type.TObject<{
+        asset: Type.TString;
+        rules: Type.TObject<{
+            started: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+            finished: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+            unreachable: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+            planMissed: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+        }>;
+        threshold: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        delay: Type.TUnion<[Type.TInteger, Type.TNull]>;
     }>>>;
 }>;
 export type ConfigBackup = Static<typeof ConfigBackup>;
@@ -4410,7 +4450,7 @@ export declare const DiscoveryParams: Type.TObject<{
 // ── schema/events.d.ts ──
 import Type, { type Static } from "typebox";
 /** Ereignisse des Cores (Quelle `core`) */
-export declare const CORE_EVENTS: readonly ["session.started", "session.ended", "device.unreachable", "control.paused", "update.available", "addon.failed"];
+export declare const CORE_EVENTS: readonly ["session.started", "session.ended", "consumer.started", "consumer.finished", "device.unreachable", "control.paused", "update.available", "addon.failed"];
 export type CoreEventName = (typeof CORE_EVENTS)[number];
 /** Name: Core-Ereignis bzw. `<addon-id>.<name>` (z. B. `strategy-plan.plan.missed`) */
 export declare const EVENT_NAME_PATTERN = "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-zA-Z0-9-]*)+$";
@@ -4428,6 +4468,13 @@ export declare const VoltgateEvent: Type.TObject<{
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>;
     data: Type.TRecord<"^.*$", Type.TUnknown>;
+    /** Betroffene Geräte (IDs) */
+    assets: Type.TOptional<Type.TArray<Type.TString>>;
+    /**
+     * Nach den Regeln der Geräte zustellen (`true`) oder nicht (`false`); fehlt bei allgemeinen
+     * Ereignissen, für die es keine Regel je Gerät gibt
+     */
+    notify: Type.TOptional<Type.TBoolean>;
 }>;
 export type VoltgateEvent = Static<typeof VoltgateEvent>;
 export declare const EventEmit: Type.TObject<{
@@ -4438,6 +4485,8 @@ export declare const EventEmit: Type.TObject<{
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>;
     data: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+    /** Betroffene Geräte (IDs); unbekannte lässt der Core weg */
+    assets: Type.TOptional<Type.TArray<Type.TString>>;
 }>;
 export type EventEmit = Static<typeof EventEmit>;
 
@@ -4849,6 +4898,7 @@ export * from "./control-settings.js";
 export * from "./strategy.js";
 export * from "./outlook.js";
 export * from "./events.js";
+export * from "./notifications.js";
 export * from "./history.js";
 export * from "./system-settings.js";
 export * from "./backup.js";
@@ -6270,6 +6320,72 @@ export declare const AddonManifest: Type.TObject<{
 }>;
 export type AddonManifest = Static<typeof AddonManifest>;
 
+// ── schema/notifications.d.ts ──
+import Type, { type Static } from "typebox";
+/** Meldungen, die sich je Gerät einstellen lassen, in der Reihenfolge der Anzeige */
+export declare const NOTIFICATION_KINDS: readonly ["started", "finished", "unreachable", "planMissed"];
+export declare const NotificationKind: Type.TUnion<[Type.TLiteral<"started">, Type.TLiteral<"finished">, Type.TLiteral<"unreachable">, Type.TLiteral<"planMissed">]>;
+export type NotificationKind = Static<typeof NotificationKind>;
+/** `once`: die nächste Meldung, danach steht die Regel auf `off` */
+export declare const NotificationMode: Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>;
+export type NotificationMode = Static<typeof NotificationMode>;
+/** Wann ein Verbraucher als fertig gilt */
+export declare const RunSettings: Type.TObject<{
+    threshold: Type.TNumber;
+    delay: Type.TInteger;
+}>;
+export type RunSettings = Static<typeof RunSettings>;
+export declare const NotificationRule: Type.TObject<{
+    kind: Type.TUnion<[Type.TLiteral<"started">, Type.TLiteral<"finished">, Type.TLiteral<"unreachable">, Type.TLiteral<"planMissed">]>;
+    mode: Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>;
+}>;
+export type NotificationRule = Static<typeof NotificationRule>;
+export declare const NotificationDelivery: Type.TUnion<[Type.TLiteral<"ready">, Type.TLiteral<"no-channel">, Type.TLiteral<"missing">]>;
+export type NotificationDelivery = Static<typeof NotificationDelivery>;
+export declare const AssetNotifications: Type.TObject<{
+    asset: Type.TString;
+    rules: Type.TArray<Type.TObject<{
+        kind: Type.TUnion<[Type.TLiteral<"started">, Type.TLiteral<"finished">, Type.TLiteral<"unreachable">, Type.TLiteral<"planMissed">]>;
+        mode: Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>;
+    }>>;
+    run: Type.TUnion<[Type.TObject<{
+        threshold: Type.TNumber;
+        delay: Type.TInteger;
+        source: Type.TUnion<[Type.TLiteral<"power">, Type.TLiteral<"charger">]>;
+    }>, Type.TNull]>;
+    running: Type.TBoolean;
+    delivery: Type.TUnion<[Type.TLiteral<"ready">, Type.TLiteral<"no-channel">, Type.TLiteral<"missing">]>;
+}>;
+export type AssetNotifications = Static<typeof AssetNotifications>;
+export declare const NotificationRuleParams: Type.TObject<{
+    id: Type.TString;
+    kind: Type.TUnion<[Type.TLiteral<"started">, Type.TLiteral<"finished">, Type.TLiteral<"unreachable">, Type.TLiteral<"planMissed">]>;
+}>;
+export declare const NotificationModeBody: Type.TObject<{
+    mode: Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>;
+}>;
+/** Gespeicherte Regeln; fehlende Meldungen haben die Vorgabe */
+export declare const NotificationRules: Type.TObject<{
+    started: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+    finished: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+    unreachable: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+    planMissed: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+}>;
+export type NotificationRules = Static<typeof NotificationRules>;
+/** Eintrag der Tabelle `asset_notifications`; `null` = Vorgabe */
+export declare const StoredNotifications: Type.TObject<{
+    asset: Type.TString;
+    rules: Type.TObject<{
+        started: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+        finished: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+        unreachable: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+        planMissed: Type.TOptional<Type.TUnion<[Type.TLiteral<"off">, Type.TLiteral<"once">, Type.TLiteral<"always">]>>;
+    }>;
+    threshold: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    delay: Type.TUnion<[Type.TInteger, Type.TNull]>;
+}>;
+export type StoredNotifications = Static<typeof StoredNotifications>;
+
 // ── schema/outlook.d.ts ──
 import Type, { type Static } from "typebox";
 /** Geplante Zeit einer Strategie im Format der Vorgaben (`kind` wie `Directive`) */
@@ -6704,9 +6820,17 @@ export declare const RPC_METHODS: {
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>;
                 data: Type.TOptional<Type.TRecord<"^.*$", Type.TUnknown>>;
+                assets: Type.TOptional<Type.TArray<Type.TString>>;
             }>;
             readonly result: Type.TObject<{}>;
             readonly description: "Send an own event; the core prefixes the name with <addon-id>.";
+        };
+        readonly "notifications.status": {
+            readonly params: Type.TObject<{
+                channels: Type.TInteger;
+            }>;
+            readonly result: Type.TObject<{}>;
+            readonly description: "This addon delivers notifications and respects VoltgateEvent.notify; channels = how many of its channels accept device notifications (report after start and on every change)";
         };
         readonly "i18n.translate": {
             readonly params: Type.TObject<{
@@ -7061,6 +7185,8 @@ export declare const RPC_METHODS: {
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>;
                 data: Type.TRecord<"^.*$", Type.TUnknown>;
+                assets: Type.TOptional<Type.TArray<Type.TString>>;
+                notify: Type.TOptional<Type.TBoolean>;
             }>;
             readonly description: "Event matching the subscription (events.subscribe)";
         };
@@ -8939,12 +9065,15 @@ export interface TestAddonContext extends AddonContext {
     lines: string[];
     /** Über `history.import` übernommene Zeilen */
     imported: ImportedHistory;
-    /** Gesendete eigene Ereignisse (ohne Präfix) */
+    /** Gesendete eigene Ereignisse (ohne Präfix); `assets` nur, wenn angegeben */
     emitted: {
         name: string;
         text: Reason;
         data: Record<string, unknown>;
+        assets?: string[];
     }[];
+    /** Über `notifications.status` gemeldete Zahlen der Kanäle */
+    reportedChannels: number[];
     /** Ereignis an die passenden Listener geben und warten, bis sie fertig sind */
     deliver(event: VoltgateEvent): Promise<void>;
 }
@@ -9085,6 +9214,8 @@ export declare class FakeCore {
     /** Verstöße gegen den Vertrag (ungültige Datenpunkte, Parameter, Vorgaben) */
     readonly problems: string[];
     readonly emitted: EventEmit[];
+    /** Über `notifications.status` gemeldete Zahlen der Kanäle */
+    readonly reportedChannels: number[];
     /** Über `history.import` übernommene Zeilen */
     readonly imported: ImportedHistory;
     readonly publications: Map<string, Publication[]>;
@@ -9657,6 +9788,8 @@ export declare class WorkerHarness {
     get imported(): ImportedHistory;
     /** Eigene Ereignisse (`ctx.events.emit`), ohne Präfix */
     get emitted(): FakeCore["emitted"];
+    /** Über `ctx.notifications.status` gemeldete Zahlen der Kanäle */
+    get reportedChannels(): readonly number[];
     get settings(): SettingValues;
     /** @internal Sendet `init` und wartet auf `ready` */
     init(options: WorkerHarnessOptions): Promise<void>;
@@ -9738,7 +9871,7 @@ export { mergeDatapoints } from "./datapoints.js";
 export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
-export { canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
+export { canSetNotification, canSetTarget, canSwitch, grantable, type SwitchAsset, type SwitchSession, } from "./access.js";
 export type Theme = "light" | "dark";
 export interface ViewApiInit {
     method?: "GET" | "POST" | "PUT" | "DELETE";
@@ -10263,6 +10396,8 @@ export interface AddonContext {
     history: AddonHistory;
     /** Ereignisse des Cores und anderer Addons empfangen, eigene senden */
     events: AddonEvents;
+    /** Meldungen der Geräte zustellen (ab Plattform-API 1.0.0-beta.74) */
+    notifications: AddonNotifications;
     /** Texte aller Namensräume (Core und Addons) in eine Sprache übersetzen */
     translate(lang: string, texts: Reason[]): Promise<string[]>;
 }
@@ -10278,7 +10413,19 @@ export interface AddonEvents {
     /** Muster: Name (`session.ended`), Präfix (`strategy-plan.*`) oder `*`; liefert die Abmeldung */
     on(pattern: string, listener: (event: VoltgateEvent) => void | Promise<void>): () => void;
     /** Eigenes Ereignis; der Core setzt `<addon-id>.` vor den Namen */
-    emit(name: string, text: Reason, data?: Record<string, unknown>): Promise<void>;
+    emit(name: string, text: Reason, data?: Record<string, unknown>, options?: EmitOptions): Promise<void>;
+}
+export interface EmitOptions {
+    /** IDs der betroffenen Geräte, höchstens 20 (ab Plattform-API 1.0.0-beta.74) */
+    assets?: string[];
+}
+export interface AddonNotifications {
+    /**
+     * Dieses Addon stellt Benachrichtigungen zu und beachtet `VoltgateEvent.notify`. `channels` = so
+     * viele Kanäle nehmen Meldungen der Geräte an; nach dem Start und bei jeder Änderung melden. Mit 0
+     * verbraucht der Core kein „Nur einmal“.
+     */
+    status(channels: number): Promise<void>;
 }
 export interface RouteRequest {
     method: RouteMethod;

@@ -81,7 +81,7 @@ export function todayOf(asset: Asset, totals: EnergyTotals, assets: readonly Ass
 }
 
 /** Karten zwischen Statusleiste und „Technik“ */
-export type CardKind = "outlook" | "strategies" | "asset" | "control";
+export type CardKind = "outlook" | "strategies" | "asset" | "control" | "notifications";
 
 export interface DetailLayout {
   /** Über die ganze Breite */
@@ -92,8 +92,8 @@ export interface DetailLayout {
 
 /**
  * Aufbau nach Funktion (Entwurf F): mit passender Strategie oben die Vorschau, links die
- * Strategien; rechts „Im Haus“ und bei Verbrauchern und Speichern „Regelung“. Ist links leer, gibt
- * es nur eine Spalte
+ * Strategien; rechts „Im Haus“, bei Verbrauchern und Speichern „Regelung“ und zuletzt
+ * „Benachrichtigungen“. Ist links leer, liegen die rechten Karten nebeneinander
  */
 export function cardsOf(fn: Asset["function"], strategies: boolean): DetailLayout {
   const controlled = fn === "consumer" || fn === "storage";
@@ -101,7 +101,7 @@ export function cardsOf(fn: Asset["function"], strategies: boolean): DetailLayou
   return {
     top: planned ? ["outlook"] : [],
     left: planned ? ["strategies"] : [],
-    right: controlled ? ["asset", "control"] : ["asset"],
+    right: controlled ? ["asset", "control", "notifications"] : ["asset", "notifications"],
   };
 }
 

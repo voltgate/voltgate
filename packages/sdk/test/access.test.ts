@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canSetTarget, canSwitch, grantable, type SwitchAsset } from "../src/access.js";
+import {
+  canSetNotification,
+  canSetTarget,
+  canSwitch,
+  grantable,
+  type SwitchAsset,
+} from "../src/access.js";
+import { NOTIFICATION_KINDS } from "../src/schema/notifications.js";
 
 const plug: SwitchAsset = { id: "plug", function: "consumer", switchable: true };
 const lamp: SwitchAsset = { id: "lamp", function: "consumer", switchable: false };
@@ -45,6 +52,23 @@ describe("canSetTarget", () => {
     const token = { scope: "control" as const, switchable: "all" as const, user: null };
     expect(canSetTarget(token)).toBe(false);
     expect(canSetTarget(token, plug)).toBe(false);
+  });
+});
+
+describe("canSetNotification", () => {
+  const allowed = (session: Parameters<typeof canSetNotification>[0]) =>
+    NOTIFICATION_KINDS.filter((kind) => canSetNotification(session, kind));
+
+  it("Stufe admin alles, Benutzer nur „Gestartet“ und „Fertig“, auch ohne Freigabe", () => {
+    expect(allowed({ scope: "admin", switchable: "all" })).toEqual([...NOTIFICATION_KINDS]);
+    const user = { scope: "read" as const, switchable: [], user: { id: 2 } };
+    expect(allowed(user)).toEqual(["started", "finished"]);
+  });
+
+  it("Tokens read und control und ohne Anmeldung nichts", () => {
+    expect(allowed({ scope: "control", switchable: "all", user: null })).toEqual([]);
+    expect(allowed({ scope: "read", switchable: [], user: null })).toEqual([]);
+    expect(allowed({ scope: null, switchable: [] })).toEqual([]);
   });
 });
 

@@ -27,6 +27,7 @@ import { authRoutes } from "./routes/auth.js";
 import { userRoutes } from "./routes/users.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { favoriteRoutes } from "./routes/favorites.js";
+import { notificationRoutes } from "./routes/notifications.js";
 import { i18nRoutes } from "./routes/i18n.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { siteRoutes } from "./routes/site.js";
@@ -134,6 +135,7 @@ const API_ROUTES = [
   deviceRoutes,
   siteRoutes,
   assetRoutes,
+  notificationRoutes,
   houseRoutes,
   controlRoutes,
   strategyRoutes,

@@ -15,6 +15,7 @@ export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";
 export { sunTimes, type SunTimes } from "./sun.js";
 export {
+  canSetNotification,
   canSetTarget,
   canSwitch,
   grantable,

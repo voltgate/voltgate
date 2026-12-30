@@ -86,6 +86,7 @@
     "self-delete": "You cannot delete yourself.",
     "user-not-found": "This user does not exist.",
     "not-granted": "You are not allowed to switch this device.",
+    "notification-kind-invalid": "The device does not have this notification.",
     "grant-invalid": "This device cannot be granted.",
     "session-not-found": "This session no longer exists.",
     "backup-no-admin": "The backup contains no admin.",
@@ -416,6 +417,9 @@
   "event": {
     "sessionStarted": "{consumer} started",
     "sessionEnded": "{consumer} finished: {energy} kWh",
+    "consumerStarted": "{consumer} started",
+    "consumerFinished": "{consumer} done: {energy} kWh in {duration} h",
+    "consumerFinishedNoEnergy": "{consumer} done after {duration} h",
     "deviceUnreachable": "{device} unreachable for {minutes} min",
     "controlPaused": "Control paused: no data from {device} for {age} s",
     "updateAvailable": "voltgate {version} is available",

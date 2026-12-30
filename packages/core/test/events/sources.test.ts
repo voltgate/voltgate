@@ -6,7 +6,7 @@ import { openDatabase } from "../../src/db/database.js";
 import { migrate } from "../../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../../src/db/migrations/voltgate/index.js";
 import { SettingsRepo } from "../../src/db/settings-repo.js";
-import { EventBus } from "../../src/events/bus.js";
+import { EventBus, type NotifyDecision } from "../../src/events/bus.js";
 import { DeviceMonitor } from "../../src/events/device-monitor.js";
 import { CoreEventSources, emitSession } from "../../src/events/sources.js";
 import { SessionTracker } from "../../src/history/sessions.js";
@@ -34,12 +34,19 @@ function device(state: DeviceInfo["status"]["state"]): DeviceInfo {
   };
 }
 
+const NO_ASSETS = { byDevice: () => [] };
+
 describe("DeviceMonitor", () => {
   it("meldet ein Gerät nach 10 min ohne Verbindung einmal pro Ausfall", () => {
     const clock = new FakeClock();
     const { bus, events } = busOf(clock);
     let state: DeviceInfo["status"]["state"] = "error";
-    const monitor = new DeviceMonitor({ bus, clock, devices: { list: () => [device(state)] } });
+    const monitor = new DeviceMonitor({
+      bus,
+      clock,
+      devices: { list: () => [device(state)] },
+      assets: NO_ASSETS,
+    });
     monitor.start();
     clock.advance(9 * MINUTE);
     expect(events).toEqual([]);
@@ -61,7 +68,36 @@ describe("DeviceMonitor", () => {
     expect(events).toHaveLength(2);
     monitor.stop();
   });
+
+  it("nennt alle Geräte der Verbindung in einer Meldung", () => {
+    const clock = new FakeClock();
+    const { bus, events } = busOf(clock);
+    const byDevice = (id: string) =>
+      id === "pv"
+        ? [
+            { id: "ess", name: "Speicher" },
+            { id: "dach", name: "PV" },
+          ]
+        : [];
+    const devices = { list: () => [device("error")] };
+    const monitor = new DeviceMonitor({ bus, clock, devices, assets: { byDevice } });
+    monitor.start();
+    clock.advance(10 * MINUTE);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      text: { params: { device: "Speicher, PV", minutes: 10 } },
+      data: { device: "pv", name: "PV-Zähler" },
+      assets: ["ess", "dach"],
+    });
+    monitor.stop();
+  });
 });
+
+const NO_DEVICES = {
+  list: () => [],
+  providesMap: () => new Map<string, readonly string[]>(),
+  datapoints: { entries: () => [] },
+};
 
 function sources(options: { pause?: () => Reason | null; version?: string } = {}) {
   const clock = new FakeClock();
@@ -73,8 +109,10 @@ function sources(options: { pause?: () => Reason | null; version?: string } = {}
   const hosts = new Set<HostListener>();
   const version = { value: options.version ?? "1.2.0" };
   const deps = {
-    ...{ bus, clock, logger, settings, devices: { list: () => [] } },
+    ...{ bus, clock, logger, settings, devices: NO_DEVICES, assets: NO_ASSETS },
+    notifications: { runSettings: () => ({ threshold: 10, delay: 5 }), runChanged: () => {} },
     control: {
+      consumers: () => ({ dryRun: false, consumers: [] }),
       pause: options.pause ?? (() => null),
       onCycle: (listener: () => void) => (cycles.add(listener), () => cycles.delete(listener)),
     },
@@ -88,6 +126,38 @@ function sources(options: { pause?: () => Reason | null; version?: string } = {}
   const cycle = () => cycles.forEach((listener) => listener());
   return { clock, events, settings, eventSources, cycle, hosts, version, deps };
 }
+
+describe("EventBus", () => {
+  const setup = (decide: NotifyDecision) => {
+    const clock = new FakeClock();
+    const lines: string[] = [];
+    const sink = { out: (l: string) => void lines.push(l), err: (l: string) => void lines.push(l) };
+    const logger = createLogger({ level: "info", now: () => clock.now(), sink });
+    return { bus: new EventBus({ clock, logger, decide }), lines };
+  };
+  const text = { key: "core.event.consumerStarted" };
+
+  it("trägt Geräte und Entscheidung ein, ohne Regel fehlt notify", () => {
+    const { bus } = setup((event) => (event === "consumer.started" ? false : undefined));
+    expect(bus.emit("core", "consumer.started", text, {}, ["a"])).toMatchObject({
+      assets: ["a"],
+      notify: false,
+    });
+    const general = bus.emit("core", "update.available", text);
+    expect(general).not.toHaveProperty("notify");
+    expect(general).not.toHaveProperty("assets");
+  });
+
+  it("stellt zu, wenn die Entscheidung scheitert, und loggt den Fehler", () => {
+    const { bus, lines } = setup(() => {
+      throw new Error("db locked");
+    });
+    expect(bus.emit("core", "consumer.started", text, {}, ["a"]).notify).toBe(true);
+    expect(lines.join("\n")).toContain(
+      'msg="notification decision failed" event=consumer.started error="db locked"',
+    );
+  });
+});
 
 describe("CoreEventSources", () => {
   it("meldet die Pause der Regelung erst nach 60 s und einmal pro Ausfall", () => {
@@ -177,6 +247,7 @@ describe("CoreEventSources", () => {
         { key: "core.event.sessionEnded", params: { consumer: "Wallbox", energy: 11 } },
       ],
     ]);
+    expect(events[1]?.assets).toEqual(["wallbox"]);
     expect(events[1]?.data).toMatchObject({
       consumer: "wallbox",
       energy: 11_000,

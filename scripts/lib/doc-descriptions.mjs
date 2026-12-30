@@ -132,7 +132,9 @@ export const DESCRIPTIONS = {
       '15-Minuten-Energie, Tagesenergie und Sitzungen schreiben (`permissions.history: "write"`); vorhandene Zeilen bleiben (`ctx.history.import`)',
     "core.events.subscribe": "Abo ersetzen: Namen, `präfix.*` oder `*` (`ctx.events.on`)",
     "core.events.emit":
-      "Eigenes Ereignis senden; der Core setzt `<addon-id>.` davor (`ctx.events.emit`)",
+      "Eigenes Ereignis senden; der Core setzt `<addon-id>.` davor, `assets` = betroffene Geräte (`ctx.events.emit`)",
+    "core.notifications.status":
+      "Dieses Addon stellt Benachrichtigungen zu und beachtet `notify`; `channels` = so viele Kanäle nehmen Meldungen der Geräte an (`ctx.notifications.status`)",
     "core.i18n.translate": "Texte aller Namensräume in einer Sprache (`ctx.translate`)",
     "addon.http.request": "Anfrage an eine Route aus `routes`",
     "addon.stop": "Geordnet beenden, bevor der Worker endet",
@@ -161,7 +163,8 @@ export const DESCRIPTIONS = {
     "addonEvents.settings.changed": "Settings wurden gespeichert",
     "addonEvents.upload.received": "Datei liegt unter `dataDir/uploads`",
     "addonEvents.clock.sync": "Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)",
-    "addonEvents.event": "Ereignis passend zum Abo",
+    "addonEvents.event":
+      "Ereignis passend zum Abo; `assets` = betroffene Geräte, `notify` = Entscheidung nach deren Regeln (fehlt bei allgemeinen Ereignissen)",
     "addonEvents.log.level":
       "Log-Level des Cores geändert (`info`/`debug`); `ctx.logger.debug` folgt ihm ab diesem SDK",
   },

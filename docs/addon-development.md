@@ -398,19 +398,20 @@ export default defineAddon({
 
 Der Kontext `ctx` (`AddonContext`) bietet:
 
-| Eigenschaft                                  | Zweck                                                         |
-| -------------------------------------------- | ------------------------------------------------------------- |
-| `id`, `version`, `dataDir`                   | eigenes Addon und Ordner für Dateien                          |
-| `logger`                                     | Log (`debug`, `info`, `warn`, `error`), → [Logging](#logging) |
-| `clock`                                      | Uhr des Core (`now`, `setTimeout`, `setInterval`)             |
-| `settings.get(key)`, `.all()`, `.onChange()` | Settings mit Defaults                                         |
-| `kv.get/set/delete`                          | kleiner JSON-Speicher, bleibt über Neustarts erhalten         |
-| `location()`                                 | Zeitzone; Breite und Länge mit `permissions.location`         |
-| `history.query({...})`                       | Historie (15 min oder Tage)                                   |
-| `history.import({...})`                      | Historie schreiben (mit `permissions.history: "write"`)       |
-| `events.on(pattern, fn)`, `events.emit(...)` | Ereignisse des Core und anderer Addons, eigene Ereignisse     |
-| `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                       |
-| `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)               |
+| Eigenschaft                                  | Zweck                                                                   |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| `id`, `version`, `dataDir`                   | eigenes Addon und Ordner für Dateien                                    |
+| `logger`                                     | Log (`debug`, `info`, `warn`, `error`), → [Logging](#logging)           |
+| `clock`                                      | Uhr des Core (`now`, `setTimeout`, `setInterval`)                       |
+| `settings.get(key)`, `.all()`, `.onChange()` | Settings mit Defaults                                                   |
+| `kv.get/set/delete`                          | kleiner JSON-Speicher, bleibt über Neustarts erhalten                   |
+| `location()`                                 | Zeitzone; Breite und Länge mit `permissions.location`                   |
+| `history.query({...})`                       | Historie (15 min oder Tage)                                             |
+| `history.import({...})`                      | Historie schreiben (mit `permissions.history: "write"`)                 |
+| `events.on(pattern, fn)`, `events.emit(...)` | Ereignisse des Core und anderer Addons, eigene Ereignisse               |
+| `notifications.status(channels)`             | als Zustell-Addon melden, → [Meldungen zustellen](#meldungen-zustellen) |
+| `translate(lang, texts)`                     | Texte für Benachrichtigungen übersetzen                                 |
+| `onUpload(fn)`                               | hochgeladene Dateien (mit `permissions.upload`)                         |
 
 `ctx.logger` schickt jede Zeile an den Core, der sie mit `addon=<id>` ins Log schreibt; Level, Namen, Helfer und was nie ins Log gehört, stehen unter [Logging](#logging).
 
@@ -430,17 +431,18 @@ Worker und Core sprechen über RPC (JSON-Nachrichten). Das SDK kapselt die Metho
 
 Anfragen des Addons an den Core (`ctx.*`):
 
-| Name               | Parameter                         | Ergebnis                 | Bedeutung                                                                                                                                   |
-| ------------------ | --------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kv.get`           | `key`                             | `value?`                 | Wert aus dem KV-Speicher des Addons lesen (`ctx.kv.get`)                                                                                    |
-| `kv.set`           | `key`, `value`                    | –                        | Wert schreiben, JSON, höchstens 1 MB je Addon (`ctx.kv.set`)                                                                                |
-| `kv.delete`        | `key`                             | –                        | Wert löschen (`ctx.kv.delete`)                                                                                                              |
-| `core.location`    | –                                 | `lat`, `lon`, `timezone` | Standort und Zeitzone aus den Systemeinstellungen (`ctx.location()`)                                                                        |
-| `history.query`    | `key`, `from`, `to`, `resolution` | `resolution`, `series`   | Historie lesen, 15 min oder Tage, höchstens 31 Tage (`ctx.history.query`)                                                                   |
-| `history.import`   | `quarters?`, `days?`, `sessions?` | `written`, `skipped`     | 15-Minuten-Energie, Tagesenergie und Sitzungen schreiben (`permissions.history: "write"`); vorhandene Zeilen bleiben (`ctx.history.import`) |
-| `events.subscribe` | `patterns`                        | –                        | Abo ersetzen: Namen, `präfix.*` oder `*` (`ctx.events.on`)                                                                                  |
-| `events.emit`      | `name`, `text`, `data?`           | –                        | Eigenes Ereignis senden; der Core setzt `<addon-id>.` davor (`ctx.events.emit`)                                                             |
-| `i18n.translate`   | `lang`, `texts`                   | `texts`                  | Texte aller Namensräume in einer Sprache (`ctx.translate`)                                                                                  |
+| Name                   | Parameter                          | Ergebnis                 | Bedeutung                                                                                                                                                 |
+| ---------------------- | ---------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kv.get`               | `key`                              | `value?`                 | Wert aus dem KV-Speicher des Addons lesen (`ctx.kv.get`)                                                                                                  |
+| `kv.set`               | `key`, `value`                     | –                        | Wert schreiben, JSON, höchstens 1 MB je Addon (`ctx.kv.set`)                                                                                              |
+| `kv.delete`            | `key`                              | –                        | Wert löschen (`ctx.kv.delete`)                                                                                                                            |
+| `core.location`        | –                                  | `lat`, `lon`, `timezone` | Standort und Zeitzone aus den Systemeinstellungen (`ctx.location()`)                                                                                      |
+| `history.query`        | `key`, `from`, `to`, `resolution`  | `resolution`, `series`   | Historie lesen, 15 min oder Tage, höchstens 31 Tage (`ctx.history.query`)                                                                                 |
+| `history.import`       | `quarters?`, `days?`, `sessions?`  | `written`, `skipped`     | 15-Minuten-Energie, Tagesenergie und Sitzungen schreiben (`permissions.history: "write"`); vorhandene Zeilen bleiben (`ctx.history.import`)               |
+| `events.subscribe`     | `patterns`                         | –                        | Abo ersetzen: Namen, `präfix.*` oder `*` (`ctx.events.on`)                                                                                                |
+| `events.emit`          | `name`, `text`, `data?`, `assets?` | –                        | Eigenes Ereignis senden; der Core setzt `<addon-id>.` davor, `assets` = betroffene Geräte (`ctx.events.emit`)                                             |
+| `notifications.status` | `channels`                         | –                        | Dieses Addon stellt Benachrichtigungen zu und beachtet `notify`; `channels` = so viele Kanäle nehmen Meldungen der Geräte an (`ctx.notifications.status`) |
+| `i18n.translate`       | `lang`, `texts`                    | `texts`                  | Texte aller Namensräume in einer Sprache (`ctx.translate`)                                                                                                |
 
 Anfragen des Core an das Addon (von `defineAddon` beantwortet):
 
@@ -470,16 +472,56 @@ Ereignisse vom Addon an den Core:
 
 Ereignisse vom Core an das Addon:
 
-| Name               | Parameter                                                   | Bedeutung                                                                                 |
-| ------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `init`             | `id`, `version`, `dataDir`, `settings`, `logLevel`, `clock` | Erste Nachricht nach dem Start: ID, Version, `dataDir`, Settings, Uhr                     |
-| `settings.changed` | `values`                                                    | Settings wurden gespeichert                                                               |
-| `upload.received`  | `path`, `name`, `size`                                      | Datei liegt unter `dataDir/uploads`                                                       |
-| `clock.sync`       | `now`, `timeScale`                                          | Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)                                           |
-| `event`            | `event`, `source`, `ts`, `text`, `data`                     | Ereignis passend zum Abo                                                                  |
-| `log.level`        | `level`                                                     | Log-Level des Cores geändert (`info`/`debug`); `ctx.logger.debug` folgt ihm ab diesem SDK |
+| Name               | Parameter                                                     | Bedeutung                                                                                                                             |
+| ------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `init`             | `id`, `version`, `dataDir`, `settings`, `logLevel`, `clock`   | Erste Nachricht nach dem Start: ID, Version, `dataDir`, Settings, Uhr                                                                 |
+| `settings.changed` | `values`                                                      | Settings wurden gespeichert                                                                                                           |
+| `upload.received`  | `path`, `name`, `size`                                        | Datei liegt unter `dataDir/uploads`                                                                                                   |
+| `clock.sync`       | `now`, `timeScale`                                            | Aktuelle Zeit der Core-Uhr (auch im Zeitraffer)                                                                                       |
+| `event`            | `event`, `source`, `ts`, `text`, `data`, `assets?`, `notify?` | Ereignis passend zum Abo; `assets` = betroffene Geräte, `notify` = Entscheidung nach deren Regeln (fehlt bei allgemeinen Ereignissen) |
+| `log.level`        | `level`                                                       | Log-Level des Cores geändert (`info`/`debug`); `ctx.logger.debug` folgt ihm ab diesem SDK                                             |
 
 <!-- /gen-docs:rpc -->
+
+Ereignisse des Core für `ctx.events.on`:
+
+| Ereignis                           | Anlass                                                                                                                                                | `data`                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `consumer.started`                 | Ein Verbraucher arbeitet seit 1 min (Leistung über der Schwelle bzw. Wallbox lädt); ohne Messung sofort beim Einschalten                              | `consumer` (ID des Geräts), `name`, `start`; `end`, `minutes` und `energy` sind `null` |
+| `consumer.finished`                | Ein Verbraucher ist fertig: Leistung 5 min höchstens so hoch wie die Schwelle bzw. Auto 5 min voll (je Gerät änderbar); ohne Messung beim Ausschalten | `consumer`, `name`, `start`, `end`, `minutes`, `energy` in Wh (`null` ohne Messung)    |
+| `session.started`, `session.ended` | Gerät ein- bzw. ausgeschaltet, Auto an- bzw. abgesteckt                                                                                               | `session`, `consumer`, `name`, `kind`, `start`, `end`, `energy`, `solar`, `cost`       |
+| `device.unreachable`               | Verbindung seit 10 min nicht erreichbar                                                                                                               | `device` (ID der Verbindung), `name`, `addon`, `minutes`, `message`                    |
+| `control.paused`                   | Regelung seit 60 s ohne Netzwert                                                                                                                      | `device` (Name), `age`                                                                 |
+| `update.available`                 | Neue Version von voltgate                                                                                                                             | `version`                                                                              |
+| `addon.failed`                     | Addon ausgefallen                                                                                                                                     | `addon`, `error`                                                                       |
+
+`consumer.*` (ab Plattform-API `1.0.0-beta.73`) meldet die Arbeit eines Geräts, `session.*` seinen Schaltzustand: Eine Waschmaschine ist fertig, obwohl ihre Steckdose eingeschaltet bleibt, und nur `consumer.finished` sagt das. Reine Messgeräte senden nur `consumer.*`. `consumer.finished` bleibt aus, wenn das Auto vorher abgesteckt wird.
+
+Betrifft ein eigenes Ereignis bestimmte Geräte, gib ihre IDs mit (ab Plattform-API `1.0.0-beta.74`): `ctx.events.emit("filter.dirty", { key: "my-addon.event.dirty" }, {}, { assets: ["waschmaschine"] })`. Unbekannte IDs lässt der Core weg.
+
+### Meldungen zustellen
+
+Ab Plattform-API `1.0.0-beta.74` stellt der Nutzer im Gerätedetail ein, welche Meldungen eines Geräts er nie, nur einmal oder immer bekommt. Der Core wertet diese Regeln beim Senden aus; ein Zustell-Addon (z. B. für einen Messenger) braucht keine eigenen Schalter je Gerät. Jedes Ereignis trägt dafür zwei optionale Felder:
+
+| Feld     | Bedeutung                                                                                                                                           |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assets` | IDs der betroffenen Geräte                                                                                                                          |
+| `notify` | `true`: zustellen. `false`: nicht zustellen. Fehlt das Feld, ist es ein allgemeines Ereignis (z. B. `update.available`), und dein Addon entscheidet |
+
+```ts
+export default defineAddon({
+  async start(ctx) {
+    ctx.events.on("*", (event) => {
+      if (event.notify === true) void deliver(ctx, event);
+    });
+    await ctx.notifications.status(1); // so viele Kanäle nehmen Meldungen der Geräte an
+  },
+});
+```
+
+`ctx.notifications.status(channels)` sagt dem Core, dass dein Addon `notify` beachtet. Ruf es nach dem Start auf und wieder, sobald sich die Zahl der Kanäle ändert. Ohne Aufruf zeigt das Gerätedetail den Hinweis, dass ein Addon fehlt, bei `0`, dass kein Kanal Meldungen annimmt. Ab einem Kanal gilt „Nur einmal“ mit dem Senden des Ereignisses als verbraucht: Kommt die Nachricht nicht gleich an, muss dein Addon sie aufheben und erneut senden. Die Angabe entfällt, sobald das Addon nicht mehr läuft.
+
+Im Worker-Harness stehen alle Angaben in `harness.reportedChannels`, `harness.deliver(event)` nimmt `assets` und `notify`.
 
 ## Referenz: ViewContext
 

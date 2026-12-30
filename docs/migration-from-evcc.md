@@ -187,9 +187,9 @@ von zwei Regelzyklen, mindestens 10 Sekunden. Erst dann sendet voltgate Befehle 
 ## 8. Die ersten 24 Stunden beobachten
 
 Das Addon „Benachrichtigungen“ (`notify`) aus dem Marketplace installieren, aktivieren und unter **Geräte → Gerät hinzufügen** (Hersteller
-„Benachrichtigungen“) mindestens einen Kanal (ntfy, Telegram oder Webhook) mit den Ereignissen „Gerät nicht
-erreichbar“, „Regelung pausiert“ und „Addon ausgefallen“ anlegen. Dann am ersten sonnigen Tag
-prüfen:
+„Benachrichtigungen“) mindestens einen Kanal (ntfy, Telegram oder Webhook) anlegen. „Nicht erreichbar“ ist ab Werk
+für jedes Gerät an (Karte „Benachrichtigungen“ am Gerät), „Regelung pausiert“ und „Addon ausgefallen“ stehen auf der
+Seite des Addons und sind ebenfalls an. Dann am ersten sonnigen Tag prüfen:
 
 - Wallbox und Steckdosen laden nach PV-Überschuss in der festgelegten Priorität.
 - Die Batterie hält während des Ladens, wenn das so eingestellt ist.

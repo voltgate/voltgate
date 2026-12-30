@@ -56,10 +56,12 @@ export function connectionCount(): number {
 
 /**
  * Stand für spätere Handler nach einem Ereignis: Datenpunkte zusammengeführt (der Snapshot ersetzt),
- * `favorites` ohne Inhalt wie der Snapshot des Cores, sonst das Ereignis selbst (voller Stand)
+ * `favorites` und `notifications` ohne Inhalt wie der Snapshot des Cores, sonst das Ereignis selbst
+ * (voller Stand)
  */
 function nextState(topic: WsTopic, state: unknown, payload: unknown, snapshot: boolean): unknown {
   if (topic === "favorites") return { user: null };
+  if (topic === "notifications") return { asset: null };
   if (topic !== "datapoints" || snapshot) return payload;
   const known = (state as Partial<DatapointList> | undefined)?.datapoints;
   return { datapoints: mergeDatapoints(known, payload) };

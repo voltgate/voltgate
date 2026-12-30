@@ -22,6 +22,7 @@ export * from "./control-settings.js";
 export * from "./strategy.js";
 export * from "./outlook.js";
 export * from "./events.js";
+export * from "./notifications.js";
 export * from "./history.js";
 export * from "./system-settings.js";
 export * from "./backup.js";

@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "voltgate WebSocket API",
-    "version": "1.0.0-beta.72"
+    "version": "1.0.0-beta.74"
   },
   "defaultContentType": "application/json",
   "channels": {
@@ -44,6 +44,9 @@
         },
         {
           "$ref": "#/components/messages/favoritesEvent"
+        },
+        {
+          "$ref": "#/components/messages/notificationsEvent"
         },
         {
           "$ref": "#/components/messages/error"
@@ -103,6 +106,9 @@
           "$ref": "#/channels/ws/messages/favoritesEvent"
         },
         {
+          "$ref": "#/channels/ws/messages/notificationsEvent"
+        },
+        {
           "$ref": "#/channels/ws/messages/error"
         }
       ]
@@ -160,6 +166,10 @@
                 {
                   "type": "string",
                   "const": "favorites"
+                },
+                {
+                  "type": "string",
+                  "const": "notifications"
                 }
               ]
             },
@@ -230,6 +240,10 @@
                 {
                   "type": "string",
                   "const": "favorites"
+                },
+                {
+                  "type": "string",
+                  "const": "notifications"
                 }
               ]
             }
@@ -2071,6 +2085,46 @@
                     }
                   ],
                   "description": "ID des Benutzers, dessen Favoriten sich geändert haben; im Snapshot `null`"
+                }
+              }
+            }
+          }
+        }
+      },
+      "notificationsEvent": {
+        "name": "notificationsEvent",
+        "payload": {
+          "type": "object",
+          "required": [
+            "type",
+            "topic",
+            "payload"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event"
+            },
+            "topic": {
+              "type": "string",
+              "const": "notifications"
+            },
+            "payload": {
+              "type": "object",
+              "required": [
+                "asset"
+              ],
+              "properties": {
+                "asset": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "ID des Geräts, dessen `GET /api/v1/assets/{id}/notifications` sich geändert hat; `null` = alle, auch im Snapshot"
                 }
               }
             }

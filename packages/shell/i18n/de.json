@@ -108,7 +108,11 @@
     },
     "journal": {
       "label": "Journal herunterladen",
-      "range": { "today": "Heute", "24h": "Letzte 24 h", "7d": "Letzte 7 Tage" },
+      "range": {
+        "today": "Heute",
+        "24h": "Letzte 24 h",
+        "7d": "Letzte 7 Tage"
+      },
       "rangeLabel": "Zeitraum des Journals"
     }
   },
@@ -533,6 +537,34 @@
       "charging": "Lädt",
       "complete": "Fertig geladen",
       "error": "Störung"
+    },
+    "notifications": {
+      "title": "Benachrichtigungen",
+      "kind": {
+        "started": "Gestartet",
+        "finished": "Fertig",
+        "unreachable": "Nicht erreichbar",
+        "planMissed": "Ladeplan verfehlt"
+      },
+      "mode": {
+        "off": "Aus",
+        "once": "Nur einmal",
+        "always": "Immer"
+      },
+      "onceCurrent": "Meldet das Ende dieses Laufs",
+      "onceNext": "Meldet den nächsten Lauf",
+      "detectPower": "Fertig, wenn {delay} min lang höchstens {threshold} W",
+      "detectCharger": "Fertig, wenn das Auto {delay} min lang „fertig geladen“ meldet",
+      "delivery": {
+        "missing": "Installiere oder aktualisiere das Addon „Benachrichtigungen“, damit Meldungen ankommen.",
+        "no-channel": "Kein Kanal nimmt Meldungen der Geräte an. Lege einen an oder schalte sie am Kanal ein."
+      },
+      "edit": "Bearbeiten",
+      "editTitle": "Wann fertig: {name}",
+      "threshold": "Leistung höchstens",
+      "thresholdHelp": "Darüber gilt das Gerät als laufend. Braucht es im Standby mehr, erhöhe den Wert.",
+      "delay": "Wartezeit",
+      "delayHelp": "So lange muss es ruhig bleiben, damit Pausen im Programm nicht als fertig gelten."
     }
   },
   "discovery": {

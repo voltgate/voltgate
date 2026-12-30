@@ -1,7 +1,7 @@
 // Gerätedetail (`#/devices/<id>`, ab Stufe `read`) nach Entwurf F: Seitenkopf mit „Geräte“,
 // Unterzeile, Favorit und „Verlauf“; Statusleiste über die ganze Breite (Kennzahlen, Pille, Modus);
-// darunter Karten je Funktion (`cardsOf`): links Vorschau und Strategien, rechts „Im Haus“ und
-// „Regelung“; unten der ausblendbare Bereich „Technik“ mit Verbindung und Messwerten. Live über
+// darunter Karten je Funktion (`cardsOf`): links Vorschau und Strategien, rechts „Im Haus“,
+// „Regelung“ und „Benachrichtigungen“; unten der ausblendbare Bereich „Technik“ mit Verbindung und Messwerten. Live über
 // `consumers`, `site.live`, `control` und `datapoints`; die Vorschau der Strategien rechnet der
 // `PreviewController` mit dem Entwurf der Karte „Strategien“.
 import type {
@@ -60,6 +60,7 @@ import {
 } from "./device-model.js";
 import { FavoritesController } from "./favorites.js";
 import { DatapointCache } from "./device-view.js";
+import "./notifications-card.js";
 import "./now-card.js";
 import "./order-dialog.js";
 import { PreviewController } from "./preview-controller.js";
@@ -270,20 +271,28 @@ export class DevicePage extends LitElement {
   private renderCard(kind: CardKind, asset: Asset) {
     switch (kind) {
       case "control":
-        return html`<voltgate-device-control-card
-          .asset=${asset}
-          .consumer=${this.consumerOf(asset)}
-          .consumers=${this.consumers}
-          .nodes=${this.nodeOptions()}
-          .readings=${this.batteryReadings(asset)}
-        ></voltgate-device-control-card>`;
+        return this.renderControl(asset);
       case "outlook":
         return this.renderOutlook(asset);
       case "strategies":
         return this.renderStrategies(asset);
       case "asset":
         return this.renderAsset(asset);
+      case "notifications":
+        return html`<voltgate-device-notifications-card
+          .asset=${asset}
+        ></voltgate-device-notifications-card>`;
     }
+  }
+
+  private renderControl(asset: Asset) {
+    return html`<voltgate-device-control-card
+      .asset=${asset}
+      .consumer=${this.consumerOf(asset)}
+      .consumers=${this.consumers}
+      .nodes=${this.nodeOptions()}
+      .readings=${this.batteryReadings(asset)}
+    ></voltgate-device-control-card>`;
   }
 
   /** „Im Haus“, für den Admin mit „Darf schalten“ */

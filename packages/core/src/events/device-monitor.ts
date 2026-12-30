@@ -10,6 +10,8 @@ export interface DeviceMonitorDeps {
   bus: EventBus;
   clock: Clock;
   devices: { list(): DeviceInfo[] };
+  /** Geräte an einer Verbindung */
+  assets: { byDevice(device: string): { id: string; name: string }[] };
 }
 
 export class DeviceMonitor {
@@ -45,13 +47,16 @@ export class DeviceMonitor {
     for (const id of [...this.down.keys()]) if (!seen.has(id)) this.down.delete(id);
   }
 
+  /** Eine Meldung je Verbindung, die alle ihre Geräte nennt (ohne Gerät ihren eigenen Namen) */
   private report(device: DeviceInfo, downMs: number): void {
     const minutes = Math.round(downMs / 60_000);
-    const text = { key: "core.event.deviceUnreachable", params: { device: device.name, minutes } };
     const { id, name, addon, status } = device;
-    this.deps.bus.emit("core", "device.unreachable", text, {
-      ...{ device: id, name, addon, minutes, message: status.message },
-    });
+    const assets = this.deps.assets.byDevice(id);
+    const names = assets.map((asset) => asset.name).join(", ") || name;
+    const text = { key: "core.event.deviceUnreachable", params: { device: names, minutes } };
+    const data = { device: id, name, addon, minutes, message: status.message };
+    const ids = assets.map((asset) => asset.id);
+    this.deps.bus.emit("core", "device.unreachable", text, data, ids);
   }
 }
 

@@ -1,4 +1,5 @@
-// Quellen der Core-Ereignisse: Sitzungen, Gerät nicht erreichbar, Regelung pausiert, Update, Addon-Fehler
+// Quellen der Core-Ereignisse: Sitzungen, Läufe der Verbraucher, Gerät nicht erreichbar, Regelung
+// pausiert, Update, Addon-Fehler
 import type { Clock, TimerHandle } from "@voltgate/sdk";
 import { errorMessage } from "@voltgate/sdk/internal";
 import type { DeviceInfo, Reason } from "@voltgate/sdk/schema";
@@ -8,7 +9,8 @@ import type { SettingsRepo } from "../db/settings-repo.js";
 import type { SessionRecord } from "../history/sessions.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventBus } from "./bus.js";
-import { DeviceMonitor } from "./device-monitor.js";
+import { DeviceMonitor, type DeviceMonitorDeps } from "./device-monitor.js";
+import { RunMonitor, type RunMonitorDeps } from "./run-monitor.js";
 
 /** Pause gilt als Ereignis erst, wenn die Verbraucher im sicheren Zustand sind (wie `holdAfterStale`) */
 export const PAUSED_AFTER_MS = 60_000;
@@ -21,14 +23,18 @@ export interface EventSourceDeps {
   clock: Clock;
   logger: CoreLogger;
   settings: SettingsRepo;
-  devices: { list(): DeviceInfo[] };
-  control: { pause(): Reason | null; onCycle(listener: () => void): () => void };
+  devices: { list(): DeviceInfo[] } & RunMonitorDeps["devices"];
+  control: { pause(): Reason | null } & RunMonitorDeps["control"];
+  assets: DeviceMonitorDeps["assets"];
+  notifications: RunMonitorDeps["notifications"];
   platform: { info(): Promise<{ updateAvailable: boolean; latest: { version: string } | null }> };
   host: { listen(listener: HostListener): () => void };
 }
 
 export class CoreEventSources {
   private readonly monitor: DeviceMonitor;
+  /** Läufe der Verbraucher (für die Karte „Benachrichtigungen“) */
+  readonly runs: RunMonitor;
   private readonly cleanups: (() => void)[] = [];
   private readonly timers: TimerHandle[] = [];
   private pausedSince: number | null = null;
@@ -37,10 +43,12 @@ export class CoreEventSources {
 
   constructor(private readonly deps: EventSourceDeps) {
     this.monitor = new DeviceMonitor(deps);
+    this.runs = new RunMonitor(deps);
   }
 
   start(): void {
     this.monitor.start();
+    this.runs.start();
     this.cleanups.push(this.deps.control.onCycle(() => this.checkPause()));
     this.cleanups.push(
       this.deps.host.listen({ status: (id, status) => this.addonStatus(id, status) }),
@@ -52,6 +60,7 @@ export class CoreEventSources {
 
   stop(): void {
     this.monitor.stop();
+    this.runs.stop();
     this.cleanups.splice(0).forEach((cleanup) => cleanup());
     this.timers.splice(0).forEach((timer) => timer.cancel());
   }
@@ -111,5 +120,6 @@ export function emitSession(bus: EventBus, kind: "started" | "ended", record: Se
       ...{ session: id, consumer, name, kind: record.kind, start, end },
       ...{ energy: Math.round(record.energy), solar: Math.round(solar), cost },
     },
+    [consumer],
   );
 }

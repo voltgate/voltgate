@@ -2,6 +2,7 @@
 // Verbraucher mit „Schalten erlauben“ oder ein Speicher; die Sitzung braucht alle Rechte ("all")
 // oder eine Freigabe für das Gerät.
 import { type AssetFn, hasSwitchOption } from "./internal/asset-capability.js";
+import type { NotificationKind } from "./schema/notifications.js";
 
 /** Teil der Sitzung, den die Regel braucht (`SessionInfo`) */
 export interface SwitchSession {
@@ -35,6 +36,16 @@ export function canSwitch(session: SwitchSession, asset: SwitchAsset): boolean {
 export function canSetTarget(session: SwitchSession, asset?: SwitchAsset): boolean {
   if (session.scope === "admin") return true;
   return Boolean(session.user) && asset !== undefined && canSwitch(session, asset);
+}
+
+/**
+ * Darf diese Sitzung die Meldung eines Geräts einstellen? „Gestartet“ und „Fertig“ jeder angemeldete
+ * Benutzer an jedem Gerät (eine Waschmaschine ohne Schalter ist nicht freigebbar), alles andere nur
+ * Stufe `admin`; Tokens ohne `admin` und ohne Anmeldung nie
+ */
+export function canSetNotification(session: SwitchSession, kind: NotificationKind): boolean {
+  if (session.scope === "admin") return true;
+  return Boolean(session.user) && (kind === "started" || kind === "finished");
 }
 
 /** Lässt sich das Gerät freigeben? Verbraucher mit Schalter bzw. Wallbox und Speicher */

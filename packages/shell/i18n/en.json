@@ -108,7 +108,11 @@
     },
     "journal": {
       "label": "Download journal",
-      "range": { "today": "Today", "24h": "Last 24 h", "7d": "Last 7 days" },
+      "range": {
+        "today": "Today",
+        "24h": "Last 24 h",
+        "7d": "Last 7 days"
+      },
       "rangeLabel": "Journal period"
     }
   },
@@ -533,6 +537,34 @@
       "charging": "Charging",
       "complete": "Fully charged",
       "error": "Fault"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "kind": {
+        "started": "Started",
+        "finished": "Finished",
+        "unreachable": "Unreachable",
+        "planMissed": "Charging plan missed"
+      },
+      "mode": {
+        "off": "Off",
+        "once": "Only once",
+        "always": "Always"
+      },
+      "onceCurrent": "Reports the end of this run",
+      "onceNext": "Reports the next run",
+      "detectPower": "Finished after {delay} min at {threshold} W or less",
+      "detectCharger": "Finished when the car reports “fully charged” for {delay} min",
+      "delivery": {
+        "missing": "Install or update the “Notifications” addon so that messages arrive.",
+        "no-channel": "No channel accepts device messages. Add one or enable them on the channel."
+      },
+      "edit": "Edit",
+      "editTitle": "When finished: {name}",
+      "threshold": "Power at most",
+      "thresholdHelp": "Above this the device counts as running. Raise the value if its standby power is higher.",
+      "delay": "Waiting time",
+      "delayHelp": "It has to stay idle this long so that pauses in the programme do not count as finished."
     }
   },
   "discovery": {

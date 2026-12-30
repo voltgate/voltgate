@@ -198,6 +198,7 @@ describe("strategy-plan: Ladeplan", () => {
           params: { consumer: "wallbox", energy: 10, delivered: 5.5 },
         },
         data: { node: "wallbox", deadline: at(0, 7), energyWh: 10_000, deliveredWh: MAX_POWER / 2 },
+        assets: ["wallbox"],
       },
     ]);
     expect(await run({ now: at(1, 6, 30) }, config)).toEqual([]);

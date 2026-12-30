@@ -6,6 +6,8 @@ import { Reason } from "./control.js";
 export const CORE_EVENTS = [
   "session.started",
   "session.ended",
+  "consumer.started",
+  "consumer.finished",
   "device.unreachable",
   "control.paused",
   "update.available",
@@ -33,6 +35,13 @@ export const VoltgateEvent = Type.Object({
   ts: Type.Number(),
   text: Reason,
   data: Data,
+  /** Betroffene Geräte (IDs) */
+  assets: Type.Optional(Type.Array(Type.String({ maxLength: 64 }))),
+  /**
+   * Nach den Regeln der Geräte zustellen (`true`) oder nicht (`false`); fehlt bei allgemeinen
+   * Ereignissen, für die es keine Regel je Gerät gibt
+   */
+  notify: Type.Optional(Type.Boolean()),
 });
 export type VoltgateEvent = Static<typeof VoltgateEvent>;
 
@@ -44,5 +53,7 @@ export const EventEmit = Type.Object({
   }),
   text: Reason,
   data: Type.Optional(Data),
+  /** Betroffene Geräte (IDs); unbekannte lässt der Core weg */
+  assets: Type.Optional(Type.Array(Type.String({ maxLength: 64 }), { maxItems: 20 })),
 });
 export type EventEmit = Static<typeof EventEmit>;

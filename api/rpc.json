@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.72"
+    "version": "1.0.0-beta.74"
   },
   "core": {
     "kv.get": {
@@ -496,6 +496,14 @@
             "patternProperties": {
               "^.*$": {}
             }
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 20
           }
         }
       },
@@ -504,6 +512,25 @@
         "properties": {}
       },
       "description": "Send an own event; the core prefixes the name with <addon-id>."
+    },
+    "notifications.status": {
+      "params": {
+        "type": "object",
+        "required": [
+          "channels"
+        ],
+        "properties": {
+          "channels": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {}
+      },
+      "description": "This addon delivers notifications and respects VoltgateEvent.notify; channels = how many of its channels accept device notifications (report after start and on every change)"
     },
     "i18n.translate": {
       "params": {
@@ -2526,6 +2553,16 @@
             "patternProperties": {
               "^.*$": {}
             }
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "notify": {
+            "type": "boolean"
           }
         }
       },

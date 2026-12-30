@@ -23,6 +23,8 @@ import { EventHub } from "./server/events.js";
 import { closeHttp } from "./server/shutdown.js";
 import type { App } from "./server/types.js";
 import { SiteService } from "./site/service.js";
+import { NotificationRuleRepo } from "./notifications/rule-repo.js";
+import { NotificationService } from "./notifications/service.js";
 import { AssetRepo } from "./assets/asset-repo.js";
 import { AssetService } from "./assets/asset-service.js";
 import { HouseService } from "./house/house-service.js";
@@ -170,11 +172,14 @@ function createDiagnostics(
 function createEvents(
   ctx: Omit<CoreContext, "eventSources" | "logRing" | "startedAt">,
 ): CoreEventSources {
-  const { bus, addons, i18n, system, history, logger } = ctx;
-  const router = new AddonEventRouter({ bus, host: addons.host, logger });
+  const { bus, addons, i18n, system, history, logger, notifications } = ctx;
+  const assets = ctx.assets.repo;
+  const router = new AddonEventRouter({ bus, host: addons.host, assets, logger });
   const access = new AddonAccessService({ store: addons.store, system, history, logger });
-  registerCoreMethods({ host: addons.host, router, i18n, access });
-  return new CoreEventSources({ ...ctx, host: addons.host });
+  registerCoreMethods({ host: addons.host, router, i18n, access, notifications });
+  const sources = new CoreEventSources({ ...ctx, assets, host: addons.host });
+  notifications.setRuns(sources.runs);
+  return sources;
 }
 
 function createPlatform(
@@ -267,11 +272,25 @@ function createServices(base: ServiceBase) {
   const control = createControl(base, { site, devices, events, strategies, system });
   assets.setControl(control);
   const auth = new AuthService({ db: base.db, clock, settings, logger });
-  const bus = new EventBus({ clock, logger });
+  const notifications = createNotifications(base, { assets, devices, strategies, events, addons });
+  const decide = notifications.decide.bind(notifications);
+  const bus = new EventBus({ clock, logger, decide });
   const history = createHistory(base, { site, control, devices, system }, bus);
   const discovery = createDiscovery({ ...base, addons, devices, events });
   const services = { auth, events, i18n, addons, devices, site, control, strategies, system };
-  return { ...services, house, assets, history, discovery, bus };
+  return { ...services, house, assets, history, discovery, bus, notifications };
+}
+
+/** Benachrichtigungen je Gerät; der `RunMonitor` folgt in `createEvents` */
+function createNotifications(
+  base: ServiceBase,
+  deps: Pick<CoreContext, "assets" | "devices" | "strategies" | "events" | "addons">,
+): NotificationService {
+  const { devices, strategies, events, addons } = deps;
+  return new NotificationService({
+    ...{ rules: new NotificationRuleRepo(base.db), assets: deps.assets.repo, devices, strategies },
+    ...{ host: addons.host, events, logger: base.logger },
+  });
 }
 
 /** Dienste, die nur der Server nutzt: Favoriten, Übersicht, Backup, Views, Domains, Strategie-Ziele */

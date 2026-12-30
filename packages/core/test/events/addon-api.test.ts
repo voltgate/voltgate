@@ -117,4 +117,28 @@ describe("Addon-API: Standort, Historie, Übersetzung, Ereignisse", () => {
     const foreign = await api("POST", `${ROUTES}/events/emit`, { name: "x", key: "core.name" });
     expect(foreign.statusCode).toBeGreaterThanOrEqual(400);
   });
+
+  it("gibt Geräte und Entscheidung mit, auch an ein Addon ohne notifications.status", async () => {
+    const { api, core } = await setup();
+    const device = { addon: "hello-worker", type: "hello-switch", name: "Lampe", config: {} };
+    const assets = [{ function: "consumer", name: "Lampe" }];
+    const created = await api("POST", "/api/v1/assets", { device, assets });
+    expect(created.statusCode, created.body).toBe(201);
+    await api("POST", `${ROUTES}/events/subscribe`, { pattern: "*" });
+    const text = { key: "core.event.consumerStarted", params: { consumer: "Lampe" } };
+    core.ctx.bus.emit("core", "consumer.started", text, {}, ["lampe"]);
+    core.ctx.bus.emit("core", "control.paused", { key: "core.event.controlPaused" });
+    const event = { name: "hint", key: "hello-worker.name", assets: ["lampe", "weg", "lampe"] };
+    expect((await api("POST", `${ROUTES}/events/emit`, event)).statusCode).toBe(200);
+    const names = ["consumer.started", "control.paused", "hello-worker.hint"];
+    const relevant = async () => (await received(api)).filter((e) => names.includes(e.event));
+    await waitFor(async () => (await relevant()).length === 3);
+    const [started, paused, hint] = await relevant();
+    expect(started).toMatchObject({ assets: ["lampe"], notify: false });
+    expect(paused).not.toHaveProperty("notify");
+    expect(paused).not.toHaveProperty("assets");
+    // Unbekannte Geräte entfallen; ohne Regel ein allgemeines Ereignis
+    expect(hint).toMatchObject({ assets: ["lampe"] });
+    expect(hint).not.toHaveProperty("notify");
+  });
 });

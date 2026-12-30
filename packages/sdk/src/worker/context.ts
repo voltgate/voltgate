@@ -71,13 +71,19 @@ function levelledLogger(channel: RpcChannel, initial: AddonInit["logLevel"]) {
   return { logger: createRpcLogger(channel, state), setLogLevel };
 }
 
-/** Standort, Historie und Übersetzung über RPC */
-function coreAccess(channel: RpcChannel): Pick<AddonContext, "location" | "history" | "translate"> {
+/** Standort, Historie, Zustellung und Übersetzung über RPC */
+function coreAccess(
+  channel: RpcChannel,
+): Pick<AddonContext, "location" | "history" | "notifications" | "translate"> {
   return {
     location: () => channel.request<Location>("core.location", {}),
     history: {
       query: (query) => channel.request<HistorySeries>("history.query", query),
       import: (batch) => channel.request<HistoryImportResult>("history.import", batch),
+    },
+    notifications: {
+      status: async (channels) =>
+        void (await channel.request("notifications.status", { channels })),
     },
     translate: async (lang, texts) =>
       (await channel.request<{ texts: string[] }>("i18n.translate", { lang, texts })).texts,

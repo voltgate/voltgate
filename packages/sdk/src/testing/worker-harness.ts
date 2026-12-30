@@ -133,6 +133,11 @@ export class WorkerHarness {
     return this.core.emitted;
   }
 
+  /** Über `ctx.notifications.status` gemeldete Zahlen der Kanäle */
+  get reportedChannels(): readonly number[] {
+    return this.core.reportedChannels;
+  }
+
   get settings(): SettingValues {
     return { ...this.settingsValues };
   }

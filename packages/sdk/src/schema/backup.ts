@@ -4,6 +4,7 @@ import { Login, Scope, UserName, UserRole } from "./api/auth.js";
 import { DashboardLayoutPatch } from "./api/dashboard.js";
 import { DetectedProvides, DeviceIdentityValue, DeviceModel } from "./api/devices.js";
 import { Asset } from "./asset.js";
+import { StoredNotifications } from "./notifications.js";
 import { Circuit, Floor, GridLimits, Room } from "./house.js";
 import { SiteNode } from "./site.js";
 
@@ -125,6 +126,8 @@ export const ConfigBackup = Type.Object({
   tokens: Type.Optional(Type.Array(BackupToken, { maxItems: 500 })),
   /** Ab Version 3 (ab 0.14), Anordnung der Übersicht je Benutzer */
   dashboards: Type.Optional(Type.Array(BackupDashboard, { maxItems: 200 })),
+  /** Ab Version 3 (ab 0.29), Benachrichtigungen je Gerät; ohne gelten die Vorgaben */
+  notifications: Type.Optional(Type.Array(StoredNotifications, { maxItems: 2000 })),
 });
 export type ConfigBackup = Static<typeof ConfigBackup>;
 

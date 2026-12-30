@@ -54,6 +54,8 @@ export class FakeCore {
   /** Verstöße gegen den Vertrag (ungültige Datenpunkte, Parameter, Vorgaben) */
   readonly problems: string[] = [];
   readonly emitted: EventEmit[] = [];
+  /** Über `notifications.status` gemeldete Zahlen der Kanäle */
+  readonly reportedChannels: number[] = [];
   /** Über `history.import` übernommene Zeilen */
   readonly imported = new ImportedHistory();
   readonly publications = new Map<string, Publication[]>();
@@ -109,6 +111,8 @@ export class FakeCore {
       "events.subscribe": ({ patterns }: { patterns: string[] }) =>
         empty(() => (this.patterns = patterns)),
       "events.emit": (event: EventEmit) => empty(() => this.emitted.push(event)),
+      "notifications.status": ({ channels }: { channels: number }) =>
+        empty(() => this.reportedChannels.push(channels)),
       "i18n.translate": ({ lang, texts }: { lang: string; texts: Reason[] }) => ({
         texts: texts.map((text) => (this.opts.translate ?? keyText)(lang, text)),
       }),

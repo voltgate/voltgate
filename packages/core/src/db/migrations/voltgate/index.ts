@@ -13,6 +13,7 @@ import userDashboard from "./010_user_dashboard.sql?raw";
 import deviceIdentity from "./011_device_identity.sql?raw";
 import storageSettings from "./012_storage_settings.sql?raw";
 import strategyBatterySplit from "./013_strategy_battery_split.sql?raw";
+import assetNotifications from "./014_asset_notifications.sql?raw";
 import { moveStorageValues, splitBatteryStrategy } from "../../../control/storage-migration.js";
 import { migrateSite } from "../../../house/migrate-site.js";
 
@@ -35,4 +36,5 @@ export const VOLTGATE_MIGRATIONS: Migration[] = [
     sql: strategyBatterySplit,
     up: splitBatteryStrategy,
   },
+  { version: 14, name: "014_asset_notifications", sql: assetNotifications },
 ];

@@ -86,6 +86,7 @@
     "self-delete": "Du kannst dich nicht selbst löschen.",
     "user-not-found": "Diesen Benutzer gibt es nicht.",
     "not-granted": "Dieses Gerät ist dir nicht zum Schalten freigegeben.",
+    "notification-kind-invalid": "Diese Meldung gibt es für das Gerät nicht.",
     "grant-invalid": "Dieses Gerät lässt sich nicht freigeben.",
     "session-not-found": "Diese Sitzung gibt es nicht mehr.",
     "backup-no-admin": "Das Backup enthält keinen Admin.",
@@ -416,6 +417,9 @@
   "event": {
     "sessionStarted": "{consumer} gestartet",
     "sessionEnded": "{consumer} beendet: {energy} kWh",
+    "consumerStarted": "{consumer} gestartet",
+    "consumerFinished": "{consumer} fertig: {energy} kWh in {duration} h",
+    "consumerFinishedNoEnergy": "{consumer} fertig nach {duration} h",
     "deviceUnreachable": "{device} seit {minutes} min nicht erreichbar",
     "controlPaused": "Regelung pausiert: {device} seit {age} s ohne Daten",
     "updateAvailable": "voltgate {version} ist verfügbar",

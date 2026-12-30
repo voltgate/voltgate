@@ -1,13 +1,14 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SiteNode } from "@voltgate/sdk/schema";
+import type { SiteNode, StoredNotifications } from "@voltgate/sdk/schema";
 import { describe, expect, it } from "vitest";
 import { AssetRepo } from "../src/assets/asset-repo.js";
 import { openDatabase } from "../src/db/database.js";
 import { currentVersion, migrate } from "../src/db/migrate.js";
 import { VOLTGATE_MIGRATIONS } from "../src/db/migrations/voltgate/index.js";
 import { HouseRepo } from "../src/house/house-repo.js";
+import { NotificationRuleRepo } from "../src/notifications/rule-repo.js";
 
 /** Versionen ab `from` bis zur neuesten Migration */
 const versionsFrom = (from: number) =>
@@ -28,6 +29,7 @@ describe("migrate", () => {
         "addon_kv",
         "addons",
         "api_tokens",
+        "asset_notifications",
         "assets",
         "auth_sessions",
         "circuits",
@@ -43,6 +45,30 @@ describe("migrate", () => {
         "users",
       ]),
     );
+  });
+
+  it("Migration 014: Regeln verschwinden mit dem Gerät", () => {
+    const db = openDatabase(":memory:");
+    migrate(
+      db,
+      VOLTGATE_MIGRATIONS.filter((m) => m.version < 14),
+    );
+    db.exec(`
+      INSERT INTO addons (id, version, installed_at, source, tier)
+        VALUES ('shelly', '1.0.0', 1, 'catalog', 'official');
+      INSERT INTO devices (id, addon, type, name, config, enabled, created)
+        VALUES ('plug', 'shelly', 'shelly', 'Plug', '{}', 1, 42);
+      INSERT INTO assets (id, device, function, name, switchable, settings, sort, created)
+        VALUES ('washer', 'plug', 'consumer', 'Waschmaschine', 1, '{}', 1, 42);
+    `);
+    expect(migrate(db, VOLTGATE_MIGRATIONS).applied).toEqual(versionsFrom(14));
+    const rules = new NotificationRuleRepo(db);
+    expect(rules.all()).toEqual([]);
+    const entry = { asset: "washer", rules: { finished: "once" }, threshold: 5, delay: null };
+    rules.save(entry as StoredNotifications);
+    expect(rules.find("washer")).toEqual(entry);
+    new AssetRepo(db).delete("washer");
+    expect(rules.all()).toEqual([]);
   });
 
   it("Migration 009: bestehende Verbindungen behalten alles, provides und model sind NULL", () => {

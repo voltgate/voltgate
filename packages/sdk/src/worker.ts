@@ -124,6 +124,8 @@ export interface AddonContext {
   history: AddonHistory;
   /** Ereignisse des Cores und anderer Addons empfangen, eigene senden */
   events: AddonEvents;
+  /** Meldungen der Geräte zustellen (ab Plattform-API 1.0.0-beta.74) */
+  notifications: AddonNotifications;
   /** Texte aller Namensräume (Core und Addons) in eine Sprache übersetzen */
   translate(lang: string, texts: Reason[]): Promise<string[]>;
 }
@@ -141,7 +143,26 @@ export interface AddonEvents {
   /** Muster: Name (`session.ended`), Präfix (`strategy-plan.*`) oder `*`; liefert die Abmeldung */
   on(pattern: string, listener: (event: VoltgateEvent) => void | Promise<void>): () => void;
   /** Eigenes Ereignis; der Core setzt `<addon-id>.` vor den Namen */
-  emit(name: string, text: Reason, data?: Record<string, unknown>): Promise<void>;
+  emit(
+    name: string,
+    text: Reason,
+    data?: Record<string, unknown>,
+    options?: EmitOptions,
+  ): Promise<void>;
+}
+
+export interface EmitOptions {
+  /** IDs der betroffenen Geräte, höchstens 20 (ab Plattform-API 1.0.0-beta.74) */
+  assets?: string[];
+}
+
+export interface AddonNotifications {
+  /**
+   * Dieses Addon stellt Benachrichtigungen zu und beachtet `VoltgateEvent.notify`. `channels` = so
+   * viele Kanäle nehmen Meldungen der Geräte an; nach dem Start und bei jeder Änderung melden. Mit 0
+   * verbraucht der Core kein „Nur einmal“.
+   */
+  status(channels: number): Promise<void>;
 }
 
 export interface RouteRequest {

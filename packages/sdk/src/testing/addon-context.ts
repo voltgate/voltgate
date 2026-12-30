@@ -30,8 +30,10 @@ export interface TestAddonContext extends AddonContext {
   lines: string[];
   /** Über `history.import` übernommene Zeilen */
   imported: ImportedHistory;
-  /** Gesendete eigene Ereignisse (ohne Präfix) */
-  emitted: { name: string; text: Reason; data: Record<string, unknown> }[];
+  /** Gesendete eigene Ereignisse (ohne Präfix); `assets` nur, wenn angegeben */
+  emitted: { name: string; text: Reason; data: Record<string, unknown>; assets?: string[] }[];
+  /** Über `notifications.status` gemeldete Zahlen der Kanäle */
+  reportedChannels: number[];
   /** Ereignis an die passenden Listener geben und warten, bis sie fertig sind */
   deliver(event: VoltgateEvent): Promise<void>;
 }
@@ -57,7 +59,7 @@ export function createTestAddonContext(options: TestAddonOptions = {}): TestAddo
   return {
     ...{ ...base, kv: testKv(kvData), settings: testSettings(options.settings ?? {}) },
     ...{ kvData, lines, emitted: events.emitted, deliver: events.deliver, events: events.api },
-    imported,
+    ...{ imported, ...testNotifications() },
     onUpload: () => () => {},
     location: async () => locationFor(options.location, options.permissions),
     history: {
@@ -66,6 +68,13 @@ export function createTestAddonContext(options: TestAddonOptions = {}): TestAddo
     },
     translate: async (lang, texts) => texts.map((t) => (options.translate ?? keyText)(lang, t)),
   };
+}
+
+/** Merkt sich die gemeldeten Zahlen der Kanäle */
+function testNotifications(): Pick<TestAddonContext, "notifications" | "reportedChannels"> {
+  const reportedChannels: number[] = [];
+  const status = async (channels: number) => void reportedChannels.push(channels);
+  return { notifications: { status }, reportedChannels };
 }
 
 function testKv(data: Map<string, unknown>): AddonKv {
@@ -93,7 +102,8 @@ function testEvents() {
       listeners.add(entry);
       return () => void listeners.delete(entry);
     },
-    emit: async (name, text, data = {}) => void emitted.push({ name, text, data }),
+    emit: async (name, text, data = {}, { assets } = {}) =>
+      void emitted.push({ name, text, data, ...(assets && { assets }) }),
   };
   const deliver = async (event: VoltgateEvent) => {
     const matching = [...listeners].filter((entry) => eventMatches(entry.pattern, event.event));

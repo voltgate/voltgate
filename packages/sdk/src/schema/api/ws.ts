@@ -18,6 +18,7 @@ export const WsTopic = Type.Union([
   Type.Literal("consumers"),
   Type.Literal("discovery"),
   Type.Literal("favorites"),
+  Type.Literal("notifications"),
 ]);
 export type WsTopic = Static<typeof WsTopic>;
 
@@ -121,6 +122,18 @@ export const WsFavoritesEvent = Type.Object({
   }),
 });
 
+/** Benachrichtigungen je Gerät: Regel, Lauf oder Zustellung geändert (ohne Inhalt) */
+export const WsNotificationsEvent = Type.Object({
+  type: Type.Literal("event"),
+  topic: Type.Literal("notifications"),
+  payload: Type.Object({
+    asset: Type.Union([Type.String(), Type.Null()], {
+      description:
+        "ID des Geräts, dessen `GET /api/v1/assets/{id}/notifications` sich geändert hat; `null` = alle, auch im Snapshot",
+    }),
+  }),
+});
+
 export const WsError = Type.Object({
   type: Type.Literal("error"),
   code: Type.String(),
@@ -139,6 +152,7 @@ export const WsServerMessage = Type.Union([
   WsConsumersEvent,
   WsDiscoveryEvent,
   WsFavoritesEvent,
+  WsNotificationsEvent,
   WsError,
 ]);
 export type WsServerMessage = Static<typeof WsServerMessage>;
@@ -157,6 +171,7 @@ export const WS_MESSAGES = {
     consumersEvent: WsConsumersEvent,
     discoveryEvent: WsDiscoveryEvent,
     favoritesEvent: WsFavoritesEvent,
+    notificationsEvent: WsNotificationsEvent,
     error: WsError,
   },
 } as const;

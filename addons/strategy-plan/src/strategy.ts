@@ -267,7 +267,8 @@ async function missed(
   const params = { consumer, energy: kwh(config.energyWh), delivered: kwh(state.wh) };
   const data = { node, deadline: state.deadline, energyWh: config.energyWh, deliveredWh: state.wh };
   try {
-    await ctx.events.emit("plan.missed", { key: "strategy-plan.event.missed", params }, data);
+    const text = { key: "strategy-plan.event.missed", params };
+    await ctx.events.emit("plan.missed", text, data, { assets: [node] });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     ctx.logger.warn("plan.missed not sent", { error });

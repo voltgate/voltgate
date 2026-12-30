@@ -423,7 +423,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-020: Anmeldung, Tokens und Secrets
 
-**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18, 2026-12-19 und 2026-12-26)
+**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18, 2026-12-19, 2026-12-26 und 2026-12-30)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -431,6 +431,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 - Benutzer mit Anmeldename (eindeutig ohne Groß-/Kleinschreibung), Name, Rolle `admin` oder `user` und Passwort (`scrypt`). Den ersten Admin legt das Setup beim ersten Start in der UI an; weitere Benutzer legt ein Admin an. Lesen ohne Login ist erlaubt und lässt sich abschalten (2026-12-18).
 - Eine Admin-Sitzung hat die Stufe `admin`, eine User-Sitzung die Stufe `read`. Die Rolle wird je Anfrage gelesen; ein Wechsel wirkt sofort. Der letzte Admin lässt sich weder löschen noch herabstufen, niemand löscht sich selbst (2026-12-18).
 - Freigaben: Ein Admin gibt Usern einzelne Geräte zum Schalten frei, in der UI auch je ganzem Raum. Freigebbar sind Speicher und Verbraucher mit Schalter bzw. Wallbox. Geschaltet wird nur, was „Schalten erlauben“ hat; die Erlaubnis geht der Freigabe vor. Eine User-Sitzung kommt an Core-Routen mit höherer Stufe nur durch, wenn die Route ihre Geräte nennt (`config.grant`) und eines davon freigegeben ist: Modus eines Verbrauchers, steuernde Befehle einer Verbindung (Geräte nach `controlOwner`) und Strategie-Ziele eines Knotens. Sonst 403 `not-granted`. Addon-Routen ab `control` bleiben für User gesperrt. Dieselbe Regel (`canSwitch`, `canSetTarget`) gilt in Core, Shell und Views. Tokens `control` schalten wie bisher alles, setzen aber keine Strategie-Ziele (2026-12-18).
+- Eine User-Sitzung ändert die Benachrichtigungen „Gestartet“ und „Fertig“ jedes Verbrauchers, auch ohne Freigabe. Alle übrigen Benachrichtigungen und die Erkennung von „Fertig“ ändert nur die Stufe `admin`; Tokens `read` und `control` und Anfragen ohne Anmeldung ändern nichts. Dieselbe Regel (`canSetNotification`) gilt in Core und Shell (2026-12-30, → ADR-040).
 - Falscher Anmeldename und falsches Passwort ergeben dieselbe Antwort, auch in der Laufzeit. Sperre nach Fehlversuchen je Client und je Anmeldename (mit höherer Schwelle, auch für unbekannte Namen) (2026-12-18).
 - WS-Themen können eine eigene Stufe verlangen; der Core prüft sie beim Abonnieren (403 `forbidden` als `error`-Nachricht). Die Stufe eines Sockets gilt ab dem Verbindungsaufbau; damit ein offener Socket keine Admin-Themen behält, beendet das Herabstufen von `admin` zu `user` die Sitzungen des Benutzers, auch die eigene. Die Discovery (REST und WS-Thema) ist nur für Admins, weil Funde Vorbelegungen der Verbindung enthalten können (2026-12-19).
 - Neue Benutzer und `voltgate reset-password [anmeldename]` bekommen ein Startpasswort, das der Core erzeugt und genau einmal anzeigt. Bis zum eigenen Passwort ist die Sitzung nur lesend; schreibend geht nur der Passwortwechsel. Zurücksetzen, Löschen und Passwortwechsel beenden die Sitzungen des Benutzers, auch offene WebSockets (2026-12-18).
@@ -886,6 +887,32 @@ Bevor der Schattenbetrieb (`dryRun`) zum ersten Mal ausgeschaltet wird, soll sic
 - Ein Speicher mit Liste ist während des Haltens (samt Nachlauf) „geführt“: Die Rückkehr auf `normal` nach ADR-015 lässt ihn aus und setzt ihn erst danach zurück.
 - Strategien bekommen bei laufendem Verbraucher aus der Liste statt ihrer Vorgabe `normal` ein `hold`; sie brauchen keine eigene Halte-Liste mehr.
 - `HOLD_AFTER_MS` und die Leistungsgrenze 100 W gehören zu den festen Schutzgrenzen in `docs/architecture.md`.
+
+## ADR-040: Benachrichtigungen: Regeln im Core, Zustellung im Addon
+
+**Status:** Akzeptiert (2026-12-30)
+**Datum:** 2026-12-30
+
+**Kontext:**
+Ob „Waschmaschine fertig“ gemeldet wird, stand bisher als Schalter je Ereignis an jedem Kanal des Addons `notify`, für alle Geräte gleich. „Fertig“ gab es gar nicht: `session.ended` kommt erst beim Ausschalten bzw. Abstecken, und an den Sitzungen hängen Verlauf, CSV und Kosten. Eine Regel „nur einmal“ muss außerdem genau dort zurückgesetzt werden, wo sie gespeichert ist.
+
+**Entscheidung:**
+
+- Der Core erkennt Läufe der Verbraucher und sendet `consumer.started` und `consumer.finished`. `session.started` und `session.ended` behalten ihre Bedeutung.
+- Der Core speichert je Gerät und Meldung (`started`, `finished`, `unreachable`, `planMissed`) die Regel `off`, `once` oder `always`. Die Regel beschreibt das Haus, nicht den Versandweg (wie ADR-039). Ohne Einstellung gilt `always` für „Nicht erreichbar“ und „Ladeplan verfehlt“, sonst `off`.
+- Der Core entscheidet beim Senden: Ereignisse tragen `assets` (betroffene Geräte) und `notify` (`true`/`false` nach deren Regeln). Ohne `notify` ist ein Ereignis allgemein, darüber entscheidet das Addon.
+- Die Zustellung bleibt Sache eines Addons. Es meldet über den RPC `notifications.status`, wie viele Kanäle Meldungen der Geräte annehmen. Der Core kennt weder ID noch Version des Addons (→ ADR-002, ADR-010).
+- `once` gilt als verbraucht, sobald eine Meldung gesendet wird und mindestens ein Kanal sie annimmt. Den Versand (Ruhezeit, erneuter Versuch) verantwortet danach das Addon.
+- Scheitert die Entscheidung, gilt `notify = true`: lieber eine Meldung zu viel.
+- Rechte: „Gestartet“ und „Fertig“ ändert jeder angemeldete Benutzer an jedem Verbraucher, alles andere nur die Stufe `admin` (→ ADR-020). „Darf schalten“ passt hier nicht: Eine Waschmaschine, die voltgate nicht schaltet, ließe sich nie freigeben.
+- Abweichung von ADR-035: Die Route `PUT /api/v1/assets/:id/notifications/rules/:kind` hat Scope `read`, die Stufe prüft der Dienst, weil sie vom Pfad-Parameter `kind` abhängt.
+
+**Konsequenzen:**
+
+- Regeln stehen im Backup und verschwinden mit dem Gerät (Tabelle `asset_notifications`).
+- Ein Addon, das `notify` nicht auswertet, bekommt weiter alle Ereignisse und verhält sich wie bisher.
+- Eine Ausnahme kennt der Core beim Namen: `strategy-plan.plan.missed` des mitgelieferten Addons gehört zur Regel `planMissed`.
+- Wie lange ein Gerät ruhig sein muss, bis es als fertig gilt, ist je Gerät einstellbar; die übrigen Grenzen der Erkennung stehen in `docs/architecture.md`.
 
 ---
 

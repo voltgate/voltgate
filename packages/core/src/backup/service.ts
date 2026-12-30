@@ -7,6 +7,7 @@ import { AssetRepo } from "../assets/asset-repo.js";
 import type { AuthService } from "../auth/service.js";
 import { StrategyRepo } from "../control/strategy-repo.js";
 import type { Database } from "../db/database.js";
+import { NotificationRuleRepo } from "../notifications/rule-repo.js";
 import { SettingsRepo } from "../db/settings-repo.js";
 import { DeviceStore } from "../devices/device-store.js";
 import { HouseRepo } from "../house/house-repo.js";
@@ -80,6 +81,7 @@ function reposOf(deps: BackupServiceDeps): ConfigRepos {
   return {
     ...{ addons: deps.addons, devices: new DeviceStore(db), assets: new AssetRepo(db) },
     ...{ house: new HouseRepo(db), strategies: new StrategyRepo(db, settings), settings },
+    notifications: new NotificationRuleRepo(db),
     ...{ users, tokens, grants, favorites, dashboards, sessions },
   };
 }

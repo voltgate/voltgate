@@ -2,6 +2,20 @@
 
 ## Unveröffentlicht
 
+- Neu: voltgate merkt, wann ein Gerät fertig ist, auch wenn die Steckdose an oder das Auto angesteckt bleibt. Auf der Seite eines Geräts stellst du in der Karte **Benachrichtigungen** ein, ob „Gestartet“, „Fertig“, „Nicht erreichbar“ und „Ladeplan verfehlt“ nie, nur einmal oder immer gemeldet werden. „Nur einmal“ gilt für den laufenden bzw. nächsten Lauf und steht danach wieder auf „Aus“
+- „Gestartet“ und „Fertig“ sind anfangs aus, „Nicht erreichbar“ und „Ladeplan verfehlt“ an. „Gestartet“ und „Fertig“ kann jeder angemeldete Benutzer ändern, alles andere nur ein Admin
+- Fertig ist ein Gerät, wenn es 5 Minuten lang höchstens 10 W braucht, eine Wallbox, wenn das Auto 5 Minuten lang „fertig geladen“ meldet. Kommt die Meldung zu früh oder nie, ändere die Werte als Admin in derselben Karte über **Bearbeiten**
+- Damit die Einstellungen je Gerät gelten, brauchst du die nächste Version des Addons **Benachrichtigungen** (2.0.0). Die bisherige arbeitet wie gewohnt weiter und kennt die Einstellungen je Gerät nicht. Hast du dort „Weitere Ereignisse von Addons“ eingeschaltet, meldet sie „Gestartet“ und „Fertig“ von allen Verbrauchern
+- „Nicht erreichbar“ nennt jetzt alle Geräte, die an der ausgefallenen Verbindung hängen
+- Das Backup enthält die Benachrichtigungen je Gerät. Bei älteren Backups gelten die Vorgaben
+
+### Für Addon-Autoren und API-Nutzer
+
+- Ereignisse nennen in `assets` die betroffenen Geräte und in `notify`, ob sie nach den Einstellungen des Nutzers zugestellt werden sollen. Ein Addon, das Meldungen zustellt, wertet `notify` aus und meldet mit `ctx.notifications.status(channels)`, wie viele Kanäle Meldungen der Geräte annehmen (Plattform-API `1.0.0-beta.74`, siehe „Meldungen zustellen“ in der Addon-Doku)
+- `ctx.events.emit` nimmt als viertes Argument `{ assets }`
+- Neu: `GET /api/v1/assets/:id/notifications`, `PUT …/notifications/rules/:kind`, `PUT …/notifications/run` und das WS-Thema `notifications`. `canSetNotification` aus `@voltgate/sdk/view` sagt, ob die Sitzung eine Meldung ändern darf
+- Neue Ereignisse `consumer.started` und `consumer.finished`: Ein Verbraucher hat angefangen zu arbeiten bzw. ist fertig, auch wenn seine Steckdose an oder das Auto angesteckt bleibt. `session.started` und `session.ended` sind unverändert
+
 ## 0.28.0 (29.12.2026)
 
 - Backup importieren: Stammt das Backup von einer anderen Installation, startet voltgate danach wieder. Betroffene Geräte zeigen einen Fehler, bis du ihre Zugangsdaten neu eingibst. Vorher startete voltgate nicht mehr

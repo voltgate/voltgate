@@ -1,9 +1,10 @@
 // Backup der Konfiguration: Haus, Geräte, Verbindungen, Addons (Liste und Settings), Ziele der
 // Strategien, Einstellungen (Regelung, Verbraucher, Dashboard, System, Sicherheit) und ab Version 3
-// Benutzer, Freigaben, Favoriten und Tokens (`users-export.ts`) als versioniertes JSON. Secrets
-// bleiben mit `secret.key` verschlüsselt. Der Import ersetzt alles in einer Transaktion; die Dienste
-// übernehmen die neue Konfiguration nach einem Neustart. Version 1 (Anlagenbaum) wird über
-// `convertSite` umgewandelt wie bei der Migration 007 und in `site-v1.ts` geschrieben.
+// Benutzer, Freigaben, Favoriten und Tokens (`users-export.ts`) sowie die Benachrichtigungen je Gerät
+// als versioniertes JSON. Secrets bleiben mit `secret.key` verschlüsselt. Der Import ersetzt alles in
+// einer Transaktion; die Dienste übernehmen die neue Konfiguration nach einem Neustart. Version 1
+// (Anlagenbaum) wird über `convertSite` umgewandelt wie bei der Migration 007 und in `site-v1.ts`
+// geschrieben.
 import { convertSite, HttpError, storedSwitchable } from "@voltgate/sdk/internal";
 import {
   CONFIG_BACKUP_FORMAT,
@@ -25,6 +26,7 @@ import type { StrategyRepo } from "../control/strategy-repo.js";
 import { transaction, type Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import type { DeviceRecord, DeviceStore } from "../devices/device-store.js";
+import type { NotificationRuleRepo } from "../notifications/rule-repo.js";
 import type { HouseRepo } from "../house/house-repo.js";
 import { SecretBox } from "../secrets/secret-box.js";
 import { writeSiteV1 } from "./site-v1.js";
@@ -49,6 +51,7 @@ export interface ConfigRepos extends UserRepos {
   house: HouseRepo;
   strategies: StrategyRepo;
   settings: SettingsRepo;
+  notifications: NotificationRuleRepo;
 }
 
 /** Repositories und Schlüssel dieser Installation; `db` für die Transaktion des Imports */
@@ -76,6 +79,7 @@ export function exportConfig(
     strategyTargets: strategyTargetsOf(repos.strategies),
     settings: Object.fromEntries(repos.settings.entries().filter(([key]) => isBackupSetting(key))),
     ...exportUsers(repos),
+    notifications: repos.notifications.all(),
   };
 }
 
@@ -212,6 +216,8 @@ function writeHouse(target: ImportTarget, backup: ConfigBackup, installed: Set<s
     const converted = convertSite(backup.site?.nodes ?? [], new Set(created.keys()));
     writeSiteV1(target.db, converted, created);
   } else writeHouseV2(target.repos, backup, new Set(created.keys()));
+  // Mit den Geräten gelöscht; ohne Feld (ältere Backups) gelten die Vorgaben
+  target.repos.notifications.restore(backup.notifications ?? []);
 }
 
 function writeHouseV2(repos: ConfigRepos, backup: ConfigBackup, devices: Set<string>): void {

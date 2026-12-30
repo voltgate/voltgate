@@ -166,6 +166,12 @@ export const RPC_METHODS = {
       result: Empty,
       description: "Send an own event; the core prefixes the name with <addon-id>.",
     },
+    "notifications.status": {
+      params: Type.Object({ channels: Type.Integer({ minimum: 0 }) }),
+      result: Empty,
+      description:
+        "This addon delivers notifications and respects VoltgateEvent.notify; channels = how many of its channels accept device notifications (report after start and on every change)",
+    },
     "i18n.translate": {
       params: Type.Object({
         lang: Type.String({ maxLength: 20 }),
