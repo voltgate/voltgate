@@ -17,3 +17,6 @@ docs/plans/
 docs/explores/
 docs/checks/
 docs/storybooks/
+
+# Logs aus dem Betrieb (Gerätenamen, IP-Adressen), nur lokal
+docs/logs/
