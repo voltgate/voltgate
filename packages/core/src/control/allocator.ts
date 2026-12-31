@@ -22,6 +22,7 @@ import {
 } from "@voltgate/sdk/schema";
 import {
   capOf,
+  isRestingStatus,
   NO_CAP,
   occupy,
   type Bound,
@@ -246,9 +247,18 @@ function limitingNode(consumer: AllocConsumer, decision: Decision, cap: Cap): st
   return capped < maxCurrentOf(phased) && decision.value >= capped ? cap.node : null;
 }
 
+/**
+ * Wallbox ohne Auto bzw. mit vollem Auto: Sie belegt an den Grenzen nichts, auch freigegeben. Der Abzug ihrer Last
+ * entfällt dann ebenso (`cycleHeadrooms`), sonst entstünde Spielraum, den es nicht gibt. Nicht
+ * erreichbar ist ihr Zustand unbekannt, dann bleibt ihr Strom belegt.
+ */
+export function isRestingCharger(consumer: AllocConsumer): boolean {
+  return consumer.reachable && isRestingStatus(consumer.charger?.status);
+}
+
 /** Last nach der Entscheidung: Wallbox mit ihrem Strom, Schaltgerät mit Last bzw. Bedarf */
 export function decidedLoad(consumer: AllocConsumer, decision: Decision): Load {
-  if (decision.action === "off") return { w: 0, a: 0 };
+  if (decision.action === "off" || isRestingCharger(consumer)) return { w: 0, a: 0 };
   const { charger } = consumer;
   if (charger) {
     const a = decision.value ?? charger.current;
@@ -552,13 +562,13 @@ function forcedCurrent(consumer: AllocConsumer, cap: Cap): number {
 
 /**
  * Knoten der Grenze auf dem Pfad, unter die der Verbraucher nicht passt, sonst `null`. Läuft das
- * Gerät, zählt seine Last (sie ist im Spielraum genau einmal abgezogen), sonst sein Bedarf.
+ * Gerät, zählt seine Last (sie ist im Spielraum genau einmal abgezogen), sonst sein Bedarf. Ist der
+ * Bedarf nicht bekannt, passt er nicht, solange die Grenze schon ohne ihn überschritten ist.
  */
 export function overLimit(consumer: AllocConsumer, cap: Bound): string | null {
   const { charger } = consumer;
   if (charger) return charger.minCurrent <= chargerCap(consumer, cap) ? null : cap.node;
-  const w = consumer.load ?? limitNeedOf(consumer);
-  if (w === null) return null;
+  const w = consumer.load ?? limitNeedOf(consumer) ?? 0;
   return w <= cap.w && w / NOMINAL_VOLTAGE <= cap.a ? null : cap.node;
 }
 
@@ -813,7 +823,7 @@ function chargerPower(current: number, charger: ChargerInput): number {
 }
 
 function hasVehicle(charger: ChargerInput): boolean {
-  return charger.status !== "idle" && charger.status !== "complete";
+  return !isRestingStatus(charger.status);
 }
 
 function surplusReason(consumer: AllocConsumer, need: number, available: number): Reason {

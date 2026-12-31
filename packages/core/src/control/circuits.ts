@@ -228,10 +228,24 @@ function threePhaseChargerPower(nodes: readonly SiteNode[], image: ProcessImage)
     .reduce((sum, w) => sum + Math.max(w, 0), 0);
 }
 
-/** Wallbox ohne Leistungsmessung: Strom × 230 V × Phasen, solange sie freigegeben ist */
+/** Status einer Wallbox, die nicht lädt, auch wenn sie freigegeben ist: ohne Auto bzw. Auto voll */
+export function isRestingStatus(status: unknown): boolean {
+  return status === "idle" || status === "complete";
+}
+
+/** Wallbox ohne Auto bzw. mit vollem Auto; nur mit Qualität `good` */
+export function isResting(node: SiteNode, image: ProcessImage): boolean {
+  const status = readingOf(image, node.id, "charger@1", "status");
+  return status?.quality === "good" && isRestingStatus(status.value);
+}
+
+/**
+ * Wallbox ohne Leistungsmessung: Strom × 230 V × Phasen, solange sie freigegeben ist; ohne Auto
+ * und mit vollem Auto `null`, dann zählt nur, was gemessen ist
+ */
 function chargerLoad(node: SiteNode, image: ProcessImage): Load | null {
   const current = numberOf(image, node.id, "charger@1", "current");
-  if (current === null) return null;
+  if (current === null || isResting(node, image)) return null;
   const enabled = readingOf(image, node.id, "charger@1", "enabled")?.value === true;
   const phases = numberOf(image, node.id, "charger.phases@1", "phases") ?? 3;
   const a = enabled ? current : 0;

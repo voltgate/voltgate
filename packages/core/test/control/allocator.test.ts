@@ -1008,6 +1008,61 @@ describe("switchOnThresholdOf", () => {
   });
 });
 
+describe("allocate: Wallbox, die nicht lädt, und unbekannter Bedarf an einer Grenze", () => {
+  const room = (a: number): Headrooms => new Map([["netz", { name: "Netz", w: Infinity, a }]]);
+  const unknown = (change: Partial<AllocConsumer> = {}): AllocConsumer => ({
+    ...plug("baum", 0, { nominalPower: null }),
+    ...{ mode: "on", path: ["netz"], ...change },
+  });
+  const box = (status: string, change: Partial<AllocConsumer> = {}): AllocConsumer => ({
+    ...wallbox({}, { status, current: 16 }),
+    ...{ on: true, load: 0, path: ["netz"], ...change },
+  });
+  const tree = { on: true, load: 5 };
+  const second = (consumers: AllocConsumer[], a: number) => {
+    const plant = new Plant(consumers);
+    plant.headrooms = room(a);
+    return plant.cycle().decisions[1];
+  };
+
+  it.each<[string, string, Partial<AllocConsumer>]>([
+    ["idle", "Smart", {}],
+    ["idle", "„An“", { mode: "on" }],
+    ["complete", "Smart", {}],
+    ["complete", "„An“", { mode: "on" }],
+  ])("Status %s, %s: die Wallbox belegt nichts, der Nächste bleibt an", (status, _mode, change) => {
+    expect(second([box(status, change), unknown(tree)], 14)).toMatchObject({ action: "on" });
+  });
+
+  it.each(["idle", "complete"])(
+    "Status %s, nicht erreichbar: ihr Strom bleibt belegt",
+    (status) => {
+      const lost = box(status, { reachable: false });
+      expect(second([lost, unknown(tree)], 14)).toMatchObject({ action: "off" });
+    },
+  );
+
+  it("mit Auto bleibt ihr Strom belegt", () => {
+    const charging = box("charging", { mode: "on", load: 11_040 });
+    expect(second([charging, unknown({ on: true, load: 460 })], 17)).toMatchObject({
+      ...{ action: "off", reason: { key: "core.reason.circuitLimit" } },
+    });
+  });
+
+  it.each<[string, Partial<AllocConsumer>]>([
+    ["„An“", {}],
+    ["`force-on`", { mode: "smart", directive: { kind: "force-on", reason: { key: "x" } } }],
+  ])("%s, Bedarf unbekannt: aus über der Grenze, an mit Spielraum", (_name, change) => {
+    const plant = new Plant([unknown(change)]);
+    plant.headrooms = room(-0.1);
+    expect(plant.cycle().decisions[0]).toMatchObject({
+      ...{ action: "off", changed: false, reason: { key: "core.reason.circuitLimit" } },
+    });
+    plant.headrooms = room(0.1);
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", changed: true });
+  });
+});
+
 describe("allocate: Sperre nach einer Abschaltung an der Grenze (LIMIT_OFF_MS)", () => {
   const cheap = { key: "strategy-tariff.reason.cheapSlot" };
   const room = (a: number): Headrooms => new Map([["kreis", { name: "Keller", w: Infinity, a }]]);

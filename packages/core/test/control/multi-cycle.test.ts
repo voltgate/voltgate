@@ -196,6 +196,101 @@ describe("Netzanschluss ohne Phasenströme über mehrere Zyklen", () => {
   });
 });
 
+type Resting = Partial<Pick<Charger, "plugged" | "full">>;
+
+/**
+ * Netzanschluss 25 A ohne Phasenströme, eine freigegebene Wallbox, die nicht lädt (Standard ohne
+ * Auto), und ein Baum mit 5 W im Modus „An“, dessen Leistung nicht bekannt ist (unter der Lerngrenze)
+ */
+async function treePlant(options: { metered?: boolean; resting?: Resting } = {}) {
+  const { metered = true, resting = { plugged: false } } = options;
+  const box = new Charger({ metered });
+  Object.assign(box, { enabled: true, current: 16, ...resting });
+  const tree = new Appliance(5, { metered: true });
+  const house = { base: 289 };
+  const total = () => house.base + box.power + tree.power;
+  const devices = {
+    zaehler: { values: () => ({ "meter.power@1/power": total() }) },
+    ...{ wallbox: box, baum: tree },
+  };
+  const grid = { device: "zaehler", capability: "meter.power@1", settings: { maxCurrent: 25 } };
+  const nodes = [
+    node("netz", "grid", null, grid),
+    node("wallbox", "consumer", "netz", { device: "wallbox", capability: "charger@1" }),
+    node("baum", "consumer", "netz", { device: "baum", capability: "switch@1" }),
+  ];
+  const plant = new Plant({ nodes, devices });
+  plant.service.setMode("baum", "on");
+  await plant.warmUp();
+  await plant.run(3);
+  const switches = () => plant.switches("baum").map(([, on]) => on);
+  return { plant, box, tree, house, total, switches };
+}
+
+const RESTING: [string, Resting][] = [
+  ["ohne Auto", { plugged: false }],
+  ["mit vollem Auto", { full: true }],
+];
+
+describe("Netzanschluss 25 A, Wallbox lädt nicht, Baum mit unbekannter Leistung", () => {
+  for (const [car, resting] of RESTING) {
+    for (const metered of [true, false]) {
+      const box = `Wallbox ${car}, ${metered ? "mit" : "ohne"} Leistungsmessung`;
+
+      it(`${box}: belegt nichts, 2448 W im Haus schalten nichts ab`, async () => {
+        const { plant, house, switches } = await treePlant({ metered, resting });
+        house.base = 2448;
+        await plant.run(70);
+        expect(switches()).toEqual([true]);
+      });
+
+      it(`${box}: gibt keinen Spielraum frei, über 25 A geht der Baum aus`, async () => {
+        const { plant, house, switches } = await treePlant({ metered, resting });
+        house.base = 26 * AMP;
+        await plant.run(1);
+        expect(switches()).toEqual([true, false]);
+      });
+    }
+  }
+
+  it("volles Auto zieht noch 3000 W: Die gemessene Last bleibt belegt", async () => {
+    const { plant, box, house, switches } = await treePlant({ resting: { full: true } });
+    box.residual = 3000;
+    // 3000 W dreiphasig sind 4,3 A, dazu 22 A im Haus
+    house.base = 22 * AMP;
+    await plant.run(1);
+    expect(switches()).toEqual([true, false]);
+  });
+
+  it("Grenze 12 min überschritten: ein „aus“, ein „an“ erst, wenn sie wieder passt", async () => {
+    const { plant, house } = await treePlant();
+    house.base = 6000;
+    const over = plant.clock.now();
+    await plant.run(72);
+    expect(plant.reasonOf("baum")).toBe("circuitLimit");
+    house.base = 400;
+    await plant.run(10);
+    expect(plant.switches("baum", over).filter(([at]) => at >= 0)).toEqual([
+      [0, false],
+      [720, true],
+    ]);
+  });
+
+  it.each(RESTING)("%s, dann lädt es: ab dem nächsten Zyklus unter 25 A", async (_car, resting) => {
+    const { plant, box, house, total } = await treePlant({ resting });
+    plant.service.setMode("wallbox", "on");
+    house.base = 2448;
+    await plant.run(2);
+    Object.assign(box, { plugged: true, full: false, current: 16 });
+    await plant.run(1);
+    expect(box.power).toBeGreaterThan(0);
+    for (let i = 0; i < 30; i++) {
+      expect((total() - box.power) / AMP + box.current).toBeLessThanOrEqual(25);
+      await plant.run(1);
+    }
+  });
+});
+
 /** Umschaltbare Wallbox, die lädt; `sun.surplus` ist der Überschuss ohne ihre Leistung */
 async function phasePlant(phases: 1 | 3, params: Record<string, unknown> = {}) {
   const box = new Charger({ switchable: true });

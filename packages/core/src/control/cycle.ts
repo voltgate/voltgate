@@ -14,6 +14,7 @@ import {
 } from "@voltgate/sdk/schema";
 import type { CoreLogger } from "../logger.js";
 import {
+  isRestingCharger,
   limitNeedOf,
   type AllocConsumer,
   type AllocInput,
@@ -21,7 +22,14 @@ import {
   type ChargerInput,
   type ConsumerTimers,
 } from "./allocator.js";
-import { consumerLoad, headroomsOf, limitPath, type Headrooms, type Load } from "./circuits.js";
+import {
+  consumerLoad,
+  headroomsOf,
+  isResting,
+  limitPath,
+  type Headrooms,
+  type Load,
+} from "./circuits.js";
 import type { ConsumerState, DeviceObservation } from "./consumer-state.js";
 import type { ControlConsumer } from "./consumers.js";
 import { numberOf, readingOf, type ProcessImage, type Reading } from "./process-image.js";
@@ -79,7 +87,7 @@ function powerOf(consumer: ControlConsumer, image: ProcessImage): number | null 
 /**
  * Aktuelle Last eines Verbrauchers [W]; `null`, solange das Gerät nicht selbst „an“ meldet (auch wenn
  * es nur im Schattenbetrieb als an gilt). Ohne Messwert zählt bei Schaltgeräten der Bedarf, bei der
- * Wallbox ihr eingestellter Strom.
+ * Wallbox ihr eingestellter Strom, ohne Auto und mit vollem Auto 0 W.
  */
 function loadNow(
   consumer: ControlConsumer,
@@ -89,7 +97,10 @@ function loadNow(
   if (stateReading(consumer, image)?.value !== true) return null;
   const measured = powerOf(consumer, image);
   if (measured !== null) return measured;
-  if (consumer.kind === "charger") return chargerWatts(chargerInput(image, consumer.node.id));
+  if (consumer.kind === "charger") {
+    if (isResting(consumer.node, image)) return 0;
+    return chargerWatts(chargerInput(image, consumer.node.id));
+  }
   return limitNeedOf({ params: consumer.params, learnedPower: state.learnedPower }) ?? 0;
 }
 
@@ -138,9 +149,10 @@ export function allocationInput(
 }
 
 /**
- * Spielraum der Grenzen; die Last der geregelten Verbraucher zählt als frei. Ohne guten Netzwert
- * (`gridGood`, → `GridWatch`) gilt der Netzanschluss als „ohne Messung“, auch wenn sein letzter Wert
- * noch Qualität `good` trägt.
+ * Spielraum der Grenzen; die Last der geregelten Verbraucher zählt als frei. Eine Wallbox ohne Auto
+ * bzw. mit vollem Auto bekommt nichts zugeteilt (`decidedLoad`), ihre gemessene Last bleibt deshalb
+ * belegt. Ohne guten Netzwert (`gridGood`, → `GridWatch`) gilt der Netzanschluss als „ohne Messung“,
+ * auch wenn sein letzter Wert noch Qualität `good` trägt.
  */
 export function cycleHeadrooms(
   cycle: CycleState,
@@ -149,9 +161,11 @@ export function cycleHeadrooms(
 ): Headrooms {
   const estimates = loadEstimates(consumers);
   const reclaimed = new Map(estimates);
-  for (const { id } of consumers.filter((consumer) => consumer.charger)) {
+  for (const consumer of consumers.filter((each) => each.charger)) {
+    const { id } = consumer;
     const node = cycle.nodes.find((each) => each.id === id);
-    if (node) reclaimed.set(id, consumerLoad(node, cycle.image, estimates.get(id)));
+    if (isRestingCharger(consumer)) reclaimed.delete(id);
+    else if (node) reclaimed.set(id, consumerLoad(node, cycle.image, estimates.get(id)));
   }
   const headrooms = headroomsOf(cycle.nodes, cycle.image, reclaimed, estimates);
   const grid = gridNode(cycle)?.id ?? "";

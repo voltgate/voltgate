@@ -186,20 +186,32 @@ export class Plant {
   };
 }
 
-/** Wallbox mit angestecktem Auto, das mit dem eingestellten Strom lädt; Phasen auf Wunsch umschaltbar */
+/**
+ * Wallbox mit angestecktem Auto (ohne: `plugged = false`), das mit dem eingestellten Strom lädt, voll
+ * (`full`) nur noch mit `residual` W; Phasen auf Wunsch umschaltbar
+ */
 export class Charger implements FakeDevice {
   enabled = false;
   current = 6;
   phases = 3;
+  plugged = true;
+  full = false;
+  residual = 0;
   meterLost?: FakeDevice["meterLost"];
   constructor(private readonly opts: { metered?: boolean; switchable?: boolean } = {}) {}
   get power(): number {
-    return this.enabled ? this.current * 230 * this.phases : 0;
+    if (!this.enabled || !this.plugged) return 0;
+    return this.full ? this.residual : this.current * 230 * this.phases;
+  }
+  private get status(): string {
+    if (!this.plugged) return "idle";
+    if (this.full) return "complete";
+    return this.enabled ? "charging" : "connected";
   }
   values = (): Values => ({
     "charger@1/enabled": this.enabled,
     "charger@1/current": this.current,
-    "charger@1/status": this.enabled ? "charging" : "connected",
+    "charger@1/status": this.status,
     ...(this.opts.switchable && { "charger.phases@1/phases": this.phases }),
     ...(this.opts.metered !== false && { "meter.power@1/power": this.power }),
   });

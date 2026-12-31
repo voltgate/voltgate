@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Regelung: Eine Wallbox ohne Auto oder mit voll geladenem Auto zählt an den Grenzen von Netzanschluss und Stromkreisen nicht mehr mit ihrem eingestellten Strom. Bisher rechnete voltgate sie mit bis zu 16 A ein, solange sie freigegeben war, und schaltete deshalb andere Geräte mit „Begrenzt durch Netzanschluss“ ab, obwohl genug Platz war
+- Regelung: Ist eine Grenze überschritten, bleiben jetzt auch Geräte aus, deren Leistung voltgate nicht kennt, zum Beispiel eine Lichterkette unter 10 W ohne eingetragene Nennleistung. Bisher gingen sie im Modus **An** alle 5 Minuten kurz an und gleich wieder aus
+- Regelung: Eine Wallbox ohne eigene Leistungsmessung, an der kein Auto lädt, verdeckt eine Überschreitung am Netzanschluss nicht mehr, und ihr eingestellter Strom zählt nicht mehr als verfügbarer Überschuss
+
 ## 0.32.0 (30.12.2026)
 
 - Verlauf: Die Karte **Leistung** zeigt nur noch die eingeblendeten Kurven als Pills, ein Klick blendet eine aus. Alle anderen findest du hinter „+9 weitere“, bei den Geräten mit dem größten Verbrauch des Tages zuerst. Der Titel steht jetzt immer oben links, egal wie viele Zeilen die Pills brauchen
