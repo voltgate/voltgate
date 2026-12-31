@@ -423,7 +423,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 
 ## ADR-020: Anmeldung, Tokens und Secrets
 
-**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18, 2026-12-19, 2026-12-26 und 2026-12-30)
+**Status:** Akzeptiert (Plan E13, ergänzt am 2026-12-16, 2026-12-18, 2026-12-19, 2026-12-26, 2026-12-30 und 2026-12-31)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -436,6 +436,7 @@ Wallbox, Steckdosen und Batterie dürfen nur von einem System gesteuert werden. 
 - WS-Themen können eine eigene Stufe verlangen; der Core prüft sie beim Abonnieren (403 `forbidden` als `error`-Nachricht). Die Stufe eines Sockets gilt ab dem Verbindungsaufbau; damit ein offener Socket keine Admin-Themen behält, beendet das Herabstufen von `admin` zu `user` die Sitzungen des Benutzers, auch die eigene. Die Discovery (REST und WS-Thema) ist nur für Admins, weil Funde Vorbelegungen der Verbindung enthalten können (2026-12-19).
 - Neue Benutzer und `voltgate reset-password [anmeldename]` bekommen ein Startpasswort, das der Core erzeugt und genau einmal anzeigt. Bis zum eigenen Passwort ist die Sitzung nur lesend; schreibend geht nur der Passwortwechsel. Zurücksetzen, Löschen und Passwortwechsel beenden die Sitzungen des Benutzers, auch offene WebSockets (2026-12-18).
 - Session-Cookie `HttpOnly`, `SameSite=Strict`; Origin-Prüfung bei schreibenden Anfragen statt CSRF-Token.
+- Je Protokoll ein eigenes Cookie: über HTTPS nur `__Host-voltgate_session` (`Secure`), über HTTP nur `voltgate_session`. Über HTTPS verlangt die Origin-Prüfung, auch beim WebSocket, zusätzlich das Protokoll `https:` (2026-12-31, → ADR-041).
 - Der Core beantwortet nur Anfragen an erlaubte Hosts: IP-Adressen, `localhost`, den Hostnamen des Systems, Namen ohne Punkt, die Endungen `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` und `.fritz.box` sowie eigene Domains aus den Einstellungen (nur Admins, gilt sofort) oder aus `allowedHosts` in `config.json`; sonst 421 `host-not-allowed`. Das schützt vor DNS-Rebinding, auch Setup, Lesen ohne Anmeldung, statische Dateien und WebSocket (2026-12-26).
 - Laufende Prüfungen eines Passworts zählen für die Sperre wie Fehlversuche. Die Stufe prüft der Core, bevor er den Body liest; nur User-Sitzungen an Routen mit Freigabe danach. Offene WebSockets schließen beim Ende der Sitzung, beim Widerruf des Tokens und beim Abschalten von „Lesen ohne Anmeldung“ (2026-12-26).
 - Sitzungen speichern nur den sha256 des Cookies, dazu Gerät und Browser (aus dem User-Agent beim Login, nicht der rohe User-Agent) und die letzte Aktivität auf 5 min genau. Jeder Benutzer sieht nur seine eigenen Sitzungen, nach außen mit einer Kurzkennung aus dem sha256, und meldet einzelne oder alle anderen ab (2026-12-18).
@@ -516,7 +517,7 @@ voltgate ist mehrsprachig und hat Dritte als API-Nutzer (Home Assistant, Skripte
 
 ## ADR-023: HTTP-Security-Header
 
-**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-18)
+**Status:** Akzeptiert (2026-12-16, ergänzt am 2026-12-18 und 2026-12-31)
 **Datum:** 2026-12-16
 
 **Kontext:**
@@ -531,7 +532,7 @@ Ein `onSend`-Hook (`server/plugins/security-headers.ts`) setzt für alle Antwort
 
 Ausnahme (2026-12-18, → ADR-034): Die Kacheln der Karte unter Haus › Standort tragen `referrerpolicy="origin"`. Der Kachel-Server erhält damit nur die Herkunft der Shell (z. B. `http://voltgate.local`), keinen Pfad; OpenStreetMap verlangt einen gültigen Referer. Alle anderen Anfragen behalten `same-origin`.
 
-Keine vollständige CSP: Views von Addons laden Module über die Import Map, eine `script-src` müsste jedes Addon kennen. Kein HSTS: Standard ist HTTP im LAN, und wer HTTPS (`https` in `config.json`) wieder abschaltet, wäre im Browser ausgesperrt.
+Keine vollständige CSP: Views von Addons laden Module über die Import Map, eine `script-src` müsste jedes Addon kennen. Kein HSTS: Standard ist HTTP im LAN, und wer HTTPS (`https` in `config.json`) wieder abschaltet, wäre im Browser ausgesperrt. Das gilt auch für HTTPS mit eigenem Stammzertifikat: HTTP bleibt daneben erreichbar (2026-12-31, → ADR-041).
 
 **Konsequenzen:**
 
@@ -542,7 +543,7 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 
 ## ADR-024: Paket und Dienst
 
-**Status:** Akzeptiert (Plan E15)
+**Status:** Akzeptiert (Plan E15, ergänzt am 2026-12-31)
 **Datum:** 2026-12-13
 
 **Entscheidung:**
@@ -550,6 +551,7 @@ Keine vollständige CSP: Views von Addons laden Module über die Import Map, ein
 - `.deb` für `arm64` und `amd64`, gebaut mit nfpm, mit eigener, gepinnter und OpenPGP-geprüfter Node-Runtime unter `/opt/voltgate/node` (Trixie liefert nur Node 20). Jedes .deb höchstens 50 MB.
 - systemd `Type=notify` mit Watchdog, User `voltgate`, `ProtectSystem=strict`. `READY=1` nach dem ersten Regelzyklus, `WATCHDOG=1` alle 20 s über `systemd-notify` (`NotifyAccess=all`, weil Node keine Unix-Datagram-Sockets kann).
 - `/etc/voltgate/config.json` ist Conffile und bleibt bei Updates. Port Standard 80; bei belegtem Port 80 setzt nur die Erstinstallation 8080.
+- Schaltet ein Admin HTTPS ein, hört der Dienst zusätzlich auf Port 443 (`httpsPort`). Schlüssel und Zertifikate liegen in `/var/lib/voltgate/tls/` (Ordner 0700, Dateien 0600), `purge` löscht sie (2026-12-31, → ADR-041).
 
 **Konsequenzen:**
 
@@ -913,6 +915,45 @@ Ob „Waschmaschine fertig“ gemeldet wird, stand bisher als Schalter je Ereign
 - Ein Addon, das `notify` nicht auswertet, bekommt weiter alle Ereignisse und verhält sich wie bisher.
 - Eine Ausnahme kennt der Core beim Namen: `strategy-plan.plan.missed` des mitgelieferten Addons gehört zur Regel `planMissed`.
 - Wie lange ein Gerät ruhig sein muss, bis es als fertig gilt, ist je Gerät einstellbar; die übrigen Grenzen der Erkennung stehen in `docs/architecture.md`.
+
+---
+
+## ADR-041: HTTPS im Heimnetz mit eigenem Stammzertifikat
+
+**Status:** Akzeptiert (2026-12-31)
+**Datum:** 2026-12-31
+
+**Kontext:**
+voltgate läuft im Heimnetz über HTTP; Passwort und Sitzung gehen unverschlüsselt durchs Netz. Öffentliche Zertifikate gibt es nur für öffentliche Domains, nicht für `voltgate.local`, und der Name einer eigenen Domain ließe sich ohne Internet unter Umständen nicht auflösen. Der Zugriff soll aber nie vom Internet abhängen. `https` in `config.json` stellt den einzigen Port um und verlangt ein selbst beschafftes Zertifikat.
+
+**Entscheidung:**
+
+- Der Core erzeugt auf Wunsch eines Admins ein eigenes Stammzertifikat und damit ein Serverzertifikat für `<hostname>.local`. HTTPS läuft auf einem zweiten Port (443, `httpsPort` in `config.json`) mit denselben Routen, HTTP bleibt daneben erreichbar. Ab Werk ist HTTPS aus.
+- Das Stammzertifikat gilt per Name Constraints (kritisch) nur für diesen Namen und, wie RFC 5280 es vorsieht, dessen Subdomains; alle IPv4- und IPv6-Adressen sind ausgeschlossen. Am Mac vertraut die Anleitung ihm nur für SSL. Ein gestohlener Schlüssel kann damit nur voltgate nachahmen. HTTPS über die IP-Adresse gibt es deshalb nicht, der Weg über die IP bleibt HTTP.
+- Der private Schlüssel des Stammzertifikats liegt nur unter `<dataDir>/tls/` (0600, Ordner 0700). Er steht nie in Backup, Log, Fehlertext oder Antwort. Nach dem Verlust der Daten entsteht ein neues Stammzertifikat, und die Geräte werden neu eingerichtet.
+- Ein neues Stammzertifikat entsteht nur durch eine Aktion des Admins, nie von selbst, auch nicht nach einer Umbenennung oder bei einer defekten Datei. Das Serverzertifikat erneuert der Core selbst, im laufenden Betrieb.
+- Zertifikat, Fingerabdruck, Name und Anleitung sind ohne Anmeldung lesbar (`public`): Sie sind nicht geheim, und ein Login dafür ginge gerade noch über HTTP.
+- Über HTTPS gilt nur das Cookie `__Host-voltgate_session` (`Secure`), über HTTP nur `voltgate_session`. Ein über HTTP gesetztes Cookie meldet nie über HTTPS an. Über HTTPS verlangt die Origin-Prüfung auch das Protokoll `https:`, sonst könnte eine im Netz veränderte HTTP-Seite über HTTPS schreiben.
+- Der Server leitet nicht um. Die Shell wechselt nur auf Geräten, die dem Zertifikat vertrauen, von `http://<name>` zu HTTPS. Kein HSTS (wie ADR-023).
+- Die Zertifikate schreibt eigener Code mit `node:crypto` statt einer Bibliothek: zwei feste Formen, keine neue Abhängigkeit. Der Code liest keine fremden Zertifikate ein.
+- Ein Fehler bei HTTPS (Port belegt, Datei defekt) hält weder Start noch Regelung noch HTTP auf.
+- `https` in `config.json` (eigenes Zertifikat) behält seine Bedeutung und schaltet die Automatik ab.
+
+**Verworfen:**
+
+- _Öffentliches Zertifikat über eine eigene Domain:_ Namensauflösung und Erneuerung hängen am Internet.
+- _IP-Adresse im Zertifikat:_ Eine neue Adresse des Pi würde die Einrichtung aller Geräte ungültig machen; alle privaten Adressen zu erlauben, ließe einen gestohlenen Schlüssel auch andere Geräte im Heimnetz nachahmen.
+- _Stammzertifikat im Backup:_ Die Backup-Datei wäre ein Weg, sich als voltgate auszugeben.
+- _Umleitung oder HSTS durch den Server:_ Geräte ohne Zertifikat wären ausgesperrt.
+- _`@peculiar/x509`:_ 18 Pakete und ein globales Polyfill für zwei feste Zertifikate.
+
+**Konsequenzen:**
+
+- Jedes Gerät braucht einmal eine Einrichtung von Hand; kein Betriebssystem erlaubt das einer Webseite allein.
+- Der erste Download läuft über HTTP. Gegen ein untergeschobenes Zertifikat hilft nur der Vergleich des Fingerabdrucks; Anleitung und Karte zeigen ihn.
+- HTTP und HTTPS sind für den Browser getrennte Seiten: Anmeldung und Ansichtseinstellungen gelten je Seite.
+- Wer `https` in `config.json` nutzt, meldet sich nach dem Update einmal neu an.
+- Ergänzt am 2026-12-31: ADR-020 (Cookie je Protokoll, Origin-Prüfung mit Protokoll), ADR-023 (Verweis bei „Kein HSTS“) und ADR-024 (Port 443, Ordner `tls/`).
 
 ---
 
