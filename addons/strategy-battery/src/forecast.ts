@@ -24,7 +24,8 @@ import { ChargePowerStore } from "./charge-power.js";
 import { DIRECTIVE_TTL_MS } from "./directive.js";
 import { forecastConfigOf, profileKeys, type ForecastConfig } from "./forecast-config.js";
 import { forecastOutlook } from "./forecast-outlook.js";
-import { planForecast, type Assignment, type ForecastPlan } from "./forecast-plan.js";
+import { planForecast, servedGaps, type ForecastPlan } from "./forecast-plan.js";
+import { dayText } from "./forecast-time.js";
 
 const NS = "strategy-battery.forecast.reason";
 /** Weniger Tage mit Verlauf: keine Planung */
@@ -99,7 +100,7 @@ export class ForecastStrategy implements Strategy {
 
   /** Geplante Netzlade-Viertelstunden aus `target.config`; ändert keinen Zustand (Profil laden erlaubt) */
   outlook(target: StrategyTargetInput, image: StrategyImage, now: number, ctx: AddonContext) {
-    return forecastOutlook(this.prepare(image, target, now, ctx));
+    return forecastOutlook(this.prepare(image, target, now, ctx), now, image.timezone);
   }
 
   /** Eingaben prüfen und planen; ohne Schreibzugriff auf Hysterese und gelernte Werte */
@@ -278,10 +279,9 @@ const quarterOf = (now: number) => Math.floor(now / QUARTER_MS) * QUARTER_MS;
 
 /** „Aufheben für 19:00 (34,0 ct statt 18,4 ct)“, wenn der Plan jetzt Halten vorsieht */
 function savedFor(plan: ForecastPlan, timezone: string): Reason | null {
-  const now = plan.quarters[0];
-  if (!now?.hold || now.chargeWh > 0) return null;
-  const served = servedGaps(plan, "hold", timezone);
-  return served && { key: `${NS}.saved`, params: { time: served.from, ...served.prices } };
+  const served = plan.quarters[0]?.hold ? servedNow(plan, "hold", timezone) : null;
+  if (!served) return null;
+  return { key: `${NS}.saved${served.day}`, params: { time: served.from, ...served.prices } };
 }
 
 function missingReason(missing: Missing): Reason {
@@ -295,38 +295,37 @@ function normal(node: string, until: number, reason: Reason): Directive {
 /** Grund aus dem Plan; sieht er schon jetzt Halten vor, gilt `normal` noch bis `quarterEnd` */
 function normalReason(plan: ForecastPlan, timezone: string, quarterEnd: number): Reason {
   const [current] = plan.quarters;
-  if (current?.hold && current.chargeWh <= 0)
+  if (current?.hold)
     return { key: `${NS}.heldNormal`, params: { time: timeOfDay(quarterEnd, timezone) } };
   if (plan.stats.reason) return { key: `${NS}.${plan.stats.reason}` };
   const first = plan.quarters.find((quarter) => quarter.chargeWh > 0 || quarter.hold);
-  const time = timeOfDay(first?.start ?? plan.quarters[0]?.start ?? 0, timezone);
-  const key = first && first.chargeWh === 0 ? "plannedHold" : "planned";
-  return { key: `${NS}.${key}`, params: { time } };
+  const from = current?.start ?? 0;
+  const { day, time } = dayText(first?.start ?? from, from, timezone);
+  return { key: `${NS}.${first?.hold ? "plannedHold" : "planned"}${day}`, params: { time } };
 }
 
 /** „Netzladen bis 64 % für 19:00–22:00 (18,4 ct statt 34,0 ct)“; ohne Zuordnung nur das Ziel */
 function chargeReason(plan: ForecastPlan, soc: number, timezone: string): Reason {
-  const served = servedGaps(plan, "charge", timezone);
+  const charging = (plan.quarters[0]?.chargeWh ?? 0) > 0;
+  const served = charging ? servedNow(plan, "charge", timezone) : null;
   if (!served) return { key: `${NS}.chargeHeld`, params: { soc } };
   return {
-    key: `${NS}.charge`,
+    key: `${NS}.charge${served.day}`,
     params: { soc, from: served.from, to: served.to, ...served.prices },
   };
 }
 
-/** Lücken, für die die laufende Viertelstunde lädt bzw. hält: Zeitraum und mittlerer Preis */
-function servedGaps(plan: ForecastPlan, kind: Assignment["kind"], timezone: string) {
-  const now = plan.assignments.filter((entry) => entry.at === 0 && entry.kind === kind);
-  const price = plan.quarters[0]?.price;
-  const wh = now.reduce((sum, entry) => sum + entry.wh, 0);
-  if (now.length === 0 || price === null || price === undefined || wh <= 0) return null;
-  const gaps = now.map((entry) => plan.quarters[entry.gap]);
-  const versus =
-    now.reduce((sum, entry) => sum + entry.wh * (plan.quarters[entry.gap].price ?? 0), 0) / wh;
+/** Lücken, für die die laufende Viertelstunde lädt bzw. hält: Tag, Zeitraum und mittlerer Preis */
+function servedNow(plan: ForecastPlan, kind: "charge" | "hold", timezone: string) {
+  const gaps = servedGaps(plan, kind);
+  const [now] = plan.quarters;
+  if (gaps.length === 0 || !now || now.price === null) return null;
+  const wh = gaps.reduce((sum, gap) => sum + gap.wh, 0);
+  const versus = gaps.reduce((sum, gap) => sum + gap.wh * (gap.price ?? 0), 0) / wh;
+  const { day, time } = dayText(gaps[0].start, now.start, timezone);
   return {
-    from: timeOfDay(Math.min(...gaps.map((q) => q.start)), timezone),
-    to: timeOfDay(Math.max(...gaps.map((q) => q.end)), timezone),
-    prices: { price: round1(price), versus: round1(versus) },
+    ...{ day, from: time, to: timeOfDay(gaps[gaps.length - 1].end, timezone) },
+    prices: { price: round1(now.price), versus: round1(versus) },
   };
 }
 

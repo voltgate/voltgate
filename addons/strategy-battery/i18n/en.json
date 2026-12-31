@@ -46,10 +46,14 @@
     },
     "reason": {
       "charge": "Grid charging up to {soc} % for {from}–{to} ({price} ct instead of {versus} ct)",
+      "chargeTomorrow": "Grid charging up to {soc} % for tomorrow {from}–{to} ({price} ct instead of {versus} ct)",
+      "chargeDayAfter": "Grid charging up to {soc} % for the day after tomorrow {from}–{to} ({price} ct instead of {versus} ct)",
       "chargeHeld": "Grid charging up to {soc} % (planned for this quarter hour)",
       "covered": "Self-consumption: the forecast covers the demand",
       "planned": "Self-consumption, grid charging from {time}",
-      "notWorth": "No grid charging: not worth it (price difference too small)",
+      "plannedTomorrow": "Self-consumption, grid charging from tomorrow {time}",
+      "plannedDayAfter": "Self-consumption, grid charging from the day after tomorrow {time}",
+      "notWorth": "No grid charging: not worth it before the next expensive hours",
       "full": "No grid charging: battery is full up to “at most up to”",
       "noTariff": "No grid charging: no electricity prices",
       "noForecast": "No grid charging: no solar forecast",
@@ -58,14 +62,20 @@
       "loading": "No grid charging: loading history",
       "tooLittle": "No grid charging: not enough history yet ({days} of {min} days)",
       "saved": "Saving for {time} ({versus} ct instead of {price} ct)",
+      "savedTomorrow": "Saving for tomorrow {time} ({versus} ct instead of {price} ct)",
+      "savedDayAfter": "Saving for the day after tomorrow {time} ({versus} ct instead of {price} ct)",
       "plannedHold": "Self-consumption, saving from {time}",
+      "plannedHoldTomorrow": "Self-consumption, saving from tomorrow {time}",
+      "plannedHoldDayAfter": "Self-consumption, saving from the day after tomorrow {time}",
       "heldNormal": "normal until {time}, then a new decision"
     },
     "outlook": {
       "charge": "Grid charging {energy} kWh up to {soc} % · demand {demand} kWh · solar {pv} kWh",
+      "chargeTomorrow": "Grid charging from tomorrow {time}",
+      "chargeDayAfter": "Grid charging from the day after tomorrow {time}",
       "chargeLearned": "Grid charging {energy} kWh up to {soc} % · demand {demand} kWh · solar {pv} kWh · {power} kW learned",
       "covered": "No grid charging needed: solar and battery cover {demand} kWh of demand",
-      "notWorth": "No grid charging: not worth it (price difference too small)",
+      "notWorth": "No grid charging: not worth it before the next expensive hours",
       "full": "No grid charging: battery is full up to “at most up to”",
       "noTariff": "No electricity prices",
       "noForecast": "No solar forecast",
@@ -75,7 +85,9 @@
       "tooLittle": "Not enough history yet ({days} of {min} days)",
       "chargeHold": "Grid charging {energy} kWh up to {soc} % · demand {demand} kWh · solar {pv} kWh · holds {hold} h",
       "chargeLearnedHold": "Grid charging {energy} kWh up to {soc} % · demand {demand} kWh · solar {pv} kWh · {power} kW learned · holds {hold} h",
-      "holdOnly": "No grid charging · demand {demand} kWh · holds {hold} h for more expensive hours"
+      "holdOnly": "No grid charging · demand {demand} kWh · holds {hold} h for more expensive hours",
+      "holdTomorrow": "No grid charging · holds from tomorrow {time} for more expensive hours",
+      "holdDayAfter": "No grid charging · holds from the day after tomorrow {time} for more expensive hours"
     }
   }
 }

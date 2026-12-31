@@ -149,7 +149,7 @@ describe("strategy-battery/forecast: Netzladen", () => {
         value: "charge",
         reason: {
           key: "strategy-battery.forecast.reason.charge",
-          params: { soc: 16, from: "17:00", to: "17:30", price: 10, versus: 40 },
+          params: { soc: 16, from: "17:00", to: "21:00", price: 10, versus: 40 },
         },
       }),
     ]);
@@ -281,11 +281,13 @@ describe("strategy-battery/forecast: Ausblick", () => {
     const { ctx, strategy, warm } = setup();
     await warm();
     const outlook = strategy.outlook(target(), image(), NOW, ctx);
-    expect(outlook.slots).toHaveLength(13);
+    // Je 13 Viertelstunden in beiden Nächten; der Core schneidet auf 24 h
+    expect(outlook.slots).toHaveLength(26);
     expect(outlook.slots[0]).toEqual({
       ...{ start: at(2, 45), end: at(3), kind: "battery-mode", value: "charge" },
     });
-    expect(outlook.slots.at(-1)?.end).toBe(at(6));
+    expect(outlook.slots[12]?.end).toBe(at(6));
+    expect(outlook.slots.at(-1)?.end).toBe(at(30));
     expect(outlook.note).toEqual({
       key: "strategy-battery.forecast.outlook.charge",
       params: { energy: 9.4, soc: 90, demand: 10, pv: 0 },
@@ -299,20 +301,37 @@ describe("strategy-battery/forecast: Ausblick", () => {
       slots: [],
       note: { key: "strategy-battery.forecast.outlook.noForecast" },
     });
-    expect(strategy.outlook(target(), image({ soc: 90 }), NOW, ctx).note).toEqual({
+    const tariff = TARIFF.slice(0, 24);
+    expect(strategy.outlook(target(), image({ soc: 90, tariff }), NOW, ctx).note).toEqual({
       key: "strategy-battery.forecast.outlook.full",
     });
-    const empty = { soc: 100, settings: { reserveSoc: 0 } };
+    const empty = { soc: 100, tariff, settings: { reserveSoc: 0 } };
     const full = strategy.outlook(target(), image(empty), NOW, ctx);
     const covered = { key: "strategy-battery.forecast.outlook.covered", params: { demand: 10 } };
     expect(full.note).toEqual(covered);
     // Ohne Feld am Speicher gilt die Reserve, die der Speicher meldet; das Feld geht vor
-    const reported = strategy.outlook(target(), image({ soc: 100, reserve: 0 }), NOW, ctx);
+    const reported = strategy.outlook(target(), image({ soc: 100, tariff, reserve: 0 }), NOW, ctx);
     expect(reported.note).toEqual(covered);
-    const field = { soc: 100, reserve: 0, settings: { reserveSoc: 10 } };
+    const field = { soc: 100, tariff, reserve: 0, settings: { reserveSoc: 10 } };
     expect(strategy.outlook(target(), image(field), NOW, ctx).note).toEqual(
-      strategy.outlook(target(), image({ soc: 100 }), NOW, ctx).note,
+      strategy.outlook(target(), image({ soc: 100, tariff }), NOW, ctx).note,
     );
+  });
+
+  it("Netzladen erst nach der Vorschau von 24 h: Kurzinfo und Grund nennen den Tag", async () => {
+    const { ctx, strategy, run, warm } = setup();
+    await warm();
+    // Heute reicht der Speicher, geladen wird erst in der nächsten Nacht
+    const outlook = strategy.outlook(target(), image({ soc: 90 }), NOW, ctx);
+    expect(outlook.slots.every((slot) => slot.start >= at(24))).toBe(true);
+    expect(outlook.note).toEqual({
+      key: "strategy-battery.forecast.outlook.chargeTomorrow",
+      params: { time: "02:45" },
+    });
+    expect((await run({ soc: 90 }))[0]?.reason).toEqual({
+      key: "strategy-battery.forecast.reason.plannedTomorrow",
+      params: { time: "02:45" },
+    });
   });
 
   it("ändert keinen Zustand: evaluate danach wie ohne Ausblick", async () => {

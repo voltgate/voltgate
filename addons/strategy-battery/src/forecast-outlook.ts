@@ -1,24 +1,45 @@
 // Ausblick der Strategie `forecast`: die geplanten Netzlade-Viertelstunden als `battery-mode: charge`
 // und die Kurzinfo nach Lage (Netzladen, kein Netzladen samt Grund, fehlende Eingaben)
 import type { OutlookSlot, Reason, StrategyOutlook } from "@voltgate/sdk/worker";
+import type { PlanQuarter } from "./forecast-plan.js";
+import { STATS_MS } from "./forecast-plan.js";
+import { dayText } from "./forecast-time.js";
 import type { Prepared, Ready } from "./forecast.js";
 
 const NS = "strategy-battery.forecast.outlook";
 
-export function forecastOutlook(prepared: Prepared): StrategyOutlook {
+export function forecastOutlook(
+  prepared: Prepared,
+  now: number,
+  timezone: string,
+): StrategyOutlook {
   if (!prepared.ok)
     return { slots: [], note: { ...prepared.missing, key: `${NS}.${prepared.missing.key}` } };
-  return { slots: chargeSlots(prepared), note: noteOf(prepared) };
+  return {
+    slots: chargeSlots(prepared),
+    note: laterNote(prepared, now, timezone) ?? noteOf(prepared),
+  };
 }
 
 /** Netzladen als `charge`, eingeplantes Halten als `hold` */
 function chargeSlots(prepared: Ready): OutlookSlot[] {
-  return prepared.plan.quarters
-    .filter((quarter) => quarter.chargeWh > 0 || quarter.hold)
-    .map(({ start, end, chargeWh }) => {
-      const value = chargeWh > 0 ? ("charge" as const) : ("hold" as const);
-      return { start, end, kind: "battery-mode", value };
-    });
+  return prepared.plan.quarters.filter(isPlanned).map(({ start, end, chargeWh }) => {
+    const value = chargeWh > 0 ? ("charge" as const) : ("hold" as const);
+    return { start, end, kind: "battery-mode", value };
+  });
+}
+
+const isPlanned = (quarter: PlanQuarter) => quarter.chargeWh > 0 || quarter.hold;
+
+/**
+ * „Netzladen ab morgen 15:00“ bzw. „Hält ab morgen 15:00“, wenn der Plan erst nach den 24 h der
+ * Vorschau beginnt; sonst `null`
+ */
+function laterNote({ plan }: Ready, now: number, timezone: string): Reason | null {
+  const first = plan.quarters.find(isPlanned);
+  if (!first || first.start < now + STATS_MS) return null;
+  const { day, time } = dayText(first.start, now, timezone);
+  return { key: `${NS}.${first.hold ? "hold" : "charge"}${day}`, params: { time } };
 }
 
 /**

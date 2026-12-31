@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Netzladen nach Prognose: Ein leerer Speicher lädt jetzt auch dann in den günstigen Stunden, wenn die PV den Verbrauch den ganzen Tag nicht deckt, zum Beispiel im Winter. Bisher plante voltgate in diesem Fall kein Netzladen und meldete „Preisabstand zu klein“, auch bei großem Preisabstand. Bei langsam steigenden Preisen wägt voltgate jetzt außerdem alle Stunden gemeinsam ab, statt nur die nächste teure
+- Netzladen nach Prognose: Der Plan reicht jetzt so weit, wie Strompreise und PV-Prognose vorliegen, höchstens 48 Stunden. Bisher endete er nach 24 Stunden. So lädt der Speicher zum Beispiel am Sonntagmittag schon für den teuren Montagabend. Die Vorschau zeigt weiter die nächsten 24 Stunden; beginnt das Netzladen erst danach, steht bei der Strategie „Netzladen ab morgen 15:00“
+
 ## 0.32.1 (31.12.2026)
 
 - Regelung: Eine Wallbox ohne Auto oder mit voll geladenem Auto zählt an den Grenzen von Netzanschluss und Stromkreisen nicht mehr mit ihrem eingestellten Strom. Bisher rechnete voltgate sie mit bis zu 16 A ein, solange sie freigegeben war, und schaltete deshalb andere Geräte mit „Begrenzt durch Netzanschluss“ ab, obwohl genug Platz war

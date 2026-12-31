@@ -46,10 +46,14 @@
     },
     "reason": {
       "charge": "Netzladen bis {soc} % für {from}–{to} ({price} ct statt {versus} ct)",
+      "chargeTomorrow": "Netzladen bis {soc} % für morgen {from}–{to} ({price} ct statt {versus} ct)",
+      "chargeDayAfter": "Netzladen bis {soc} % für übermorgen {from}–{to} ({price} ct statt {versus} ct)",
       "chargeHeld": "Netzladen bis {soc} % (geplant für diese Viertelstunde)",
       "covered": "Eigenverbrauch: Prognose deckt den Bedarf",
       "planned": "Eigenverbrauch, Netzladen ab {time}",
-      "notWorth": "Kein Netzladen: lohnt sich nicht (Preisabstand zu klein)",
+      "plannedTomorrow": "Eigenverbrauch, Netzladen ab morgen {time}",
+      "plannedDayAfter": "Eigenverbrauch, Netzladen ab übermorgen {time}",
+      "notWorth": "Kein Netzladen: lohnt sich vor den nächsten teuren Stunden nicht",
       "full": "Kein Netzladen: Speicher ist bis „höchstens bis“ voll",
       "noTariff": "Kein Netzladen: keine Strompreise",
       "noForecast": "Kein Netzladen: keine PV-Prognose",
@@ -58,14 +62,20 @@
       "loading": "Kein Netzladen: Verlauf wird geladen",
       "tooLittle": "Kein Netzladen: noch zu wenig Verlauf ({days} von {min} Tagen)",
       "saved": "Aufheben für {time} ({versus} ct statt {price} ct)",
+      "savedTomorrow": "Aufheben für morgen {time} ({versus} ct statt {price} ct)",
+      "savedDayAfter": "Aufheben für übermorgen {time} ({versus} ct statt {price} ct)",
       "plannedHold": "Eigenverbrauch, Aufheben ab {time}",
+      "plannedHoldTomorrow": "Eigenverbrauch, Aufheben ab morgen {time}",
+      "plannedHoldDayAfter": "Eigenverbrauch, Aufheben ab übermorgen {time}",
       "heldNormal": "normal bis {time}, dann neue Entscheidung"
     },
     "outlook": {
       "charge": "Netzladen {energy} kWh bis {soc} % · Bedarf {demand} kWh · PV {pv} kWh",
+      "chargeTomorrow": "Netzladen ab morgen {time}",
+      "chargeDayAfter": "Netzladen ab übermorgen {time}",
       "chargeLearned": "Netzladen {energy} kWh bis {soc} % · Bedarf {demand} kWh · PV {pv} kWh · {power} kW gelernt",
       "covered": "Kein Netzladen nötig: PV und Speicher decken {demand} kWh Bedarf",
-      "notWorth": "Kein Netzladen: lohnt sich nicht (Preisabstand zu klein)",
+      "notWorth": "Kein Netzladen: lohnt sich vor den nächsten teuren Stunden nicht",
       "full": "Kein Netzladen: Speicher ist bis „höchstens bis“ voll",
       "noTariff": "Keine Strompreise",
       "noForecast": "Keine PV-Prognose",
@@ -75,7 +85,9 @@
       "tooLittle": "Noch zu wenig Verlauf ({days} von {min} Tagen)",
       "chargeHold": "Netzladen {energy} kWh bis {soc} % · Bedarf {demand} kWh · PV {pv} kWh · hält {hold} h",
       "chargeLearnedHold": "Netzladen {energy} kWh bis {soc} % · Bedarf {demand} kWh · PV {pv} kWh · {power} kW gelernt · hält {hold} h",
-      "holdOnly": "Kein Netzladen · Bedarf {demand} kWh · hält {hold} h für teurere Stunden"
+      "holdOnly": "Kein Netzladen · Bedarf {demand} kWh · hält {hold} h für teurere Stunden",
+      "holdTomorrow": "Kein Netzladen · hält ab morgen {time} für teurere Stunden",
+      "holdDayAfter": "Kein Netzladen · hält ab übermorgen {time} für teurere Stunden"
     }
   }
 }
