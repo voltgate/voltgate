@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Speicher: Neue Option „Reserve aus dem Netz halten“ in der Karte „Regelung“ unter „Erweitert“. Ein Speicher verliert auch im Stillstand Energie und kann so unter die Reserve fallen. Ist die Option an, lädt voltgate ab 2 Prozentpunkten unter der Reserve kurz aus dem Netz nach, unabhängig vom Strompreis. Standardmäßig ist sie aus
+
+### Für Addon-Autoren und API-Nutzer
+
+- `StorageSettings` hat das neue optionale Feld `keepReserve` („Reserve aus dem Netz halten“). Ist es an, kann der Core einen Speicher auch bei der Vorgabe `normal` kurz auf `charge` setzen. Voraussetzung ist, dass das Gerät `battery@1/reserveSoc` meldet (Plattform-API `1.0.0-beta.76`)
+
 ## 0.32.2 (31.12.2026)
 
 - Netzladen nach Prognose: Ein leerer Speicher lädt jetzt auch dann in den günstigen Stunden, wenn die PV den Verbrauch den ganzen Tag nicht deckt, zum Beispiel im Winter. Bisher plante voltgate in diesem Fall kein Netzladen und meldete „Preisabstand zu klein“, auch bei großem Preisabstand. Bei langsam steigenden Preisen wägt voltgate jetzt außerdem alle Stunden gemeinsam ab, statt nur die nächste teure

@@ -303,7 +303,8 @@
     "batteryHoldWhile": "Holding battery: {consumer} is running",
     "batteryHoldAfter": "Holding battery: {consumer} stopped {seconds} s ago",
     "batteryModeHeld": "Battery mode changed just now – next change in {seconds} s at the earliest",
-    "batteryHoldExpired": "Holding ended: {consumer} has been on for more than {hours} h and has no measurement"
+    "batteryHoldExpired": "Holding ended: {consumer} has been on for more than {hours} h and has no measurement",
+    "batteryReserveRefill": "Recharging reserve: {soc} % of {reserve} %"
   },
   "control": {
     "field": {
@@ -331,6 +332,8 @@
       "capacityHelp": "Usable capacity of the battery. Empty = capacity reported by the battery",
       "reserveSoc": "Reserve",
       "reserveSocHelp": "Discharge limit of your battery; “Grid charging by forecast” plans with it. Empty = value reported by the battery, otherwise 10 %",
+      "keepReserve": "Keep reserve from the grid",
+      "keepReserveHelp": "If the state of charge drops 2 percentage points below the reserve, voltgate charges from the grid up to the reserve, regardless of the electricity price. This makes up for the battery's own consumption, for example in winter with little PV. The battery must report its discharge limit; voltgate does not charge beyond it.",
       "chargePower": "Grid charging power",
       "chargePowerHelp": "Starting value until “Grid charging by forecast” has learned the charging power",
       "cycleInterval": "Control interval",

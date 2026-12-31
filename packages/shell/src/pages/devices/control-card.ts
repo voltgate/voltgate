@@ -1,9 +1,9 @@
 // Karte „Regelung“ im Gerätedetail. Verbraucher: Priorität („Nr. 2 von 7“, „Reihenfolge ändern“ →
 // `voltgate-order`), Einschalten ab, Mindestlaufzeit, Ohne Messwerte, Handschaltung und Grenzen auf
 // dem Pfad; „Bearbeiten“ (Admin) mit den Regelparametern. Speicher: Settings aus
-// `STORAGE_SETTINGS_SCHEMA` (Vorrang bis Ladestand, Halten, solange läuft, unter „Weitere
-// Einstellungen“ Kapazität, Reserve, Ladeleistung), Lesansicht aus `storage-model.ts` mit den
-// Werten des Geräts, „Bearbeiten“ über `voltgate-form`.
+// `STORAGE_SETTINGS_SCHEMA` (Vorrang bis Ladestand, Halten, solange läuft, unter „Erweitert“
+// Kapazität, Reserve, Reserve aus dem Netz halten, Ladeleistung), Lesansicht aus `storage-model.ts`
+// mit den Werten des Geräts, „Bearbeiten“ über `voltgate-form`.
 import { consumerSettingsSchema, type StorageReadings } from "@voltgate/sdk/internal";
 import {
   STORAGE_SETTINGS_SCHEMA,

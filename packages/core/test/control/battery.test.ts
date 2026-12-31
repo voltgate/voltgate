@@ -15,6 +15,7 @@ import {
   trackHolds,
   type LastRunning,
 } from "../../src/control/battery-hold.js";
+import type { Refill } from "../../src/control/battery-reserve.js";
 import type { ProcessImage, Reading } from "../../src/control/process-image.js";
 
 const NOW = 1_000_000;
@@ -53,7 +54,8 @@ function input(extra: Partial<BatteryInput>): BatteryInput {
   return {
     ...{ nodes: NODES, image: image({ speicher: ["charge", "good"] }), directives: [] },
     ...{ targeted: new Set(["speicher"]), virtual: new Map(), lastDirective: new Map() },
-    ...{ holds: new Map(), lastChange: new Map(), dryRun: false },
+    ...{ holds: new Map(), refills: new Map(), refillCharge: new Set() },
+    ...{ lastChange: new Map(), dryRun: false },
     ...extra,
   };
 }
@@ -197,6 +199,82 @@ describe("Halten abgelaufen", () => {
         mode,
         reason: { key: "strategy-x.reason.go" },
       });
+  });
+});
+
+describe("batteryDecisions mit Nachladen der Reserve", () => {
+  const NORMAL = image({ speicher: ["normal", "good"] });
+  const refill = { key: "core.reason.batteryReserveRefill", params: { soc: 7, reserve: 10 } };
+  const hold = (expired: boolean) =>
+    new Map([["speicher", { consumer: "wallbox", after: null, expired }]]);
+  const refilling = (extra: Partial<BatteryInput>) =>
+    batteryDecisions(
+      input({ refills: new Map([["speicher", { soc: 7.9, reserve: 10 }]]), ...extra }),
+    )[0];
+
+  it("lädt ohne Strategie und bei der Vorgabe normal nach, Ladestand abgerundet", () => {
+    const expected = { storage: "speicher", mode: "charge", changed: true, reason: refill };
+    expect(refilling({ targeted: new Set(), image: NORMAL })).toEqual(expected);
+    expect(refilling({ directives: [directive("normal")], image: NORMAL })).toEqual(expected);
+  });
+
+  it("charge und hold einer Strategie bleiben mit ihrem Grund", () => {
+    for (const mode of ["charge", "hold"] as const)
+      expect(refilling({ directives: [directive(mode)], image: NORMAL })).toMatchObject({
+        ...{ mode, reason: { key: "strategy-x.reason.go" } },
+      });
+  });
+
+  it("laufendes Halten geht vor, abgelaufenes nicht", () => {
+    const untargeted = { targeted: new Set<string>(), image: NORMAL };
+    expect(refilling({ ...untargeted, holds: hold(false) })).toMatchObject({
+      ...{ mode: "hold", reason: { key: "core.reason.batteryHoldWhile" } },
+    });
+    expect(refilling({ ...untargeted, holds: hold(true) })).toMatchObject({
+      ...{ mode: "charge", reason: refill },
+    });
+  });
+
+  it("der Beginn wartet den Mindestabstand ab, das Ende nicht", () => {
+    const lastChange = new Map([["speicher", { mode: "normal" as const, at: NOW - 10_000 }]]);
+    expect(refilling({ image: NORMAL, lastChange })).toMatchObject({
+      ...{ mode: "normal", changed: false },
+      reason: { key: "core.reason.batteryModeHeld", params: { seconds: 50 } },
+    });
+    const charged = new Map([["speicher", { mode: "charge" as const, at: NOW - 1000 }]]);
+    const refillCharge = new Set(["speicher"]);
+    expect(refilling({ refills: new Map(), refillCharge, lastChange: charged })).toMatchObject({
+      ...{ mode: "normal", changed: true },
+    });
+  });
+
+  it("charge aus dem Nachladen kennt ohne Vorgabe keine Haltezeit", () => {
+    const own = {
+      refillCharge: new Set(["speicher"]),
+      lastDirective: new Map([["speicher", NOW - 10_000]]),
+    };
+    expect(refilling(own)).toMatchObject({ mode: "charge", changed: false, reason: refill });
+    expect(refilling({ ...own, holds: hold(false) })).toMatchObject({
+      ...{ mode: "hold", changed: true },
+    });
+    expect(refilling({ ...own, refills: new Map() })).toMatchObject({
+      ...{ mode: "normal", changed: true, reason: { key: "core.reason.batteryNormal" } },
+    });
+  });
+
+  it("zwei Speicher laden unabhängig nach", () => {
+    const both = image({ speicher: ["normal", "good"], zweiter: ["normal", "good"] });
+    const decided = (refills: BatteryInput["refills"]) =>
+      batteryDecisions(input({ targeted: new Set(), image: both, refills })).map(
+        ({ storage: id, mode, reason }) => [id, mode, reason.params],
+      );
+    const first: [string, Refill] = ["speicher", { soc: 5, reserve: 10 }];
+    const second: [string, Refill] = ["zweiter", { soc: 12, reserve: 20 }];
+    expect(decided(new Map([second]))).toEqual([["zweiter", "charge", second[1]]]);
+    expect(decided(new Map([first, second]))).toEqual([
+      ["speicher", "charge", first[1]],
+      ["zweiter", "charge", second[1]],
+    ]);
   });
 });
 

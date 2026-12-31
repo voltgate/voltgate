@@ -3811,9 +3811,9 @@ export declare const RESERVE_SOC_DEFAULT = 10;
 export declare const CHARGE_POWER_DEFAULT = 3000;
 /**
  * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
- * (→ ADR-039), unter „Weitere Einstellungen“ Kapazität, Reserve und Ladeleistung aus dem Netz
- * (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und das Formular der Karte
- * „Regelung“.
+ * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015) und
+ * Ladeleistung aus dem Netz (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und
+ * das Formular der Karte „Regelung“.
  */
 export declare const STORAGE_SETTINGS_SCHEMA: SettingsSchema;
 /** Nennspannung für die Umrechnung von Strom in Leistung */
@@ -7794,8 +7794,8 @@ export declare const CircuitSettings: Type.TObject<{
 export type CircuitSettings = Static<typeof CircuitSettings>;
 /**
  * Speicher: unterhalb von `priorityUntilSoc` [%] (Standard 50) hat die Batterie Vorrang; solange ein
- * Verbraucher aus `holdWhile` läuft, hält der Core den Speicher (→ ADR-039). Kapazität, Reserve und
- * Ladeleistung sind Eigenschaften des Speichers für Strategien (`storageOf` im SDK). Prüfung und
+ * Verbraucher aus `holdWhile` läuft, hält der Core den Speicher (→ ADR-039); mit `keepReserve` lädt er
+ * ihn unter der Reserve aus dem Netz nach (→ ADR-015). Kapazität, Reserve und Ladeleistung sind Eigenschaften des Speichers für Strategien (`storageOf` im SDK). Prüfung und
  * Formular über `STORAGE_SETTINGS_SCHEMA`.
  */
 export declare const StorageSettings: Type.TObject<{
@@ -7805,6 +7805,8 @@ export declare const StorageSettings: Type.TObject<{
     capacity: Type.TOptional<Type.TNumber>;
     /** Entladegrenze [%]; ohne Feld `battery@1/reserveSoc`, sonst 10 */
     reserveSoc: Type.TOptional<Type.TNumber>;
+    /** Reserve aus dem Netz halten (Standard aus) */
+    keepReserve: Type.TOptional<Type.TBoolean>;
     /** Ladeleistung aus dem Netz [W], Startwert bis zum gelernten Wert (Standard 3000) */
     chargePower: Type.TOptional<Type.TNumber>;
 }>;

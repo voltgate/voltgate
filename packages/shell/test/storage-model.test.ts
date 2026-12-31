@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { storageRows, type StorageView } from "../src/pages/devices/storage-model.js";
 
+const TEXTS: Record<string, string> = { "shell.devices.on": "An", "shell.devices.off": "Aus" };
 const t = (key: string, params?: Record<string, unknown>) =>
   key === "shell.devices.control.fromDevice"
     ? `${String(params?.value)} (vom Gerät)`
-    : key.replace("core.control.field.", "");
+    : (TEXTS[key] ?? key.replace("core.control.field.", ""));
 const NAMES = new Map([
   ["wallbox", "Wallbox"],
   ["heizstab", "Heizstab"],
@@ -28,8 +29,17 @@ describe("storageRows", () => {
     });
     expect(values({})).toEqual({
       ...{ priorityUntilSoc: "50 %", holdWhile: "–", capacity: "–" },
-      ...{ reserveSoc: "10 %", chargePower: "3000 W" },
+      ...{ reserveSoc: "10 %", keepReserve: "Aus", chargePower: "3000 W" },
     });
+  });
+
+  it("„Reserve aus dem Netz halten“ direkt unter „Reserve“, an und aus", () => {
+    expect(storageRows(view({})).map((row) => row.key)).toEqual([
+      ...["priorityUntilSoc", "holdWhile", "capacity"],
+      ...["reserveSoc", "keepReserve", "chargePower"],
+    ]);
+    expect(values({ settings: { keepReserve: true } }).keepReserve).toBe("An");
+    expect(values({ settings: { keepReserve: false } }).keepReserve).toBe("Aus");
   });
 
   it("Liste als Namen mit Komma, unbekannte IDs als ID", () => {

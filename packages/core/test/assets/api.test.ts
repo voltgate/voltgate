@@ -216,6 +216,17 @@ describe("Geräte-API (Assets)", () => {
       "chargePower",
       "reserveSoc",
     ]);
+    const keep = await put({ keepReserve: true });
+    expect(keep.statusCode, keep.body).toBe(200);
+    expect((await api("GET", "/api/v1/assets/akku")).json().settings).toEqual({
+      keepReserve: true,
+    });
+    const text = await put({ keepReserve: "ja" });
+    expect(text.statusCode).toBe(422);
+    expect(text.json()).toMatchObject({
+      code: "settings-invalid",
+      details: { fields: { keepReserve: {} } },
+    });
   });
 
   it("Entfernen und Funktionswechsel eines Verbrauchers bereinigen die Listen der Speicher", async () => {

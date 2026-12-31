@@ -111,7 +111,7 @@ Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`. Der Core nimmt ih
 | `soc` | number | % | 0 bis 100 |
 | `power` | number | W | + Entladen, − Laden |
 | `capacity`? | number | Wh | ≥ 0, nutzbare Kapazität |
-| `reserveSoc`? | number | % | 0 bis 100, Entladegrenze im Modus `normal`; „Netzladen nach Prognose“ rechnet ohne Feld am Speicher damit |
+| `reserveSoc`? | number | % | 0 bis 100, Entladegrenze im Modus `normal`; „Netzladen nach Prognose“ rechnet ohne Feld am Speicher damit; Obergrenze für „Reserve aus dem Netz halten“ |
 
 Ohne `power` und `soc` mit `good` nutzt die Regelung bis 60 s den letzten Wert (nur Entladung zählt), danach schaltet sie nichts mehr ein.
 
@@ -127,10 +127,11 @@ Regeln für Geräte-Addons und Verhalten der Regelung (→ ADR-015):
 
 - Das Addon meldet `mode` aus dem Zustand des Geräts, nicht aus eigenem Speicher. Ändert jemand den Speicher in der App des Herstellers, folgt der gemeldete Modus.
 - `normal` und `hold` laden nicht aus dem Netz. Nur ein kurzer, vom Hersteller bedingter Weckvorgang ist erlaubt; das Addon nennt ihn in seiner Beschreibung.
-- Die Regelung setzt jeden Speicher mit Modus ≠ `normal` (Qualität `good`) auf `normal`, den keine aktive Strategie führt und der nicht hält; nach einem Fehler frühestens nach 60 s erneut. Ein `setMode` von Hand über die API hält ohne führende Strategie deshalb nur bis zum nächsten Zyklus.
+- Die Regelung setzt jeden Speicher mit Modus ≠ `normal` (Qualität `good`) auf `normal`, den keine aktive Strategie führt und der weder hält noch seine Reserve nachlädt; nach einem Fehler frühestens nach 60 s erneut. Ein `setMode` von Hand über die API hält ohne führende Strategie deshalb nur bis zum nächsten Zyklus.
 - Halten am Speicher (→ ADR-039): Läuft ein Verbraucher aus „Halten, solange läuft“ (Settings `holdWhile` des Speichers, Karte „Regelung“), setzt die Regelung den Speicher auf `hold`, auch ohne Strategie; aus einer Vorgabe `normal` wird `hold`, `charge` und `hold` einer Strategie bleiben. „Läuft“ heißt: Eine Wallbox meldet `charger@1/status = charging` mit Qualität `good`, andere Verbraucher messen über 100 W (`good`), ohne Messwert gilt der Schaltzustand der Regelung, höchstens 12 h nach dem Einschalten. Nicht erreichbar heißt „läuft nicht“, das gilt auch für Verbraucher ohne „Schalten erlauben“. Nach dem Stopp des letzten Verbrauchers hält der Speicher noch 60 s.
+- Reserve nachladen (→ ADR-015): Ist „Reserve aus dem Netz halten“ an (Settings `keepReserve` des Speichers, Karte „Regelung“, Standard aus), setzt die Regelung den Speicher 2 Prozentpunkte unter der Reserve auf `charge`, auch ohne Strategie oder bei der Vorgabe `normal`, und bei erreichter Reserve wieder auf `normal`. Ziel ist das Kleinere aus der Reserve am Speicher und `battery@1/reserveSoc`; ohne `soc` oder `reserveSoc` mit Qualität `good` lädt sie nicht nach. Halten am Speicher sowie `charge` und `hold` einer Strategie gehen vor.
 - Zwischen zwei verschiedenen Modi liegen mindestens 60 s. Sofort endet nur `charge`; die Rückkehr auf `normal` in den Fällen des nächsten Punkts (sicherer Zustand usw.) wartet ebenfalls nicht.
-- Ein geführter Speicher ohne Vorgabe bleibt 60 s in seinem Modus, danach geht er auf `normal`. Im sicheren Zustand, ohne Netzanschluss im Baum, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden des Core gehen alle Speicher auf `normal`.
+- Ein geführter Speicher ohne Vorgabe bleibt 60 s in seinem Modus, danach geht er auf `normal`. `charge` aus dem Nachladen der Reserve endet ohne diese Wartezeit. Im sicheren Zustand, ohne Netzanschluss im Baum, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden des Core gehen alle Speicher auf `normal`.
 
 ### `tariff.prices@1` – Strompreise
 

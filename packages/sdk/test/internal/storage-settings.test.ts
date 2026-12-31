@@ -5,7 +5,7 @@ import { resolveStorageSettings } from "../../src/internal/storage-settings.js";
 describe("resolveStorageSettings", () => {
   it("ohne Felder und Gerät die Defaults, Kapazität null", () => {
     expect(resolveStorageSettings({})).toEqual({
-      ...{ holdWhile: [], capacityWh: null, capacitySource: "default" },
+      ...{ holdWhile: [], capacityWh: null, capacitySource: "default", keepReserve: false },
       ...{ reserveSoc: 10, reserveSource: "default", chargePower: 3000, priorityUntilSoc: 50 },
     });
   });
@@ -13,10 +13,10 @@ describe("resolveStorageSettings", () => {
   it("das Feld geht dem Gerät vor, Kapazität in Wh", () => {
     const settings = {
       ...{ holdWhile: ["wallbox"], capacity: 9.5, reserveSoc: 0 },
-      ...{ chargePower: 4000, priorityUntilSoc: 0 },
+      ...{ chargePower: 4000, priorityUntilSoc: 0, keepReserve: true },
     };
     expect(resolveStorageSettings(settings, { capacity: 12_000, reserveSoc: 20 })).toEqual({
-      ...{ holdWhile: ["wallbox"], capacityWh: 9500, capacitySource: "field" },
+      ...{ holdWhile: ["wallbox"], capacityWh: 9500, capacitySource: "field", keepReserve: true },
       ...{ reserveSoc: 0, reserveSource: "field", chargePower: 4000, priorityUntilSoc: 0 },
     });
   });
@@ -38,10 +38,10 @@ describe("resolveStorageSettings", () => {
   it("ungültige Typen gelten als nicht gesetzt", () => {
     const settings = {
       ...{ holdWhile: "wallbox", capacity: "10", reserveSoc: Number.NaN },
-      ...{ chargePower: null, priorityUntilSoc: Number.POSITIVE_INFINITY },
+      ...{ chargePower: null, priorityUntilSoc: Number.POSITIVE_INFINITY, keepReserve: "true" },
     };
     expect(resolveStorageSettings(settings, { capacity: 8000 })).toEqual({
-      ...{ holdWhile: [], capacityWh: 8000, capacitySource: "device" },
+      ...{ holdWhile: [], capacityWh: 8000, capacitySource: "device", keepReserve: false },
       ...{ reserveSoc: 10, reserveSource: "default", chargePower: 3000, priorityUntilSoc: 50 },
     });
   });

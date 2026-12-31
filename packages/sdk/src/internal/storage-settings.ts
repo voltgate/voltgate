@@ -25,6 +25,8 @@ export interface ResolvedStorage {
   capacitySource: StorageSource;
   reserveSoc: number;
   reserveSource: StorageSource;
+  /** Reserve aus dem Netz halten */
+  keepReserve: boolean;
   /** Ladeleistung aus dem Netz [W] */
   chargePower: number;
   /** Vorrang bis Ladestand [%] */
@@ -48,6 +50,7 @@ export function resolveStorageSettings(
     capacitySource: capacity.source,
     reserveSoc: reserve.value,
     reserveSource: reserve.source,
+    keepReserve: settings.keepReserve === true,
     chargePower: finite(settings.chargePower) ?? CHARGE_POWER_DEFAULT,
     priorityUntilSoc: finite(settings.priorityUntilSoc) ?? PRIORITY_UNTIL_SOC_DEFAULT,
   };

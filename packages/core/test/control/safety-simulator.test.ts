@@ -164,6 +164,80 @@ describe("Sicherheit mit dem Simulator: Halten am Speicher", () => {
   }, 30_000);
 });
 
+describe("Sicherheit mit dem Simulator: Reserve aus dem Netz halten", () => {
+  /** Winternacht ohne PV: Speicher mit 5 % bei 10 % Reserve, Wallbox ohne Fahrzeug, keine Strategie */
+  async function lowStorage(capacity: number, keepReserve = true) {
+    const ctx = await scaledCore(createClock(30, Date.UTC(2026, 0, 10, 0, 45)));
+    const { api } = ctx;
+    const battery = { capacity, soc: 5, reserveSoc: 10, maxPower: 5000 };
+    const ids = {
+      grid: await asset(api, sim("sim-grid", "Netz"), "grid"),
+      battery: await asset(api, sim("sim-battery", "Speicher", battery), "storage", true),
+      wallbox: await asset(
+        api,
+        sim("sim-charger", "Wallbox", { connected: false }),
+        "consumer",
+        true,
+      ),
+    };
+    const settings = { keepReserve };
+    await api("PUT", "/api/v1/assets/speicher", {
+      function: "storage",
+      name: "Speicher",
+      settings,
+    });
+    const commands = vi.spyOn(ctx.core.ctx.devices, "command");
+    await api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+    const batteryModes = () =>
+      commands.mock.calls
+        .filter(([device]) => device === ids.battery)
+        .map(([, body]) => body.args.mode);
+    return { ...ctx, ids, commands, batteryModes };
+  }
+
+  /** Speicher lädt gerade nach (12 min Core-Zeit bis zur Reserve) */
+  async function refilling() {
+    const ctx = await lowStorage(20_000);
+    await waitFor(async () => (await modeOf(ctx.api, ctx.ids.battery)) === "charge", 8000);
+    return ctx;
+  }
+
+  it("lädt ohne Strategie bis zur Reserve und geht auf normal", async () => {
+    const { core: c, api, ids, batteryModes } = await lowStorage(1000);
+    await waitFor(() => batteryModes().length === 2, 10_000);
+    await waitFor(async () => (await modeOf(api, ids.battery)) === "normal", 5000);
+    const cycles = c.ctx.control.health().cycle.count;
+    await waitFor(() => c.ctx.control.health().cycle.count > cycles + 5, 5000);
+    expect(batteryModes()).toEqual(["charge", "normal"]);
+    expect(await datapoint(api, ids.battery, "battery@1", "soc")).toBeGreaterThanOrEqual(9.9);
+    expect(c.logs.join("\n")).toMatch(
+      /battery mode.*storage=speicher.*mode=charge.*batteryReserveRefill/,
+    );
+  }, 30_000);
+
+  it("ohne Option kein charge", async () => {
+    const { core: c, batteryModes } = await lowStorage(1000, false);
+    const cycles = c.ctx.control.health().cycle.count;
+    await waitFor(() => c.ctx.control.health().cycle.count > cycles + 15, 8000);
+    expect(batteryModes()).toEqual([]);
+  }, 30_000);
+
+  it("Netzzähler fällt während des Nachladens aus: normal (cause=safe)", async () => {
+    const { core: c, api, ids } = await refilling();
+    await api("POST", `/api/v1/addons/simulator/routes/fault/${ids.grid}`, { fault: "stale" });
+    await waitFor(async () => (await modeOf(api, ids.battery)) === "normal", 10_000);
+    expect(c.logs.join("\n")).toMatch(/battery set to normal.*node=speicher.*cause=safe/);
+  }, 30_000);
+
+  it("Beenden während des Nachladens: setMode normal vor dem Stoppen der Addons", async () => {
+    const { core: c, ids, commands } = await refilling();
+    const stopAddons = vi.spyOn(c.ctx.addons, "stop");
+    commands.mockClear();
+    await stopCore();
+    await expectNormalFirst(commands, stopAddons, ids);
+  }, 30_000);
+});
+
 describe("Sicherheit mit dem Simulator: Netzladen nach Prognose", () => {
   it("ohne Verlauf bleibt der Speicher normal und lädt nie aus dem Netz", async () => {
     const { core: c, api } = await scaledCore();

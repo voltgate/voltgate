@@ -1,11 +1,12 @@
 // Speichermodus pro Zyklus: Speicher, die Ziel einer aktiven Strategie sind, folgen deren Vorgabe
 // `battery-mode`. Fehlt die Vorgabe, bleibt der Modus noch `BATTERY_GRACE_MS`, danach gilt `normal`.
 // Hält ein Speicher („Halten, solange läuft“, `battery-hold.ts`), wird aus `normal` ein `hold`, auch
-// ohne Strategie; `charge` und `hold` einer Strategie bleiben (→ ADR-039). Alle übrigen Speicher setzt
-// die Regelung über `normalizeCandidates` auf `normal` (→ ADR-015). Einen anderen Modus als den zuletzt
-// gesendeten bekommt ein Speicher frühestens nach `BATTERY_SWITCH_INTERVAL_MS` (`modeLocked`); das
-// Ende von `charge` wirkt sofort, ebenso `normal` im sicheren Zustand, ohne Netzanschluss, beim Wechsel
-// in den Schattenbetrieb und beim Beenden.
+// ohne Strategie; `charge` und `hold` einer Strategie bleiben (→ ADR-039). Hält er nicht und lädt seine
+// Reserve nach (`battery-reserve.ts`), wird aus `normal` ein `charge`; ohne Vorgabe endet das ohne
+// Haltezeit (→ ADR-015). Alle übrigen Speicher setzt die Regelung über `normalizeCandidates` auf `normal`
+// (→ ADR-015). Einen anderen Modus als den zuletzt gesendeten bekommt ein Speicher frühestens nach
+// `BATTERY_SWITCH_INTERVAL_MS` (`modeLocked`); das Ende von `charge` wirkt sofort, ebenso `normal` im
+// sicheren Zustand, ohne Netzanschluss, beim Wechsel in den Schattenbetrieb und beim Beenden.
 import type {
   AppliedDirective,
   BatteryDecision,
@@ -14,6 +15,7 @@ import type {
   SiteNode,
 } from "@voltgate/sdk/schema";
 import type { Hold } from "./battery-hold.js";
+import type { Refill } from "./battery-reserve.js";
 import { HOLD_MAX_MS } from "./consumer-running.js";
 import { readingOf, type ProcessImage } from "./process-image.js";
 
@@ -21,6 +23,8 @@ import { readingOf, type ProcessImage } from "./process-image.js";
 export const BATTERY_GRACE_MS = 60_000;
 /** Mindestabstand zwischen zwei verschiedenen Modi eines Speichers */
 export const BATTERY_SWITCH_INTERVAL_MS = 60_000;
+/** Grund, solange ein Speicher seine Reserve nachlädt */
+export const REFILL_REASON = "core.reason.batteryReserveRefill";
 
 /** Zuletzt gesendeter Modus eines Speichers (im Schattenbetrieb: entschieden bzw. geloggt) */
 export interface LastModeChange {
@@ -50,6 +54,10 @@ export interface BatteryInput {
   targeted: ReadonlySet<string>;
   /** Speicher, die gerade halten („Halten, solange läuft“) */
   holds: ReadonlyMap<string, Hold>;
+  /** Speicher, die gerade ihre Reserve nachladen („Reserve aus dem Netz halten“) */
+  refills: ReadonlyMap<string, Refill>;
+  /** Speicher, deren `charge` aus dem Nachladen stammt: keine Haltezeit ohne Vorgabe */
+  refillCharge: ReadonlySet<string>;
   /** Zuletzt entschiedener Modus (dry-run: gilt als Zustand) */
   virtual: ReadonlyMap<string, BatteryMode>;
   /** Zeit der letzten Vorgabe je geführtem Speicher (`trackDirectives`) */
@@ -59,16 +67,17 @@ export interface BatteryInput {
   dryRun: boolean;
 }
 
-/** Geführte Speicher: aktives Strategie-Ziel oder aktives Halten */
+/** Geführte Speicher: aktives Strategie-Ziel, aktives Halten oder laufendes Nachladen */
 export function managedStorages(
   targeted: ReadonlySet<string>,
   holds: ReadonlyMap<string, Hold>,
+  refills: ReadonlyMap<string, Refill>,
 ): Set<string> {
-  return new Set([...targeted, ...holds.keys()]);
+  return new Set([...targeted, ...holds.keys(), ...refills.keys()]);
 }
 
 export function batteryDecisions(input: BatteryInput): BatteryDecision[] {
-  const managed = managedStorages(input.targeted, input.holds);
+  const managed = managedStorages(input.targeted, input.holds, input.refills);
   return input.nodes
     .filter((node) => node.type === "storage" && managed.has(node.id))
     .map((node) => batteryDecision(node, input))
@@ -101,24 +110,38 @@ interface BaseDecision {
 
 /**
  * Basis aus Strategie bzw. Haltezeit; Halten macht aus `normal` (und kurz gehaltenem `hold`) `hold`.
- * Ist das Halten abgelaufen, bleibt `normal`; ohne Vorgabe nennt der Grund den Verbraucher.
+ * Sonst macht laufendes Nachladen aus `normal` ein `charge`. Ist das Halten abgelaufen, bleibt
+ * `normal`; ohne Vorgabe nennt der Grund den Verbraucher.
  */
 function wantedMode(id: string, input: BatteryInput, current: BatteryMode): BaseDecision {
   const base = baseDecision(id, input, current);
   const hold = input.holds.get(id);
-  if (!hold || base.mode === "charge" || (base.directed && base.mode === "hold")) return base;
-  if (!hold.expired) return { ...base, mode: "hold", reason: holdReason(hold, input.nodes) };
-  if (base.directed || base.mode !== "normal") return base;
+  if (base.mode === "charge" || (base.directed && base.mode === "hold")) return base;
+  if (hold && !hold.expired)
+    return { ...base, mode: "hold", reason: holdReason(hold, input.nodes) };
+  if (base.mode !== "normal") return base;
+  const refill = input.refills.get(id);
+  if (refill) return { ...base, mode: "charge", reason: refillReason(refill) };
+  if (!hold || base.directed) return base;
   return { ...base, reason: holdReason(hold, input.nodes) };
 }
 
-/** Vorgabe der Strategie; ohne sie bis `BATTERY_GRACE_MS` der Modus, sonst bzw. ohne Ziel `normal` */
+/** „Reserve nachladen: 7 % von 10 %“; abgerundet, damit nie „10 % von 10 %“ dasteht */
+function refillReason({ soc, reserve }: Refill): Reason {
+  return { key: REFILL_REASON, params: { soc: Math.floor(soc), reserve } };
+}
+
+/**
+ * Vorgabe der Strategie; ohne sie bis `BATTERY_GRACE_MS` der Modus, sonst bzw. ohne Ziel `normal`.
+ * `charge` aus dem Nachladen bleibt nicht stehen, sonst lüde der Speicher über die Reserve hinaus.
+ */
 function baseDecision(id: string, input: BatteryInput, current: BatteryMode): BaseDecision {
   const directive = input.targeted.has(id) ? directiveOf(input.directives, id) : undefined;
   if (directive)
     return { mode: directive.value as BatteryMode, reason: directive.reason, directed: true };
   const missing = input.image.ts - (input.lastDirective.get(id) ?? input.image.ts);
-  if (input.targeted.has(id) && current !== "normal" && missing < BATTERY_GRACE_MS) {
+  const kept = input.targeted.has(id) && !input.refillCharge.has(id);
+  if (kept && current !== "normal" && missing < BATTERY_GRACE_MS) {
     const reason = {
       key: "core.reason.batteryDirectiveMissing",
       params: { seconds: secs(missing) },

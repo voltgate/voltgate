@@ -1,7 +1,14 @@
-import type { AppliedDirective, BatteryMode, CommandBody, SiteNode } from "@voltgate/sdk/schema";
+import type {
+  AppliedDirective,
+  BatteryMode,
+  CommandBody,
+  Quality,
+  SiteNode,
+} from "@voltgate/sdk/schema";
 import { FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BATTERY_SWITCH_INTERVAL_MS } from "../../src/control/battery.js";
+import type { RunStates } from "../../src/control/battery-hold.js";
 import type { CycleState } from "../../src/control/cycle.js";
 import { CommandPreview } from "../../src/control/preview.js";
 import { buildImage, readerOf } from "../../src/control/process-image.js";
@@ -25,6 +32,11 @@ let nodes: SiteNode[];
 let lines: string[];
 /** Vom Speicher gemeldeter Modus; Befehle übernimmt er */
 let mode: BatteryMode;
+/** Ladestand [%] und seine Qualität; der Speicher meldet 10 % Entladegrenze */
+let soc: number;
+let socQuality: Quality;
+/** Laufzustand der Verbraucher */
+let runs: RunStates;
 let sent: { at: number; mode: unknown; source: string }[];
 /** Antwort des Geräts (Standard: sofort bestätigt) */
 let answer: () => Promise<void>;
@@ -38,17 +50,24 @@ beforeEach(() => {
   nodes = [SPEICHER];
   lines = [];
   mode = "normal";
+  soc = 60;
+  socQuality = "good";
+  runs = new Map();
   sent = [];
   answer = () => Promise.resolve();
   storages = create();
 });
 
-/** Datenpunkte des Speichers: nur sein gemeldeter Modus */
+/** Datenpunkte des Speichers: gemeldeter Modus, Ladestand und Entladegrenze */
 const datapoints = {
-  entries: ({ capability = "" }: { capability?: string }) =>
-    capability === "battery.control@1"
-      ? [{ device: "ess", capability, key: "mode", value: mode, ts: clock.now(), quality: "good" }]
-      : [],
+  entries: ({ capability = "" }: { capability?: string }) => {
+    const entry = (key: string, value: unknown, quality: Quality = "good") => ({
+      ...{ device: "ess", capability, key, value, ts: clock.now(), quality },
+    });
+    if (capability === "battery.control@1") return [entry("mode", mode)];
+    if (capability !== "battery@1") return [];
+    return [entry("soc", soc, socQuality), entry("reserveSoc", 10)];
+  },
 } as never;
 
 async function command(_device: string, body: CommandBody, options = { source: "control" }) {
@@ -83,7 +102,7 @@ const wish = (value: BatteryMode): AppliedDirective => ({
 async function run(value: BatteryMode | null, dryRun = false, result = ACTIVE) {
   const cycle = cycleOf(dryRun);
   const directives = value ? [wish(value)] : [];
-  const decided = storages.decide({ cycle, directives, result, runs: new Map() });
+  const decided = storages.decide({ cycle, directives, result, runs });
   storages.forget(nodes);
   storages.apply(decided.batteries, dryRun);
   if (dryRun) {
@@ -195,6 +214,98 @@ describe("StorageControl: Schattenbetrieb", () => {
     await run("hold");
     await run("hold", true);
     expect(modes()).toEqual(["hold"]);
+  });
+});
+
+describe("StorageControl: Reserve aus dem Netz halten", () => {
+  const WAITING: SafetyResult = { ...ACTIVE, active: false };
+  const settings = { keepReserve: true, holdWhile: ["wallbox"] };
+
+  beforeEach(() => {
+    targets = new Set();
+    nodes = [{ ...SPEICHER, settings }];
+    soc = 7;
+  });
+
+  /** Nächster Zyklus nach 10 s */
+  async function next(...args: Parameters<typeof run>) {
+    clock.advance(10_000);
+    return run(...args);
+  }
+
+  it("lädt ohne Strategie bis zur Reserve, danach genau ein normal", async () => {
+    expect((await run(null)).batteries[0]).toMatchObject({
+      ...{ mode: "charge", changed: true },
+      reason: { key: "core.reason.batteryReserveRefill", params: { soc: 7, reserve: 10 } },
+    });
+    soc = 9.5;
+    await next(null);
+    soc = 10.9;
+    for (let i = 0; i < 10; i++) await next(null);
+    expect(modes()).toEqual(["charge", "normal"]);
+    expect(logged("battery mode")[0]).toContain("reason=core.reason.batteryReserveRefill");
+  });
+
+  it("sendet im Schattenbetrieb nichts und loggt den Befehl", async () => {
+    await run(null, true);
+    await next(null, true);
+    expect(sent).toEqual([]);
+    expect(logged("command skipped")).toEqual([expect.stringContaining("mode=charge")]);
+  });
+
+  it("geht im sicheren Zustand auf normal", async () => {
+    await run(null);
+    await next(null, false, { ...WAITING, safe: true, normalizeAll: true });
+    expect(modes()).toEqual(["charge", "normal"]);
+    expect(logged("battery set to normal")[0]).toContain("cause=safe");
+  });
+
+  it("läuft ohne gültige Verteilung weiter, beginnt dann aber nicht", async () => {
+    await run(null, false, WAITING);
+    expect(modes()).toEqual([]);
+    targets = new Set(["speicher"]);
+    await next("normal");
+    await next(null, false, WAITING);
+    expect(modes()).toEqual(["charge"]);
+  });
+
+  it.each<[string, () => void]>([
+    ["Reserve erreicht", () => (soc = 10)],
+    ["Halten beginnt", () => (runs = new Map([["wallbox", "running"]]))],
+    ["Ladestand veraltet", () => (socQuality = "stale")],
+  ])("%s ohne gültige Verteilung: sofort normal trotz Strategie-Ziel", async (_name, change) => {
+    targets = new Set(["speicher"]);
+    await run("normal");
+    change();
+    await next(null, false, WAITING);
+    await next(null, false, WAITING);
+    expect(modes()).toEqual(["charge", "normal"]);
+  });
+
+  it("charge einer Strategie bleibt ohne gültige Verteilung stehen", async () => {
+    targets = new Set(["speicher"]);
+    await run("charge");
+    soc = 10;
+    await next(null, false, WAITING);
+    expect(modes()).toEqual(["charge"]);
+  });
+
+  it("übernimmt eine Strategie das Laden, gilt wieder die Haltezeit", async () => {
+    targets = new Set(["speicher"]);
+    await run("normal");
+    await next("charge");
+    soc = 12;
+    expect((await next(null)).batteries[0]).toMatchObject({
+      ...{ mode: "charge", reason: { key: "core.reason.batteryDirectiveMissing" } },
+    });
+    expect(modes()).toEqual(["charge"]);
+  });
+
+  it("vergisst entfernte Speicher", async () => {
+    await run(null);
+    expect([...storages["refillCharge"]]).toEqual(["speicher"]);
+    storages.forget([]);
+    expect(storages["refillCharge"].size).toBe(0);
   });
 });
 

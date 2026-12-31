@@ -1,6 +1,7 @@
-// Speicher im Zyklus: Modus aus Vorgabe und „Halten, solange läuft“ entscheiden, Mindestabstand,
-// Rückkehr nicht geführter Speicher auf `normal`, Vorschau im Schattenbetrieb und `normal` beim Beenden
-// (→ ADR-015, ADR-039). Die Regeln stehen in `battery.ts` und `battery-hold.ts`, hier nur ihr Zustand.
+// Speicher im Zyklus: Modus aus Vorgabe, „Halten, solange läuft“ und „Reserve aus dem Netz halten“
+// entscheiden, Mindestabstand, Rückkehr nicht geführter Speicher auf `normal`, Vorschau im
+// Schattenbetrieb und `normal` beim Beenden (→ ADR-015, ADR-039). Die Regeln stehen in `battery.ts`,
+// `battery-hold.ts` und `battery-reserve.ts`, hier nur ihr Zustand.
 import type { Clock } from "@voltgate/sdk";
 import { errorMessage } from "@voltgate/sdk/internal";
 import type {
@@ -18,6 +19,7 @@ import {
   managedStorages,
   modeLocked,
   normalizeCandidates,
+  REFILL_REASON,
   trackDirectives,
   type LastModeChange,
   type NormalLocked,
@@ -30,6 +32,7 @@ import {
   type LastRunning,
   type RunStates,
 } from "./battery-hold.js";
+import { trackRefills, type Refill } from "./battery-reserve.js";
 import type { CycleState, DirectiveSource } from "./cycle.js";
 import type { CommandPreview } from "./preview.js";
 import { buildImage, readerOf, type ProcessImage } from "./process-image.js";
@@ -48,7 +51,7 @@ export interface StorageControlOptions {
 /** Speicher in einem Zyklus */
 export interface CycleStorages {
   batteries: BatteryDecision[];
-  /** Speicher mit aktivem Strategie-Ziel oder aktivem Halten */
+  /** Speicher mit aktivem Strategie-Ziel, aktivem Halten oder laufendem Nachladen */
   managed: ReadonlySet<string>;
 }
 
@@ -69,6 +72,10 @@ export class StorageControl {
   private readonly lastDirective = new Map<string, number>();
   /** Zuletzt laufender Verbraucher aus „Halten, solange läuft“ je Speicher (nur im Speicher) */
   private readonly lastRunning = new Map<string, LastRunning>();
+  /** Speicher, die gerade ihre Reserve nachladen (nur im Speicher) */
+  private readonly refilling = new Set<string>();
+  /** Speicher, die wegen des Nachladens auf `charge` stehen; sein Ende wirkt immer sofort */
+  private readonly refillCharge = new Set<string>();
   /** Speicher, deren Haltezeit ohne Vorgabe schon geloggt ist */
   private readonly keptLogged = new Set<string>();
   /** Wechsel in den Schattenbetrieb: alle Speicher einmal auf `normal` */
@@ -76,26 +83,30 @@ export class StorageControl {
 
   constructor(private readonly opts: StorageControlOptions) {}
 
-  /** Vorgaben und Halten zählen in jedem Zyklus, entschieden wird nur, wenn die Verteilung gilt */
+  /** Vorgaben, Halten und Nachladen zählen in jedem Zyklus, entschieden wird nur, wenn die Verteilung gilt */
   decide({ cycle, directives, result, runs }: StorageInput): CycleStorages {
     const { nodes, image, settings } = cycle;
     const targeted = this.targetedStorages(cycle, directives);
     const holds = this.storageHolds(cycle, runs);
-    const managed = managedStorages(targeted, holds);
-    if (!result.active || result.normalizeAll) return { batteries: [], managed };
+    const refills = trackRefills(this.refilling, nodes, image, holds);
+    const managed = managedStorages(targeted, holds, refills);
+    if (!result.active || result.normalizeAll)
+      return { batteries: [], managed: this.withoutEndedRefills(managed, refills) };
     const batteries = batteryDecisions({
       ...{ nodes, image, directives, targeted, holds, dryRun: settings.dryRun },
+      ...{ refills, refillCharge: this.refillCharge },
       ...{ virtual: this.batteryModes, lastDirective: this.lastDirective },
       lastChange: this.lastModeChange,
     });
     return { batteries, managed };
   }
 
-  /** Mindestabstand entfernter Speicher vergessen */
+  /** Mindestabstand und Nachladen entfernter Speicher vergessen */
   forget(nodes: readonly SiteNode[]): void {
     const known = new Set(nodes.map((node) => node.id));
     for (const id of [...this.lastModeChange.keys()])
       if (!known.has(id)) this.lastModeChange.delete(id);
+    for (const id of [...this.refillCharge]) if (!known.has(id)) this.refillCharge.delete(id);
   }
 
   /** Wechsel des Speichermodus loggen und merken; im dry-run beginnt damit der Mindestabstand */
@@ -105,6 +116,7 @@ export class StorageControl {
       if (changed)
         this.opts.logger.info("battery mode", { storage, mode, reason: reason.key, dryRun });
       this.logKept(storage, mode, reason);
+      this.noteRefill(storage, mode, reason);
       this.batteryModes.set(storage, mode);
     }
   }
@@ -176,6 +188,24 @@ export class StorageControl {
     return holdsOf(storages, this.lastRunning, runs, image.ts);
   }
 
+  /**
+   * Gilt die Verteilung nicht, bleibt ein geführter Speicher in seinem Modus. Ein `charge` aus dem
+   * Nachladen endet trotzdem mit ihm: Der Speicher gilt dann als nicht geführt und geht auf `normal`
+   */
+  private withoutEndedRefills(
+    managed: ReadonlySet<string>,
+    refills: ReadonlyMap<string, Refill>,
+  ): Set<string> {
+    const ended = (id: string) => this.refillCharge.has(id) && !refills.has(id);
+    return new Set([...managed].filter((id) => !ended(id)));
+  }
+
+  /** Merkt sich, ob `charge` aus dem Nachladen stammt */
+  private noteRefill(storage: string, mode: BatteryMode, reason: Reason): void {
+    if (mode === "charge" && reason.key === REFILL_REASON) this.refillCharge.add(storage);
+    else this.refillCharge.delete(storage);
+  }
+
   /** Haltezeit ohne Vorgabe einmal je Beginn loggen */
   private logKept(storage: string, mode: BatteryMode, reason: Reason): void {
     if (reason.key !== "core.reason.batteryDirectiveMissing") {
@@ -241,7 +271,7 @@ export class StorageControl {
   }
 }
 
-/** Speicher ohne aktive Strategie und ohne aktives Halten */
+/** Speicher ohne aktive Strategie, ohne aktives Halten und ohne laufendes Nachladen */
 function unmanagedOf(nodes: readonly SiteNode[], managed: ReadonlySet<string>): Set<string> {
   return new Set(
     nodes.filter((n) => n.type === "storage" && !managed.has(n.id)).map((node) => node.id),

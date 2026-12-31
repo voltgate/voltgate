@@ -1,4 +1,5 @@
-// Karte „Regelung“ eines Verbrauchers: Einschaltschwelle aus `ConsumerStatus.threshold`
+// Karte „Regelung“: Einschaltschwelle eines Verbrauchers aus `ConsumerStatus.threshold`, Dialoge für
+// Verbraucher und Speicher
 import type { Asset, ConsumerStatus } from "@voltgate/sdk/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../src/store.js";
@@ -115,5 +116,37 @@ describe("voltgate-device-control-card: „Bearbeiten“", () => {
     // Ohne „keine Auswahl“ (leerer Wert): Dann gilt im Core der Default „Aus“
     const states = [...field.querySelectorAll("option")].filter((each) => each.value !== "");
     expect(states.map((each) => each.textContent.trim())).toEqual(labels);
+  });
+});
+
+describe("voltgate-device-control-card: Speicher", () => {
+  const PATH = "/api/v1/assets/speicher";
+  const STORAGE: Asset = {
+    ...{ ...ASSET, id: "speicher", device: "ess", function: "storage", name: "Speicher" },
+    ...{ capability: "battery@1", settings: { reserveSoc: 10 } },
+  };
+  let core: FakeCore;
+  beforeEach(() => {
+    core = fakeCore({ [`PUT ${PATH}`]: {} });
+    signIn();
+  });
+  afterEach(() => core.restore());
+
+  it("„Reserve aus dem Netz halten“ steht unter „Erweitert“ und wird gespeichert", async () => {
+    const card = await mountIn<ControlCard>("voltgate-device-control-card", { asset: STORAGE });
+    expect(find(card, '[data-testid="keepReserve"]').textContent.trim()).toBe("Aus");
+    await click(button(card, t("shell.devices.control.edit")));
+    const label = "Reserve aus dem Netz halten";
+    await click(find(card, "voltgate-form", `details voltgate-toggle[label="${label}"]`));
+    await click(button(card, t("shell.devices.control.save")));
+    expect(core.writes()).toEqual([
+      {
+        ...{ method: "PUT", path: PATH },
+        body: expect.objectContaining({
+          settings: expect.objectContaining({ reserveSoc: 10, keepReserve: true }),
+        }),
+      },
+    ]);
+    expect(card.editing).toBe(false);
   });
 });

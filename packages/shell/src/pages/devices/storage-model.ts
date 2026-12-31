@@ -1,6 +1,6 @@
 // Lesansicht der Karte „Regelung“ eines Speichers, rein: Zeilen aus `STORAGE_SETTINGS_SCHEMA`, Werte
 // wie in Regelung und Strategien über `resolveStorageSettings`; „Halten, solange läuft“ als Namen der
-// Verbraucher, Werte des Geräts mit „(vom Gerät)“.
+// Verbraucher, Werte des Geräts mit „(vom Gerät)“, Schalter als „An“ bzw. „Aus“.
 import {
   resolveStorageSettings,
   type ResolvedStorage,
@@ -33,6 +33,7 @@ export function storageRows(view: StorageView): StorageRow[] {
     holdWhile: holdText(storage.holdWhile, view.names),
     capacity: capacityText(storage, view),
     reserveSoc: sourceText(percent(storage.reserveSoc), storage.reserveSource, view.t),
+    keepReserve: view.t(storage.keepReserve ? "shell.devices.on" : "shell.devices.off"),
     chargePower: `${numberText(storage.chargePower, view.locale)} W`,
   };
   return Object.entries(values).map(([key, value]) => ({

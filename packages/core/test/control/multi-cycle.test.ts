@@ -368,6 +368,8 @@ describe("Phasen der Wallbox über mehrere Zyklen", () => {
 
 interface StorageOptions extends Partial<Pick<PlantOptions, "db" | "clock">> {
   holdWhile?: string[];
+  /** „Reserve aus dem Netz halten“; der Speicher meldet 10 % Entladegrenze */
+  keepReserve?: boolean;
   /** Verbraucher „last“ (Standard: Steckdose ohne eigenen Zähler) */
   load?: Appliance | Charger;
   /** Gemeldeter Modus beim Start */
@@ -378,12 +380,14 @@ interface StorageOptions extends Partial<Pick<PlantOptions, "db" | "clock">> {
 
 /** Speicher ohne Leistung, der seinen Modus übernimmt; dazu ein Verbraucher */
 function storagePlant(options: StorageOptions = {}) {
-  const { holdWhile = [], load = new Appliance(1000), db, clock } = options;
+  const { holdWhile = [], keepReserve, load = new Appliance(1000), db, clock } = options;
   const wish = { mode: options.directive };
-  const akku: FakeDevice & { mode: unknown } = {
+  const akku: FakeDevice & { mode: unknown; soc: number } = {
     mode: options.mode ?? "normal",
+    soc: 60,
     values: () => ({
-      ...{ "battery@1/power": 0, "battery@1/soc": 60, "battery.control@1/mode": akku.mode },
+      ...{ "battery@1/power": 0, "battery@1/soc": akku.soc, "battery@1/reserveSoc": 10 },
+      "battery.control@1/mode": akku.mode,
     }),
     command: (body: CommandBody) => void (akku.mode = body.args.mode),
   };
@@ -392,7 +396,8 @@ function storagePlant(options: StorageOptions = {}) {
   const nodes = [
     node("netz", "grid", null, { device: "zaehler", capability: "meter.power@1" }),
     node("akku", "storage", "netz", {
-      ...{ device: "akku", capability: "battery@1", settings: { holdWhile } },
+      ...{ device: "akku", capability: "battery@1" },
+      settings: { holdWhile, ...(keepReserve && { keepReserve }) },
     }),
     node("last", "consumer", "netz", { device: "last", capability }),
   ];
@@ -435,6 +440,29 @@ describe("Speicher über mehrere Zyklen", () => {
     plant.service.setMode("last", "off");
     await plant.run(30);
     expect(modes()).toEqual(["hold", "normal"]);
+  });
+});
+
+describe("Reserve aus dem Netz halten über mehrere Zyklen", () => {
+  /** Ladestand fällt langsam auf 8 %, steigt auf 10,5 % und fällt wieder bis knapp über 8 % */
+  async function drain(options: StorageOptions) {
+    const { plant, akku, modes } = storagePlant(options);
+    akku.soc = 10;
+    await plant.warmUp();
+    const steps = [...[9.5, 9, 8.5, 8.1, 8, 8.5, 9, 9.5, 9.9, 10.5], ...[10, 9.5, 9, 8.5, 8.1]];
+    for (const soc of steps) {
+      akku.soc = soc;
+      await plant.run(10);
+    }
+    return modes();
+  }
+
+  it("ein „charge“ bei 8 %, ein „normal“ ab 10 %, dazwischen kein Takten", async () => {
+    expect(await drain({ keepReserve: true })).toEqual(["charge", "normal"]);
+  });
+
+  it("ohne Option kein Befehl", async () => {
+    expect(await drain({})).toEqual([]);
   });
 });
 

@@ -303,7 +303,8 @@
     "batteryHoldWhile": "Speicher halten: {consumer} läuft",
     "batteryHoldAfter": "Speicher halten: {consumer} lief bis vor {seconds} s",
     "batteryModeHeld": "Speichermodus gerade erst gewechselt – nächster Wechsel frühestens in {seconds} s",
-    "batteryHoldExpired": "Halten beendet: {consumer} ist seit über {hours} h an und hat keinen Messwert"
+    "batteryHoldExpired": "Halten beendet: {consumer} ist seit über {hours} h an und hat keinen Messwert",
+    "batteryReserveRefill": "Reserve nachladen: {soc} % von {reserve} %"
   },
   "control": {
     "field": {
@@ -331,6 +332,8 @@
       "capacityHelp": "Nutzbare Kapazität des Speichers. Leer = Kapazität, die der Speicher meldet",
       "reserveSoc": "Reserve",
       "reserveSocHelp": "Entladegrenze deines Speichers; „Netzladen nach Prognose“ rechnet damit. Leer = Wert, den der Speicher meldet, sonst 10 %",
+      "keepReserve": "Reserve aus dem Netz halten",
+      "keepReserveHelp": "Fällt der Ladestand 2 Prozentpunkte unter die Reserve, lädt voltgate aus dem Netz bis zur Reserve nach, unabhängig vom Strompreis. Das gleicht den Eigenverbrauch des Speichers aus, zum Beispiel im Winter mit wenig PV. Voraussetzung ist, dass der Speicher seine Entladegrenze meldet; darüber hinaus lädt voltgate nicht nach.",
       "chargePower": "Ladeleistung aus dem Netz",
       "chargePowerHelp": "Startwert, bis „Netzladen nach Prognose“ die Ladeleistung gelernt hat",
       "cycleInterval": "Takt der Regelung",

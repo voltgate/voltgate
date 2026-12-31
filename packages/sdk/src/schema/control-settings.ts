@@ -142,9 +142,9 @@ export const CHARGE_POWER_DEFAULT = 3000;
 
 /**
  * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
- * (→ ADR-039), unter „Weitere Einstellungen“ Kapazität, Reserve und Ladeleistung aus dem Netz
- * (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und das Formular der Karte
- * „Regelung“.
+ * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015) und
+ * Ladeleistung aus dem Netz (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und
+ * das Formular der Karte „Regelung“.
  */
 export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
   fields: [
@@ -164,6 +164,10 @@ export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
     {
       ...{ type: "number", key: "reserveSoc", label: label("reserveSoc"), unit: "%" },
       ...{ min: 0, max: 90, step: 1, advanced: true, help: label("reserveSocHelp") },
+    },
+    {
+      ...{ type: "boolean", key: "keepReserve", label: label("keepReserve") },
+      ...{ default: false, advanced: true, help: label("keepReserveHelp") },
     },
     {
       ...{ type: "number", key: "chargePower", label: label("chargePower"), unit: "W" },
