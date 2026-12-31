@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.32.2 (31.12.2026)
+
 - Netzladen nach Prognose: Ein leerer Speicher lädt jetzt auch dann in den günstigen Stunden, wenn die PV den Verbrauch den ganzen Tag nicht deckt, zum Beispiel im Winter. Bisher plante voltgate in diesem Fall kein Netzladen und meldete „Preisabstand zu klein“, auch bei großem Preisabstand. Bei langsam steigenden Preisen wägt voltgate jetzt außerdem alle Stunden gemeinsam ab, statt nur die nächste teure
 - Netzladen nach Prognose: Der Plan reicht jetzt so weit, wie Strompreise und PV-Prognose vorliegen, höchstens 48 Stunden. Bisher endete er nach 24 Stunden. So lädt der Speicher zum Beispiel am Sonntagmittag schon für den teuren Montagabend. Die Vorschau zeigt weiter die nächsten 24 Stunden; beginnt das Netzladen erst danach, steht bei der Strategie „Netzladen ab morgen 15:00“
 
