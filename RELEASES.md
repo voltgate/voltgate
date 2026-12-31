@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.33.0 (31.12.2026)
+
 - Speicher: Neue Option „Reserve aus dem Netz halten“ in der Karte „Regelung“ unter „Erweitert“. Ein Speicher verliert auch im Stillstand Energie und kann so unter die Reserve fallen. Ist die Option an, lädt voltgate ab 2 Prozentpunkten unter der Reserve kurz aus dem Netz nach, unabhängig vom Strompreis. Standardmäßig ist sie aus
 
 ### Für Addon-Autoren und API-Nutzer
