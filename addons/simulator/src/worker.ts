@@ -70,14 +70,17 @@ export default defineAddon({
         return { on: member.on };
       },
     },
-    // Auto an- oder abstecken
+    // Auto an- oder abstecken, Freigabe und Strom wie in der App der Wallbox (Handschaltung)
     "POST /charger/:id": {
       scope: "control",
       handler: (request) => {
         const member = memberOf(request, "charger");
-        member.connected = body(request).connected === true;
+        const change = body(request);
+        if (typeof change.connected === "boolean") member.connected = change.connected;
+        if (typeof change.enabled === "boolean") member.enabled = change.enabled;
+        if (typeof change.current === "number") member.current = change.current;
         current().refresh();
-        return { connected: member.connected };
+        return { connected: member.connected, enabled: member.enabled, current: member.current };
       },
     },
     // Szenario-Schritt: Fehlermodus eines Geräts zur Laufzeit (z. B. Ausfall des Netzzählers)

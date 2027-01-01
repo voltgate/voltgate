@@ -30,7 +30,13 @@ import {
   type Headrooms,
   type Load,
 } from "./circuits.js";
-import { choosePhases, type PhaseInput, type Phases, type PhaseTimers } from "./phases.js";
+import {
+  choosePhases,
+  type PendingPhases,
+  type PhaseInput,
+  type Phases,
+  type PhaseTimers,
+} from "./phases.js";
 import { Rooms } from "./rooms.js";
 
 /** Mindestabstand zwischen zwei Erhöhungen des Ladestroms (Smart und `min-power`) */
@@ -120,6 +126,8 @@ export interface AllocConsumer {
   identityMismatch?: boolean;
   /** Der Modus stammt aus einer Handschaltung am Gerät */
   manual?: boolean;
+  /** Am Gerät eingestellter Strom einer Handschaltung „An“ [A]: Obergrenze (→ ADR-015) */
+  manualCurrent?: number;
   /** Knoten mit Grenze auf dem Pfad zur Wurzel */
   path: readonly string[];
   learnedPower: number | null;
@@ -510,7 +518,7 @@ function smart(consumer: AllocConsumer, ctx: Context): Step {
 function phased(consumer: AllocConsumer, charger: ChargerInput, ctx: Context): Step {
   const blockedUntil = consumer.timers.phaseBlockedUntil;
   if (blockedUntil !== null && blockedUntil > ctx.now) return smart(consumer, ctx);
-  const input = phaseInput(consumer, charger);
+  const input = phaseInput(consumer, charger, ctx);
   const choice = choosePhases(input, ctx.available, ctx.now, consumer.timers);
   const switched = choice.phases !== charger.phases;
   const adjusted = {
@@ -520,7 +528,7 @@ function phased(consumer: AllocConsumer, charger: ChargerInput, ctx: Context): S
     timers: { ...consumer.timers, ...choice.timers, ...(switched && { currentLoweredAt: null }) },
   };
   const step = smart(adjusted, ctx);
-  return switched ? withPhases(step, choice.phases) : step;
+  return switched ? withPhases(step, choice.phases) : withPending(step, choice.pending);
 }
 
 /** Entscheidung mit Phasenwechsel */
@@ -529,14 +537,54 @@ function withPhases(step: Step, phases: Phases): Step {
   return { ...step, decision: { ...step.decision, phases, changed: true, reason: why } };
 }
 
-/** Verzögerung mindestens `MIN_SWITCH_INTERVAL_MS` (wirkt nur im Modus `auto`) */
-function phaseInput(consumer: AllocConsumer, charger: ChargerInput): PhaseInput {
-  const delay = Math.max(consumer.params.phaseSwitchDelay, MIN_SWITCH_INTERVAL_S);
+/**
+ * Wartet der Phasenwechsel noch, steht er als Grund da: statt „Überschuss“ und „Wartet auf
+ * Überschuss“ immer, statt „Ausschalten in …“ nur, wenn er früher kommt
+ */
+function withPending(step: Step, pending: PendingPhases | undefined): Step {
+  if (!pending) return step;
+  const { key, params } = step.decision.reason;
+  const sooner = key === reason("offDelay").key && pending.seconds < Number(params?.seconds);
+  if (!sooner && key !== reason("surplus").key && key !== reason("waitingSurplus").key) return step;
+  const why = reason(`phasePending${pending.phases}`, { seconds: pending.seconds });
+  return { ...step, decision: { ...step.decision, reason: why } };
+}
+
+/** Zeiten und Schwellen der Phasenwahl (die Zeiten wirken nur im Modus `auto`) */
+function phaseInput(consumer: AllocConsumer, charger: ChargerInput, ctx: Context): PhaseInput {
+  const ready = readyToStart(consumer, charger, ctx);
   return {
-    ...{ setting: consumer.params.phaseSwitch, delay },
+    ...{ setting: consumer.params.phaseSwitch, ...phaseTimes(consumer, ready) },
     ...{ switchable: charger.switchable, phases: charger.phases, minCurrent: charger.minCurrent },
-    maxPhases: chargerBlocked({ ...consumer, charger: { ...charger, phases: 3 } }) ? 1 : 3,
+    onePhaseFrom: ready
+      ? shareOf(consumer, needOf(withChargerPhases(consumer, 1)) ?? 0)
+      : charger.minCurrent * NOMINAL_VOLTAGE,
+    maxPhases: chargerBlocked(withChargerPhases(consumer, 3)) ? 1 : 3,
   };
+}
+
+/** Vor dem Start ohne Verzögerung; der Abstand beträgt immer mindestens `MIN_SWITCH_INTERVAL_MS` */
+function phaseTimes(consumer: AllocConsumer, ready: boolean): Pick<PhaseInput, "delay" | "gap"> {
+  if (ready) return { delay: 0, gap: MIN_SWITCH_INTERVAL_S };
+  const delay = Math.max(consumer.params.phaseSwitchDelay, MIN_SWITCH_INTERVAL_S);
+  return { delay, gap: delay };
+}
+
+/**
+ * Die Wallbox lädt nicht und dürfte starten. Während einer Sperre (`minOffTime`, Grenze) gilt die
+ * volle Verzögerung, sonst wechselte sie bei schwankendem Überschuss jede Minute ohne zu laden.
+ */
+function readyToStart(consumer: AllocConsumer, charger: ChargerInput, ctx: Context): boolean {
+  if (consumer.on || charger.status === "charging") return false;
+  return !offTimeHold(consumer, ctx.now) && !limitHold(consumer, ctx);
+}
+
+function withChargerPhases<T extends Pick<AllocConsumer, "charger">>(
+  consumer: T,
+  phases: number,
+): T {
+  const { charger } = consumer;
+  return charger ? { ...consumer, charger: { ...charger, phases } } : consumer;
 }
 
 /** Zustand am Gerät unbekannt: keine Befehle; seine Leistung bleibt belegt */
@@ -603,9 +651,14 @@ export function modeReason(consumer: AllocConsumer): Reason {
   return reason(consumer.mode === "on" ? "modeOn" : "modeOff");
 }
 
-/** Höchster erlaubter Strom (Modus `on`): `maxCurrent` bzw. Höchstleistung, höchstens bis zur Grenze */
+/**
+ * Höchster erlaubter Strom (Modus `on`): `maxCurrent` bzw. Höchstleistung, höchstens bis zur Grenze.
+ * Nach einer Handschaltung gilt zusätzlich der am Gerät eingestellte Strom.
+ */
 function forcedCurrent(consumer: AllocConsumer, cap: Cap): number {
-  return Math.min(maxCurrentOf(consumer), chargerCap(consumer, cap));
+  const { manualCurrent = Infinity, charger } = consumer;
+  const chosen = Math.max(manualCurrent, charger?.minCurrent ?? 0);
+  return Math.min(maxCurrentOf(consumer), chargerCap(consumer, cap), chosen);
 }
 
 /**
@@ -675,18 +728,24 @@ function shareOf(consumer: Pick<AllocConsumer, "params">, need: number): number 
   return (need * consumer.params.sunShare) / 100;
 }
 
+/** Bedarf beim Start: Eine umschaltbare Wallbox beginnt bei `auto` mit einer Phase */
+function startNeedOf(consumer: NeedInput): number | null {
+  if (!consumer.charger?.switchable) return needOf(consumer);
+  return needOf(withChargerPhases(consumer, consumer.params.phaseSwitch === "3" ? 3 : 1));
+}
+
 /**
- * Einschaltschwelle im Modus Smart wie in der Regelung: `needOf × sunShare`; `null` ohne bekannte
- * Leistung (auch für den Ausblick, → `control/outlook.ts`)
+ * Einschaltschwelle im Modus Smart wie in der Regelung: `startNeedOf × sunShare`; `null` ohne
+ * bekannte Leistung (auch für den Ausblick, → `control/outlook.ts`)
  */
 export function switchOnThresholdOf(consumer: NeedInput): number | null {
-  const need = needOf(consumer);
+  const need = startNeedOf(consumer);
   return need === null ? null : shareOf(consumer, need);
 }
 
 /** Schwelle mit Bedarf, Sonnenanteil und Herkunft des Bedarfs für den Ausblick */
 export function outlookThreshold(consumer: NeedInput): OutlookThreshold {
-  const need = needOf(consumer);
+  const need = startNeedOf(consumer);
   const watts = switchOnThresholdOf(consumer);
   return { watts, need, sunShare: consumer.params.sunShare, basis: needBasis(consumer, need) };
 }
@@ -703,7 +762,7 @@ function waiting(consumer: AllocConsumer, need: number, ctx: Context): Step {
   const threshold = shareOf(consumer, need);
   const timers = { ...consumer.timers, pendingOffSince: null };
   if (ctx.available < threshold) {
-    const why = shortfallReason(ctx, threshold);
+    const why = shortfallReason(ctx, missingThreshold(consumer, threshold, ctx.available));
     return {
       decision: decisionOf(consumer, false, why, false),
       occupied: 0,
@@ -714,6 +773,12 @@ function waiting(consumer: AllocConsumer, need: number, ctx: Context): Step {
   if (blocked)
     return { decision: decisionOf(consumer, false, blocked, false), occupied: 0, timers };
   return pendingOn(consumer, need, ctx, timers);
+}
+
+/** Schwelle für die Begründung: die des Starts, außer sie ist erreicht und nur die Phasen passen nicht */
+function missingThreshold(consumer: AllocConsumer, threshold: number, available: number): number {
+  const start = switchOnThresholdOf(consumer) ?? threshold;
+  return available < start ? start : threshold;
 }
 
 function pendingOn(

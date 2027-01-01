@@ -68,6 +68,7 @@ interface Setup {
   consumers?: Partial<ConsumerStatus>[];
   battery?: { mode: "normal" | "hold" | "charge"; reason: { key: string } } | null;
   strategies?: ReturnType<typeof strategy>[];
+  asIf?: ImageConsumer;
   image?: StrategyImage | null;
 }
 
@@ -93,7 +94,7 @@ function setup(options: Setup = {}) {
     consumers: () => ({ dryRun: false, consumers }),
     threshold: (id: string) => (id === "trockner" ? THRESHOLD : null),
     previewThreshold: (id: string) => (id === "trockner" ? THRESHOLD : null),
-    previewConsumer: (id: string) => (id === "trockner" ? AS_IF : null),
+    previewConsumer: (id: string) => (id === "trockner" ? (options.asIf ?? AS_IF) : null),
     batteryDecision: () => options.battery ?? null,
   };
   const calls: { node: string; now: number }[] = [];
@@ -156,6 +157,9 @@ describe("OutlookService", () => {
     expect(outlook.pv).toEqual({ slots: [{ start: T0, end: T0 + 2 * H, value: 3000 }] });
     expect(outlook.power).toBe(1500);
     expect((await setup({ image: IMAGE }).outlook("speicher")).power).toBeNull();
+    const charger = { phases: 3, minPower: 4140, maxPower: 11_040 };
+    const asIf: ImageConsumer = { ...AS_IF, kind: "charger", charger };
+    expect((await setup({ image: IMAGE, asIf }).outlook("trockner")).power).toBe(4140);
   });
 
   it("ohne Erlaubnis bzw. Schaltfunktion keine Schwelle und keine Strategien", async () => {

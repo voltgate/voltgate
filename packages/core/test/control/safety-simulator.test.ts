@@ -460,3 +460,33 @@ describe("Sicherheit mit dem Simulator: Schutzzeiten über einen Neustart", () =
     expect(reasons).toContain("core.reason.minOffTime");
   }, 40_000);
 });
+
+describe("Sicherheit mit dem Simulator: Wallbox von Hand gestartet", () => {
+  it("lädt mit dem Strom vom Gerät weiter, erst „An“ in voltgate lädt mit voller Leistung", async () => {
+    const { core: c, api } = await scaledCore();
+    await asset(api, sim("sim-grid", "Netz"), "grid");
+    const wallbox = await asset(api, sim("sim-charger", "Wallbox"), "consumer", true);
+    await api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+    const cycles = (n: number) => {
+      const from = c.ctx.control.health().cycle.count;
+      return waitFor(() => c.ctx.control.health().cycle.count > from + n, 5000);
+    };
+    await cycles(6);
+    const commands = vi.spyOn(c.ctx.devices, "command");
+    const inApp = (change: { enabled?: boolean; current?: number }) =>
+      api("POST", `/api/v1/addons/simulator/routes/charger/${wallbox}`, change);
+    const manual = async () =>
+      (await api<{ consumer: { manual: unknown } }>("GET", "/api/v1/consumers/wallbox")).consumer
+        .manual;
+    await inApp({ enabled: true, current: 7 });
+    await waitFor(async () => (await manual()) !== null, 5000);
+    await cycles(5);
+    await inApp({ current: 10 });
+    await waitFor(async () => ((await manual()) as { current: number }).current === 10, 5000);
+    await cycles(5);
+    expect(commands).not.toHaveBeenCalled();
+    expect(await datapoint(api, wallbox, "charger@1", "current")).toBe(10);
+    await api("PUT", "/api/v1/consumers/wallbox/mode", { mode: "on" });
+    await waitFor(async () => (await datapoint(api, wallbox, "charger@1", "current")) === 16, 5000);
+  }, 30_000);
+});

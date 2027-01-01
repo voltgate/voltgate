@@ -105,13 +105,20 @@ export class OutlookService {
   private base(id: string, fn: OutlookFunction, now: number): Omit<AssetOutlook, "strategies"> {
     const switching = this.opts.assets.switching(id);
     const part = fn === "consumer" ? this.consumerPart(id, switching) : this.storagePart(id);
-    const power = fn === "consumer" ? (this.opts.control.previewThreshold(id)?.need ?? null) : null;
+    const power = fn === "consumer" ? this.powerOf(id) : null;
     return {
       ...{ asset: id, function: fn, from: now, to: now + OUTLOOK_SPAN_MS, switching },
       ...part,
       ...this.series(now),
       power,
     };
+  }
+
+  /** Erwartete Leistung: eine Wallbox mit ihren aktuellen Phasen, die Schwelle gilt für den Start */
+  private powerOf(id: string): number | null {
+    const { control } = this.opts;
+    const charger = control.previewConsumer(id)?.charger;
+    return charger?.minPower ?? control.previewThreshold(id)?.need ?? null;
   }
 
   /** Modus, Handschaltung und Begründung; die Schwelle nur mit Erlaubnis */

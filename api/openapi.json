@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.77"
+    "version": "1.0.0-beta.78"
   },
   "components": {
     "securitySchemes": {
@@ -25286,6 +25286,10 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "current": {
+                              "type": "number",
+                              "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                             }
                           }
                         },
@@ -26151,6 +26155,10 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "current": {
+                              "type": "number",
+                              "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                             }
                           }
                         },
@@ -32912,6 +32920,10 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "current": {
+                                    "type": "number",
+                                    "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                                   }
                                 }
                               },
@@ -33557,6 +33569,10 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "current": {
+                                    "type": "number",
+                                    "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                                   }
                                 }
                               },
@@ -34183,6 +34199,10 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "current": {
+                                  "type": "number",
+                                  "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                                 }
                               }
                             },
@@ -34886,6 +34906,10 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "current": {
+                                  "type": "number",
+                                  "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                                 }
                               }
                             },
@@ -35574,6 +35598,10 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "current": {
+                              "type": "number",
+                              "description": "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`"
                             }
                           }
                         },

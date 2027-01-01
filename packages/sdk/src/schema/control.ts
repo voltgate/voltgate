@@ -143,6 +143,11 @@ export const ManualOverride = Type.Object({
   mode: Type.Union([Type.Literal("on"), Type.Literal("off")]),
   since: Type.Number(),
   until: Type.Union([Type.Number(), Type.Null()]),
+  current: Type.Optional(
+    Type.Number({
+      description: "Am Gerät eingestellter Ladestrom [A] einer Wallbox, Obergrenze bei `on`",
+    }),
+  ),
 });
 export type ManualOverride = Static<typeof ManualOverride>;
 

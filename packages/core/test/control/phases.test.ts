@@ -4,9 +4,11 @@ import { choosePhases, type PhaseInput, type PhaseTimers } from "../../src/contr
 const AUTO: PhaseInput = {
   setting: "auto",
   delay: 300,
+  gap: 300,
   switchable: true,
   phases: 3,
   minCurrent: 6,
+  onePhaseFrom: 1380,
   maxPhases: 3,
 };
 const FRESH: PhaseTimers = { phasePendingSince: null, lastPhaseSwitch: null };
@@ -38,7 +40,11 @@ describe("choosePhases", () => {
 
   it("`auto` wechselt erst nach der Verzögerung", () => {
     const first = choosePhases(AUTO, ONE_PHASE, 0, FRESH);
-    expect(first).toEqual({ phases: 3, timers: { phasePendingSince: 0, lastPhaseSwitch: null } });
+    expect(first).toEqual({
+      phases: 3,
+      timers: { phasePendingSince: 0, lastPhaseSwitch: null },
+      pending: { phases: 1, seconds: 300 },
+    });
     expect(choosePhases(AUTO, ONE_PHASE, 299_000, first.timers).phases).toBe(3);
     const switched = choosePhases(AUTO, ONE_PHASE, 300_000, first.timers);
     expect(switched).toEqual({
@@ -67,6 +73,22 @@ describe("choosePhases", () => {
     const one = { ...AUTO, phases: 1 };
     expect(choosePhases(one, THREE_PHASES, 400_000, after).phases).toBe(1);
     expect(choosePhases(one, THREE_PHASES, 500_000, after).phases).toBe(3);
+  });
+
+  it("ohne Verzögerung (lädt nicht) sofort, aber mit Mindestabstand zum vorigen Wechsel", () => {
+    const idle = { ...AUTO, delay: 0, gap: 60 };
+    expect(choosePhases(idle, ONE_PHASE, 1000, FRESH).phases).toBe(1);
+    expect(choosePhases({ ...idle, phases: 1 }, THREE_PHASES, 1000, FRESH).phases).toBe(3);
+    const recent = { phasePendingSince: null, lastPhaseSwitch: 1000 };
+    const waiting = choosePhases(idle, ONE_PHASE, 31_000, recent);
+    expect(waiting).toMatchObject({ phases: 3, pending: { phases: 1, seconds: 30 } });
+    expect(choosePhases(idle, ONE_PHASE, 61_000, waiting.timers).phases).toBe(1);
+  });
+
+  it("`onePhaseFrom` bestimmt, ab wann eine Phase gilt", () => {
+    const shared = { ...AUTO, delay: 0, gap: 60, onePhaseFrom: 690 };
+    expect(choosePhases(shared, 700, 0, FRESH).phases).toBe(1);
+    expect(choosePhases(shared, 680, 0, FRESH).phases).toBe(3);
   });
 
   it("eine Wallbox ohne Umschaltung behält ihre Phasen", () => {

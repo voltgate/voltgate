@@ -35,6 +35,15 @@ export function readerOf(devices: Pick<DeviceManager, "datapoints">): ReadEntrie
   return (device, capability) => devices.datapoints.entries({ device, capability });
 }
 
+/** Gemeldeter Ladestrom einer Wallbox [A]; `null` ohne Wert mit Qualität `good` */
+export function chargerCurrentOf(
+  devices: Pick<DeviceManager, "datapoints">,
+  device: string,
+): number | null {
+  const entry = readerOf(devices)(device, "charger@1").find((each) => each.key === "current");
+  return entry?.quality === "good" && typeof entry.value === "number" ? entry.value : null;
+}
+
 export function buildImage(
   nodes: readonly SiteNode[],
   read: ReadEntries,

@@ -2,7 +2,7 @@
 // zurückschalten; im dry-run nur ins Protokoll (im Schattenbetrieb schaltet evcc)
 import type { Clock } from "@voltgate/sdk";
 import { timeOfDay } from "@voltgate/sdk/internal";
-import type { CycleInputs, Decision, Reason } from "@voltgate/sdk/schema";
+import type { CycleInputs, Decision, ManualOverride, Reason } from "@voltgate/sdk/schema";
 import type { ExternalChange } from "../devices/commands.js";
 import type { CoreLogger } from "../logger.js";
 import { reason } from "./allocator.js";
@@ -25,6 +25,9 @@ const STATE_KEY: Record<ControlConsumer["kind"], string> = {
   meter: "",
 };
 
+/** Ladestrom einer Wallbox: Eine Änderung am Gerät gilt während der Handschaltung „An“ */
+const CURRENT_KEY = "charger@1/current";
+
 export interface ManualDeps {
   store: ControlStore;
   writer: CommandWriter;
@@ -37,6 +40,8 @@ export interface ManualDeps {
   changed: () => void;
   /** Zeitzone des Hauses */
   timezone: () => string;
+  /** Gemeldeter Ladestrom einer Wallbox [A]; `null` ohne gültigen Wert */
+  chargerCurrent: (device: string) => number | null;
 }
 
 export class ManualSwitches {
@@ -44,8 +49,26 @@ export class ManualSwitches {
 
   constructor(private readonly deps: ManualDeps) {}
 
-  /** Handschaltung am Gerät */
+  /** Handschaltung am Gerät bzw. neuer Ladestrom */
   onChange(change: ExternalChange): void {
+    if (`${change.capability}/${change.key}` === CURRENT_KEY) this.onCurrent(change);
+    else this.onSwitch(change);
+  }
+
+  /** Strom am Gerät geändert: neue Obergrenze einer laufenden Handschaltung „An“, sonst ohne Folgen */
+  private onCurrent(change: ExternalChange): void {
+    const consumer = this.deps
+      .consumers()
+      .find((each) => each.kind === "charger" && each.node.device === change.device);
+    if (consumer?.manual?.mode !== "on" || typeof change.to !== "number") return;
+    if (this.deps.store.settings().dryRun) return;
+    const { id } = consumer.node;
+    this.deps.store.setManual(id, { ...consumer.manual, current: change.to });
+    this.deps.logger.info("manual current", { consumer: id, current: change.to });
+    this.deps.changed();
+  }
+
+  private onSwitch(change: ExternalChange): void {
     const consumer = this.consumerOf(change);
     if (!consumer || typeof change.to !== "boolean") return;
     const dryRun = this.deps.store.settings().dryRun;
@@ -87,17 +110,19 @@ export class ManualSwitches {
     const timezone = this.deps.timezone();
     const input = { policy, current: consumer.manual, on, now, expireAt, timezone, lastRevert };
     this.deps.writer.hold(id, on ? "on" : "off", now + HOLD_AFTER_MODE_MS);
-    return this.apply(id, handleManual(input), now);
+    return this.apply(consumer, handleManual(input), now);
   }
 
-  private apply(id: string, outcome: ManualOutcome, now: number): Reason {
+  private apply(consumer: ControlConsumer, outcome: ManualOutcome, now: number): Reason {
+    const { id } = consumer.node;
     if (outcome.kind === "revert") {
       this.reverts.set(id, outcome.action);
       const known = this.deps.consumers().map((consumer) => consumer.node.id);
       this.deps.store.setRevertTime(id, now, known);
       return reason("manualIgnored");
     }
-    this.deps.store.setManual(id, outcome.kind === "set" ? outcome.override : null);
+    const override = outcome.kind === "set" ? this.withCurrent(consumer, outcome.override) : null;
+    this.deps.store.setManual(id, override);
     if (outcome.kind === "clear") return reason("manualEnded");
     const { until } = outcome.override;
     if (until === null) return reason("manualKeep");
@@ -105,6 +130,13 @@ export class ManualSwitches {
     if (!outcome.limited) return reason("manualExpire", { time });
     this.deps.logger.warn("manual revert limit", { consumer: id, policy: "ignore" });
     return reason("manualRevertLimit", { time });
+  }
+
+  /** Wallbox „An“: Der am Gerät eingestellte Strom gilt als Obergrenze (→ ADR-015) */
+  private withCurrent({ kind, node }: ControlConsumer, override: ManualOverride): ManualOverride {
+    if (kind !== "charger" || override.mode !== "on" || !node.device) return override;
+    const current = this.deps.chargerCurrent(node.device);
+    return current === null ? override : { ...override, current };
   }
 
   private record(consumer: ControlConsumer, on: boolean, why: Reason, dryRun: boolean): void {

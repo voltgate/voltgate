@@ -331,6 +331,20 @@ describe("Phasen der Wallbox über mehrere Zyklen", () => {
     });
   }
 
+  it("Auto wartet auf drei Phasen, 2,1 kW Überschuss: lädt nach gut einer Minute mit einer Phase", async () => {
+    const { plant, box, sun, phaseSwitches, pauses } = await phasePlant(1, {});
+    Object.assign(box, { enabled: false, phases: 3, current: 16, plugged: false });
+    sun.surplus = 2100;
+    await plant.run(20);
+    expect(phaseSwitches()).toEqual([]);
+    box.plugged = true;
+    await plant.run(10);
+    expect(box).toMatchObject({ enabled: true, phases: 1, current: 9 });
+    await plant.run(180);
+    expect(phaseSwitches()).toEqual([1]);
+    expect(pauses()).toBe(0);
+  });
+
   it("dauerhaft 4000 W: ein Wechsel auf eine Phase; zurück erst ab 500 W über der Mindestleistung", async () => {
     const { plant, box, sun, phaseSwitches, pauses } = await phasePlant(3, {
       ...{ phaseSwitchDelay: 120, offDelay: 180 },

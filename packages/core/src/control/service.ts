@@ -35,7 +35,7 @@ import { CONTROL_TOPIC, CycleRunner } from "./cycle-runner.js";
 import { DecisionLog } from "./decision-log.js";
 import { ManualSwitches } from "./manual-switches.js";
 import { CommandPreview } from "./preview.js";
-import { readerOf } from "./process-image.js";
+import { chargerCurrentOf, readerOf } from "./process-image.js";
 import { shadowStatus, trackShadow } from "./shadow.js";
 import { StorageControl } from "./storage-control.js";
 import { CommandWriter } from "./write.js";
@@ -106,6 +106,7 @@ export class ControlService {
       consumers: () => this.consumerService.all(),
       last: () => this.runner.lastRun(),
       changed: () => this.consumerService.publish(),
+      chargerCurrent: (device) => chargerCurrentOf(this.opts.devices, device),
     });
   }
 

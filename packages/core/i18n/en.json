@@ -288,6 +288,8 @@
     "circuitUnmeasured": "Measurement of {circuit} missing – nothing is switched on",
     "batteryUnmeasured": "Battery measurement missing – nothing is switched on",
     "phaseSwitch": "Switching to {phases} phase(s)",
+    "phasePending1": "Switching to 1 phase in {seconds} s",
+    "phasePending3": "Switching to 3 phases in {seconds} s",
     "gridStale": "Control paused: no data from {device} for {age} s",
     "safeState": "Safe state: grid value missing for {age} s",
     "startup": "Starting: control is reading values first",
@@ -354,7 +356,7 @@
       "phaseSwitch": "Phases",
       "phaseSwitchHelp": "Charger: automatic by surplus or fixed",
       "phaseSwitchDelay": "Switch phases after",
-      "phaseSwitchDelayHelp": "How long the surplus must call for a different number of phases before the charger switches. voltgate waits at least 60 s, even at 0.",
+      "phaseSwitchDelayHelp": "How long the surplus must call for a different number of phases while charging before the charger switches. voltgate waits at least 60 s, even at 0. If the charger is not charging yet, voltgate picks the phases right away.",
       "holdAfterStale": "Hold last decision",
       "holdAfterStaleHelp": "Everything stays this long after the last good grid value, then the safe state applies"
     },

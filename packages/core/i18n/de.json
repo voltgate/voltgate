@@ -288,6 +288,8 @@
     "circuitUnmeasured": "Messung von {circuit} fehlt – nichts wird eingeschaltet",
     "batteryUnmeasured": "Messung des Speichers fehlt – nichts wird eingeschaltet",
     "phaseSwitch": "Umschalten auf {phases} Phase(n)",
+    "phasePending1": "Wechselt in {seconds} s auf 1 Phase",
+    "phasePending3": "Wechselt in {seconds} s auf 3 Phasen",
     "gridStale": "Regelung pausiert: {device} seit {age} s ohne Daten",
     "safeState": "Sicherer Zustand: Netzwert fehlt seit {age} s",
     "startup": "Start: Die Regelung liest erst Werte ein",
@@ -354,7 +356,7 @@
       "phaseSwitch": "Phasen",
       "phaseSwitchHelp": "Wallbox: automatisch nach Überschuss oder fest",
       "phaseSwitchDelay": "Phasenwechsel nach",
-      "phaseSwitchDelayHelp": "Wie lange der Überschuss für eine andere Phasenzahl anhalten muss, bevor die Wallbox umschaltet. voltgate wartet mindestens 60 s, auch bei 0.",
+      "phaseSwitchDelayHelp": "Wie lange der Überschuss beim Laden für eine andere Phasenzahl anhalten muss, bevor die Wallbox umschaltet. voltgate wartet mindestens 60 s, auch bei 0. Lädt die Wallbox noch nicht, wählt voltgate die Phasen sofort.",
       "holdAfterStale": "Letzte Entscheidung halten",
       "holdAfterStaleHelp": "So lange nach dem letzten guten Netzwert bleibt alles, danach gilt der sichere Zustand"
     },

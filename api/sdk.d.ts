@@ -2268,6 +2268,7 @@ export declare const WsConsumersEvent: Type.TObject<{
                 mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
                 since: Type.TNumber;
                 until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                current: Type.TOptional<Type.TNumber>;
             }>, Type.TNull]>;
             circuits: Type.TArray<Type.TString>;
             directive: Type.TUnion<[Type.TObject<{
@@ -2533,6 +2534,7 @@ export declare const WsServerMessage: Type.TUnion<[Type.TObject<{
                 mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
                 since: Type.TNumber;
                 until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                current: Type.TOptional<Type.TNumber>;
             }>, Type.TNull]>;
             circuits: Type.TArray<Type.TString>;
             directive: Type.TUnion<[Type.TObject<{
@@ -2815,6 +2817,7 @@ export declare const WS_MESSAGES: {
                         mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
                         since: Type.TNumber;
                         until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                        current: Type.TOptional<Type.TNumber>;
                     }>, Type.TNull]>;
                     circuits: Type.TArray<Type.TString>;
                     directive: Type.TUnion<[Type.TObject<{
@@ -4041,6 +4044,7 @@ export declare const ManualOverride: Type.TObject<{
     mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
     since: Type.TNumber;
     until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    current: Type.TOptional<Type.TNumber>;
 }>;
 export type ManualOverride = Static<typeof ManualOverride>;
 /** Einschaltschwelle bei PV-Überschuss wie in der Regelung (`need × sunShare`) */
@@ -4074,6 +4078,7 @@ export declare const ConsumerStatus: Type.TObject<{
         mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
         since: Type.TNumber;
         until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        current: Type.TOptional<Type.TNumber>;
     }>, Type.TNull]>;
     circuits: Type.TArray<Type.TString>;
     directive: Type.TUnion<[Type.TObject<{
@@ -4121,6 +4126,7 @@ export declare const ConsumerList: Type.TObject<{
             mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
             since: Type.TNumber;
             until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            current: Type.TOptional<Type.TNumber>;
         }>, Type.TNull]>;
         circuits: Type.TArray<Type.TString>;
         directive: Type.TUnion<[Type.TObject<{
@@ -4168,6 +4174,7 @@ export declare const ConsumerDetail: Type.TObject<{
             mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
             since: Type.TNumber;
             until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            current: Type.TOptional<Type.TNumber>;
         }>, Type.TNull]>;
         circuits: Type.TArray<Type.TString>;
         directive: Type.TUnion<[Type.TObject<{
@@ -6544,6 +6551,7 @@ export declare const AssetOutlook: Type.TObject<{
         mode: Type.TUnion<[Type.TLiteral<"on">, Type.TLiteral<"off">]>;
         since: Type.TNumber;
         until: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        current: Type.TOptional<Type.TNumber>;
     }>, Type.TNull]>;
     reason: Type.TUnion<[Type.TObject<{
         key: Type.TString;

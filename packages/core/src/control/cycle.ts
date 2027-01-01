@@ -199,6 +199,7 @@ function allocConsumer(
     load: loadNow(consumer, state, cycle.image),
     reachable: isReachable(consumer, cycle.image),
     ...{ path: limitPath(cycle.nodes, id), manual: consumer.manual !== null },
+    ...(consumer.manual?.current !== undefined && { manualCurrent: consumer.manual.current }),
     ...(cycle.mismatched?.has(consumer.node.device) ? { identityMismatch: true } : {}),
   };
   if (consumer.kind === "switch") return { ...base, kind: "switch" };

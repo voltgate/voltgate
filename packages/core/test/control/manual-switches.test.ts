@@ -19,6 +19,10 @@ const NODES: SiteNode[] = [
     ...{ id: "plug", type: "consumer", name: "Plug", parent: "netz", settings: {} },
     ...{ device: "steckdose", capability: "switch@1" },
   },
+  {
+    ...{ id: "carport", type: "consumer", name: "Carport", parent: "netz", settings: {} },
+    ...{ device: "wallbox", capability: "charger@1" },
+  },
 ];
 
 function setup(onManual = "ignore", db = freshDb()) {
@@ -34,6 +38,7 @@ function setup(onManual = "ignore", db = freshDb()) {
     ...{ clock, entries: () => [] },
     onPhaseAbort: () => undefined,
   });
+  const box: { current: number | null } = { current: 6 };
   const manual = new ManualSwitches({
     ...{ store, writer, log, clock, logger },
     consumers: () => consumersOf(NODES, store),
@@ -43,7 +48,13 @@ function setup(onManual = "ignore", db = freshDb()) {
     }),
     changed: () => undefined,
     timezone: () => "Europe/Berlin",
+    chargerCurrent: (device) => (device === "wallbox" ? box.current : null),
   });
+  const charger = (key: "enabled" | "current", to: boolean | number) =>
+    manual.onChange({
+      ...{ device: "wallbox", capability: "charger@1", key },
+      ...{ from: null, to, ts: clock.now() },
+    });
   const change = (to: boolean) => {
     const external: ExternalChange = {
       ...{ device: "steckdose", capability: "switch@1", key: "on" },
@@ -52,7 +63,7 @@ function setup(onManual = "ignore", db = freshDb()) {
     manual.onChange(external);
   };
   const lastReason = () => log.list({})[0]?.decisions[0]?.reason;
-  return { clock, store, manual, change, lines, lastReason, db };
+  return { clock, store, manual, change, charger, box, lines, lastReason, db };
 }
 
 function freshDb() {
@@ -174,5 +185,40 @@ describe("ManualSwitches: Modus mit Ablauf und behalten", () => {
     change(true);
     expect(lastReason()?.key).toBe("core.reason.manualKeep");
     expect(store.manual("plug")).toMatchObject({ mode: "on", until: null });
+  });
+});
+
+describe("ManualSwitches: Strom der Wallbox", () => {
+  it("„An“ merkt sich den Strom am Gerät, eine spätere Änderung gilt als neue Obergrenze", () => {
+    const { store, charger, lines } = setup();
+    charger("enabled", true);
+    expect(store.manual("carport")).toMatchObject({ mode: "on", until: null, current: 6 });
+    charger("current", 10);
+    expect(store.manual("carport")).toMatchObject({ mode: "on", until: null, current: 10 });
+    expect(lines.join("\n")).toMatch(/level=info msg="manual current" consumer=carport current=10/);
+    store.setMode("carport", "on");
+    expect(store.manual("carport")).toBeNull();
+  });
+
+  it("ohne gültigen Messwert und bei „Aus“ ohne Strom", () => {
+    const { store, charger, box } = setup();
+    box.current = null;
+    charger("enabled", true);
+    expect(store.manual("carport")).not.toHaveProperty("current");
+    box.current = 6;
+    charger("enabled", false);
+    expect(store.manual("carport")).not.toHaveProperty("current");
+    charger("current", 10);
+    expect(store.manual("carport")).not.toHaveProperty("current");
+  });
+
+  it("ohne Handschaltung und im dry-run ändert der Strom am Gerät nichts", () => {
+    const { store, charger } = setup();
+    charger("current", 10);
+    expect(store.manual("carport")).toBeNull();
+    charger("enabled", true);
+    store.saveSettings({ dryRun: true });
+    charger("current", 12);
+    expect(store.manual("carport")).toMatchObject({ current: 6 });
   });
 });

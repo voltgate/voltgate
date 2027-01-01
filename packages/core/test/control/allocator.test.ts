@@ -337,21 +337,129 @@ describe("allocate", () => {
     expect(result.violations).toEqual([{ consumer: "ofen", node: "kreis", mode: "on" }]);
   });
 
-  it("schaltet die Phasen erst nach phaseSwitchDelay um", () => {
+  it("wählt vor dem Start sofort eine Phase, beim Laden erst nach phaseSwitchDelay drei", () => {
     const box = wallbox({ onDelay: 0, phaseSwitchDelay: 300 }, { switchable: true });
     const plant = new Plant([box]);
     plant.surplus = 3000;
-    plant.run(30); // 290 s
-    expect(plant.get("auto").charger?.phases).toBe(3);
-    expect(plant.get("auto").on).toBe(false);
-    const switched = plant.run(2);
-    expect(plant.get("auto").charger?.phases).toBe(1);
-    expect(switched.decisions[0]).toMatchObject({ action: "on", value: 13 });
+    const first = plant.cycle();
+    expect(first.decisions[0]).toMatchObject({ action: "on", value: 13, phases: 1 });
     plant.surplus = 10_000;
+    expect(plant.cycle().decisions[0]?.reason).toEqual({
+      key: "core.reason.phasePending3",
+      params: { seconds: 300 },
+    });
     plant.run(29);
     expect(plant.get("auto").charger?.phases).toBe(1);
-    plant.run(2);
+    plant.run(1);
     expect(plant.get("auto").charger?.phases).toBe(3);
+  });
+
+  it("2,1 kW Überschuss, Wallbox auf drei Phasen: lädt nach onDelay mit einer Phase", () => {
+    const plant = new Plant([wallbox({}, { switchable: true, current: 16 })]);
+    plant.surplus = 2122;
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", phases: 1 });
+    expect(reasonOf(plant.cycle(), "auto")).toBe("core.reason.onDelay");
+    expect(plant.run(5).decisions[0]).toMatchObject({ action: "on", value: 9 });
+  });
+
+  it("nennt vor dem Start die Schwelle für eine Phase, mit „3 Phasen“ die für drei", () => {
+    const needAt = (params: Partial<ConsumerParams>) => {
+      const plant = new Plant([wallbox(params, { switchable: true })]);
+      plant.surplus = 1000;
+      return plant.cycle().decisions[0]?.reason;
+    };
+    const waiting = (need: number) => ({
+      key: "core.reason.waitingSurplus",
+      params: { available: 1000, need },
+    });
+    expect(needAt({})).toEqual(waiting(1380));
+    expect(needAt({ phaseSwitch: "3" })).toEqual(waiting(4140));
+  });
+
+  it("Sonnenanteil 50 %: eine Phase ab der halben Mindestleistung", () => {
+    const plant = new Plant([wallbox({ sunShare: 50, onDelay: 0 }, { switchable: true })]);
+    plant.surplus = 680;
+    expect(plant.cycle().decisions[0]?.phases).toBeUndefined();
+    plant.surplus = 700;
+    expect(plant.cycle().decisions[0]).toMatchObject({ action: "on", value: 6, phases: 1 });
+  });
+
+  it("zwischen zwei Wechseln im Stillstand liegen 60 s; so lange steht der Wechsel als Grund da", () => {
+    const box = wallbox({}, { switchable: true });
+    const plant = new Plant([box]);
+    box.timers = { ...TIMERS, lastPhaseSwitch: plant.clock.now() - 20_000 };
+    plant.surplus = 3000;
+    expect(plant.cycle().decisions[0]?.reason).toEqual({
+      key: "core.reason.phasePending1",
+      params: { seconds: 40 },
+    });
+    plant.run(3);
+    expect(box.charger?.phases).toBe(3);
+    plant.cycle();
+    expect(box.charger?.phases).toBe(1);
+  });
+
+  it("während der Sperrzeit wechselt sie nicht bei jedem Ausschlag des Überschusses", () => {
+    const box = wallbox({ minOffTime: 1800 }, { switchable: true });
+    const plant = new Plant([box]);
+    box.timers = { ...TIMERS, lastOff: plant.clock.now() };
+    const switches: number[] = [];
+    for (let i = 0; i < 150; i++) {
+      plant.surplus = Math.floor(i / 7) % 2 === 0 ? 3000 : 6000;
+      const phases = plant.cycle().decisions[0]?.phases;
+      if (phases !== undefined) switches.push(phases);
+    }
+    expect(switches).toEqual([]);
+  });
+
+  it("meldet die ausgeschaltete Wallbox noch „lädt“, gilt die volle Verzögerung", () => {
+    const plant = new Plant([wallbox({}, { switchable: true, status: "charging" })]);
+    plant.surplus = 3000;
+    expect(plant.cycle().decisions[0]?.reason).toEqual({
+      key: "core.reason.phasePending1",
+      params: { seconds: 300 },
+    });
+  });
+
+  it("Ausschalten steht als Grund da, außer der Phasenwechsel kommt früher", () => {
+    const reasonWith = (phaseSwitchDelay: number) => {
+      const box = wallbox({ phaseSwitchDelay }, { switchable: true });
+      const plant = new Plant([{ ...box, on: true, load: 4140 }]);
+      plant.surplus = 2000;
+      return plant.cycle().decisions[0]?.reason;
+    };
+    expect(reasonWith(300)?.key).toBe("core.reason.offDelay");
+    expect(reasonWith(120)).toEqual({ key: "core.reason.phasePending1", params: { seconds: 120 } });
+  });
+});
+
+describe("allocate: Strom einer Handschaltung", () => {
+  const manual = (extra: Partial<AllocConsumer>, charger: Partial<ChargerInput> = {}) =>
+    new Plant([
+      { ...wallbox({}, charger), ...{ mode: "on", manual: true, on: true, load: 4140 }, ...extra },
+    ]);
+
+  it("gilt als Obergrenze; ohne ihn und im Modus „An“ gilt der höchste Strom", () => {
+    expect(manual({ manualCurrent: 6 }).cycle().decisions[0]).toMatchObject({
+      ...{ action: "on", value: 6, changed: false, reason: { key: "core.reason.manual" } },
+    });
+    expect(manual({}).cycle().decisions[0]).toMatchObject({ value: 16, changed: true });
+    expect(manual({ manual: false }).cycle().decisions[0]?.value).toBe(16);
+  });
+
+  it("eine Grenze senkt ihn, danach gilt wieder der Strom vom Gerät", () => {
+    const plant = manual({ manualCurrent: 12, path: ["kreis"] }, { current: 12 });
+    const limit = (a: number) => {
+      plant.headrooms = new Map([["kreis", { name: "Garage", w: Infinity, a }]]);
+      return plant.cycle().decisions[0]?.value;
+    };
+    expect([limit(8), limit(32)]).toEqual([8, 12]);
+  });
+
+  it("liegt nie unter dem Mindeststrom und nie über der Höchstleistung", () => {
+    expect(manual({ manualCurrent: 4 }).cycle().decisions[0]?.value).toBe(6);
+    const params = { ...PARAMS, maxPower: 6900 };
+    expect(manual({ manualCurrent: 16, params }).cycle().decisions[0]?.value).toBe(10);
   });
 });
 
@@ -598,7 +706,8 @@ describe("allocate: Schutzgrenze 60 s (MIN_SWITCH_INTERVAL_MS)", () => {
   });
 
   it("phaseSwitchDelay 0: Wechsel frühestens 60 s nach Beginn des Bedarfs", () => {
-    const box = wallbox({ ...fast, phaseSwitchDelay: 0 }, { switchable: true });
+    const box = wallbox({ ...fast, phaseSwitchDelay: 0, offDelay: 600 }, { switchable: true });
+    Object.assign(box, { on: true, load: 4140 });
     const plant = new Plant([box]);
     plant.surplus = 3000; // reicht nur für eine Phase
     plant.run(6); // 0 … 50 s
@@ -954,9 +1063,9 @@ describe("allocate: Höchstleistung unter der kleinsten Ladeleistung", () => {
     expect(plant.cycle().decisions[0]).toMatchObject({ action: "off", reason: BLOCKED });
   });
 
-  it("umschaltbar: nach `phaseSwitchDelay` eine Phase, auch ohne Überschuss", () => {
+  it("umschaltbar: nach der Sperrzeit eine Phase, mit genug Überschuss oder ohne", () => {
     const plant = new Plant([limited(true)]);
-    plant.run(30); // bis 290 s
+    plant.run(6); // bis 50 s
     expect(plant.get("auto").charger?.phases).toBe(3);
     expect(plant.get("auto").on).toBe(false);
     expect(plant.cycle().decisions[0]).toMatchObject({ phases: 1 });
@@ -966,7 +1075,7 @@ describe("allocate: Höchstleistung unter der kleinsten Ladeleistung", () => {
   it("umschaltbar mit `min-power`: erst eine Phase, dann gilt die Vorgabe", () => {
     const directive = { kind: "min-power" as const, value: 2000, reason: { key: "x" } };
     const plant = new Plant([limited(true, { directive })]);
-    const reasons = plant.run(30).decisions[0]?.reason;
+    const reasons = plant.run(6).decisions[0]?.reason;
     expect(reasons).toEqual(BLOCKED);
     plant.run(2);
     const [decision] = plant.run(10).decisions;
@@ -993,6 +1102,11 @@ describe("switchOnThresholdOf", () => {
     expect(switchOnThresholdOf(wallbox({ sunShare: 50 }))).toBe(2070);
     expect(switchOnThresholdOf(wallbox({ minPower: 5000 }))).toBe(5000);
     expect(switchOnThresholdOf(wallbox({}, { phases: 1, minCurrent: 8 }))).toBe(1840);
+    const switchable = (phaseSwitch: "auto" | "1" | "3", phases: number) =>
+      switchOnThresholdOf(wallbox({ phaseSwitch }, { switchable: true, phases }));
+    expect([switchable("auto", 3), switchable("1", 3), switchable("3", 1)]).toEqual([
+      1380, 1380, 4140,
+    ]);
   });
 
   it("nennt Bedarf, Sonnenanteil und Herkunft für den Ausblick", () => {
