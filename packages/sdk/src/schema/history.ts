@@ -206,7 +206,12 @@ export type ImportSession = Static<typeof ImportSession>;
 const Rows = <T extends TSchema>(item: T) =>
   Type.Optional(Type.Array(item, { maxItems: HISTORY_IMPORT_MAX_ROWS }));
 
-/** Ein Block für `history.import`; vorhandene Intervalle, Tage und Sitzungen bleiben unverändert */
+/**
+ * Ein Block für `history.import`; vorhandene Intervalle, Tage und Sitzungen bleiben unverändert. Ausnahme:
+ * Ergeben die Viertelstunden eines Tags nach dem Import mehr als sein gespeicherter Wert, gilt der größere.
+ * Der Core lässt eine Sitzung aus, wenn Sitzungen desselben Verbrauchers, die nicht von diesem Addon
+ * stammen, mindestens die Hälfte ihrer Dauer abdecken.
+ */
 export const HistoryImport = Type.Object(
   { quarters: Rows(ImportQuarter), days: Rows(ImportDay), sessions: Rows(ImportSession) },
   { additionalProperties: false },
@@ -219,6 +224,6 @@ const Counts = Type.Object({
   sessions: Type.Integer({ minimum: 0 }),
 });
 
-/** Geschrieben bzw. übersprungen, weil schon vorhanden */
+/** Geschrieben bzw. übersprungen, weil schon vorhanden (bei Sitzungen auch: schon aufgezeichnet) */
 export const HistoryImportResult = Type.Object({ written: Counts, skipped: Counts });
 export type HistoryImportResult = Static<typeof HistoryImportResult>;

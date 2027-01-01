@@ -2,6 +2,8 @@
 import type { SessionQuery } from "@voltgate/sdk/schema";
 import { transaction, type Database } from "../db/database.js";
 import type { AggregateRows, DayRow, MinuteRow, QuarterRow, StoredRows } from "./aggregate.js";
+import { daysTouched, energyOf } from "./day-energy.js";
+import { repaired } from "./repair.js";
 import type { SessionRecord } from "./sessions.js";
 
 type Row = Record<string, unknown>;
@@ -22,6 +24,23 @@ export interface ImportRows {
   quarters: readonly QuarterRow[];
   days: readonly DayRow[];
   sessions: readonly SessionRecord[];
+}
+
+/** Zahl der neuen Zeilen und die Tage, deren Wert dabei gestiegen ist */
+export interface ImportedRows {
+  quarters: number;
+  days: number;
+  sessions: number;
+  completed: DayRow[];
+}
+
+type SqlValue = string | number | null;
+
+/** Zeitraum einer Sitzung [ms], Ende exklusiv */
+export interface SessionSpan {
+  consumer: string;
+  start: number;
+  end: number;
 }
 
 function placeholders(count: number): string {
@@ -47,14 +66,29 @@ export class HistoryRepo implements StoredRows {
 
   /**
    * Fremde Historie in einer Transaktion; vorhandene Intervalle, Tage und Sitzungen bleiben
-   * (INSERT OR IGNORE). Liefert je Art die Zahl der neuen Zeilen.
+   * (INSERT OR IGNORE). Ausnahme: Ergeben die Viertelstunden eines Tags mit neuen Zeilen mehr als sein
+   * gespeicherter Wert, gilt der größere (`completed`). Liefert je Art die Zahl der neuen Zeilen.
    */
-  importRows(rows: ImportRows): { quarters: number; days: number; sessions: number } {
-    return transaction(this.db, () => ({
-      quarters: this.insertNew(QUARTER_INTO, rows.quarters.map(quarterValues)),
-      days: this.insertNew(DAY_INTO, rows.days.map(dayValues)),
-      sessions: this.insertNew(SESSION_INTO, rows.sessions.map(sessionValues)),
-    }));
+  importRows(rows: ImportRows, timezone: string): ImportedRows {
+    return transaction(this.db, () => {
+      const quarters = this.insertNew(QUARTER_INTO, rows.quarters, quarterValues);
+      // Vor den neuen Tagen: deren Werte kommen vollständig aus der Quelle
+      const completed = this.completeDays(quarters, timezone);
+      const days = this.insertNew(DAY_INTO, rows.days, dayValues).length;
+      const sessions = this.insertNew(SESSION_INTO, rows.sessions, sessionValues).length;
+      return { quarters: quarters.length, days, sessions, completed };
+    });
+  }
+
+  /** Gespeicherte Tage zu neuen Viertelstunden, denen Energie fehlte (z. B. der erste mit voltgate) */
+  private completeDays(added: readonly QuarterRow[], timezone: string): DayRow[] {
+    const update = this.db.prepare(`INSERT OR REPLACE INTO ${DAY_INTO}`);
+    return daysTouched(added, timezone).flatMap(({ key, day, from, to }) => {
+      const stored = this.dayAt(key, day);
+      const fixed = stored && repaired(stored, energyOf(this.quarters(from, to, [key])));
+      if (fixed) update.run(...dayValues(fixed));
+      return fixed ? [fixed] : [];
+    });
   }
 
   minutes(keys: readonly string[], from: number, to: number): MinuteRow[] {
@@ -109,6 +143,20 @@ export class HistoryRepo implements StoredRows {
     return (this.db.prepare(sql).all(...args) as Row[]).map(sessionOf);
   }
 
+  /**
+   * Zeiträume der Sitzungen in [from, to), die nicht von `addon` importiert sind; offene enden mit
+   * `updated`
+   */
+  foreignSessions(addon: string, from: number, to: number): SessionSpan[] {
+    const prefix = `${addon}:`;
+    const sql = `SELECT consumer, start_ts, COALESCE(end_ts, updated) AS end_ts FROM consumer_sessions
+      WHERE start_ts < ? AND COALESCE(end_ts, updated) > ? AND substr(id, 1, length(?)) <> ?`;
+    const rows = this.db.prepare(sql).all(to, from, prefix, prefix) as Row[];
+    return rows.map((row) => ({
+      ...{ consumer: String(row.consumer), start: num(row.start_ts), end: num(row.end_ts) },
+    }));
+  }
+
   /** Nach einem Neustart: offene Sitzungen enden mit ihrer letzten Aktualisierung */
   closeOpenSessions(): number {
     const result = this.db
@@ -134,22 +182,22 @@ export class HistoryRepo implements StoredRows {
     for (const s of sessions) statement.run(...sessionValues(s));
   }
 
-  /** Zählt die Zeilen, die neu sind (`changes` 0 = schon vorhanden) */
-  private insertNew(into: string, rows: readonly (string | number | null)[][]): number {
+  /** Liefert die Zeilen, die neu sind (`changes` 0 = schon vorhanden) */
+  private insertNew<T>(into: string, rows: readonly T[], values: (row: T) => SqlValue[]): T[] {
     const statement = this.db.prepare(`INSERT OR IGNORE INTO ${into}`);
-    return rows.filter((values) => Number(statement.run(...values).changes) > 0).length;
+    return rows.filter((row) => Number(statement.run(...values(row)).changes) > 0);
   }
 }
 
-function quarterValues(r: QuarterRow): (string | number)[] {
+function quarterValues(r: QuarterRow): SqlValue[] {
   return [r.key, r.ts, r.avg, r.energy];
 }
 
-function dayValues(r: DayRow): (string | number | null)[] {
+function dayValues(r: DayRow): SqlValue[] {
   return [r.key, r.day, r.importWh, r.exportWh, r.cost];
 }
 
-function sessionValues(s: SessionRecord): (string | number | null)[] {
+function sessionValues(s: SessionRecord): SqlValue[] {
   return [s.id, s.consumer, s.name, s.kind, s.start, s.end, s.energy, s.solar, s.cost, s.updated];
 }
 

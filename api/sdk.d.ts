@@ -4718,7 +4718,12 @@ export declare const ImportSession: Type.TObject<{
     cost: Type.TUnion<[Type.TNumber, Type.TNull]>;
 }>;
 export type ImportSession = Static<typeof ImportSession>;
-/** Ein Block für `history.import`; vorhandene Intervalle, Tage und Sitzungen bleiben unverändert */
+/**
+ * Ein Block für `history.import`; vorhandene Intervalle, Tage und Sitzungen bleiben unverändert. Ausnahme:
+ * Ergeben die Viertelstunden eines Tags nach dem Import mehr als sein gespeicherter Wert, gilt der größere.
+ * Der Core lässt eine Sitzung aus, wenn Sitzungen desselben Verbrauchers, die nicht von diesem Addon
+ * stammen, mindestens die Hälfte ihrer Dauer abdecken.
+ */
 export declare const HistoryImport: Type.TObject<{
     quarters: Type.TOptional<Type.TArray<Type.TObject<{
         key: Type.TString;
@@ -4743,7 +4748,7 @@ export declare const HistoryImport: Type.TObject<{
     }>>>;
 }>;
 export type HistoryImport = Static<typeof HistoryImport>;
-/** Geschrieben bzw. übersprungen, weil schon vorhanden */
+/** Geschrieben bzw. übersprungen, weil schon vorhanden (bei Sitzungen auch: schon aufgezeichnet) */
 export declare const HistoryImportResult: Type.TObject<{
     written: Type.TObject<{
         quarters: Type.TInteger;
@@ -10517,7 +10522,9 @@ export interface AddonHistory {
     query(query: AddonHistoryQuery): Promise<HistorySeries>;
     /**
      * Fremde Historie übernehmen (braucht `permissions.history: "write"`): ein Block mit höchstens
-     * `HISTORY_IMPORT_MAX_ROWS` Zeilen pro Art in einer Transaktion; Vorhandenes wird übersprungen
+     * `HISTORY_IMPORT_MAX_ROWS` Zeilen pro Art in einer Transaktion; Vorhandenes wird übersprungen,
+     * auch Sitzungen, deren Dauer mindestens zur Hälfte schon aufgezeichnet ist. Ein Tag, den voltgate nur
+     * teilweise kennt, wächst mit den neuen Viertelstunden; sie darum vor den Tagen senden
      */
     import(batch: HistoryImport): Promise<HistoryImportResult>;
 }

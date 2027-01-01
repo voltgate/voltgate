@@ -129,7 +129,7 @@ export const DESCRIPTIONS = {
     "core.history.query":
       "Historie lesen, 15 min oder Tage, höchstens 31 Tage (`ctx.history.query`)",
     "core.history.import":
-      '15-Minuten-Energie, Tagesenergie und Sitzungen schreiben (`permissions.history: "write"`); vorhandene Zeilen bleiben (`ctx.history.import`)',
+      '15-Minuten-Energie, Tagesenergie und Sitzungen schreiben (`permissions.history: "write"`); vorhandene Zeilen bleiben, unvollständige Tage wachsen mit den neuen Viertelstunden, schon zur Hälfte aufgezeichnete Sitzungen werden ausgelassen (`ctx.history.import`)',
     "core.events.subscribe": "Abo ersetzen: Namen, `präfix.*` oder `*` (`ctx.events.on`)",
     "core.events.emit":
       "Eigenes Ereignis senden; der Core setzt `<addon-id>.` davor, `assets` = betroffene Geräte (`ctx.events.emit`)",

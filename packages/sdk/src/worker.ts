@@ -139,7 +139,9 @@ export interface AddonHistory {
   query(query: AddonHistoryQuery): Promise<HistorySeries>;
   /**
    * Fremde Historie übernehmen (braucht `permissions.history: "write"`): ein Block mit höchstens
-   * `HISTORY_IMPORT_MAX_ROWS` Zeilen pro Art in einer Transaktion; Vorhandenes wird übersprungen
+   * `HISTORY_IMPORT_MAX_ROWS` Zeilen pro Art in einer Transaktion; Vorhandenes wird übersprungen,
+   * auch Sitzungen, deren Dauer mindestens zur Hälfte schon aufgezeichnet ist. Ein Tag, den voltgate nur
+   * teilweise kennt, wächst mit den neuen Viertelstunden; sie darum vor den Tagen senden
    */
   import(batch: HistoryImport): Promise<HistoryImportResult>;
 }

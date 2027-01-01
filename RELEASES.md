@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- Historie aus evcc übernehmen: Ladevorgänge, die voltgate im Schattenbetrieb schon selbst aufgezeichnet hat, erscheinen danach nicht mehr doppelt
+- Historie aus evcc übernehmen: Tage, die voltgate nur teilweise aufgezeichnet hat, zum Beispiel der Tag der Installation, zeigen danach die Energie des ganzen Tags. Bisher fehlten die Stunden davor in Tag, Woche, Monat und Jahr
+
+### Für Addon-Autoren und API-Nutzer
+
+- `ctx.history.import` lässt Sitzungen aus, deren Dauer mindestens zur Hälfte durch Sitzungen desselben Verbrauchers abgedeckt ist, die nicht vom eigenen Addon stammen. Sie zählen in `skipped.sessions`. Fehlt einem gespeicherten Tag gegenüber seinen Viertelstunden nach dem Import Energie, gilt deren Summe. Sende darum die Viertelstunden vor den Tagen. Das Schema bleibt gleich (Plattform-API `1.0.0-beta.82`)
+
 ## 0.35.0 (01.01.2027)
 
 - Übersicht → „Favoriten & Aktiv“: Das Popup eines Geräts zeigt im Kopf jetzt Symbol, Raum, aktuelle Leistung und den Modus. Auf dem Handy öffnet es sich als Blatt am unteren Rand und ist nur so hoch wie nötig

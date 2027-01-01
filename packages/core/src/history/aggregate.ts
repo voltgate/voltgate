@@ -121,6 +121,11 @@ class KeyAggregator {
     return rows;
   }
 
+  /** Der gespeicherte Wert des offenen Tags ist gestiegen (Import): damit weiterzählen */
+  continueDay({ day, importWh, exportWh, cost }: DayRow): void {
+    if (this.day?.day === day) Object.assign(this.day, { importWh, exportWh, cost });
+  }
+
   /** Integriert das Segment stückweise bis zur nächsten Minutengrenze (Viertelstunden, Tage) */
   private segment(from: Point, to: Point, timezone: string): void {
     const at = (t: number) =>
@@ -258,6 +263,11 @@ export class Aggregator {
       this.keys.set(key, aggregator);
     }
     aggregator.add({ ts, value, price }, this.timezone());
+  }
+
+  /** Offene Tage mit neuen gespeicherten Werten fortsetzen; vorher muss alles geschrieben sein */
+  continueDays(rows: readonly DayRow[]): void {
+    for (const row of rows) this.keys.get(row.key)?.continueDay(row);
   }
 
   /** Abgeschlossene Zeilen seit dem letzten Aufruf */

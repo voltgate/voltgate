@@ -82,7 +82,15 @@ export class HistoryService {
   /** RPC `history.import` eines Addons (die Berechtigung prüft `AddonAccessService`) */
   import(addon: string, batch: HistoryImport): HistoryImportResult {
     const consumers = new Map(this.opts.control.consumers().consumers.map((c) => [c.id, c]));
-    const result = importHistory(this.repo, addon, batch, consumers);
+    const site = { consumers, timezone: this.opts.system.timezone() };
+    // Auch gerade beendete Sitzungen und der laufende Tag zählen als aufgezeichnet
+    this.writer.flush();
+    const { result, overlapping, completed } = importHistory(this.repo, addon, batch, site);
+    this.aggregator.continueDays(completed);
+    if (overlapping > 0)
+      this.opts.logger.debug("history import sessions skipped", { addon, overlapping });
+    if (completed.length > 0)
+      this.opts.logger.debug("history import days completed", { addon, days: completed.length });
     this.opts.logger.debug("history imported", { addon, ...result.written });
     return result;
   }

@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "voltgate addon RPC",
-    "version": "1.0.0-beta.80"
+    "version": "1.0.0-beta.82"
   },
   "core": {
     "kv.get": {
