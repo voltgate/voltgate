@@ -27,6 +27,8 @@ const DAY = Date.parse("2026-03-02T00:00:00+01:00");
 async function setup(historyWrite: boolean) {
   core = await startTestCore();
   const c = core;
+  // Die Testdaten beschreiben Tage in Berlin; ohne Einstellung gilt die Zeitzone des Rechners (CI: UTC)
+  c.ctx.system.save({ timezone: "Europe/Berlin" });
   const cookie = await setupAdmin(c);
   const headers = { cookie: `voltgate_session=${cookie}`, origin: "http://localhost:80" };
   const api = (method: "GET" | "POST" | "PUT", url: string, payload?: object) =>
