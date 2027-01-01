@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+- Übersicht → „Favoriten & Aktiv“: Das Popup eines Geräts zeigt im Kopf jetzt Symbol, Raum, aktuelle Leistung und den Modus. Auf dem Handy öffnet es sich als Blatt am unteren Rand und ist nur so hoch wie nötig
+- Übersicht → Hausbatterie: Das Popup zeigt den geplanten Ladestand der nächsten 24 Stunden als Kurve, mit Netzladen, Aufheben und Sonne. Darüber steht in einem Satz, was als Nächstes passiert, darunter Netzladen, Ladeziel, Bedarf und PV. Mit Maus, Finger oder Pfeiltasten liest du Ladestand und Strompreis je Viertelstunde ab. Dafür muss „Netzladen nach Prognose“ aktiv sein
+- Übersicht → Hausbatterie: Geht eine andere Strategie vor, zum Beispiel „Netzladen nach Preis“, weist das Popup darauf hin. Sind die Preise für morgen noch nicht bekannt, endet die Kurve dort und der Rest ist schraffiert
+- Übersicht → Hausbatterie: Ohne Plan zeigt das Popup den aktuellen Ladestand und den Grund. Ist der Ladestand veraltet, steht dabei, von wann er ist
+
+### Für Addon-Autoren und API-Nutzer
+
+- `voltgate-dialog` hat die neuen Slots `icon`, `subheading` und `status` für den Kopf. Ohne sie sieht der Dialog aus wie bisher
+- Strategien für Speicher können in `outlook` mit `storage` ihren geplanten Ladestand liefern (Plattform-API `1.0.0-beta.80`). Wer das Feld liefert, hebt `engines.voltgate` auf `>=1.0.0-beta.80`. Strategien ohne das Feld funktionieren unverändert
+
 ## 0.34.2 (01.01.2027)
 
 - Seitenleiste: Ist sie eingeklappt, sind die Initialen auf dem Knopf „Mein Konto“ nicht mehr unterstrichen

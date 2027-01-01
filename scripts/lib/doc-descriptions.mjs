@@ -149,7 +149,7 @@ export const DESCRIPTIONS = {
     "addon.discover.scan": "Selbst im Netz suchen",
     "addon.strategy.evaluate": "Vorgaben für die aktiven Zielknoten, jeden Zyklus, Timeout 2 s",
     "addon.strategy.outlook":
-      "Optional: geplante Zeiten und Kurzinfo eines aktiven oder Entwurfs-Ziels in den nächsten 24 h für das Popup der Übersicht und die Vorschau des Gerätedetails, auf Abruf, Timeout 2 s; rechnet aus `target.config`, ohne Zustand zu ändern; ohne `Strategy.outlook` `unknown-method`",
+      "Optional: geplante Zeiten und Kurzinfo eines aktiven oder Entwurfs-Ziels in den nächsten 24 h für das Popup der Übersicht und die Vorschau des Gerätedetails, bei einem Speicher auch der geplante Ladestand (`storage`), auf Abruf, Timeout 2 s; rechnet aus `target.config`, ohne Zustand zu ändern; ohne `Strategy.outlook` `unknown-method`",
     "coreEvents.ready": "Addon gestartet, Routen gemeldet",
     "coreEvents.log": "Logzeile (`ctx.logger`), im Core mit `addon=<id>`",
     "coreEvents.fatal": "Start gescheitert; das Addon endet",

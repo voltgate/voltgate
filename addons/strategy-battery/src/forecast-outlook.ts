@@ -1,6 +1,7 @@
 // Ausblick der Strategie `forecast`: die geplanten Netzlade-Viertelstunden als `battery-mode: charge`
-// und die Kurzinfo nach Lage (Netzladen, kein Netzladen samt Grund, fehlende Eingaben)
-import type { OutlookSlot, Reason, StrategyOutlook } from "@voltgate/sdk/worker";
+// und die Kurzinfo nach Lage (Netzladen, kein Netzladen samt Grund, fehlende Eingaben), dazu der
+// geplante Ladestand mit den Kennzahlen des Plans
+import type { OutlookSlot, OutlookStorage, Reason, StrategyOutlook } from "@voltgate/sdk/worker";
 import type { PlanQuarter } from "./forecast-plan.js";
 import { STATS_MS } from "./forecast-plan.js";
 import { dayText } from "./forecast-time.js";
@@ -18,8 +19,34 @@ export function forecastOutlook(
   return {
     slots: chargeSlots(prepared),
     note: laterNote(prepared, now, timezone) ?? noteOf(prepared),
+    storage: storageOutlook(prepared),
   };
 }
+
+/** Ladestand zu Beginn jeder Viertelstunde und am Ende des Plans; `null` ohne Viertelstunde */
+export function storageOutlook({ plan, input }: Ready): OutlookStorage | null {
+  const { quarters, energy, limits, stats } = plan;
+  const last = quarters.at(-1);
+  if (!last) return null;
+  const times = [...quarters.map((quarter) => quarter.start), last.end];
+  return {
+    soc: times.map((ts, i) => ({ ts, value: percentOf(energy[i], limits.capacity) })),
+    reserveSoc: percentOf(limits.reserve, limits.capacity),
+    chargePowerW: Math.round(input.chargePowerW),
+    gridWh: Math.round(stats.gridWh),
+    demandWh: Math.round(stats.demandWh),
+    pvWh: Math.round(stats.pvWh),
+    targetSoc: stats.targetSoc === null ? null : tenth(stats.targetSoc),
+    holdMs: stats.holdMs,
+    nextChargeAt: quarters.find((quarter) => quarter.chargeWh > 0)?.start ?? null,
+  };
+}
+
+/** Anteil an der Kapazität in Prozent (0–100) */
+const percentOf = (wh: number, capacity: number) =>
+  tenth(Math.min(100, Math.max(0, (wh / capacity) * 100)));
+
+const tenth = (value: number) => Math.round(value * 10) / 10;
 
 /** Netzladen als `charge`, eingeplantes Halten als `hold` */
 function chargeSlots(prepared: Ready): OutlookSlot[] {

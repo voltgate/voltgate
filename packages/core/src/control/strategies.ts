@@ -31,12 +31,7 @@ import type { CoreLogger } from "../logger.js";
 import { arbitrate, checkDirective, type Candidate, type StrategyRef } from "./directives.js";
 import type { ProcessImage } from "./process-image.js";
 import { strategyImage } from "./strategy-image.js";
-import {
-  checkOutlook,
-  clipSlots,
-  OUTLOOK_LOG_INTERVAL_MS,
-  OUTLOOK_SPAN_MS,
-} from "./strategy-outlook.js";
+import { checkOutlook, clipOutlook, OUTLOOK_LOG_INTERVAL_MS } from "./strategy-outlook.js";
 import type { StrategyRepo } from "./strategy-repo.js";
 
 /** Antwortzeit einer Strategie pro Zyklus */
@@ -259,9 +254,7 @@ export class StrategyService {
       const raw = await this.call(ref.addon, "strategy.outlook", { strategy: ref.id, ...request });
       const checked = checkOutlook(raw, ref.addon);
       if (!checked.ok) throw new Error(checked.problem);
-      const { outlook } = checked;
-      const slots = clipSlots(outlook.slots, request.now, request.now + OUTLOOK_SPAN_MS);
-      return { state: "ok", slots, note: outlook.note, deadline: outlook.deadline ?? null };
+      return { state: "ok", ...clipOutlook(checked.outlook, request.target.type, request.now) };
     } catch (err) {
       if (err instanceof HttpError && err.code === "unknown-method")
         return { ...NO_OUTLOOK, state: "none" };
@@ -338,11 +331,11 @@ export class StrategyService {
 }
 
 /** Ergebnis einer Strategie im Ausblick */
-type OutlookResult = Pick<OutlookStrategy, "state" | "slots" | "note" | "deadline">;
+type OutlookResult = Pick<OutlookStrategy, "state" | "slots" | "note" | "deadline" | "storage">;
 
 /** Ausblick ohne Zeitplan; Standard `failed` */
 const NO_OUTLOOK = {
-  ...{ state: "failed", slots: [], note: null, deadline: null },
+  ...{ state: "failed", slots: [], note: null, deadline: null, storage: null },
 } as const satisfies OutlookResult;
 
 /** Aktive Ziele einer Strategie: Knoten existiert mit passender Art, Config mit Defaults */

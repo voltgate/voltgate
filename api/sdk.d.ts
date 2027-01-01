@@ -6418,6 +6418,31 @@ export declare const OutlookSlot: Type.TObject<{
     value: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TUnion<[Type.TLiteral<"normal">, Type.TLiteral<"hold">, Type.TLiteral<"charge">]>]>>;
 }>;
 export type OutlookSlot = Static<typeof OutlookSlot>;
+/** Punkt des geplanten Ladestands; dazwischen verläuft er gerade */
+export declare const OutlookSocPoint: Type.TObject<{
+    ts: Type.TNumber;
+    value: Type.TNumber;
+}>;
+export type OutlookSocPoint = Static<typeof OutlookSocPoint>;
+/**
+ * Geplanter Ladestand eines Speichers mit den Kennzahlen des Plans. Energien, Ladeziel und Haltedauer
+ * gelten für die nächsten 24 h, bei kürzerem Plan bis zu dessen Ende
+ */
+export declare const OutlookStorage: Type.TObject<{
+    soc: Type.TArray<Type.TObject<{
+        ts: Type.TNumber;
+        value: Type.TNumber;
+    }>>;
+    reserveSoc: Type.TNumber;
+    chargePowerW: Type.TNumber;
+    gridWh: Type.TNumber;
+    demandWh: Type.TNumber;
+    pvWh: Type.TNumber;
+    targetSoc: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    holdMs: Type.TNumber;
+    nextChargeAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
+}>;
+export type OutlookStorage = Static<typeof OutlookStorage>;
 /** Beitrag einer Strategie zum Ausblick eines Knotens */
 export declare const StrategyOutlook: Type.TObject<{
     slots: Type.TArray<Type.TObject<{
@@ -6431,6 +6456,20 @@ export declare const StrategyOutlook: Type.TObject<{
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>, Type.TNull]>;
     deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
+    storage: Type.TOptional<Type.TUnion<[Type.TObject<{
+        soc: Type.TArray<Type.TObject<{
+            ts: Type.TNumber;
+            value: Type.TNumber;
+        }>>;
+        reserveSoc: Type.TNumber;
+        chargePowerW: Type.TNumber;
+        gridWh: Type.TNumber;
+        demandWh: Type.TNumber;
+        pvWh: Type.TNumber;
+        targetSoc: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        holdMs: Type.TNumber;
+        nextChargeAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    }>, Type.TNull]>>;
 }>;
 export type StrategyOutlook = Static<typeof StrategyOutlook>;
 /**
@@ -6517,6 +6556,20 @@ export declare const OutlookStrategy: Type.TObject<{
         params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
     }>, Type.TNull]>;
     deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
+    storage: Type.TOptional<Type.TUnion<[Type.TObject<{
+        soc: Type.TArray<Type.TObject<{
+            ts: Type.TNumber;
+            value: Type.TNumber;
+        }>>;
+        reserveSoc: Type.TNumber;
+        chargePowerW: Type.TNumber;
+        gridWh: Type.TNumber;
+        demandWh: Type.TNumber;
+        pvWh: Type.TNumber;
+        targetSoc: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        holdMs: Type.TNumber;
+        nextChargeAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    }>, Type.TNull]>>;
 }>;
 export type OutlookStrategy = Static<typeof OutlookStrategy>;
 /** Darf voltgate das Gerät schalten? */
@@ -6587,6 +6640,20 @@ export declare const AssetOutlook: Type.TObject<{
             params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
         }>, Type.TNull]>;
         deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
+        storage: Type.TOptional<Type.TUnion<[Type.TObject<{
+            soc: Type.TArray<Type.TObject<{
+                ts: Type.TNumber;
+                value: Type.TNumber;
+            }>>;
+            reserveSoc: Type.TNumber;
+            chargePowerW: Type.TNumber;
+            gridWh: Type.TNumber;
+            demandWh: Type.TNumber;
+            pvWh: Type.TNumber;
+            targetSoc: Type.TUnion<[Type.TNumber, Type.TNull]>;
+            holdMs: Type.TNumber;
+            nextChargeAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        }>, Type.TNull]>>;
     }>>;
     prices: Type.TOptional<Type.TUnion<[Type.TObject<{
         slots: Type.TArray<Type.TObject<{
@@ -7106,6 +7173,20 @@ export declare const RPC_METHODS: {
                     params: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TNumber, Type.TString]>>>;
                 }>, Type.TNull]>;
                 deadline: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
+                storage: Type.TOptional<Type.TUnion<[Type.TObject<{
+                    soc: Type.TArray<Type.TObject<{
+                        ts: Type.TNumber;
+                        value: Type.TNumber;
+                    }>>;
+                    reserveSoc: Type.TNumber;
+                    chargePowerW: Type.TNumber;
+                    gridWh: Type.TNumber;
+                    demandWh: Type.TNumber;
+                    pvWh: Type.TNumber;
+                    targetSoc: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                    holdMs: Type.TNumber;
+                    nextChargeAt: Type.TUnion<[Type.TNumber, Type.TNull]>;
+                }>, Type.TNull]>>;
             }>;
             readonly description: "Optional: planned times and short info of a strategy for one saved or draft target over the next 24 h (on request, timeout 2 s), computed from target.config without changing state; without Strategy.outlook the runtime answers unknown-method";
         };
@@ -10376,7 +10457,7 @@ export type { BatteryMode, Directive, DirectiveKind, Reason } from "./schema/con
 export type { CoreEventName, VoltgateEvent } from "./schema/events.js";
 export type { AddonHistoryQuery, HistoryImport, HistoryImportResult, HistorySeries, ImportDay, ImportQuarter, ImportSession, SeriesPoint, } from "./schema/history.js";
 export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
-export type { OutlookSlot, StrategyOutlook } from "./schema/outlook.js";
+export type { OutlookSlot, OutlookStorage, StrategyOutlook } from "./schema/outlook.js";
 export type { Location } from "./schema/system-settings.js";
 export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage, StrategyTargetInput, } from "./schema/strategy.js";
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";

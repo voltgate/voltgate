@@ -1,10 +1,12 @@
 // Modaler Dialog („.a-modal“) auf Basis von `<dialog>` (Fokus-Falle und Escape über `showModal()`);
 // unter 900 px ein unten angedocktes Sheet mit Griff („.a-sheet“), mit `full` über die ganze Höhe.
+// Der Kopf nimmt zusätzlich `icon` (links), `subheading` (Zeile unter dem Titel) und `status` (vor
+// „Schließen“, als Sheet in einer eigenen Zeile darunter) auf; leere Slots belegen keinen Platz.
 // Schließt der Nutzer (Escape, Knopf „Schließen“, Klick neben den Dialog), meldet das Element
 // `voltgate-close`. Die Rolle `dialog`
 // trägt das Element selbst, solange es offen ist: So gehört der geslottete Inhalt (Knöpfe, Formulare)
 // auch für Screenreader und Tests zum Dialog.
-import { css, html, LitElement, type PropertyValues } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { defineElement } from "./define.js";
 import { uiTexts } from "./texts.js";
 import "./voltgate-icon.js";
@@ -46,11 +48,34 @@ export class VoltgateDialog extends LitElement {
       gap: 10px;
       margin-bottom: 12px;
     }
-    h2 {
+    .title {
       flex: 1;
+      min-width: 0;
+    }
+    h2 {
       margin: 0;
       font-size: var(--voltgate-font-size-dialog-title);
       font-weight: var(--voltgate-font-weight-bold);
+    }
+    .rich {
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .rich h2,
+    .subheading {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .subheading {
+      color: var(--voltgate-color-muted);
+      font-size: var(--voltgate-font-size-meta);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.4;
+    }
+    .status {
+      display: flex;
+      flex: none;
     }
     .close {
       display: inline-flex;
@@ -74,7 +99,7 @@ export class VoltgateDialog extends LitElement {
       gap: 8px;
       margin-top: 16px;
     }
-    .actions[hidden] {
+    [hidden] {
       display: none;
     }
     @media (max-width: 899px) {
@@ -95,6 +120,13 @@ export class VoltgateDialog extends LitElement {
         border-radius: var(--voltgate-radius-full);
         background: var(--voltgate-color-control-off);
       }
+      .head {
+        flex-wrap: wrap;
+      }
+      .status {
+        order: 1;
+        flex-basis: 100%;
+      }
       :host([full]) dialog {
         height: 100%;
         max-height: 100%;
@@ -114,8 +146,6 @@ export class VoltgateDialog extends LitElement {
     }
   `;
 
-  private hasActions = false;
-
   constructor() {
     super();
     this.open = false;
@@ -132,17 +162,31 @@ export class VoltgateDialog extends LitElement {
       @click=${this.onBackdrop}
     >
       <div class="grab" aria-hidden="true"></div>
-      <div class="head">
-        ${this.heading ? html`<h2>${this.heading}</h2>` : html`<span></span>`}
-        <button class="close" type="button" aria-label=${uiTexts().close} @click=${this.dismiss}>
-          <voltgate-icon name="x" size="18"></voltgate-icon>
-        </button>
-      </div>
+      ${this.renderHead()}
       <slot></slot>
-      <div class="actions" ?hidden=${!this.hasActions}>
-        <slot name="actions" @slotchange=${this.onActions}></slot>
+      <div class="actions" ?hidden=${!this.hasSlotted("actions")}>
+        ${this.renderSlot("actions")}
       </div>
     </dialog>`;
+  }
+
+  private renderHead() {
+    const rich = this.hasSlotted("subheading");
+    return html`<div class="head ${rich ? "rich" : ""}">
+      ${this.renderSlot("icon")}
+      <div class="title">
+        ${this.heading ? html`<h2>${this.heading}</h2>` : nothing}
+        <div class="subheading" ?hidden=${!rich}>${this.renderSlot("subheading")}</div>
+      </div>
+      <div class="status" ?hidden=${!this.hasSlotted("status")}>${this.renderSlot("status")}</div>
+      <button class="close" type="button" aria-label=${uiTexts().close} @click=${this.dismiss}>
+        <voltgate-icon name="x" size="18"></voltgate-icon>
+      </button>
+    </div>`;
+  }
+
+  private renderSlot(name: string) {
+    return html`<slot name=${name} @slotchange=${() => this.requestUpdate()}></slot>`;
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -190,9 +234,9 @@ export class VoltgateDialog extends LitElement {
     if (!inside) this.dismiss();
   }
 
-  private onActions(event: Event): void {
-    this.hasActions = (event.target as HTMLSlotElement).assignedNodes().length > 0;
-    this.requestUpdate();
+  /** Inhalt im benannten Slot? Leere Bereiche bleiben ausgeblendet */
+  private hasSlotted(name: string): boolean {
+    return [...this.children].some((child) => child.slot === name);
   }
 }
 

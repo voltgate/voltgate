@@ -187,6 +187,29 @@ describe("voltgate-dialog", () => {
     expect(el.hasAttribute("full")).toBe(true);
   });
 
+  it("nimmt Icon, Unterzeile und Status in den Kopf auf; ohne sie bleibt er schlicht", async () => {
+    const plain = await mount<VoltgateDialog>("voltgate-dialog", (e) => (e.heading = "Haus"));
+    const part = (el: VoltgateDialog, selector: string) =>
+      el.shadowRoot!.querySelector<HTMLElement>(selector)!;
+    expect(part(plain, ".head").classList.contains("rich")).toBe(false);
+    for (const area of [".subheading", ".status", ".actions"])
+      expect(part(plain, area).hidden).toBe(true);
+
+    const el = await mount<VoltgateDialog>("voltgate-dialog", (e) => {
+      e.heading = "Hausbatterie";
+      e.innerHTML = `<i slot="icon"></i><span slot="subheading">Keller</span><b slot="status">Halten</b>`;
+    });
+    await vi.waitFor(() => expect(part(el, ".head").classList.contains("rich")).toBe(true));
+    for (const area of [".subheading", ".status"]) expect(part(el, area).hidden).toBe(false);
+    expect(part(el, "h2").textContent).toBe("Hausbatterie");
+    el.open = true;
+    await el.updateComplete;
+    expect(el.getAttribute("aria-label")).toBe("Hausbatterie");
+
+    el.querySelector("b")!.remove();
+    await vi.waitFor(() => expect(part(el, ".status").hidden).toBe(true));
+  });
+
   it("schließt über die Eigenschaft ohne voltgate-close", async () => {
     const el = await mount<VoltgateDialog>("voltgate-dialog", (e) => (e.open = true));
     let closed = 0;

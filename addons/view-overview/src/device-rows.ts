@@ -194,15 +194,16 @@ export class DeviceRowsCard extends LitElement {
     >`;
   }
 
-  /** Popup des gewählten Geräts; schließt mit `voltgate-close` */
-  protected renderOutlook(room: string | undefined) {
-    const asset = this.outlookAsset;
-    if (!asset) return nothing;
+  /** Popup des gewählten Geräts mit seinen Live-Werten; schließt mit `voltgate-close` */
+  protected renderOutlook(row: DeviceRowData | null, room: string | undefined) {
+    if (!row) return nothing;
     return html`<view-overview-outlook
       .ctx=${this.ctx}
-      .asset=${asset}
+      .asset=${row.asset}
+      .node=${row.node}
+      .consumer=${row.consumer}
+      icon=${rowIcon(row)}
       room=${room ?? ""}
-      ?compact=${this.compact}
       @voltgate-close=${() => (this.outlookAsset = null)}
     ></view-overview-outlook>`;
   }

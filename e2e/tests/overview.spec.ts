@@ -326,11 +326,17 @@ test("Name in „Favoriten & Aktiv“ öffnet „Verhalten im Modus Smart“", a
   await expect(dialog.getByTestId("outlook-reason")).toBeVisible();
   await expect(dialog.getByTestId("outlook-threshold")).toContainText("Schaltet ein");
   if (isMobile()) {
-    // Vollbild-Sheet über die ganze Höhe
+    // Angedocktes Blatt mit Griff: unten bündig und nur so hoch wie nötig
     const sheet = page.locator("voltgate-dialog[data-testid=outlook] dialog");
-    const heights = await sheet.evaluate((el) => [el.getBoundingClientRect().height, innerHeight]);
-    expect(Math.round(heights[0])).toBe(heights[1]);
+    const box = await sheet.evaluate((el) => {
+      const { bottom, height } = el.getBoundingClientRect();
+      return { gap: Math.round(innerHeight - bottom), share: height / innerHeight };
+    });
+    expect(box.gap).toBe(0);
+    expect(box.share).toBeLessThanOrEqual(0.851);
+    await expect(sheet.locator(".grab")).toBeVisible();
   }
+  await expect(dialog.getByTestId("outlook-status")).toHaveText("Smart");
   await dialog.getByRole("button", { name: "Einstellungen ändern →" }).click();
   await expect(page).toHaveURL(/#\/devices\/trockner$/);
 
@@ -348,6 +354,17 @@ test("Name in „Favoriten & Aktiv“ öffnet „Verhalten im Modus Smart“", a
   const read = await openOutlook(reader, "trockner", "Trockner");
   await expect(read.getByRole("button", { name: "Zum Gerät →" })).toBeVisible();
   await anon.close();
+
+  // Speicher ohne Strategie: Ladestand und was er gerade tut stehen im Inhalt. Als Favorit, sonst fehlt er in der Karte
+  await voltgateApi(page, core.url).put("/api/v1/favorites/speicher", {});
+  await page.goto(`${core.url}/#/overview`);
+  await page.reload();
+  const storage = await openOutlook(page, "speicher", "Speicher");
+  await expect(storage.getByTestId("outlook-headline")).toHaveText("Die Batterie regelt selbst");
+  await expect(storage.getByTestId("outlook-level")).toHaveText(
+    /%\s*(ruht|(ent)?lädt mit .*W)\s*$/,
+  );
+  await expect(storage.getByTestId("outlook-status")).toHaveText("Eigenverbrauch");
 });
 
 test("Popup zeigt die Zeitleiste der Strategie Strompreis und den nächsten Lauf", async ({

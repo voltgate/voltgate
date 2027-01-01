@@ -1,5 +1,10 @@
-import type { Directive, SiteNode, StrategyDef } from "@voltgate/sdk/schema";
-import { RpcError } from "@voltgate/sdk/internal";
+import {
+  OutlookStrategy,
+  type Directive,
+  type SiteNode,
+  type StrategyDef,
+} from "@voltgate/sdk/schema";
+import { RpcError, schemaIssues } from "@voltgate/sdk/internal";
 import { FakeClock } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/db/database.js";
@@ -304,8 +309,9 @@ describe("StrategyService.outlook", () => {
       slots: [slot(now, T0 + H), slot(T0 + 23 * H, now + 24 * H)],
       note: { key: "zwei.note", params: { limit: 20 } },
       deadline: null,
+      storage: null,
     });
-    expect(result[0]).toMatchObject({ key: "eins/eins", state: "none" });
+    expect(result[0]).toMatchObject({ key: "eins/eins", state: "none", storage: null });
     expect(seen[0]).toMatchObject({
       strategy: "zwei",
       target: { node: "heizstab" },
@@ -361,6 +367,51 @@ describe("StrategyService.outlook", () => {
     const result = await service.outlook(NODES, "heizstab", T0);
     expect(result.find((s) => s.addon === "drei")?.state).toBe("failed");
     expect(calls).toBe(1);
+  });
+});
+
+describe("StrategyService.outlook: geplanter Ladestand", () => {
+  const H = 3_600_000;
+  const PLAN = {
+    soc: [T0 - H, T0 + H, T0 + 30 * H].map((ts) => ({ ts, value: 50 })),
+    ...{ reserveSoc: 10, chargePowerW: 4000, gridWh: 0, demandWh: 9000, pvWh: 0 },
+    ...{ targetSoc: null, holdMs: 0, nextChargeAt: null },
+  };
+
+  /** Strategie `zwei` für Speicher und Verbraucher, antwortet für beide mit `storage` */
+  async function storageSetup(storage: unknown) {
+    const zwei = addon("zwei", async () => ({ directives: [] }));
+    const env = setup([
+      {
+        ...zwei,
+        strategies: zwei.strategies?.map((s) => ({ ...s, targets: ["consumer", "storage"] })),
+        outlook: async () => ({ slots: [], note: null, ...(storage ? { storage } : {}) }),
+      },
+    ]);
+    for (const node of ["heizstab", "speicher"])
+      env.repo.save({ addon: "zwei", strategy: "zwei", node, enabled: true, config: {} });
+    await env.service.collect(env.input());
+    const ask = async (node: string) => (await env.service.outlook(NODES, node, T0))[0];
+    return { ...env, ask };
+  }
+
+  it("Speicher bekommt die geschnittene Kurve, ein Verbraucher null", async () => {
+    const { ask } = await storageSetup(PLAN);
+    const soc = [T0, T0 + H, T0 + 24 * H].map((ts) => ({ ts, value: 50 }));
+    const shown = await ask("speicher");
+    expect(shown).toMatchObject({ state: "ok", storage: { ...PLAN, soc } });
+    expect(schemaIssues(OutlookStrategy, shown)).toEqual([]);
+    expect(await ask("heizstab")).toMatchObject({ state: "ok", storage: null });
+  });
+
+  it("ohne storage null, mit ungültigem failed samt Log", async () => {
+    const without = await storageSetup(undefined);
+    expect(await without.ask("speicher")).toMatchObject({ state: "ok", storage: null });
+    const invalid = await storageSetup({ ...PLAN, reserveSoc: 120 });
+    expect(await invalid.ask("speicher")).toMatchObject({ state: "failed", storage: null });
+    expect(invalid.logs.join("")).toMatch(
+      /strategy=zwei\/zwei node=speicher error="invalid outlook: storage/,
+    );
   });
 });
 

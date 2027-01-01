@@ -112,7 +112,13 @@ export class FavoritesCard extends DeviceRowsCard {
           ${this.renderError()} ${this.renderRows(this.cardRows())}
         </div>
       </voltgate-card>
-      ${this.renderOutlook(this.roomOf(this.outlookAsset))}`;
+      ${this.renderOutlook(this.outlookRow(), this.roomOf(this.outlookAsset))}`;
+  }
+
+  /** Gerät des offenen Popups mit Live-Werten (`asset` bleibt dieselbe Referenz) */
+  private outlookRow(): DeviceRowData | null {
+    const sources = { consumers: this.consumers, live: this.live };
+    return this.outlookAsset && rowOf(this.outlookAsset, sources);
   }
 
   /** Favoriten bzw. geregelte Verbraucher oben, darunter die übrigen laufenden Verbraucher */

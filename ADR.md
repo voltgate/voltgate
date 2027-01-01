@@ -818,7 +818,7 @@ ADR-036: reserviert für das Docker-Image (Plan 3).
 
 ## ADR-037: Ausblick der Strategien
 
-**Status:** Akzeptiert (2026-12-29, ergänzt am 2026-12-23)
+**Status:** Akzeptiert (2026-12-29, ergänzt am 2026-12-23 und 2027-01-01)
 **Datum:** 2026-12-22
 
 **Kontext:**
@@ -831,6 +831,7 @@ Das Popup „Verhalten im Modus Smart“ in „Favoriten & Aktiv“ soll zeigen,
 - Der Core prüft die Antwort gegen `StrategyOutlook` und schneidet die Zeiten auf die nächsten 24 h. Zustände: `ok`, `none` (Strategie ohne `outlook`: RPC-Fehler `unknown-method`, auch von älteren Runtimes; kein Log) und `failed` (Timeout, Fehler, ungültige Antwort; Warnung höchstens einmal je Strategie und Minute).
 - Der Ausblick ist eine Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu, Modi, Grenzen und Schutzzeiten gehen vor. Den PV-Überschuss sagt der Core nicht voraus; das Popup nennt nur die Einschaltschwelle.
 - (ergänzt am 2026-12-23) `strategy.outlook` rechnet aus `target.config`; der Laufzustand ist Eingabe, die Methode ändert keinen Zustand der Planung. Der Core ruft sie auch mit Entwürfen auf: `POST /api/v1/assets/:id/outlook/preview` (Scope und Freigabe wie beim Speichern eines Ziels, ohne Cache, unabhängig von „Schalten erlauben“). Ohne Erlaubnis bekommt die Strategie dabei eine Kopie des Abbilds, in der das Gerät so steht, wie es mit Erlaubnis stünde; diese Kopie erreicht nie `evaluate`, die Verteilung oder Geräte. `AssetOutlook` liefert dazu Preise, PV-Prognose und die erwartete Leistung, `StrategyOutlook` optional `deadline`. Der Cache von `GET …/outlook` wird beim Speichern eines Ziels geleert.
+- (ergänzt am 2027-01-01) `StrategyOutlook` hat das optionale Feld `storage` für Ziele vom Typ `storage`: den geplanten Ladestand als Punkte und die Kennzahlen des Plans. Der Core prüft es mit dem Rest der Antwort und schneidet die Punkte auf die nächsten 24 h; er rechnet keinen eigenen Ladestand. Strategien ohne das Feld verhalten sich unverändert. Auch die Kurve ist eine Erklärung und keine Zusage: Weicht die Regelung vom Plan ab oder pausiert sie, nennt das Popup zuerst deren Grund.
 
 **Konsequenzen:**
 

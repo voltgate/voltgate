@@ -38,7 +38,7 @@ export type {
   SeriesPoint,
 } from "./schema/history.js";
 export { HISTORY_IMPORT_MAX_ROWS } from "./schema/history.js";
-export type { OutlookSlot, StrategyOutlook } from "./schema/outlook.js";
+export type { OutlookSlot, OutlookStorage, StrategyOutlook } from "./schema/outlook.js";
 export type { Location } from "./schema/system-settings.js";
 export type {
   ImageCharger,

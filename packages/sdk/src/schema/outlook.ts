@@ -1,7 +1,7 @@
 // Ausblick eines Verbrauchers bzw. Speichers im Modus Smart (`GET /api/v1/assets/:id/outlook`):
 // Begründung jetzt, Einschaltschwelle, Erlaubnis, Speichermodus und je Strategie die geplanten Zeiten
-// der nächsten 24 h (`strategy.outlook`), dazu Preise, PV-Prognose und erwartete Leistung. Die
-// Vorschau des Gerätedetails (`POST …/outlook/preview`) rechnet dasselbe mit Entwürfen der Ziele.
+// der nächsten 24 h (`strategy.outlook`), beim Speicher auch der geplante Ladestand, dazu Preise,
+// PV-Prognose und erwartete Leistung. Die Vorschau des Gerätedetails (`POST …/outlook/preview`) rechnet dasselbe mit Entwürfen der Ziele.
 // Erklärung, keine Zusage: Die Regelung entscheidet jeden Zyklus neu.
 import Type, { type Static } from "typebox";
 import {
@@ -38,6 +38,54 @@ const OutlookDeadline = Type.Optional(
   }),
 );
 
+/** Punkt des geplanten Ladestands; dazwischen verläuft er gerade */
+export const OutlookSocPoint = Type.Object(
+  {
+    ts: Type.Number({ description: "Zeitpunkt [ms]" }),
+    value: Type.Number({ minimum: 0, maximum: 100, description: "Ladestand [%]" }),
+  },
+  { additionalProperties: false },
+);
+export type OutlookSocPoint = Static<typeof OutlookSocPoint>;
+
+/**
+ * Geplanter Ladestand eines Speichers mit den Kennzahlen des Plans. Energien, Ladeziel und Haltedauer
+ * gelten für die nächsten 24 h, bei kürzerem Plan bis zu dessen Ende
+ */
+export const OutlookStorage = Type.Object(
+  {
+    soc: Type.Array(OutlookSocPoint, {
+      ...{ minItems: 2, maxItems: 200 },
+      description: "Ladestand ab jetzt bis zum Ende des Plans, nach Zeit sortiert",
+    }),
+    reserveSoc: Type.Number({
+      ...{ minimum: 0, maximum: 100 },
+      description: "Reserve, bis zu der der Plan entlädt [%]",
+    }),
+    chargePowerW: Type.Number({ minimum: 0, description: "Höchste Ladeleistung des Plans [W]" }),
+    gridWh: Type.Number({ minimum: 0, description: "Energie aus dem Netz fürs Laden [Wh]" }),
+    demandWh: Type.Number({ minimum: 0, description: "Erwarteter Bedarf des Hauses [Wh]" }),
+    pvWh: Type.Number({ minimum: 0, description: "Erwarteter PV-Ertrag [Wh]" }),
+    targetSoc: Type.Union([Type.Number({ minimum: 0, maximum: 100 }), Type.Null()], {
+      description: "Ladestand nach dem letzten Netzladen [%], ohne Netzladen null",
+    }),
+    holdMs: Type.Number({ minimum: 0, description: "Dauer des geplanten Haltens [ms]" }),
+    nextChargeAt: Type.Union([Type.Number(), Type.Null()], {
+      description:
+        "Beginn des nächsten Netzladens [ms], auch nach den 24 h; ohne geplantes Netzladen null",
+    }),
+  },
+  { additionalProperties: false },
+);
+export type OutlookStorage = Static<typeof OutlookStorage>;
+
+/** Geplanter Ladestand im Beitrag einer Strategie, nur für Ziele vom Typ `storage` */
+const OutlookStorageField = Type.Optional(
+  Type.Union([OutlookStorage, Type.Null()], {
+    description: "Geplanter Ladestand eines Speichers; fehlt bzw. null ohne Plan",
+  }),
+);
+
 /** Beitrag einer Strategie zum Ausblick eines Knotens */
 export const StrategyOutlook = Type.Object(
   {
@@ -47,6 +95,7 @@ export const StrategyOutlook = Type.Object(
         "Kurzinfo zur Einstellung samt erwartetem Ergebnis, z. B. „An ab 90 % Ladestand“",
     }),
     deadline: OutlookDeadline,
+    storage: OutlookStorageField,
   },
   { additionalProperties: false },
 );
@@ -85,6 +134,7 @@ export const OutlookStrategy = Type.Object({
   slots: Type.Array(OutlookSlot, { description: "Auf die nächsten 24 h geschnitten, sortiert" }),
   note: Type.Union([Reason, Type.Null()]),
   deadline: OutlookDeadline,
+  storage: OutlookStorageField,
 });
 export type OutlookStrategy = Static<typeof OutlookStrategy>;
 

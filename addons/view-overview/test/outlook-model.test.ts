@@ -3,10 +3,8 @@ import { loadViewMessages } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
   axisMarks,
-  batteryText,
   linkKey,
   modeHint,
-  modeLine,
   nextRun,
   nextRunText,
   slotClass,
@@ -25,7 +23,6 @@ const CORE: Record<string, string> = {
   "core.control.mode.smart": "Smart",
   "core.control.mode.on": "An",
   "core.control.mode.off": "Aus",
-  "core.reason.batteryHoldWhile": "Speicher halten: {consumer} läuft",
   "strategy-battery.note.on": "An ab {on} % Ladestand",
   "strategy-tariff.name": "Strompreis",
   "strategy-plan.name": "Ladeplan",
@@ -72,15 +69,6 @@ describe("outlook-model", () => {
     });
   });
 
-  it("Modus und Raum; Speicher mit seinem Modus; ohne Erlaubnis nur der Raum", () => {
-    expect(modeLine(OUTLOOK, "Waschküche", t)).toBe("Smart · Waschküche");
-    const storage = { ...OUTLOOK, function: "storage" as const, mode: null };
-    expect(modeLine(storage, "Keller", t)).toBe("Normal · Keller");
-    const charging = { ...storage, battery: { mode: "charge" as const, reason: { key: "x" } } };
-    expect(modeLine(charging, null, t)).toBe("Netzladen");
-    expect(modeLine({ ...OUTLOOK, switching: "not-allowed" }, "Waschküche", t)).toBe("Waschküche");
-  });
-
   it("Hinweis bei Handschaltung bzw. festem Modus, im Modus Smart keiner", () => {
     expect(modeHint(OUTLOOK, env)).toBeNull();
     expect(modeHint({ ...OUTLOOK, mode: "on" }, env)).toBe("Gerade fest An. Im Modus Smart gilt:");
@@ -112,19 +100,6 @@ describe("outlook-model", () => {
     expect(thresholdText({ watts: null, need: null, sunShare: 100, basis: null }, env)).toBe(
       "Schaltet ein, sobald genug Überschuss da ist; die Leistung lernt voltgate beim ersten Lauf",
     );
-  });
-
-  it("Speicher: Begründung der Strategie, ohne Strategie Normalbetrieb", () => {
-    expect(batteryText({ battery: null }, t)).toBe(
-      "Normalbetrieb: Der Speicher regelt selbst (Eigenverbrauch).",
-    );
-    const hold = { mode: "hold" as const, reason: { key: "core.reason.batteryHoldWhile" } };
-    expect(
-      batteryText(
-        { battery: { ...hold, reason: { ...hold.reason, params: { consumer: "Wallbox" } } } },
-        t,
-      ),
-    ).toBe("Speicher halten: Wallbox läuft");
   });
 
   it("Zeile einer Strategie: Hinweis, nicht verfügbar, kein Zeitplan bzw. nur Zeitleiste", () => {

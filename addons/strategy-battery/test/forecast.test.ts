@@ -8,6 +8,7 @@ import type {
   AddonHistoryQuery,
   HistorySeries,
   ImageSlot,
+  OutlookStorage,
   SettingValues,
   StrategyTargetInput,
 } from "@voltgate/sdk/worker";
@@ -434,6 +435,33 @@ describe("strategy-battery/forecast: Ausblick", () => {
     });
   });
 
+  const storageAt = (storage: OutlookStorage | null | undefined, ts: number) =>
+    storage?.soc.find((point) => point.ts === ts)?.value;
+
+  it("geplanter Ladestand: beginnt jetzt, Ladeziel am Ende des Ladens, Kennzahlen wie die Kurzinfo", async () => {
+    const { ctx, strategy, warm } = setup();
+    await warm();
+    const now = at(0, 5);
+    const { storage } = strategy.outlook(target(), image({ now }), now, ctx);
+    expect(storage?.soc[0]).toEqual({ ts: now, value: 10 });
+    expect(storage?.soc.at(-1)?.ts).toBe(at(48));
+    expect(storage?.soc.length).toBeLessThanOrEqual(194);
+    expect(storageAt(storage, at(6))).toBe(storage?.targetSoc);
+    expect(storage).toMatchObject({
+      ...{ reserveSoc: 10, demandWh: 10_000, pvWh: 0, targetSoc: 90, holdMs: 0 },
+      nextChargeAt: at(2, 45),
+    });
+    expect(storage?.gridWh).toBeCloseTo(9412, -1);
+    expect(storage?.chargePowerW).toBeGreaterThan(0);
+  });
+
+  it("Netzladen erst nach 24 h: nextChargeAt gesetzt, Kennzahlen ohne Laden", async () => {
+    const { ctx, strategy, warm } = setup();
+    await warm();
+    const { storage } = strategy.outlook(target(), image({ soc: 90 }), NOW, ctx);
+    expect(storage).toMatchObject({ gridWh: 0, targetSoc: null, nextChargeAt: at(26, 45) });
+  });
+
   it("ändert keinen Zustand: evaluate danach wie ohne Ausblick", async () => {
     const withOutlook = setup();
     const without = setup();
@@ -473,6 +501,17 @@ describe("strategy-battery/forecast: Für teure Stunden aufheben", () => {
     ]);
     const off = { ...config, saveForLater: false };
     expect(modeOf(await run(scene, off))).toEqual(["normal"]);
+  });
+
+  it("der Ausblick nennt die Dauer des Haltens, der Ladestand bleibt dabei gleich", async () => {
+    const { ctx, strategy, warm } = setup(28, afternoon);
+    await warm(config);
+    const { slots, storage } = strategy.outlook(target(config), image(scene), scene.now, ctx);
+    const [held] = slots;
+    expect(held?.value).toBe("hold");
+    expect(storage?.holdMs).toBeGreaterThan(0);
+    const levels = storage?.soc.filter(({ ts }) => ts === held?.start || ts === held?.end);
+    expect(levels?.map(({ value }) => value)).toEqual([50, 50]);
   });
 
   /** Ohne Preisabstand sieht der Plan kein Halten vor */

@@ -77,6 +77,8 @@ describe("strategy-battery/forecast im Worker-Harness", () => {
     const outlook = await forecast.outlook(image(), { node: "speicher" }, NOW);
     expect(outlook.slots.length).toBeGreaterThan(0);
     expect(outlook.note?.key).toBe("strategy-battery.forecast.outlook.charge");
+    expect(outlook.storage?.soc[0]?.ts).toBe(NOW);
+    expect(outlook.storage?.nextChargeAt).toBe(NOW + 2.75 * H);
     expect(harness.problems).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
-// Texte des Popups „Verhalten im Modus Smart“ (`outlook-dialog.ts`): Modus und Raum, Hinweis bei
-// Handschaltung bzw. festem Modus, Einschaltschwelle, Speichermodus, Erlaubnis, Zeile je Strategie
+// Texte des Popups „Verhalten im Modus Smart“ (`outlook-dialog.ts`, Kopf in `outlook-head.ts`): Hinweis bei
+// Handschaltung bzw. festem Modus, Einschaltschwelle, Erlaubnis, Zeile je Strategie
 // und der Link zur Geräteseite; für die Zeitleisten Klasse je Slot, Achse, Name für Screenreader und
 // „Nächster Lauf“. Rein, ohne DOM.
 import type {
@@ -39,18 +39,6 @@ export function switchingText(
   return { heading: t(`${NS}.notAllowed`), text };
 }
 
-/** „Smart · Waschküche“, beim Speicher „Normal · Keller“; ohne Erlaubnis nur der Raum */
-export function modeLine(outlook: AssetOutlook, room: string | null, t: Translate): string {
-  const mode = outlook.switching === "allowed" ? modeName(outlook, t) : null;
-  return [mode, room].filter(Boolean).join(" · ");
-}
-
-function modeName(outlook: AssetOutlook, t: Translate): string | null {
-  if (outlook.function === "storage")
-    return t(`${NS}.battery.${outlook.battery?.mode ?? "normal"}`);
-  return outlook.mode ? t(`core.control.mode.${outlook.mode}`) : null;
-}
-
 /**
  * Handschaltung: „An (Handschaltung) · zurück zu Smart um 00:00“ bzw. ohne Ende; Modus An bzw. Aus:
  * „Gerade fest An. Im Modus Smart gilt:“; sonst `null`
@@ -81,12 +69,6 @@ export function thresholdText(threshold: OutlookThreshold, env: Omit<TextEnv, "t
     need: powerText(need, env.locale),
     share: sunShare,
   });
-}
-
-/** Begründung beim Speicher: die der Strategie, ohne Strategie der Normalbetrieb */
-export function batteryText(outlook: Pick<AssetOutlook, "battery">, t: Translate): string {
-  const { battery } = outlook;
-  return battery ? t(battery.reason.key, battery.reason.params) : t(`${NS}.batteryNormal`);
 }
 
 /**
@@ -120,7 +102,7 @@ export function axisMarks(
 }
 
 /** Volle Stunde in der Zeitzone (auch bei Zonen mit halben Stunden Versatz) */
-function fullHour(ts: number, timezone: string): number {
+export function fullHour(ts: number, timezone: string): number {
   const minutes = Number(timeOfDay(ts, timezone).slice(3, 5));
   return ts - (ts % 60_000) - minutes * 60_000;
 }

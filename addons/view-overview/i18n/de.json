@@ -102,12 +102,18 @@
   "outlook": {
     "nameLabel": "{name}: Verhalten im Modus Smart",
     "loading": "Lädt …",
-    "battery": {
-      "normal": "Normal",
+    "head": {
+      "selfUse": "Eigenverbrauch",
+      "gridCharge": "Netzladen",
       "hold": "Halten",
-      "charge": "Netzladen"
+      "readOnly": "Nur messen",
+      "paused": "Pausiert",
+      "stale": "Veraltet",
+      "manual": "{state} (Handschaltung)",
+      "discharging": "entlädt mit {power}",
+      "charging": "lädt mit {power}",
+      "idle": "ruht"
     },
-    "batteryNormal": "Normalbetrieb: Der Speicher regelt selbst (Eigenverbrauch).",
     "state": {
       "on": "An",
       "off": "Aus"
@@ -148,6 +154,70 @@
       "charge": "Netzladen",
       "hold": "Halten",
       "normal": "Normal"
+    },
+    "dayAfterTomorrow": "übermorgen",
+    "storage": {
+      "headline": {
+        "charging": "Lädt gerade aus dem Netz, bis {time} auf {soc}",
+        "holding": "Hebt gerade Energie für teurere Stunden auf",
+        "waiting": "Wartet auf die Entscheidung der Regelung",
+        "supplyThenCharge": "Versorgt das Haus bis {time} und lädt dann auf {soc} nach",
+        "chargeFrom": "Lädt ab {time} auf {soc} nach",
+        "holdFrom": "Hebt ab {time} Energie für teurere Stunden auf",
+        "supplyChargeLater": "Versorgt das Haus, Netzladen erst ab {day} {time}",
+        "chargeLater": "Netzladen erst ab {day} {time}",
+        "self": "Die Batterie regelt selbst"
+      },
+      "value": {
+        "charge": "Netzladen",
+        "none": "keins",
+        "later": "nach 24 h",
+        "target": "Lädt bis",
+        "hold": "Hält",
+        "reserve": "Reserve ab",
+        "lowest": "Tiefststand",
+        "demand": "Bedarf",
+        "pv": "PV",
+        "levelAt": "Um {time}",
+        "demandUntil": "Bedarf bis {time}",
+        "pvUntil": "PV bis {time}"
+      },
+      "hint": {
+        "hold": "Die Kurve zeigt den Plan ohne das Halten. Solange die Batterie hält, bleibt der Ladestand gleich.",
+        "preceding": "„{name}“ geht vor. Die Batterie kann mehr laden als hier gezeigt.",
+        "precedingNote": "„{name}“ geht vor ({note}). Die Batterie kann mehr laden als hier gezeigt."
+      },
+      "self": {
+        "noPlan": "Solange kein Plan da ist, regelt die Batterie selbst.",
+        "noStrategy": "Sie speichert Sonnenstrom und versorgt damit das Haus. Eine Strategie zum Netzladen ist nicht aktiv."
+      },
+      "strategies": "{count} Strategien aktiv",
+      "level": {
+        "label": "Ladestand {soc}",
+        "staleAt": "zuletzt um {time}",
+        "staleOn": "zuletzt am {date} um {time}",
+        "stale": "veraltet"
+      }
+    },
+    "plan": {
+      "title": "Geplanter Ladestand",
+      "hint": "Wische über die Kurve, um Werte abzulesen",
+      "level": "Ladestand",
+      "charge": "Netzladen",
+      "hold": "Aufheben",
+      "sun": "Sonne",
+      "price": "Strompreis",
+      "upTo": "bis {power}",
+      "active": "aktiv",
+      "reserve": "Reserve {soc}",
+      "midnight": "0 Uhr",
+      "summary": "Geplanter Ladestand: jetzt {now}, um {time} {end}",
+      "noPrices": "Preise noch nicht bekannt",
+      "noPlan": "Noch kein Plan"
+    },
+    "error": {
+      "title": "Der Ausblick lässt sich gerade nicht laden",
+      "last": "Stand von {time}. Der nächste Versuch folgt in einer Minute."
     }
   }
 }

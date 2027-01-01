@@ -52,6 +52,18 @@ test("Netzladen nach Prognose: über die Karte „Strategien“ einschalten, ohn
     { timeout: 15_000 },
   );
 
+  // Das Popup in der Übersicht nennt denselben Grund und zeigt den Ladestand
+  await put("/api/v1/favorites/speicher", {});
+  await page.goto(`${core.url}/#/overview`);
+  await page.reload();
+  const storage = page.locator("voltgate-device-row[data-asset=speicher]");
+  await storage.getByRole("button", { name: "Speicher: Verhalten im Modus Smart" }).click();
+  const popup = page.getByRole("dialog", { name: "Speicher" });
+  await expect(popup.getByTestId("outlook-headline")).toHaveText(
+    "Noch zu wenig Verlauf (0 von 3 Tagen)",
+  );
+  await expect(popup.getByTestId("outlook-level")).toContainText(/\d+ %/);
+
   // Ohne Verlauf nie Netzladen: der Speicher bleibt normal
   const mode = async () => {
     const response = await page.request.get(`${core.url}/api/v1/devices/${battery}`);

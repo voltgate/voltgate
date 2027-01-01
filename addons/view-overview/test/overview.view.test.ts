@@ -39,6 +39,7 @@ const WALLBOX = {
   priority: 1,
   mode: "smart",
   power: 3700,
+  quality: "good",
   reason: { key: "core.reason.surplus", params: {} },
 } as unknown as ConsumerStatus;
 const METER = { ...WALLBOX, id: "haus", name: "Haus", kind: "meter" } as ConsumerStatus;
@@ -795,7 +796,8 @@ describe("Übersicht: Popup „Verhalten im Modus Smart“", () => {
     expect(nameButton(row)?.getAttribute("aria-label")).toBe("Wallbox: Verhalten im Modus Smart");
     const dialog = await open(view, "wb");
     expect(dialog.getAttribute("heading")).toBe("Wallbox");
-    expect(text(await part(view, "outlook-mode"))).toBe("core.control.mode.smart · Garage");
+    expect(text(await part(view, "outlook-status"))).toBe("core.control.mode.smart");
+    expect(text(await part(view, "outlook-sub"))).toBe("Garage · 3,7 kW");
     expect(text(await part(view, "outlook-reason"))).toBe("core.reason.waitingSurplus");
     expect(text(await part(view, "outlook-threshold"))).toBe(
       "Schaltet ein ab 4,1 kW Überschuss (Mindestleistung der Wallbox 4,1 kW × Sonnenanteil 100 %)",
@@ -817,7 +819,7 @@ describe("Übersicht: Popup „Verhalten im Modus Smart“", () => {
       "Du findest „Schalten erlauben“ in den Einstellungen des Geräts.",
     ]);
     expect(deep(admin.root, '[data-testid="outlook-threshold"]')).toBeNull();
-    expect(text(await part(admin, "outlook-mode"))).toBe("Garage");
+    expect(text(await part(admin, "outlook-status"))).toBe("Nur messen");
     document.body.replaceChildren();
     const anonymous = await render({
       session: ANONYMOUS,

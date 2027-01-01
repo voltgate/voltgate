@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.79"
+    "version": "1.0.0-beta.80"
   },
   "components": {
     "securitySchemes": {
@@ -25640,6 +25640,112 @@
                               }
                             ],
                             "description": "Zeitpunkt, bis zu dem die Strategie ihr Ziel erreichen will [ms]"
+                          },
+                          "storage": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "soc",
+                                  "reserveSoc",
+                                  "chargePowerW",
+                                  "gridWh",
+                                  "demandWh",
+                                  "pvWh",
+                                  "targetSoc",
+                                  "holdMs",
+                                  "nextChargeAt"
+                                ],
+                                "properties": {
+                                  "soc": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "ts",
+                                        "value"
+                                      ],
+                                      "properties": {
+                                        "ts": {
+                                          "type": "number",
+                                          "description": "Zeitpunkt [ms]"
+                                        },
+                                        "value": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 100,
+                                          "description": "Ladestand [%]"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "minItems": 2,
+                                    "maxItems": 200,
+                                    "description": "Ladestand ab jetzt bis zum Ende des Plans, nach Zeit sortiert"
+                                  },
+                                  "reserveSoc": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 100,
+                                    "description": "Reserve, bis zu der der Plan entlädt [%]"
+                                  },
+                                  "chargePowerW": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Höchste Ladeleistung des Plans [W]"
+                                  },
+                                  "gridWh": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Energie aus dem Netz fürs Laden [Wh]"
+                                  },
+                                  "demandWh": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Erwarteter Bedarf des Hauses [Wh]"
+                                  },
+                                  "pvWh": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Erwarteter PV-Ertrag [Wh]"
+                                  },
+                                  "targetSoc": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Ladestand nach dem letzten Netzladen [%], ohne Netzladen null"
+                                  },
+                                  "holdMs": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Dauer des geplanten Haltens [ms]"
+                                  },
+                                  "nextChargeAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Beginn des nächsten Netzladens [ms], auch nach den 24 h; ohne geplantes Netzladen null"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Geplanter Ladestand eines Speichers; fehlt bzw. null ohne Plan"
                           }
                         }
                       },
@@ -26509,6 +26615,112 @@
                               }
                             ],
                             "description": "Zeitpunkt, bis zu dem die Strategie ihr Ziel erreichen will [ms]"
+                          },
+                          "storage": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "soc",
+                                  "reserveSoc",
+                                  "chargePowerW",
+                                  "gridWh",
+                                  "demandWh",
+                                  "pvWh",
+                                  "targetSoc",
+                                  "holdMs",
+                                  "nextChargeAt"
+                                ],
+                                "properties": {
+                                  "soc": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "ts",
+                                        "value"
+                                      ],
+                                      "properties": {
+                                        "ts": {
+                                          "type": "number",
+                                          "description": "Zeitpunkt [ms]"
+                                        },
+                                        "value": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 100,
+                                          "description": "Ladestand [%]"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "minItems": 2,
+                                    "maxItems": 200,
+                                    "description": "Ladestand ab jetzt bis zum Ende des Plans, nach Zeit sortiert"
+                                  },
+                                  "reserveSoc": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 100,
+                                    "description": "Reserve, bis zu der der Plan entlädt [%]"
+                                  },
+                                  "chargePowerW": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Höchste Ladeleistung des Plans [W]"
+                                  },
+                                  "gridWh": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Energie aus dem Netz fürs Laden [Wh]"
+                                  },
+                                  "demandWh": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Erwarteter Bedarf des Hauses [Wh]"
+                                  },
+                                  "pvWh": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Erwarteter PV-Ertrag [Wh]"
+                                  },
+                                  "targetSoc": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Ladestand nach dem letzten Netzladen [%], ohne Netzladen null"
+                                  },
+                                  "holdMs": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Dauer des geplanten Haltens [ms]"
+                                  },
+                                  "nextChargeAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Beginn des nächsten Netzladens [ms], auch nach den 24 h; ohne geplantes Netzladen null"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Geplanter Ladestand eines Speichers; fehlt bzw. null ohne Plan"
                           }
                         }
                       },

@@ -102,12 +102,18 @@
   "outlook": {
     "nameLabel": "{name}: behaviour in mode Smart",
     "loading": "Loading …",
-    "battery": {
-      "normal": "Normal",
+    "head": {
+      "selfUse": "Self-consumption",
+      "gridCharge": "Grid charging",
       "hold": "Hold",
-      "charge": "Grid charging"
+      "readOnly": "Measure only",
+      "paused": "Paused",
+      "stale": "Outdated",
+      "manual": "{state} (manual)",
+      "discharging": "discharging at {power}",
+      "charging": "charging at {power}",
+      "idle": "idle"
     },
-    "batteryNormal": "Normal operation: the storage manages itself (self-consumption).",
     "state": {
       "on": "On",
       "off": "Off"
@@ -148,6 +154,70 @@
       "charge": "grid charging",
       "hold": "hold",
       "normal": "normal"
+    },
+    "dayAfterTomorrow": "the day after tomorrow",
+    "storage": {
+      "headline": {
+        "charging": "Charging from the grid, up to {soc} by {time}",
+        "holding": "Saving energy for more expensive hours",
+        "waiting": "Waiting for the controller to decide",
+        "supplyThenCharge": "Powers the home until {time}, then charges up to {soc}",
+        "chargeFrom": "Charges up to {soc} from {time}",
+        "holdFrom": "Saves energy for more expensive hours from {time}",
+        "supplyChargeLater": "Powers the home, grid charging not before {day} {time}",
+        "chargeLater": "Grid charging not before {day} {time}",
+        "self": "The battery manages itself"
+      },
+      "value": {
+        "charge": "Grid charging",
+        "none": "none",
+        "later": "after 24 h",
+        "target": "Charges to",
+        "hold": "Holds",
+        "reserve": "Reserve from",
+        "lowest": "Lowest level",
+        "demand": "Demand",
+        "pv": "PV",
+        "levelAt": "At {time}",
+        "demandUntil": "Demand until {time}",
+        "pvUntil": "PV until {time}"
+      },
+      "hint": {
+        "hold": "The curve shows the plan without the hold. While the battery holds, its charge level stays the same.",
+        "preceding": "“{name}” takes priority. The battery may charge more than shown here.",
+        "precedingNote": "“{name}” takes priority ({note}). The battery may charge more than shown here."
+      },
+      "self": {
+        "noPlan": "As long as there is no plan, the battery manages itself.",
+        "noStrategy": "It stores solar power and supplies the home with it. No strategy for grid charging is active."
+      },
+      "strategies": "{count} strategies active",
+      "level": {
+        "label": "Charge level {soc}",
+        "staleAt": "last seen at {time}",
+        "staleOn": "last seen on {date} at {time}",
+        "stale": "stale"
+      }
+    },
+    "plan": {
+      "title": "Planned charge level",
+      "hint": "Swipe across the curve to read values",
+      "level": "Charge level",
+      "charge": "Grid charging",
+      "hold": "Saving",
+      "sun": "Sun",
+      "price": "Electricity price",
+      "upTo": "up to {power}",
+      "active": "active",
+      "reserve": "Reserve {soc}",
+      "midnight": "0:00",
+      "summary": "Planned charge level: {now} now, {end} at {time}",
+      "noPrices": "Prices not known yet",
+      "noPlan": "No plan yet"
+    },
+    "error": {
+      "title": "The outlook cannot be loaded right now",
+      "last": "As of {time}. The next attempt follows in a minute."
     }
   }
 }

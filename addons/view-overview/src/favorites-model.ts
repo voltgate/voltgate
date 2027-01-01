@@ -6,7 +6,10 @@ import { controlledConsumers } from "@voltgate/sdk/view";
 import { IDLE_POWER } from "./kpis.js";
 
 /** Was eine Zeile vom Gerät braucht (auch aus einem Verbraucher, solange die Geräte laden) */
-export type RowAsset = Pick<Asset, "id" | "name" | "function" | "icon" | "room">;
+export type RowAsset = Pick<Asset, "id" | "name" | "function" | "icon" | "room"> & {
+  /** Verbindung des Geräts, für seine Datenpunkte */
+  device?: Asset["device"] | null;
+};
 
 /** Eine Zeile: Gerät mit Zustand der Regelung (Verbraucher) und Live-Wert */
 export interface DeviceRowData {

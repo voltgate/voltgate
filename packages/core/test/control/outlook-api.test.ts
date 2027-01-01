@@ -199,6 +199,10 @@ describe("POST /api/v1/assets/:id/outlook/preview", () => {
       (await api("GET", "/api/v1/assets/akku/outlook"))
         .json<AssetOutlook>()
         .strategies.map((each) => each.key);
+    const outlook = (await api("GET", "/api/v1/assets/akku/outlook")).json<AssetOutlook>();
+    expect(schemaIssues(AssetOutlook, outlook)).toEqual([]);
+    // Ohne Plan liefert keine der beiden Strategien einen geplanten Ladestand
+    expect(outlook.strategies.map((each) => each.storage)).toEqual([null, null]);
     for (const order of [keys, [...keys].reverse()]) {
       const put = await api("PUT", "/api/v1/strategies/order", { order });
       expect(put.statusCode, put.body).toBe(200);
