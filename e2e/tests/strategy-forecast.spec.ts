@@ -35,7 +35,6 @@ test("Netzladen nach Prognose: über die Karte „Strategien“ einschalten, ohn
   await expect(control.getByTestId("capacity")).toHaveText("10 kWh (vom Gerät)");
   await control.getByRole("button", { name: "Bearbeiten" }).click();
   const dialog = page.getByRole("dialog", { name: "Regelung: Speicher" });
-  await dialog.getByText("Erweitert").click();
   await dialog.getByLabel("Kapazität").fill("12");
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toHaveCount(0);

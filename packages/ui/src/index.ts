@@ -66,6 +66,7 @@ export {
   type IconModeOption,
 } from "./voltgate-mode-buttons.js";
 export { VoltgateModeSwitch, type ModeOption } from "./voltgate-mode-switch.js";
+export { VoltgateMoreMenu, type MoreMenuEntry } from "./voltgate-more-menu.js";
 export { VoltgatePageHeader } from "./voltgate-page-header.js";
 export { PHASE_WARN, VoltgatePhaseBars } from "./voltgate-phase-bars.js";
 export { VoltgateBarList, type BarItem } from "./voltgate-bar-list.js";

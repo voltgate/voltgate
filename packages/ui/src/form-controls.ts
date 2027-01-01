@@ -5,6 +5,7 @@ import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
 import { generatedValue } from "./generate.js";
 import "./voltgate-icon.js";
+import "./voltgate-multi-select.js";
 import "./voltgate-toggle.js";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -308,34 +309,27 @@ function deviceInput(field: FieldOf<"deviceRef">, ctx: ControlContext) {
   return choice(ctx, devices, true);
 }
 
-/** Knoten des geforderten Typs: Auswahl bzw. mit `multiple` eine Liste von Häkchen */
+/** Knoten des geforderten Typs: Auswahlliste bzw. mit `multiple` Pills mit Menü */
 function nodeInput(field: FieldOf<"nodeRef">, ctx: ControlContext) {
   const nodes = ctx.nodes.filter((node) => node.type === field.nodeType);
   if (nodes.length === 0) return html`<small class="hint">${ctx.t("core.form.noNodes")}</small>`;
   if (!field.multiple) return choice(ctx, nodes, true);
-  const selected = Array.isArray(ctx.value) ? ctx.value.map(String) : [];
-  const toggle = (value: string, checked: boolean) =>
-    ctx.set(checked ? [...selected, value] : selected.filter((each) => each !== value));
-  return html`<div class="checks" id=${ctx.id} role="group">
-    ${nodes.map((node) => nodeCheck(node, selected.includes(node.value), toggle, ctx.disabled))}
-  </div>`;
+  // Das Formular meldet selbst `voltgate-change` mit `{key, value}`
+  const onChange = (event: CustomEvent<{ value: string[] }>) => ctx.set(event.detail.value);
+  return html`<voltgate-multi-select
+    id=${ctx.id}
+    label=${ctx.t(field.label)}
+    ?required=${field.required === true}
+    ?disabled=${ctx.disabled === true}
+    .options=${nodes}
+    .value=${Array.isArray(ctx.value) ? ctx.value.map(String) : []}
+    .t=${ctx.t}
+    @voltgate-change=${onChange}
+  ></voltgate-multi-select>`;
 }
 
-function nodeCheck(
-  node: NodeOption,
-  checked: boolean,
-  toggle: (value: string, checked: boolean) => void,
-  disabled = false,
-) {
-  const onChange = (event: Event) => toggle(node.value, (event.target as HTMLInputElement).checked);
-  return html`<label class="check">
-    <input
-      type="checkbox"
-      value=${node.value}
-      ?disabled=${disabled}
-      .checked=${checked}
-      @change=${onChange}
-    />
-    <span>${node.label}</span>
-  </label>`;
+/** Felder, deren Element den Namen selbst zeigt; `nodes` leer: nur der Hinweis, mit Namen darüber */
+export function showsOwnLabel(field: SettingField, nodes: readonly NodeOption[]): boolean {
+  if (field.type !== "nodeRef") return field.type === "boolean";
+  return field.multiple === true && nodes.some((node) => node.type === field.nodeType);
 }

@@ -163,12 +163,12 @@ const selectedSeries = (el: HistoryPage) =>
   );
 
 const menuOf = (el: HistoryPage) =>
-  dayOf(el)?.querySelector("view-history-series-menu")?.shadowRoot ?? null;
+  dayOf(el)?.querySelector("voltgate-more-menu")?.shadowRoot ?? null;
 const moreButton = (el: HistoryPage) => menuOf(el)?.querySelector<HTMLElement>(".more") ?? null;
 /** Einträge des offenen Menüs als „Id Energie“ */
 const menuEntries = (el: HistoryPage) =>
   [...(menuOf(el)?.querySelectorAll(".entry") ?? [])].map((entry) =>
-    [entry.getAttribute("data-series"), entry.querySelector(".energy")?.textContent]
+    [entry.getAttribute("data-value"), entry.querySelector(".detail")?.textContent]
       .filter(Boolean)
       .join(" "),
   );
@@ -182,7 +182,7 @@ async function toggleMenu(el: HistoryPage) {
 async function clickSeries(el: HistoryPage, id: string) {
   const pill = dayOf(el)?.querySelector<HTMLElement>(`voltgate-chip[data-series="${id}"]`);
   if (!pill && !menuOf(el)?.querySelector(".menu")) await toggleMenu(el);
-  const target = pill ?? menuOf(el)?.querySelector<HTMLElement>(`.entry[data-series="${id}"]`);
+  const target = pill ?? menuOf(el)?.querySelector<HTMLElement>(`.entry[data-value="${id}"]`);
   target!.click();
   await settle(el);
 }
@@ -488,7 +488,7 @@ describe("Seite Historie", () => {
     await toggleMenu(el);
     expect(menuEntries(el)).toEqual(["consumer:wallbox 3,0 kWh", "consumer:meter"]);
     await clickSeries(el, "consumer:meter");
-    expect(menuOf(el)?.activeElement?.getAttribute("data-series")).toBe("consumer:wallbox");
+    expect(menuOf(el)?.activeElement?.getAttribute("data-value")).toBe("consumer:wallbox");
     // Nach dem letzten Eintrag verschwinden Menü und Knopf
     await clickSeries(el, "consumer:wallbox");
     expect(moreButton(el)).toBeNull();

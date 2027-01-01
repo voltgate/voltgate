@@ -346,6 +346,98 @@ describe("voltgate-form: Chips und kompakt", () => {
   });
 });
 
+describe("voltgate-form: Mehrfachauswahl von Knoten", () => {
+  const NAMES = ["Pumpe", "Trockner", "Wallbox"];
+  const HOLD: SettingsSchema = {
+    fields: [
+      { type: "nodeRef", key: "hold", label: "demo.hold", nodeType: "consumer", multiple: true },
+    ],
+  };
+
+  async function mountHold(hold: string[], props: Partial<VoltgateForm> = {}) {
+    const form = document.createElement("voltgate-form") as VoltgateForm;
+    const nodes = NAMES.map((label) => ({ value: label.toLowerCase(), label, type: "consumer" }));
+    Object.assign(form, {
+      ...{ schema: HOLD, values: { hold } },
+      nodes: [...nodes, { value: "akku", label: "Akku", type: "storage" }],
+      t: (key: string, params?: object) => (params ? `${key}:${JSON.stringify(params)}` : key),
+      ...props,
+    });
+    document.body.append(form);
+    await form.updateComplete;
+    const select = form.shadowRoot!.querySelector("voltgate-multi-select");
+    const root = select?.shadowRoot;
+    const menu = root?.querySelector("voltgate-more-menu")?.shadowRoot;
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+    const press = async (element: HTMLElement | null | undefined) => {
+      element!.click();
+      await settle();
+    };
+    await settle();
+    return {
+      ...{ form, root, menu, press, settle },
+      more: () => menu?.querySelector<HTMLElement>(".more") ?? null,
+      pills: () => [...(root?.querySelectorAll<HTMLButtonElement>("button.chip") ?? [])],
+      entries: () => [...(menu?.querySelectorAll<HTMLElement>(".entry") ?? [])],
+    };
+  }
+  const texts = (elements: HTMLElement[]) => elements.map((each) => each.textContent?.trim());
+
+  it("zeigt nur die gewählten als Pills, die übrigen Verbraucher im Menü", async () => {
+    const { form, pills, more, entries, press } = await mountHold(["wallbox"]);
+    const changes: unknown[] = [];
+    form.addEventListener("voltgate-change", (e) => changes.push((e as CustomEvent).detail));
+    expect(texts(pills())).toEqual(["Wallbox"]);
+    expect(field(form, "hold")?.querySelector("label")).toBeNull();
+    expect(more()?.textContent).toContain('core.form.more:{"count":2}');
+    await press(more());
+    expect(texts(entries())).toEqual(["Pumpe", "Trockner"]);
+    await press(entries()[0]);
+    // Pills in der Reihenfolge der Knoten, das Menü bleibt offen
+    expect(texts(pills())).toEqual(["Pumpe", "Wallbox"]);
+    expect(texts(entries())).toEqual(["Trockner"]);
+    expect(more()?.textContent).toContain('core.form.moreOne:{"count":1}');
+    await press(entries()[0]);
+    expect(more()).toBeNull();
+    expect(form.value.hold).toEqual(["wallbox", "pumpe", "trockner"]);
+    expect(changes).toHaveLength(2);
+    expect(changes[0]).toEqual({ key: "hold", value: ["wallbox", "pumpe"] });
+  });
+
+  it("ein Klick auf die Pill entfernt sie, der Fokus geht zum Menü", async () => {
+    const { form, root, menu, pills, more, press } = await mountHold(["wallbox"]);
+    pills()[0].focus();
+    await press(pills()[0]);
+    expect(form.value.hold).toEqual([]);
+    expect(root?.querySelector(".empty")?.textContent).toBe("core.form.none");
+    expect(menu?.activeElement).toBe(more());
+  });
+
+  it("Esc schließt nur das Menü: das Ereignis gilt als behandelt", async () => {
+    const { more, entries, press, settle } = await mountHold([]);
+    const escape = () => new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    await press(more());
+    const first = escape();
+    document.dispatchEvent(first);
+    await settle();
+    expect(first.defaultPrevented).toBe(true);
+    expect(entries()).toEqual([]);
+    const second = escape();
+    document.dispatchEvent(second);
+    expect(second.defaultPrevented).toBe(false);
+  });
+
+  it("nur lesen: Pills gesperrt, kein Menü; ohne passende Knoten steht der Hinweis", async () => {
+    const locked = await mountHold(["wallbox"], { readonly: true });
+    expect(locked.pills()[0].disabled).toBe(true);
+    expect(locked.menu).toBeUndefined();
+    const empty = await mountHold([], { nodes: [] });
+    expect(empty.root).toBeUndefined();
+    expect(field(empty.form, "hold")?.textContent).toContain("core.form.noNodes");
+    expect(field(empty.form, "hold")?.querySelector("label")?.textContent).toBe("demo.hold");
+  });
+});
+
 describe("steppedValue", () => {
   it("rundet auf das Raster und bleibt in den Grenzen", () => {
     const field = { min: 0, max: 1, step: 0.1 };

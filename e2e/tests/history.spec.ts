@@ -105,12 +105,12 @@ async function dragAcross(page: Page, target: Locator, from: number, to: number)
 
 /** Ausgeblendete Reihe über das Menü hinter den Pills einblenden; das Menü ist danach wieder zu */
 async function showSeries(page: Page, id: string) {
-  const menu = page.locator("view-history-series-menu");
+  const menu = page.locator("voltgate-more-menu");
   const more = menu.locator(".more");
   await more.click();
   await expect(menu.locator(".menu")).toBeInViewport({ ratio: 1 });
-  await menu.locator(`.entry[data-series="${id}"]`).click();
-  await expect(menu.locator(`.entry[data-series="${id}"]`)).toHaveCount(0);
+  await menu.locator(`.entry[data-value="${id}"]`).click();
+  await expect(menu.locator(`.entry[data-value="${id}"]`)).toHaveCount(0);
   await more.click();
   await expect(menu.locator(".menu")).toHaveCount(0);
 }

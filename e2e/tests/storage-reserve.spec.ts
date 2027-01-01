@@ -36,13 +36,12 @@ test("Reserve aus dem Netz halten: Schalter im Dialog, Nachladen bis zur Reserve
   await api.put("/api/v1/favorites/speicher", {});
   await api.put("/api/v1/control/settings", { dryRun: false });
 
-  // Karte „Regelung“ → Bearbeiten → Erweitert → Option einschalten → Speichern
+  // Karte „Regelung“ → Bearbeiten → Option einschalten → Speichern
   await page.goto(`${core.url}/#/devices/speicher`);
   const control = page.getByTestId("control");
   await expect(control.getByTestId("keepReserve")).toHaveText("Aus");
   await control.getByRole("button", { name: "Bearbeiten" }).click();
   const dialog = page.getByRole("dialog", { name: "Regelung: Speicher" });
-  await dialog.getByText("Erweitert", { exact: true }).click();
   await dialog.getByRole("switch", { name: "Reserve aus dem Netz halten" }).click();
   expect((await battery(page, core, device)).mode).toBe("normal");
   await dialog.getByRole("button", { name: "Speichern" }).click();

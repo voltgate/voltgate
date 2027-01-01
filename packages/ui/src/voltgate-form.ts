@@ -1,8 +1,9 @@
 // Formular aus einem Settings-Schema: Gruppen, „Erweitert“ eingeklappt, `visibleIf`, Fehler pro Feld;
 // leere Felder mit `generate` bekommen beim Anzeigen einen zufälligen Wert. Ja/Nein-Felder mit
-// `display: "chip"` stehen als Chips in einer Zeile. Mit `readonly` sind alle Felder gesperrt und es
-// gibt kein `voltgate-change`; mit `compact` (z. B. Strategien im Gerätedetail) haben Zahlen −/+,
-// Felder sind schmal und Gruppen ohne Rahmen.
+// `display: "chip"` stehen als Chips in einer Zeile, `nodeRef` mit `multiple` zeigt die Auswahl als
+// Pills (`voltgate-multi-select`). Mit `readonly` sind alle Felder gesperrt und es gibt kein
+// `voltgate-change`; mit `compact` (z. B. Strategien im Gerätedetail) haben Zahlen −/+, Felder sind
+// schmal und Gruppen ohne Rahmen.
 import { checkSettingValues, isFieldVisible, type FieldError } from "@voltgate/sdk/internal";
 import type { SettingField, SettingsSchema, SettingValues } from "@voltgate/sdk/schema";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
@@ -11,6 +12,7 @@ import {
   chipInput,
   isMasked,
   renderControl,
+  showsOwnLabel,
   type ControlContext,
   type DeviceOption,
   type FormValue,
@@ -151,7 +153,7 @@ export class VoltgateForm extends LitElement {
     const ctx = this.controlContext(field);
     const error = this.errors[field.key];
     return html`<div class="field" data-key=${field.key}>
-      ${field.type === "boolean" ? nothing : this.renderLabel(field, ctx.id)}
+      ${showsOwnLabel(field, this.nodes) ? nothing : this.renderLabel(field, ctx.id)}
       ${renderControl(field, ctx)}
       ${field.help ? html`<small class="hint">${this.t(field.help)}</small>` : nothing}
       ${error ? this.renderError(error) : nothing}

@@ -10,6 +10,7 @@ import {
   type FakeCore,
   fakeCore,
   find,
+  findAll,
   hold,
   mount as mountIn,
   signIn,
@@ -132,12 +133,13 @@ describe("voltgate-device-control-card: Speicher", () => {
   });
   afterEach(() => core.restore());
 
-  it("„Reserve aus dem Netz halten“ steht unter „Erweitert“ und wird gespeichert", async () => {
+  it("„Reserve aus dem Netz halten“ ist ohne „Erweitert“ sichtbar und wird gespeichert", async () => {
     const card = await mountIn<ControlCard>("voltgate-device-control-card", { asset: STORAGE });
     expect(find(card, '[data-testid="keepReserve"]').textContent.trim()).toBe("Aus");
     await click(button(card, t("shell.devices.control.edit")));
     const label = "Reserve aus dem Netz halten";
-    await click(find(card, "voltgate-form", `details voltgate-toggle[label="${label}"]`));
+    expect(find(card, "voltgate-form").shadowRoot?.querySelector("details")).toBeNull();
+    await click(find(card, "voltgate-form", `voltgate-toggle[label="${label}"]`));
     await click(button(card, t("shell.devices.control.save")));
     expect(core.writes()).toEqual([
       {
@@ -150,7 +152,32 @@ describe("voltgate-device-control-card: Speicher", () => {
     expect(card.editing).toBe(false);
   });
 
-  /** Wählt im Formular unter „Erweitert“ die Phasen und speichert */
+  it("„Halten, solange läuft“: Verbraucher über das Menü wählen, als Pill zeigen und speichern", async () => {
+    const node = (value: string, label: string, type = "consumer") => ({ value, label, type });
+    const nodes = [
+      node("wallbox", "Wallbox"),
+      node("trockner", "Trockner"),
+      node("pv", "PV", "pv"),
+    ];
+    const settings = { holdWhile: ["trockner"] };
+    const card = await mountIn<ControlCard>("voltgate-device-control-card", {
+      ...{ asset: { ...STORAGE, settings }, nodes },
+    });
+    await click(button(card, t("shell.devices.control.edit")));
+    const select = ["voltgate-form", "voltgate-multi-select"];
+    const pills = () =>
+      findAll(find(card, ...select), "button.chip").map((each) => each.textContent.trim());
+    expect(pills()).toEqual(["Trockner"]);
+    await click(find(card, ...select, "voltgate-more-menu", ".more"));
+    await click(find(card, ...select, "voltgate-more-menu", '[data-value="wallbox"]'));
+    expect(pills()).toEqual(["Wallbox", "Trockner"]);
+    await click(button(card, t("shell.devices.control.save")));
+    expect(core.writes()[0]?.body).toMatchObject({
+      settings: { holdWhile: ["trockner", "wallbox"] },
+    });
+  });
+
+  /** Wählt im Formular die Phasen und speichert */
   async function savePhases(settings: Asset["settings"], value: string) {
     const card = await mountIn<ControlCard>("voltgate-device-control-card", {
       asset: { ...STORAGE, settings },

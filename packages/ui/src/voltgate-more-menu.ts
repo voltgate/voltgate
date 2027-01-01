@@ -1,22 +1,26 @@
-// Ausgeblendete Reihen des Tagesdiagramms: Knopf „+9 weitere“ hinter den Pills, darunter ein Menü mit
-// den Reihen und ihrer Energie des Tages. Ein Klick blendet eine Reihe ein (Ereignis `series-show`), das
-// Menü bleibt für weitere offen; Esc und ein Klick daneben schließen es. Es liegt am nächsten
-// positionierten Vorfahren (`position: relative`), damit es auch schmal in die Karte passt.
-import type { ViewContext } from "@voltgate/sdk/view";
-import { formatValue, toneColor } from "@voltgate/ui";
+// Knopf „+9 weitere“ hinter Pills (Reihen im Verlauf, Mehrfachauswahl im Formular), darunter ein Menü mit
+// den nicht gewählten Einträgen. Ein Klick meldet `voltgate-change` mit `{value}`, das Menü bleibt für
+// weitere offen; Esc und ein Klick daneben schließen es. Es liegt am nächsten positionierten Vorfahren
+// (`position: relative`), damit es auch schmal in die Karte passt.
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import type { HiddenSeries } from "./model.js";
+import { defineElement } from "./define.js";
+import { toneColor } from "./tone.js";
+import "./voltgate-icon.js";
 
-/** Detail von `series-show`: Id der Reihe, die der Nutzer einblendet */
-export interface SeriesShowDetail {
-  id: string;
+/** Eintrag des Menüs: optional Punkt in einer Farbe (Token-Name) und Wert rechts */
+export interface MoreMenuEntry {
+  value: string;
+  label: string;
+  color?: string;
+  detail?: string;
 }
 
-export class HistorySeriesMenu extends LitElement {
+export class VoltgateMoreMenu extends LitElement {
   static override properties = {
-    ctx: { attribute: false },
     entries: { attribute: false },
+    label: { type: String },
+    heading: { type: String },
     open: { state: true },
   };
   static override styles = css`
@@ -44,6 +48,17 @@ export class HistorySeriesMenu extends LitElement {
       padding: var(--voltgate-space-1) var(--voltgate-space-3);
       border: 1px dashed var(--voltgate-color-checkbox-border);
       border-radius: var(--voltgate-radius-full);
+    }
+    /* Tippfläche 40 px hoch, ohne dass der Knopf höher wird als die Pills daneben */
+    @media (pointer: coarse) {
+      .more {
+        position: relative;
+      }
+      .more::before {
+        content: "";
+        position: absolute;
+        inset: -6px 0;
+      }
     }
     .menu {
       position: absolute;
@@ -95,7 +110,7 @@ export class HistorySeriesMenu extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .energy {
+    .detail {
       color: var(--voltgate-color-muted);
       font-variant-numeric: tabular-nums;
     }
@@ -105,17 +120,22 @@ export class HistorySeriesMenu extends LitElement {
       }
     }
   `;
-  declare ctx: ViewContext;
-  /** Ausgeblendete Reihen in der Reihenfolge des Menüs; ohne Eintrag ist nichts zu sehen */
-  declare entries: HiddenSeries[];
+  /** Einträge in der Reihenfolge des Menüs; ohne Eintrag ist nichts zu sehen */
+  declare entries: MoreMenuEntry[];
+  /** Text des Knopfs, z. B. „+9 weitere“ */
+  declare label: string;
+  /** Überschrift des Menüs, z. B. „Einblenden“ */
+  declare heading: string;
   declare open: boolean;
   private listeners: AbortController | undefined;
-  /** Nach dem Einblenden den Fokus im Menü halten: Platz des gewählten Eintrags */
+  /** Nach der Auswahl den Fokus im Menü halten: Platz des gewählten Eintrags */
   private chosen: number | null = null;
 
   constructor() {
     super();
     this.entries = [];
+    this.label = "";
+    this.heading = "";
     this.open = false;
   }
 
@@ -143,47 +163,47 @@ export class HistorySeriesMenu extends LitElement {
   }
 
   override render() {
-    const count = this.entries.length;
-    if (count === 0) return nothing;
-    const key = count === 1 ? "moreOne" : "more";
+    if (this.entries.length === 0) return nothing;
     return html`<button
+        type="button"
         class="more"
         aria-expanded=${this.open}
         @click=${() => (this.open = !this.open)}
       >
-        +${this.ctx.t(`view-history.readout.${key}`, { count })}
+        ${this.label}
         <voltgate-icon name="chev-d" size="11" stroke="2.4"></voltgate-icon>
       </button>
       ${this.open ? this.renderMenu() : nothing}`;
   }
 
   private renderMenu() {
-    const title = this.ctx.t("view-history.day.show");
     const rows = String(Math.ceil(this.entries.length / 2));
-    return html`<div class="menu" role="group" aria-label=${title}>
-      <div class="title" aria-hidden="true">${title}</div>
+    return html`<div class="menu" role="group" aria-label=${this.heading}>
+      <div class="title" aria-hidden="true">${this.heading}</div>
       <div class="entries" style=${styleMap({ "--rows": rows })}>
         ${this.entries.map((entry, index) => this.renderEntry(entry, index))}
       </div>
     </div>`;
   }
 
-  private renderEntry({ id, label, color, wh }: HiddenSeries, index: number) {
-    return html`<button class="entry" data-series=${id} @click=${() => this.show(id, index)}>
-      <span class="dot" style=${styleMap({ background: toneColor(color) })}></span>
+  private renderEntry({ value, label, color, detail }: MoreMenuEntry, index: number) {
+    const dot = () =>
+      html`<span class="dot" style=${styleMap({ background: toneColor(color ?? "") })}></span>`;
+    return html`<button
+      type="button"
+      class="entry"
+      data-value=${value}
+      @click=${() => this.choose(value, index)}
+    >
+      ${color === undefined ? nothing : dot()}
       <span class="label" title=${label}>${label}</span>
-      ${wh === null ? nothing : html`<span class="energy">${this.energy(wh)}</span>`}
+      ${detail === undefined ? nothing : html`<span class="detail">${detail}</span>`}
     </button>`;
   }
 
-  private energy(wh: number): string {
-    const value = formatValue(wh, "Wh", this.ctx.locale());
-    return `${value.number} ${value.unit}`;
-  }
-
-  private show(id: string, index: number): void {
+  private choose(value: string, index: number): void {
     this.chosen = index;
-    this.dispatchEvent(new CustomEvent<SeriesShowDetail>("series-show", { detail: { id } }));
+    this.dispatchEvent(new CustomEvent("voltgate-change", { detail: { value } }));
   }
 
   /** Solange das Menü offen ist: Esc und Klick daneben schließen */
@@ -202,6 +222,8 @@ export class HistorySeriesMenu extends LitElement {
 
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
+    // In einem Dialog schließt Esc nur das Menü, nicht den Dialog
+    event.preventDefault();
     this.open = false;
     this.focus();
   };
@@ -211,4 +233,4 @@ export class HistorySeriesMenu extends LitElement {
   }
 }
 
-customElements.define("view-history-series-menu", HistorySeriesMenu);
+defineElement("voltgate-more-menu", VoltgateMoreMenu);

@@ -1,12 +1,20 @@
 // Tagesdiagramm „Leistung“: Minutenwerte. Pills zeigen nur die eingeblendeten Reihen, ein Klick blendet
-// aus; die übrigen stehen im Menü dahinter (`view-history-series-menu`). Beim Haus PV als
+// aus; die übrigen stehen im Menü dahinter (`voltgate-more-menu`). Beim Haus PV als
 // Fläche und Ladestand gestrichelt auf der Prozent-Achse rechts, bei den Geräten eine Reihe je
 // Verbraucher; die Auswahl merkt sich der Browser. Geladen wird nur, wenn sich Zeitraum
 // oder Schlüssel ändern (nicht bei jedem Live-Wert). Am Zeiger zeigt eine Karte die Werte,
 // Ziehen summiert einen Zeitraum.
 import type { ConsumerStatus, EnergyReport, HistorySeries } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
-import type { ChartRange, ChartRangeDetail, ChartSelection, Readout } from "@voltgate/ui";
+import {
+  formatValue,
+  type ChartRange,
+  type ChartRangeDetail,
+  type ChartSelection,
+  type MoreMenuEntry,
+  type Readout,
+  type VoltgateMoreMenu,
+} from "@voltgate/ui";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import {
   chartData,
@@ -16,14 +24,13 @@ import {
   seriesDefs,
   visibleSeries,
   type ChartData,
+  type HiddenSeries,
   type Scope,
   type SeriesDef,
 } from "./model.js";
 import { pointReadout, rangeReadout, readoutRows, type DayInput } from "./readout.js";
 import { daySamples } from "./samples.js";
 import { loadSeriesChoice, saveSeriesChoice, type SeriesChoice } from "./series-choice.js";
-import "./series-menu.js";
-import type { HistorySeriesMenu, SeriesShowDetail } from "./series-menu.js";
 import { dragHint, historyStyles } from "./styles.js";
 
 /** Pfeiltasten springen um so viele Minuten */
@@ -113,7 +120,7 @@ export class HistoryDay extends LitElement {
     this.toggle(id);
     await this.updateComplete;
     if (this.shadowRoot?.activeElement) return;
-    this.renderRoot.querySelector<HistorySeriesMenu>("view-history-series-menu")?.focus();
+    this.renderRoot.querySelector<VoltgateMoreMenu>("voltgate-more-menu")?.focus();
   }
 
   /** Sichtbare Reihen */
@@ -133,15 +140,28 @@ export class HistoryDay extends LitElement {
   }
 
   private renderChips() {
-    const hidden = hiddenSeries(this.defs(), this.visibleIds(), this.report.totals);
     return html`<div class="chips" role="group" aria-label=${this.ctx.t("view-history.day.series")}>
-      ${this.shown().map((def) => this.renderChip(def))}
-      <view-history-series-menu
-        .ctx=${this.ctx}
-        .entries=${hidden}
-        @series-show=${(event: CustomEvent<SeriesShowDetail>) => this.toggle(event.detail.id)}
-      ></view-history-series-menu>
+      ${this.shown().map((def) => this.renderChip(def))} ${this.renderMenu()}
     </div>`;
+  }
+
+  /** „+9 weitere“: ausgeblendete Reihen mit ihrer Energie des Tages */
+  private renderMenu() {
+    const hidden = hiddenSeries(this.defs(), this.visibleIds(), this.report.totals);
+    const key = hidden.length === 1 ? "moreOne" : "more";
+    return html`<voltgate-more-menu
+      .entries=${hidden.map((series) => this.menuEntry(series))}
+      label="+${this.ctx.t(`view-history.readout.${key}`, { count: hidden.length })}"
+      heading=${this.ctx.t("view-history.day.show")}
+      @voltgate-change=${(event: CustomEvent<{ value: string }>) => this.toggle(event.detail.value)}
+    ></voltgate-more-menu>`;
+  }
+
+  private menuEntry({ id, label, color, wh }: HiddenSeries): MoreMenuEntry {
+    const entry = { value: id, label, color };
+    if (wh === null) return entry;
+    const { number, unit } = formatValue(wh, "Wh", this.ctx.locale());
+    return { ...entry, detail: `${number} ${unit}` };
   }
 
   private renderChip({ id, color, label }: SeriesDef) {

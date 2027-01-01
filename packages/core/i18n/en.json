@@ -155,6 +155,10 @@
     "noDevices": "No matching devices yet.",
     "noNodes": "No matching nodes in the site yet.",
     "none": "– none –",
+    "moreOne": "+{count} more",
+    "more": "+{count} more",
+    "select": "Select",
+    "remove": "Remove",
     "decrease": "Decrease {label}",
     "increase": "Increase {label}"
   },

@@ -3818,9 +3818,9 @@ export declare const DEFAULT_STORAGE_PHASES = 1;
 export declare const STORAGE_PHASES: readonly ["1", "3"];
 /**
  * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
- * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015),
- * Ladeleistung aus dem Netz und Phasen (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im
- * Core und das Formular der Karte „Regelung“.
+ * (→ ADR-039), Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015), Ladeleistung aus dem
+ * Netz und Phasen (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und das Formular
+ * der Karte „Regelung“.
  */
 export declare const STORAGE_SETTINGS_SCHEMA: SettingsSchema;
 /** Nennspannung für die Umrechnung von Strom in Leistung */

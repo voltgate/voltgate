@@ -44,13 +44,25 @@ test("Halten am Speicher: Liste im Dialog, hold ohne Strategie, Begründung im P
   ).device;
   await api.put("/api/v1/control/settings", { dryRun: false });
 
-  // Karte „Regelung“ → Bearbeiten → Wallbox anhaken → Speichern
+  // Karte „Regelung“ → Bearbeiten → Wallbox im Menü wählen → Speichern
   await page.goto(`${core.url}/#/devices/speicher`);
   const control = page.getByTestId("control");
   await expect(control.getByTestId("holdWhile")).toHaveText("–");
   await control.getByRole("button", { name: "Bearbeiten" }).click();
   const dialog = page.getByRole("dialog", { name: "Regelung: Speicher" });
-  await dialog.getByRole("checkbox", { name: "Wallbox" }).check();
+  await expect(dialog.getByText("Erweitert", { exact: true })).toHaveCount(0);
+  const more = dialog.getByRole("button", { name: "+1 weiteres" });
+  const entry = dialog.getByRole("group", { name: "Auswählen" }).getByRole("button");
+  await more.click();
+  await expect(entry).toHaveText("Wallbox");
+  // Esc schließt nur das Menü, nicht den Dialog
+  await page.keyboard.press("Escape");
+  await expect(entry).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await more.click();
+  await entry.click();
+  await expect(dialog.getByRole("button", { name: "Wallbox", pressed: true })).toBeVisible();
+  await expect(more).toHaveCount(0);
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(control.getByTestId("holdWhile")).toHaveText("Wallbox");

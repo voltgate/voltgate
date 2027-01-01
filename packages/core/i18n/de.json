@@ -155,6 +155,10 @@
     "noDevices": "Noch keine passenden Geräte.",
     "noNodes": "Noch keine passenden Knoten in der Anlage.",
     "none": "– keine Auswahl –",
+    "moreOne": "+{count} weiteres",
+    "more": "+{count} weitere",
+    "select": "Auswählen",
+    "remove": "Entfernen",
     "decrease": "{label} verringern",
     "increase": "{label} erhöhen"
   },

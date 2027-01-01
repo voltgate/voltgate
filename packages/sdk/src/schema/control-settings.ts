@@ -147,9 +147,9 @@ export const STORAGE_PHASES = ["1", "3"] as const;
 
 /**
  * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
- * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015),
- * Ladeleistung aus dem Netz und Phasen (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im
- * Core und das Formular der Karte „Regelung“.
+ * (→ ADR-039), Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015), Ladeleistung aus dem
+ * Netz und Phasen (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und das Formular
+ * der Karte „Regelung“.
  */
 export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
   fields: [
@@ -164,22 +164,22 @@ export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       ...{ type: "number", key: "capacity", label: label("capacity"), unit: "kWh" },
-      ...{ min: 0.5, max: 500, step: 0.5, advanced: true, help: label("capacityHelp") },
+      ...{ min: 0.5, max: 500, step: 0.5, help: label("capacityHelp") },
     },
     {
       ...{ type: "number", key: "reserveSoc", label: label("reserveSoc"), unit: "%" },
-      ...{ min: 0, max: 90, step: 1, advanced: true, help: label("reserveSocHelp") },
+      ...{ min: 0, max: 90, step: 1, help: label("reserveSocHelp") },
     },
     {
       ...{ type: "boolean", key: "keepReserve", label: label("keepReserve") },
-      ...{ default: false, advanced: true, help: label("keepReserveHelp") },
+      ...{ default: false, help: label("keepReserveHelp") },
     },
     {
       ...{ type: "number", key: "chargePower", label: label("chargePower"), unit: "W" },
-      ...{ default: CHARGE_POWER_DEFAULT, min: 100, max: 50_000, step: 100, advanced: true },
+      ...{ default: CHARGE_POWER_DEFAULT, min: 100, max: 50_000, step: 100 },
       help: label("chargePowerHelp"),
     },
-    { ...select("phases", STORAGE_PHASES), advanced: true },
+    select("phases", STORAGE_PHASES),
   ],
 };
 
