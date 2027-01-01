@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:339a016b-ab08-4df2-a517-9de68893adb4",
+  "serialNumber": "urn:uuid:38bdec47-a8ad-456b-88b7-20b22049f552",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-31T17:23:13.224Z",
+    "timestamp": "2027-01-01T12:10:51.862Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "voltgate@0.33.0",
+      "bom-ref": "voltgate@0.34.0",
       "type": "library",
       "name": "voltgate",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "Energy management for PV, home battery, wallbox and smart plugs on the Raspberry Pi",
-      "purl": "pkg:npm/voltgate@0.33.0",
+      "purl": "pkg:npm/voltgate@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9030,13 +9030,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/cli@0.33.0",
+      "bom-ref": "@voltgate/cli@0.34.0",
       "type": "library",
       "name": "cli",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "CLI for voltgate addons: build, validate, pack and dev (core with simulator and hot reload)",
-      "purl": "pkg:npm/%40voltgate/cli@0.33.0",
+      "purl": "pkg:npm/%40voltgate/cli@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9053,13 +9053,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/core@0.33.0",
+      "bom-ref": "@voltgate/core@0.34.0",
       "type": "library",
       "name": "core",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "voltgate backend: API, control loop, addon runtime",
-      "purl": "pkg:npm/%40voltgate/core@0.33.0",
+      "purl": "pkg:npm/%40voltgate/core@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9076,13 +9076,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/create-addon@0.33.0",
+      "bom-ref": "@voltgate/create-addon@0.34.0",
       "type": "library",
       "name": "create-addon",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "Create a voltgate addon project from a template (device, strategy, view, locale)",
-      "purl": "pkg:npm/%40voltgate/create-addon@0.33.0",
+      "purl": "pkg:npm/%40voltgate/create-addon@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9097,13 +9097,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/sdk@0.33.0",
+      "bom-ref": "@voltgate/sdk@0.34.0",
       "type": "library",
       "name": "sdk",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "SDK for voltgate addons: worker and view API, schemas, test helpers",
-      "purl": "pkg:npm/%40voltgate/sdk@0.33.0",
+      "purl": "pkg:npm/%40voltgate/sdk@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9120,13 +9120,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/shell@0.33.0",
+      "bom-ref": "@voltgate/shell@0.34.0",
       "type": "library",
       "name": "shell",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "voltgate web shell (Lit)",
-      "purl": "pkg:npm/%40voltgate/shell@0.33.0",
+      "purl": "pkg:npm/%40voltgate/shell@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9143,13 +9143,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/ui@0.33.0",
+      "bom-ref": "@voltgate/ui@0.34.0",
       "type": "library",
       "name": "ui",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "voltgate UI components (Lit) and theme tokens",
-      "purl": "pkg:npm/%40voltgate/ui@0.33.0",
+      "purl": "pkg:npm/%40voltgate/ui@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9166,13 +9166,13 @@
       ]
     },
     {
-      "bom-ref": "@voltgate/updater@0.33.0",
+      "bom-ref": "@voltgate/updater@0.34.0",
       "type": "library",
       "name": "updater",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "scope": "required",
       "description": "Root updater of the voltgate Debian package: signed release, apt install, health check, rollback",
-      "purl": "pkg:npm/%40voltgate/updater@0.33.0",
+      "purl": "pkg:npm/%40voltgate/updater@0.34.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -9191,15 +9191,15 @@
   ],
   "dependencies": [
     {
-      "ref": "voltgate@0.33.0",
+      "ref": "voltgate@0.34.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/core@0.33.0",
-        "@voltgate/create-addon@0.33.0",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/shell@0.33.0",
-        "@voltgate/ui@0.33.0",
-        "@voltgate/updater@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/core@0.34.0",
+        "@voltgate/create-addon@0.34.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/shell@0.34.0",
+        "@voltgate/ui@0.34.0",
+        "@voltgate/updater@0.34.0",
         "@voltgate/addon-hello-worker@1.0.0",
         "@voltgate/addon-simulator@1.0.0",
         "@voltgate/addon-strategy-battery@1.0.0",
@@ -9227,60 +9227,60 @@
     {
       "ref": "@voltgate/addon-hello-worker@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0",
         "lit@3.3.3"
       ]
     },
     {
       "ref": "@voltgate/addon-simulator@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0"
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0"
       ]
     },
     {
       "ref": "@voltgate/addon-strategy-battery@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "lit@3.3.3"
       ]
     },
     {
       "ref": "@voltgate/addon-strategy-plan@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "lit@3.3.3"
       ]
     },
     {
       "ref": "@voltgate/addon-strategy-tariff@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "lit@3.3.3"
       ]
     },
     {
       "ref": "@voltgate/addon-view-history@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "lit@3.3.3"
       ]
     },
     {
       "ref": "@voltgate/addon-view-overview@1.0.0",
       "dependsOn": [
-        "@voltgate/cli@0.33.0",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/cli@0.34.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "lit@3.3.3"
       ]
     },
@@ -11013,24 +11013,24 @@
       "dependsOn": []
     },
     {
-      "ref": "@voltgate/cli@0.33.0",
+      "ref": "@voltgate/cli@0.34.0",
       "dependsOn": [
-        "@voltgate/sdk@0.33.0",
+        "@voltgate/sdk@0.34.0",
         "esbuild@0.28.2",
         "fflate@0.8.4",
         "yaml@2.9.1"
       ]
     },
     {
-      "ref": "@voltgate/core@0.33.0",
+      "ref": "@voltgate/core@0.34.0",
       "dependsOn": [
         "@fastify/cookie@11.1.6",
         "@fastify/static@11.0.0",
         "@fastify/swagger@9.10.0",
         "@fastify/type-provider-typebox@6.3.1",
         "@fastify/websocket@11.3.8",
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "ajv-formats@3.0.1",
         "bonjour-service@1.4.4",
         "fastify@5.12.10",
@@ -11042,38 +11042,38 @@
       ]
     },
     {
-      "ref": "@voltgate/create-addon@0.33.0",
+      "ref": "@voltgate/create-addon@0.34.0",
       "dependsOn": []
     },
     {
-      "ref": "@voltgate/sdk@0.33.0",
+      "ref": "@voltgate/sdk@0.34.0",
       "dependsOn": [
         "@playwright/test@1.66.1",
-        "@voltgate/cli@0.33.0",
+        "@voltgate/cli@0.34.0",
         "vitest@5.1.2",
         "typebox@1.4.9"
       ]
     },
     {
-      "ref": "@voltgate/shell@0.33.0",
+      "ref": "@voltgate/shell@0.34.0",
       "dependsOn": [
-        "@voltgate/sdk@0.33.0",
-        "@voltgate/ui@0.33.0",
+        "@voltgate/sdk@0.34.0",
+        "@voltgate/ui@0.34.0",
         "lit@3.3.3"
       ]
     },
     {
-      "ref": "@voltgate/ui@0.33.0",
+      "ref": "@voltgate/ui@0.34.0",
       "dependsOn": [
-        "@voltgate/sdk@0.33.0",
+        "@voltgate/sdk@0.34.0",
         "lit@3.3.3",
         "uplot@1.6.32"
       ]
     },
     {
-      "ref": "@voltgate/updater@0.33.0",
+      "ref": "@voltgate/updater@0.34.0",
       "dependsOn": [
-        "@voltgate/sdk@0.33.0"
+        "@voltgate/sdk@0.34.0"
       ]
     }
   ]

@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.34.0 (01.01.2027)
+
 - Netzladen nach Prognose: voltgate rechnet jetzt damit, dass der Speicher PV- und Netzstrom zusammen nur mit seiner Ladeleistung aufnimmt. Bei Sonne plant es deshalb mehr günstige Viertelstunden ein, statt zu wenig zu laden
 - Netzladen nach Prognose: Das Laden endet nicht mehr zu früh, wenn gleichzeitig die PV lädt, und die Begründung nennt keinen Beginn mehr, der gerade schon vorbei ist
 - Speicher: Neues Feld „Phasen“ in der Karte „Regelung“ unter „Erweitert“. Ist dein Speicher dreiphasig angeschlossen, trag hier „3 Phasen“ ein, sofern das Gerät es nicht selbst meldet. voltgate rechnet die Last am Netzanschluss dann richtig und schaltet beim Netzladen keine Verbraucher mehr unnötig ab
