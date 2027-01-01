@@ -452,7 +452,7 @@
       "disconnected": "getrennt",
       "enable": "Verbindung aktiv",
       "enableHint": "Inaktiv fragt voltgate das Gerät nicht ab und schaltet es nicht.",
-      "alsoHere": "Auch an dieser Verbindung:",
+      "others": "Weitere",
       "remove": "Gerät entfernen",
       "removeTitle": "{name} entfernen?",
       "removeIntro": "Das Gerät wird entfernt; Messreihen und Sitzungen bleiben im Verlauf.",

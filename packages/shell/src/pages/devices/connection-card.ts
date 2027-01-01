@@ -1,6 +1,6 @@
 // Linke Spalte im Bereich „Technik“ des Gerätedetails (Entwurf F): Karte „Verbindung“ mit Zustand
 // („verbunden“) und Status („aktiv“), Addon und Version, Typ, Host (Admin), Kennung (→ ADR-009) mit
-// Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, „Auch an dieser Verbindung“, bei einer
+// Hinweis „vorläufig“ bzw. Warnung „anderes Gerät“, „Weitere“ Geräte der Verbindung, bei einer
 // unvollständig eingeordneten Verbindung „kann noch ein Gerät tragen“ (Admin mit „Gerät anlegen“),
 // Slot `device.detail`, „Bearbeiten“ (samt Schalter „Verbindung aktiv“) und unten „Gerät entfernen“.
 // Messwerte und Befehle: `datapoints-card.ts`.
@@ -118,8 +118,7 @@ export class ConnectionCard extends LitElement {
     const admin = this.admin();
     return html`<voltgate-card heading=${t(`${NS}.title`)}>
         ${admin && this.type() ? this.renderEditButton() : nothing} ${this.renderFacts()}
-        ${this.renderMessage()} ${this.renderIdentityNote()} ${this.renderSiblings()}
-        ${this.renderOpen()}
+        ${this.renderMessage()} ${this.renderIdentityNote()} ${this.renderOpen()}
         <voltgate-slot name="device.detail" .props=${{ device: this.device }}></voltgate-slot>
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         ${admin ? this.renderRemove() : nothing}
@@ -154,6 +153,7 @@ export class ConnectionCard extends LitElement {
           html`<dt>${label}</dt>
             <dd>${value}</dd>`,
       )}
+      ${this.renderSiblings()}
     </dl>`;
   }
 
@@ -207,13 +207,14 @@ export class ConnectionCard extends LitElement {
       : nothing;
   }
 
+  /** Zeile „Weitere“: Links auf die anderen Geräte der Verbindung */
   private renderSiblings() {
     const others = this.assets.filter((a) => a.device === this.device.id && a.id !== this.asset.id);
     if (others.length === 0) return nothing;
-    return html`<p class="hint" data-testid="siblings">
-      ${t(`${NS}.alsoHere`)}
-      ${others.map((other, i) => html`${i > 0 ? ", " : ""}<a href="#${devicePath(other.id)}">${other.name}</a>`)}
-    </p>`;
+    return html`<dt>${t(`${NS}.others`)}</dt>
+      <dd data-testid="siblings">
+        ${others.map((other, i) => html`${i > 0 ? ", " : ""}<a href="#${devicePath(other.id)}">${other.name}</a>`)}
+      </dd>`;
   }
 
   /** Hinweis, wenn an der Verbindung noch ein Gerät Platz hat; für den Admin mit „Gerät anlegen“ */

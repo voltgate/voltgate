@@ -452,7 +452,7 @@
       "disconnected": "disconnected",
       "enable": "Connection active",
       "enableHint": "While inactive, voltgate neither polls nor switches the device.",
-      "alsoHere": "Also on this connection:",
+      "others": "Others",
       "remove": "Remove device",
       "removeTitle": "Remove {name}?",
       "removeIntro": "The device will be removed; series and sessions stay in the history.",

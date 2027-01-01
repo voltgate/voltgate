@@ -580,6 +580,15 @@ describe("voltgate-button", () => {
     expect(icon.getAttribute("size")).toBe("15");
   });
 
+  it("eigenes Symbol im Slot `icon` steht neben dem Text, nicht darin", async () => {
+    const el = await mount<VoltgateButton>("voltgate-button", (e) => {
+      e.innerHTML = '<voltgate-star slot="icon" static></voltgate-star>Favorit';
+    });
+    const slot = el.shadowRoot!.querySelector<HTMLSlotElement>("button > slot[name=icon]")!;
+    expect(slot.assignedElements().map((each) => each.localName)).toEqual(["voltgate-star"]);
+    expect(slot.nextElementSibling?.className).toBe("label");
+  });
+
   it("rendert ohne Icon kein Icon-Element", async () => {
     const el = await mount<VoltgateButton>("voltgate-button", () => {});
     expect(el.shadowRoot!.querySelector("voltgate-icon")).toBeNull();

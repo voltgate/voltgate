@@ -83,6 +83,21 @@ describe("voltgate-connection-card: Zustand", () => {
     expect(textOf(card, "enabled")).toBe("inaktiv");
   });
 
+  it("weitere Geräte der Verbindung stehen als Links in einer Zeile der Liste", async () => {
+    const card = await open();
+    expect(findAll(card, "[data-testid=siblings]")).toEqual([]);
+    const sibling = { ...assetInfo("dach"), device: "d-boiler", name: "Wechselrichter" };
+    card.assets = [card.asset, sibling, { ...assetInfo("fremd"), device: "d-andere" }];
+    await card.updateComplete;
+    const value = find(card, "dl [data-testid=siblings]");
+    expect(value.tagName).toBe("DD");
+    expect(value.previousElementSibling?.textContent).toBe("Weitere");
+    const links = [...value.querySelectorAll("a")];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Wechselrichter", "#/devices/dach"],
+    ]);
+  });
+
   it("steht oben, vor Addon und Typ, ohne Schalter in der Karte", async () => {
     const card = await open();
     const labels = findAll(card, "dt").map((each) => each.textContent);

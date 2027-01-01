@@ -5,11 +5,14 @@
 - Seitenleiste: Ist sie eingeklappt, sind die Initialen auf dem Knopf „Mein Konto“ nicht mehr unterstrichen
 - Gerät → „Vorschau · nächste 24 h“: Die Linie „bisher gespeichert“ ist in der Legende jetzt gestrichelt wie im Diagramm
 - Speicher → „Regelung“ → „Bearbeiten“: „Halten, solange läuft“ zeigt nur noch die ausgewählten Geräte als Pillen. Weitere wählst du rechts über „+9 weitere“, ein Klick auf eine Pille entfernt das Gerät. Kapazität, Reserve, Ladeleistung und Phasen stehen jetzt immer da, „Erweitert“ entfällt
+- Gerät: Der Stern auf dem Knopf „Favorit“ sitzt jetzt auf einer Höhe mit dem Text und hat etwas Abstand
+- Gerät → „Technik“ → „Verbindung“: Andere Geräte derselben Verbindung stehen als eigene Zeile „Weitere“ in der Liste
 
 ### Für Addon-Autoren und API-Nutzer
 
 - `voltgate-form` zeigt Felder `nodeRef` mit `multiple` als Pillen mit Menü statt als Liste von Häkchen
 - `@voltgate/ui` hat den neuen Baustein `voltgate-more-menu`: Knopf „+9 weitere“ mit einem Menü der übrigen Einträge (Plattform-API `1.0.0-beta.79`)
+- `voltgate-button` hat den neuen Slot `icon` für ein eigenes Symbol vor dem Text, z. B. `voltgate-star` (ab `1.0.0-beta.79`)
 
 ## 0.34.1 (01.01.2027)
 

@@ -246,7 +246,7 @@ export class DevicePage extends LitElement {
       data-testid="favorite"
       pressed=${on ? "true" : "false"}
       @click=${() => void this.favorites.toggle(asset.id, !on)}
-      ><voltgate-star static size="15" ?pressed=${on}></voltgate-star>${t(
+      ><voltgate-star slot="icon" static size="15" ?pressed=${on}></voltgate-star>${t(
         "shell.devices.favorite.label",
       )}</voltgate-button
     >`;

@@ -1,5 +1,6 @@
 // Schaltfläche; `type="submit"` sendet das umgebende Formular ab (auch über das Shadow DOM hinweg).
-// Varianten primary, secondary, danger, link; `size="sm"` für Zeilen und Kartenköpfe; `icon` vor dem Text.
+// Varianten primary, secondary, danger, link; `size="sm"` für Zeilen und Kartenköpfe; `icon` vor dem Text,
+// eigene Symbole (z. B. `voltgate-star`) über den Slot `icon`.
 // Mit `href` ein Link im Stil der Schaltfläche (Navigation, z. B. „Anmelden“ → `#/login`).
 // `collapse` mit `icon`: unter 900 px nur das Icon, der Text bleibt als Name für Screenreader.
 // `pressed` (`"true"`/`"false"`) macht sie zum Umschalter mit `aria-pressed` (z. B. „Favorit“).
@@ -153,7 +154,7 @@ export class VoltgateButton extends LitElement {
           ?spin=${this.spinning}
           @animationiteration=${this.onTurn}
         ></voltgate-icon>`
-      : nothing;
+      : html`<slot name="icon"></slot>`;
     const label = html`<span class="label"><slot></slot></span>`;
     if (this.href) return html`<a href=${this.href}>${icon}${label}</a>`;
     return html`<button
