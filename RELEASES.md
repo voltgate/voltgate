@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.36.0 (01.01.2027)
+
 - Historie aus evcc übernehmen: Ladevorgänge, die voltgate im Schattenbetrieb schon selbst aufgezeichnet hat, erscheinen danach nicht mehr doppelt
 - Historie aus evcc übernehmen: Tage, die voltgate nur teilweise aufgezeichnet hat, zum Beispiel der Tag der Installation, zeigen danach die Energie des ganzen Tags. Bisher fehlten die Stunden davor in Tag, Woche, Monat und Jahr
 
