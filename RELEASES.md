@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.34.2 (01.01.2027)
+
 - Seitenleiste: Ist sie eingeklappt, sind die Initialen auf dem Knopf „Mein Konto“ nicht mehr unterstrichen
 - Gerät → „Vorschau · nächste 24 h“: Die Linie „bisher gespeichert“ ist in der Legende jetzt gestrichelt wie im Diagramm
 - Speicher → „Regelung“ → „Bearbeiten“: „Halten, solange läuft“ zeigt nur noch die ausgewählten Geräte als Pillen. Weitere wählst du rechts über „+9 weitere“, ein Klick auf eine Pille entfernt das Gerät. Kapazität, Reserve, Ladeleistung und Phasen stehen jetzt immer da, „Erweitert“ entfällt
