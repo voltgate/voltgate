@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.35.0 (01.01.2027)
+
 - Übersicht → „Favoriten & Aktiv“: Das Popup eines Geräts zeigt im Kopf jetzt Symbol, Raum, aktuelle Leistung und den Modus. Auf dem Handy öffnet es sich als Blatt am unteren Rand und ist nur so hoch wie nötig
 - Übersicht → Hausbatterie: Das Popup zeigt den geplanten Ladestand der nächsten 24 Stunden als Kurve, mit Netzladen, Aufheben und Sonne. Darüber steht in einem Satz, was als Nächstes passiert, darunter Netzladen, Ladeziel, Bedarf und PV. Mit Maus, Finger oder Pfeiltasten liest du Ladestand und Strompreis je Viertelstunde ab. Dafür muss „Netzladen nach Prognose“ aktiv sein
 - Übersicht → Hausbatterie: Geht eine andere Strategie vor, zum Beispiel „Netzladen nach Preis“, weist das Popup darauf hin. Sind die Preise für morgen noch nicht bekannt, endet die Kurve dort und der Rest ist schraffiert
