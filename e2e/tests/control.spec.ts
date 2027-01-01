@@ -126,7 +126,7 @@ test("Regelung: im Schattenbetrieb schaltet der Simulator nicht", async ({ page,
   await login(page, core, "/login");
   const { api, ids } = await plant(page, core);
   await expect(page.getByTestId("control-status")).toHaveText("Schattenbetrieb");
-  // Unterzeile mit dem Schattenbetrieb; die Checkliste für den Umstieg verlinkt nur „evcc-Import“
+  // Unterzeile mit dem Schattenbetrieb; die Checkliste für den Umstieg verlinkt nur „Umstieg von evcc“
   const shadow = page.getByTestId("shadow");
   await expect(shadow).toHaveText("· Schattenbetrieb seit 0 Tagen");
   await expect(page.getByText("Probelauf")).toHaveCount(0);

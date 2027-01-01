@@ -298,7 +298,7 @@ TYPES = [
      ["Shelly", "Tapo", "go-e", "LG ESS", "Tibber", "Forecast.Solar", "Open-Meteo"]),
     ("sparkle", "Funktionen", "function", "Bringen Logik mit: Strategien für die Regelung oder Abläufe im Hintergrund.",
      ["Strategien machen Vorgaben je Gerät", "auf Ereignisse reagieren", "Verlauf lesen oder importieren"],
-     ["Strategie Strompreis", "Strategie Batterie", "Strategie Ladeplan", "Benachrichtigungen", "evcc-Import"]),
+     ["Strategie Strompreis", "Strategie Batterie", "Strategie Ladeplan", "Benachrichtigungen", "Umstieg von evcc"]),
     ("tiles", "Ansichten", "view", "Zeigen etwas in der Oberfläche: eine ganze Seite, eine Karte oder einen Zusatz am Gerät.",
      ["Web Component für einen Slot", "Live-Werte über <code>ctx</code>", "braucht keinen Code im Core"],
      ["Übersicht", "Historie", "Preiskarte (Tibber)", "Prognosekarte (Forecast.Solar)"]),
@@ -325,7 +325,7 @@ def addon_types(no: int) -> str:
         c.pin(k + 1, x, 14)
     c.raw(20, 486, 1010, 58,
           '<div class="ar-combo"><b>Ein Addon darf mehreres sein.</b><span><i>Tibber</i> Gerät + Ansicht</span><span><i>Tapo</i> Gerät + Zusatz im Detail</span>'
-          "<span><i>evcc-Import</i> Funktion + eigene Seite</span></div>")
+          "<span><i>Umstieg von evcc</i> Funktion + eigene Seite</span></div>")
     c.pin(5, 20, 486)
     return page(
         no, "A01 · Addons", "Vier Arten von Addons",
@@ -735,7 +735,7 @@ def repositories(no: int) -> str:
         c.box(46 + k * 186, 322, 176, 62, t, s, "addon", i)
     c.group(700, 14, 330, 178, "Repository <span style='text-transform:none'>voltgate-addons</span>", "addon", "")
     c.box(714, 44, 302, 62, "Geräte und Dienste", "Shelly, Tapo, go-e, LG ESS, Tibber, Forecast.Solar, Open-Meteo", "addon", "plug")
-    c.box(714, 116, 302, 62, "Funktionen", "Benachrichtigungen, evcc-Import", "addon", "bell")
+    c.box(714, 116, 302, 62, "Funktionen", "Benachrichtigungen, Umstieg von evcc", "addon", "bell")
     c.group(700, 232, 330, 178, "Repository <span style='text-transform:none'>voltgate-catalog</span>", "market", "")
     c.box(714, 262, 302, 62, "Einträge", "eine YAML-Datei je Addon", "market", "list")
     c.box(714, 334, 302, 62, "Prüfen und signieren", "automatisch, mit Freigabe von Hand", "market", "key")

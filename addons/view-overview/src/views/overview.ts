@@ -358,7 +358,7 @@ export class OverviewPage extends LitElement {
     return house ? `${house} · ${text}` : text;
   }
 
-  /** „· Schattenbetrieb seit N Tagen“ (die Checkliste für den Umstieg verlinkt das Addon „evcc-Import“) */
+  /** „· Schattenbetrieb seit N Tagen“ (die Checkliste für den Umstieg verlinkt das Addon „Umstieg von evcc“) */
   private renderShadow() {
     if (!this.control.value?.dryRun || !this.shadow?.dryRun) return nothing;
     const { days } = this.shadow;
