@@ -73,13 +73,13 @@ export class VoltgateUserBlock extends LitElement {
     a:visited {
       display: inline-flex;
       color: inherit;
+      text-decoration: none;
     }
     a.target {
       align-items: center;
       gap: 10px;
       flex: 1;
       min-width: 0;
-      text-decoration: none;
     }
     a:focus-visible {
       outline: 3px solid var(--voltgate-color-focus-ring);

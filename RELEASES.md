@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Seitenleiste: Ist sie eingeklappt, sind die Initialen auf dem Knopf „Mein Konto“ nicht mehr unterstrichen
+- Gerät → „Vorschau · nächste 24 h“: Die Linie „bisher gespeichert“ ist in der Legende jetzt gestrichelt wie im Diagramm
+
 ## 0.34.1 (01.01.2027)
 
 - Wallbox: Steht „Phasen“ auf „Automatisch“ und lädt die Wallbox noch nicht, wählt voltgate die passende Phasenzahl sofort. Bei wenig Überschuss beginnt das Laden jetzt nach gut einer Minute mit einer Phase (ab etwa 1,4 kW). Bisher wartete voltgate davor 5 Minuten. Beim Laden gilt weiter die Zeit unter „Phasenwechsel nach“
