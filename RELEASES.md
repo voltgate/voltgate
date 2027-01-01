@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.34.1 (01.01.2027)
+
 - Wallbox: Steht „Phasen“ auf „Automatisch“ und lädt die Wallbox noch nicht, wählt voltgate die passende Phasenzahl sofort. Bei wenig Überschuss beginnt das Laden jetzt nach gut einer Minute mit einer Phase (ab etwa 1,4 kW). Bisher wartete voltgate davor 5 Minuten. Beim Laden gilt weiter die Zeit unter „Phasenwechsel nach“
 - Wallbox: Startest du das Laden am Gerät oder in der App der Wallbox, lässt voltgate den dort eingestellten Strom stehen und senkt ihn nur, wenn eine Grenze es verlangt. Bisher stellte voltgate auf volle Leistung. Für volle Leistung schalte in voltgate auf „An“
 - Wallbox: „Einschalten ab Überschuss“ nennt jetzt die Schwelle für eine Phase, wenn die Wallbox umschalten kann. Wartet ein Phasenwechsel noch, steht zum Beispiel „Wechselt in 120 s auf 1 Phase“ als Begründung da
