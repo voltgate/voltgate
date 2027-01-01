@@ -193,6 +193,22 @@
           },
           {
             "type": "select",
+            "key": "phases",
+            "label": "simulator.field.phases",
+            "help": "simulator.help.phases",
+            "options": [
+              {
+                "value": "1",
+                "label": "simulator.phases.1"
+              },
+              {
+                "value": "3",
+                "label": "simulator.phases.3"
+              }
+            ]
+          },
+          {
+            "type": "select",
             "key": "fault",
             "label": "simulator.field.fault",
             "default": "none",

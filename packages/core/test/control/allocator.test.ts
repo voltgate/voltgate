@@ -1140,3 +1140,68 @@ describe("allocate: Sperre nach einer Abschaltung an der Grenze (LIMIT_OFF_MS)",
     expect(consumer.on).toBe(false);
   });
 });
+
+describe("allocate beim Netzladen (withoutCharge)", () => {
+  const PATH = { path: ["netz"] };
+  const room = (w: number, a = Infinity): Headrooms => new Map([["netz", { name: "Netz", w, a }]]);
+  const on = (consumer: AllocConsumer, load: number | null = null): AllocConsumer => ({
+    ...{ ...consumer, ...PATH, mode: "on", on: true },
+    load: load ?? consumer.params.nominalPower,
+  });
+  const off = (consumer: AllocConsumer, mode: AllocConsumer["mode"] = "on"): AllocConsumer => ({
+    ...{ ...consumer, ...PATH, mode },
+  });
+  /** Spielraum mit der wirklichen Last und ohne das Netzladen */
+  const run = (consumers: AllocConsumer[], real: Headrooms, without?: Headrooms, surplus = 0) =>
+    allocate({
+      ...{ now: 1_000_000, grid: -surplus, batteries: [], reserve: 0, consumers },
+      ...{ headrooms: real, withoutCharge: without },
+    });
+  const actions = (result: ReturnType<typeof run>) => result.decisions.map((d) => d.action);
+
+  it("laufende Verbraucher zählen gegen die Last ohne das Netzladen, auch nach einem Thermostat", () => {
+    const consumers = [on(plug("boiler", 2000), 0), on(plug("ofen", 1000))];
+    expect(actions(run(consumers, room(500)))).toEqual(["on", "off"]);
+    const result = run(consumers, room(500), room(4500));
+    expect(actions(result)).toEqual(["on", "on"]);
+    expect(result.violations).toEqual([]);
+    expect(result.headrooms.get("netz")?.w).toBe(-2500);
+  });
+
+  it("auch ohne das Netzladen überlastet: aus wie bisher", () => {
+    const result = run([on(plug("ofen", 1000))], room(-3500), room(500));
+    expect(actions(result)).toEqual(["off"]);
+    expect(result.violations).toEqual([{ consumer: "ofen", node: "netz", mode: "on" }]);
+  });
+
+  it("Neues mit höherer Priorität nimmt einem laufenden den Platz nicht weg", () => {
+    const fresh = off(plug("neu", 1000, { onDelay: 0 }), "smart");
+    const consumers = [fresh, on(plug("ofen", 1000))];
+    expect(actions(run(consumers, room(1500), room(5500), 5000))).toEqual(["off", "on"]);
+    expect(actions(run(consumers, room(2000), room(6000), 5000))).toEqual(["on", "on"]);
+  });
+
+  it("eine laufende Wallbox behält ihren Strom; mehr gibt es nur unter der wirklichen Last", () => {
+    const current = (real: number, without?: number) => {
+      const box = on(wallbox({}, { current: 10, status: "charging" }), 6900);
+      const limit = without === undefined ? undefined : room(Infinity, without);
+      return run([box], room(Infinity, real), limit).decisions[0];
+    };
+    expect(current(4)).toMatchObject({ action: "off" });
+    expect(current(4, 14)).toMatchObject({ action: "on", value: 10, changed: false });
+    expect(current(12, 20)).toMatchObject({ action: "on", value: 12 });
+    expect(current(4, 8)).toMatchObject({ action: "on", value: 8 });
+  });
+
+  it("yields nur, wenn der Verbraucher ohne das Netzladen sofort anginge", () => {
+    const yields = (consumer: AllocConsumer, without = 2000) =>
+      run([consumer], room(500), room(without)).violations.map((each) => each.yields === true);
+    const ofen = off(plug("ofen", 1000));
+    expect(yields(ofen)).toEqual([true]);
+    expect(yields(ofen, 900)).toEqual([false]);
+    expect(yields({ ...ofen, timers: { ...TIMERS, limitOffAt: 900_000 } })).toEqual([false]);
+    expect(yields({ ...ofen, mode: "smart" })).toEqual([]);
+    expect(yields(off(wallbox({}, { status: "idle" })), 9000)).toEqual([false]);
+    expect(yields(off(wallbox()), 9000)).toEqual([true]);
+  });
+});

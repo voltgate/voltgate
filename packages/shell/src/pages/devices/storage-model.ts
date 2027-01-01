@@ -19,7 +19,7 @@ export interface StorageView {
   settings: Record<string, unknown>;
   /** Name je Knoten-ID (unbekannte IDs erscheinen als ID) */
   names: ReadonlyMap<string, string>;
-  /** Gemeldete Kapazität [Wh] und Reserve [%] mit Qualität `good` */
+  /** Gemeldete Kapazität [Wh], Reserve [%] und Phasen mit Qualität `good` */
   readings: StorageReadings;
   t: Translate;
   locale: string;
@@ -35,6 +35,7 @@ export function storageRows(view: StorageView): StorageRow[] {
     reserveSoc: sourceText(percent(storage.reserveSoc), storage.reserveSource, view.t),
     keepReserve: view.t(storage.keepReserve ? "shell.devices.on" : "shell.devices.off"),
     chargePower: `${numberText(storage.chargePower, view.locale)} W`,
+    phases: sourceText(String(storage.phases), storage.phasesSource, view.t),
   };
   return Object.entries(values).map(([key, value]) => ({
     ...{ key, label: view.t(`core.control.field.${key}`), value },

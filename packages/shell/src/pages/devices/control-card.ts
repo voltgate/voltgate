@@ -2,7 +2,7 @@
 // `voltgate-order`), Einschalten ab, Mindestlaufzeit, Ohne Messwerte, Handschaltung und Grenzen auf
 // dem Pfad; „Bearbeiten“ (Admin) mit den Regelparametern. Speicher: Settings aus
 // `STORAGE_SETTINGS_SCHEMA` (Vorrang bis Ladestand, Halten, solange läuft, unter „Erweitert“
-// Kapazität, Reserve, Reserve aus dem Netz halten, Ladeleistung), Lesansicht aus `storage-model.ts`
+// Kapazität, Reserve, Reserve aus dem Netz halten, Ladeleistung, Phasen), Lesansicht aus `storage-model.ts`
 // mit den Werten des Geräts, „Bearbeiten“ über `voltgate-form`.
 import { consumerSettingsSchema, type StorageReadings } from "@voltgate/sdk/internal";
 import {

@@ -2,8 +2,19 @@
 // neben `safety-simulator.test.ts` läuft
 import type { Asset } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createClock } from "../../src/clock.js";
 import { waitFor, type TestCore } from "../helpers.js";
-import { asset, datapoint, running, scaledCore, sim, stopCore, type Api } from "./simulator.js";
+import {
+  asset,
+  datapoint,
+  gridCharging,
+  modeOf,
+  running,
+  scaledCore,
+  sim,
+  stopCore,
+  type Api,
+} from "./simulator.js";
 
 afterEach(stopCore);
 
@@ -31,6 +42,40 @@ describe("Sicherheit mit dem Simulator: Stromkreisgrenzen", () => {
     await waitFor(() => c.ctx.clock.now() > offAt + 330_000, 15_000);
     expect(sent()).toEqual([true, false]);
     expect(c.logs.join("\n")).toMatch(/circuit limit exceeded.*consumer=plug.*node=keller/);
+  }, 40_000);
+
+  it("Netzladen über der Grenze des Netzanschlusses: der Speicher hört auf, der Verbraucher bleibt an", async () => {
+    // Winternacht ohne PV; der Zähler des Simulators meldet keine Ströme je Phase
+    const { core: c, api } = await scaledCore(createClock(30, Date.UTC(2026, 0, 10, 0, 45)));
+    const grid = await asset(api, sim("sim-grid", "Netz"), "grid");
+    await asset(api, sim("sim-house", "Haus", { baseLoad: 1500 }), "measurement");
+    const config = { soc: 50, maxPower: 4000, phases: "3" };
+    const battery = await asset(api, sim("sim-battery", "Speicher", config), "storage", true);
+    const plug = await asset(api, sim("sim-switch", "Plug", { power: 1000 }), "consumer", true);
+    const prices = Array.from({ length: 24 }, () => 5);
+    await api("POST", "/api/v1/devices", sim("sim-tariff", "Tarif", { prices }));
+    await api("PUT", "/api/v1/consumers/plug/mode", { mode: "on" });
+    await api("PUT", "/api/v1/control/settings", { dryRun: false, cycleInterval: 2 });
+    await gridCharging(api);
+    await waitFor(async () => (await modeOf(api, battery)) === "charge", 10_000);
+    await waitFor(async () => (await datapoint(api, plug, "switch@1", "on")) === true, 5000);
+    const commands = vi.spyOn(c.ctx.devices, "command");
+    // Grenze zwischen der Last ohne und mit Netzladen; ab da zählt nur noch das Ende
+    const power = async () => Number(await datapoint(api, grid, "meter.power@1", "power"));
+    await waitFor(async () => (await power()) > 5000, 5000);
+    const maxCurrent = Math.ceil(((await power()) - 4000) / 230) + 2;
+    await api("PUT", "/api/v1/house/grid", { maxCurrent });
+    await waitFor(async () => (await modeOf(api, battery)) === "normal", 8000);
+    const at = c.ctx.clock.now();
+    await waitFor(() => c.ctx.clock.now() > at + 90_000, 8000);
+    const sent = commands.mock.calls.map(([device, body]) => [device, body.args]);
+    expect(sent).toEqual([[battery, { mode: "normal" }]]);
+    expect(await datapoint(api, plug, "switch@1", "on")).toBe(true);
+    const log = c.logs.join("\n");
+    expect(log).toMatch(
+      /grid charging limited.*storage=speicher.*maxCurrent=\d+.*basis=assumed threePhaseW=4000/,
+    );
+    expect(log).toMatch(/grid charging finished.*cause=core.reason.batteryChargeLimited/);
   }, 40_000);
 
   /** Netzzähler ausgefallen, sicherer Zustand erreicht */

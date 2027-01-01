@@ -639,6 +639,190 @@ describe("Pause und Beenden", () => {
   });
 });
 
+/**
+ * Netzanschluss 25 A ohne Ströme je Phase, Hausgrundlast `house.base`, dreiphasiger Speicher, der im Modus
+ * `charge` mit 4 kW lädt, und ein Ofen mit 1 kW; die Strategie gibt `charge` vor
+ */
+function chargingPlant(options: { oven?: number; chargePower?: number } = {}) {
+  const house = { base: 2000 };
+  const oven = new Appliance(options.oven ?? 1000);
+  const wish: { mode: BatteryMode } = { mode: "charge" };
+  const akku: FakeDevice & { mode: unknown; stuck: boolean } = {
+    ...{ mode: "normal", stuck: false },
+    values: () => ({
+      ...{ "battery@1/power": akku.mode === "charge" ? -4000 : 0, "battery@1/soc": 50 },
+      "battery.control@1/mode": akku.mode,
+    }),
+    command: (body: CommandBody) => void (akku.stuck || (akku.mode = body.args.mode)),
+  };
+  const load = () => house.base + oven.power + (akku.mode === "charge" ? 4000 : 0);
+  const zaehler: FakeDevice = { values: () => ({ "meter.power@1/power": load() }) };
+  const { chargePower } = options;
+  const nodes = [
+    node("netz", "grid", null, {
+      ...{ device: "zaehler", capability: "meter.power@1", settings: { maxCurrent: 25 } },
+    }),
+    node("akku", "storage", "netz", {
+      ...{ device: "akku", capability: "battery@1" },
+      settings: { phases: "3", ...(chargePower && { chargePower }) },
+    }),
+    node("ofen", "consumer", "netz", { device: "ofen", capability: "switch@1" }),
+  ];
+  const strategies = {
+    collect: () => Promise.resolve([batteryDirective(wish.mode)]),
+    storageTargets: () => new Set(["akku"]),
+  };
+  const plant = new Plant({ nodes, devices: { zaehler, akku, ofen: oven }, strategies });
+  plant.service.saveConsumerSettings("ofen", { nominalPower: oven.watts });
+  const modes = () =>
+    plant.sent.filter((each) => each.device === "akku").map((e) => e.body.args.mode);
+  const switches = () => plant.switches("ofen").map(([, on]) => on);
+  const reason = () => plant.service.batteryDecision("akku")?.reason.key;
+  /** Zähler zeigt weiter den Wert von jetzt */
+  const freeze = () => {
+    zaehler.meterLost = { quality: "good", ts: plant.clock.now(), value: load() };
+  };
+  const warned = () => plant.lines.filter((line) => line.includes("grid charging limited"));
+  return { plant, house, wish, akku, zaehler, modes, switches, reason, freeze, warned };
+}
+
+describe("Netzladen an der Grenze des Netzanschlusses über mehrere Zyklen", () => {
+  /** Speicher lädt, der Ofen im Modus „An“ läuft; 22,8 A von 25 A */
+  async function charging(options: Parameters<typeof chargingPlant>[0] = {}) {
+    const ctx = chargingPlant({ chargePower: 4000, ...options });
+    ctx.house.base = 2900;
+    ctx.plant.service.setMode("ofen", "on");
+    await ctx.plant.warmUp();
+    await ctx.plant.run(3);
+    expect(ctx.modes()).toEqual(["charge"]);
+    expect(ctx.switches()).toEqual([true]);
+    return ctx;
+  }
+
+  it("der laufende Verbraucher bleibt an, der Speicher lädt nach 5 min wieder", async () => {
+    const { plant, house, modes, switches, warned } = await charging();
+    house.base = 3800;
+    await plant.run(3);
+    expect(modes()).toEqual(["charge", "normal"]);
+    house.base = 2000;
+    await plant.run(25);
+    expect(modes()).toEqual(["charge", "normal"]);
+    await plant.run(4);
+    expect(modes()).toEqual(["charge", "normal", "charge"]);
+    expect(switches()).toEqual([true]);
+    expect(warned()).toEqual([
+      expect.stringMatching(
+        /storage=akku node=netz maxCurrent=25 w=8800 a=26.7 basis=assumed threePhaseW=4000 singlePhaseW=4800/,
+      ),
+    ]);
+  });
+
+  it("bleibt es knapp, lädt der Speicher nicht wieder und nennt den fehlenden Platz", async () => {
+    const { plant, house, modes, switches, reason } = await charging();
+    house.base = 3800;
+    await plant.run(200);
+    expect(modes()).toEqual(["charge", "normal"]);
+    expect(switches()).toEqual([true]);
+    expect(reason()).toBe("core.reason.batteryChargeNoRoom");
+  });
+
+  it("auch ohne Netzladen überlastet: der Verbraucher geht aus", async () => {
+    const { plant, house, modes, switches } = await charging();
+    house.base = 5000;
+    await plant.run(3);
+    expect(modes()).toEqual(["charge", "normal"]);
+    expect(switches()).toEqual([true, false]);
+  });
+
+  it("Takt 2 s, Zähler noch alt: nach dem Ende geht kein Verbraucher aus", async () => {
+    const { plant, house, zaehler, freeze, switches, modes } = await charging();
+    house.base = 3800;
+    freeze();
+    await plant.run(6, 2000);
+    expect(modes()).toEqual(["charge", "normal"]);
+    zaehler.meterLost = undefined;
+    await plant.run(10, 2000);
+    expect(switches()).toEqual([true]);
+  });
+
+  it("normal wirkt am Gerät nicht: nach 60 s geht der Verbraucher aus", async () => {
+    const { plant, house, akku, switches } = await charging();
+    house.base = 3800;
+    akku.stuck = true;
+    await plant.run(6);
+    expect(switches()).toEqual([true]);
+    await plant.run(2);
+    expect(switches()).toEqual([true, false]);
+  });
+
+  it("ein Verbraucher, der beim Netzladen auf „An“ geht, schaltet ein, sobald die Last sinkt", async () => {
+    const { plant, house, modes, switches, warned } = chargingPlant({ chargePower: 4000 });
+    house.base = 3800;
+    await plant.warmUp();
+    await plant.run(3);
+    expect(modes()).toEqual(["charge"]);
+    plant.service.setMode("ofen", "on");
+    await plant.run(4);
+    expect(modes()).toEqual(["charge", "normal"]);
+    expect(switches()).toEqual([true]);
+    expect(warned()).toEqual([expect.stringContaining("consumer=ofen")]);
+  });
+
+  it("ein Verbraucher „An“, der nie passt, unterbricht das Netzladen nicht", async () => {
+    const { plant, house, modes, switches } = chargingPlant({ oven: 3000, chargePower: 4000 });
+    house.base = 3800;
+    plant.service.setMode("ofen", "on");
+    await plant.warmUp();
+    await plant.run(180);
+    expect(modes()).toEqual(["charge"]);
+    expect(switches()).toEqual([]);
+  });
+
+  it("schaltet im selben Zyklus ein Verbraucher ein, zählt er beim Platz für den Beginn mit", async () => {
+    const { plant, house, wish, modes, switches, reason } = chargingPlant({ chargePower: 4000 });
+    house.base = 3800;
+    wish.mode = "normal";
+    await plant.warmUp();
+    await plant.run(2);
+    wish.mode = "charge";
+    plant.service.setMode("ofen", "on");
+    await plant.run(1);
+    expect(switches()).toEqual([true]);
+    expect(modes()).toEqual([]);
+    expect(reason()).toBe("core.reason.batteryChargeNoRoom");
+  });
+
+  it("Netzwert älter als 30 s und Startphase: keine Sperre", async () => {
+    const { plant, house, freeze, warned, modes } = await charging();
+    house.base = 3800;
+    freeze();
+    await plant.clock.advanceAsync(31_000);
+    await plant.run(2);
+    expect(plant.service.pause()?.key).toBe("core.reason.gridStale");
+    expect(warned()).toEqual([]);
+    expect(modes()).toEqual(["charge"]);
+    const fresh = chargingPlant();
+    fresh.akku.mode = "charge";
+    fresh.house.base = 5000;
+    await fresh.plant.warmUp();
+    expect(fresh.warned()).toEqual([]);
+  });
+
+  it("loggt Beginn und Ende des Netzladens, offenes beim Beenden", async () => {
+    const { plant, house } = await charging();
+    house.base = 3800;
+    await plant.run(3);
+    const lines = () => plant.lines.filter((line) => /grid charging (started|finished)/.test(line));
+    expect(lines()).toEqual([
+      expect.stringMatching(/started" storage=akku soc=50 reason=x$/),
+      expect.stringMatching(/finished" .*cause=core.reason.batteryChargeLimited seconds=\d+ /),
+    ]);
+    const second = await charging();
+    await second.plant.service.shutdown();
+    expect(second.plant.lines.join("\n")).toMatch(/grid charging finished" .*cause=shutdown/);
+  });
+});
+
 describe("Netzwert zu alt über mehrere Zyklen", () => {
   it("`good`, aber älter als 30 s: der Netzanschluss mit Grenze gilt als ohne Messung", async () => {
     const devices = {

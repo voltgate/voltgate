@@ -144,6 +144,7 @@ function setup(
     db,
     settings,
     logged,
+    logger,
     site,
   };
 }
@@ -182,13 +183,29 @@ describe("ControlService", () => {
     await warmUp();
     await cycle();
     const last = logged("cycle").at(-1) ?? "";
-    expect(last).toMatch(/level=debug msg=cycle cycle=3 grid=-2000 .*dryRun=true$/);
+    expect(last).toMatch(
+      /level=debug msg=cycle cycle=3 grid=-2000 consumption=-2000 .*dryRun=true$/,
+    );
     expect(logged("decision").filter((l) => l.includes("cycle=3"))).toEqual([
       expect.stringMatching(/consumer=trockner action=on changed=true reason=core.reason.surplus/),
       expect.stringMatching(/consumer=pumpe action=off changed=false reason=/),
     ]);
     // Startphase: noch kein verfügbarer Überschuss, das Feld fehlt
-    expect(logged("cycle")[0]).toMatch(/cycle=1 grid=-2000 reserve=100 dryRun=true$/);
+    expect(logged("cycle")[0]).toMatch(
+      /cycle=1 grid=-2000 consumption=-2000 gridReserve=100 dryRun=true full=true$/,
+    );
+  });
+
+  it("nach dem Umschalten auf debug steht der volle Stand im Log, danach nur der Wechsel", async () => {
+    const { warmUp, cycle, logged, logger } = setup();
+    await warmUp();
+    await cycle();
+    logger.setLevel("debug");
+    await cycle();
+    await cycle();
+    await cycle();
+    expect(logged("cycle").map((line) => line.includes("full=true"))).toEqual([true, false, false]);
+    expect(logged("decision").length).toBeLessThan(6);
   });
 
   it("meldet eine überschrittene Grenze einmal beim Beginn und beim Ende", async () => {
@@ -199,7 +216,9 @@ describe("ControlService", () => {
     await warmUp();
     for (let i = 0; i < 3; i++) await cycle();
     expect(logged('"circuit limit exceeded"')).toEqual([
-      expect.stringMatching(/consumer=pumpe node=kreis mode=on$/),
+      expect.stringMatching(
+        /consumer=pumpe node=kreis mode=on maxPower=500 w=\d+ a=[\d.]+ basis=devices$/,
+      ),
     ]);
     site.nodes = NODES;
     await cycle();

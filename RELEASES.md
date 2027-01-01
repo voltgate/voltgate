@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+- Netzladen nach Prognose: voltgate rechnet jetzt damit, dass der Speicher PV- und Netzstrom zusammen nur mit seiner Ladeleistung aufnimmt. Bei Sonne plant es deshalb mehr günstige Viertelstunden ein, statt zu wenig zu laden
+- Netzladen nach Prognose: Das Laden endet nicht mehr zu früh, wenn gleichzeitig die PV lädt, und die Begründung nennt keinen Beginn mehr, der gerade schon vorbei ist
+- Speicher: Neues Feld „Phasen“ in der Karte „Regelung“ unter „Erweitert“. Ist dein Speicher dreiphasig angeschlossen, trag hier „3 Phasen“ ein, sofern das Gerät es nicht selbst meldet. voltgate rechnet die Last am Netzanschluss dann richtig und schaltet beim Netzladen keine Verbraucher mehr unnötig ab
+- Netzladen: Wird der Netzanschluss zu stark belastet, beendet voltgate zuerst das Netzladen und lässt deine Geräte an. Frühestens nach 5 Minuten lädt der Speicher weiter, wenn genug Platz ist. Reicht der Platz nie, obwohl der Anschluss es hergäbe, prüfe am Speicher das Feld „Phasen“
+- Log-Level „Debug“: Das Journal ist deutlich kleiner. Entscheidungen stehen nur noch beim Wechsel darin, dazu alle 15 Minuten der volle Stand. Neu sind der Plan von „Netzladen nach Prognose“ je Viertelstunde und, auch bei „Info“, Beginn und Ende jedes Netzladens mit der Energie aus Netz und PV
+
+### Für Addon-Autoren und API-Nutzer
+
+- `battery@1` hat den neuen optionalen Datenpunkt `phases` (1 oder 3), `StorageSettings` das gleichnamige Feld (`"1"` oder `"3"`). Melde `phases` nur, wenn der Anschluss des Geräts sicher bekannt ist (Plattform-API `1.0.0-beta.77`)
+- `changeLog` nimmt die Felder auch als Funktion an. Zusammen mit `{ state }` läuft sie nur, wenn die Zeile wirklich geschrieben wird
+
 ## 0.33.0 (31.12.2026)
 
 - Speicher: Neue Option „Reserve aus dem Netz halten“ in der Karte „Regelung“ unter „Erweitert“. Ein Speicher verliert auch im Stillstand Energie und kann so unter die Reserve fallen. Ist die Option an, lädt voltgate ab 2 Prozentpunkten unter der Reserve kurz aus dem Netz nach, unabhängig vom Strompreis. Standardmäßig ist sie aus

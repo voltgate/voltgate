@@ -2,6 +2,7 @@
 // und die Defaults. Einzige Stelle für Regelung, Strategien (`storageOf`) und Shell (→ ADR-006).
 import {
   CHARGE_POWER_DEFAULT,
+  DEFAULT_STORAGE_PHASES,
   PRIORITY_UNTIL_SOC_DEFAULT,
   RESERVE_SOC_DEFAULT,
 } from "../schema/control-settings.js";
@@ -15,6 +16,8 @@ export interface StorageReadings {
   capacity?: number | null;
   /** Entladegrenze [%] */
   reserveSoc?: number | null;
+  /** Phasen des Netzanschlusses (1 oder 3) */
+  phases?: number | null;
 }
 
 export interface ResolvedStorage {
@@ -31,6 +34,9 @@ export interface ResolvedStorage {
   chargePower: number;
   /** Vorrang bis Ladestand [%] */
   priorityUntilSoc: number;
+  /** Phasen des Netzanschlusses */
+  phases: 1 | 3;
+  phasesSource: StorageSource;
 }
 
 interface Sourced<T> {
@@ -44,6 +50,7 @@ export function resolveStorageSettings(
 ): ResolvedStorage {
   const capacity = capacityOf(settings.capacity, readings.capacity);
   const reserve = sourced(settings.reserveSoc, readings.reserveSoc, RESERVE_SOC_DEFAULT);
+  const phases = phasesOf(settings.phases, readings.phases);
   return {
     holdWhile: Array.isArray(settings.holdWhile) ? settings.holdWhile.map(String) : [],
     capacityWh: capacity.value,
@@ -53,7 +60,16 @@ export function resolveStorageSettings(
     keepReserve: settings.keepReserve === true,
     chargePower: finite(settings.chargePower) ?? CHARGE_POWER_DEFAULT,
     priorityUntilSoc: finite(settings.priorityUntilSoc) ?? PRIORITY_UNTIL_SOC_DEFAULT,
+    phases: phases.value,
+    phasesSource: phases.source,
   };
+}
+
+/** Feld (Text, wie jede Auswahl) vor Gerät vor 1; andere Werte als 1 und 3 zählen nicht */
+function phasesOf(field: unknown, reported: unknown): Sourced<1 | 3> {
+  if (field === "1" || field === "3") return { value: field === "3" ? 3 : 1, source: "field" };
+  if (reported === 1 || reported === 3) return { value: reported, source: "device" };
+  return { value: DEFAULT_STORAGE_PHASES, source: "default" };
 }
 
 /** Feld in kWh, sonst die gemeldete Kapazität in Wh, solange sie über 0 liegt */

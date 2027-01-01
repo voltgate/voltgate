@@ -9,6 +9,7 @@ import { FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BATTERY_SWITCH_INTERVAL_MS } from "../../src/control/battery.js";
 import type { RunStates } from "../../src/control/battery-hold.js";
+import { headroomsOf } from "../../src/control/circuits.js";
 import type { CycleState } from "../../src/control/cycle.js";
 import { CommandPreview } from "../../src/control/preview.js";
 import { buildImage, readerOf } from "../../src/control/process-image.js";
@@ -26,6 +27,10 @@ const ACTIVE: SafetyResult = {
   ...{ available: 0, decisions: [], timers: new Map(), violations: [], limiting: [] },
   ...{ pause: null, safe: false, normalizeAll: false, active: true },
 };
+/** Netzanschluss mit Zähler und Grenze */
+const NETZ = node("netz", "grid", null, {
+  ...{ device: "zaehler", capability: "meter.power@1", settings: { maxPower: 5000 } },
+});
 
 let clock: FakeClock;
 let nodes: SiteNode[];
@@ -35,6 +40,9 @@ let mode: BatteryMode;
 /** Ladestand [%] und seine Qualität; der Speicher meldet 10 % Entladegrenze */
 let soc: number;
 let socQuality: Quality;
+/** Leistung des Speichers und des Netzzählers [W] */
+let power: number;
+let grid: number;
 /** Laufzustand der Verbraucher */
 let runs: RunStates;
 let sent: { at: number; mode: unknown; source: string }[];
@@ -52,6 +60,8 @@ beforeEach(() => {
   mode = "normal";
   soc = 60;
   socQuality = "good";
+  power = 0;
+  grid = 0;
   runs = new Map();
   sent = [];
   answer = () => Promise.resolve();
@@ -60,13 +70,14 @@ beforeEach(() => {
 
 /** Datenpunkte des Speichers: gemeldeter Modus, Ladestand und Entladegrenze */
 const datapoints = {
-  entries: ({ capability = "" }: { capability?: string }) => {
+  entries: ({ device = "", capability = "" }: { device?: string; capability?: string }) => {
     const entry = (key: string, value: unknown, quality: Quality = "good") => ({
       ...{ device: "ess", capability, key, value, ts: clock.now(), quality },
     });
     if (capability === "battery.control@1") return [entry("mode", mode)];
+    if (capability === "meter.power@1" && device === "zaehler") return [entry("power", grid)];
     if (capability !== "battery@1") return [];
-    return [entry("soc", soc, socQuality), entry("reserveSoc", 10)];
+    return [entry("soc", soc, socQuality), entry("reserveSoc", 10), entry("power", power)];
   },
 } as never;
 
@@ -340,5 +351,76 @@ describe("StorageControl: Beenden", () => {
     expect(logged("control shutdown unconfirmed")).toEqual([
       expect.stringContaining("error=timeout"),
     ]);
+  });
+});
+
+describe("StorageControl: Grenze beim Netzladen", () => {
+  beforeEach(() => {
+    nodes = [NETZ, { ...SPEICHER, parent: "netz" }];
+  });
+
+  /** Zyklus mit Sperre und Spielraum wie in `CycleRunner`; der Speicher folgt seinem Modus */
+  async function limited(value: BatteryMode, base: number, dryRun = false) {
+    clock.advance(10_000);
+    grid = base - power;
+    const cycle = cycleOf(dryRun);
+    const headrooms = headroomsOf(nodes, cycle.image, new Map());
+    const withoutCharge = storages.withoutCharge(cycle, headrooms);
+    const decided = await run(value, dryRun, { ...ACTIVE, headrooms });
+    if (!dryRun) power = mode === "charge" ? -4000 : 0;
+    return { withoutCharge, decision: decided.batteries[0] };
+  }
+
+  it("überlastet: normal mit Restzeit, eine Warnung, nach 5 min wieder charge", async () => {
+    await limited("charge", 500);
+    const { decision, withoutCharge } = await limited("charge", 2000);
+    expect(decision).toMatchObject({
+      ...{ mode: "normal", changed: true },
+      reason: {
+        key: "core.reason.batteryChargeLimited",
+        params: { circuit: "netz", seconds: 300 },
+      },
+    });
+    expect(withoutCharge?.get("netz")?.w).toBe(3000);
+    for (let i = 0; i < 29; i++) await limited("charge", 500);
+    expect(modes()).toEqual(["charge", "normal"]);
+    await limited("charge", 500);
+    expect(modes()).toEqual(["charge", "normal", "charge"]);
+    expect(logged("grid charging limited")).toEqual([
+      expect.stringMatching(
+        /level=warn .*storage=speicher node=netz maxPower=5000 w=6000 a=26.1 basis=assumed threePhaseW=0 singlePhaseW=6000$/,
+      ),
+    ]);
+  });
+
+  it("ohne Platz beginnt es nicht; danach zählt die höchste gemessene Ladeleistung", async () => {
+    // Feld leer: 3000 W; der Speicher lädt mit 4000 W
+    expect((await limited("charge", 2100)).decision).toMatchObject({
+      ...{ mode: "normal", changed: false },
+      reason: { key: "core.reason.batteryChargeNoRoom", params: { circuit: "netz" } },
+    });
+    expect((await limited("charge", 2000)).decision?.mode).toBe("charge");
+    await limited("charge", 2000);
+    for (let i = 0; i < 40; i++) await limited("charge", 1500);
+    expect((await limited("charge", 1500)).decision?.reason.key).toBe(
+      "core.reason.batteryChargeNoRoom",
+    );
+    expect(modes()).toEqual(["charge", "normal"]);
+  });
+
+  it("sendet im Schattenbetrieb nichts", async () => {
+    mode = "charge";
+    power = -4000;
+    const { decision } = await limited("charge", 2000, true);
+    expect(decision).toMatchObject({ mode: "normal", changed: true });
+    expect(sent).toEqual([]);
+    expect(logged("command skipped")).toEqual([expect.stringContaining("mode=normal")]);
+  });
+
+  it("vergisst die Sperre eines entfernten Speichers", async () => {
+    await limited("charge", 500);
+    await limited("charge", 2000);
+    storages.forget([NETZ]);
+    expect((await limited("charge", 500)).decision?.mode).toBe("charge");
   });
 });

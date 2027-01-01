@@ -3,10 +3,12 @@
 // Hält ein Speicher („Halten, solange läuft“, `battery-hold.ts`), wird aus `normal` ein `hold`, auch
 // ohne Strategie; `charge` und `hold` einer Strategie bleiben (→ ADR-039). Hält er nicht und lädt seine
 // Reserve nach (`battery-reserve.ts`), wird aus `normal` ein `charge`; ohne Vorgabe endet das ohne
-// Haltezeit (→ ADR-015). Alle übrigen Speicher setzt die Regelung über `normalizeCandidates` auf `normal`
-// (→ ADR-015). Einen anderen Modus als den zuletzt gesendeten bekommt ein Speicher frühestens nach
-// `BATTERY_SWITCH_INTERVAL_MS` (`modeLocked`); das Ende von `charge` wirkt sofort, ebenso `normal` im
-// sicheren Zustand, ohne Netzanschluss, beim Wechsel in den Schattenbetrieb und beim Beenden.
+// Haltezeit (→ ADR-015). Darf ein Speicher wegen einer Grenze nicht aus dem Netz laden (`chargeBlocks`,
+// `charge-limit.ts`), zählt jedes `charge` wie `normal`, auch fürs Halten. Alle übrigen Speicher setzt
+// die Regelung über `normalizeCandidates` auf `normal` (→ ADR-015). Einen anderen Modus als den zuletzt
+// gesendeten bekommt ein Speicher frühestens nach `BATTERY_SWITCH_INTERVAL_MS` (`modeLocked`); das Ende
+// von `charge` wirkt sofort, ebenso `normal` im sicheren Zustand, ohne Netzanschluss, beim Wechsel in den
+// Schattenbetrieb und beim Beenden.
 import type {
   AppliedDirective,
   BatteryDecision,
@@ -58,6 +60,8 @@ export interface BatteryInput {
   refills: ReadonlyMap<string, Refill>;
   /** Speicher, deren `charge` aus dem Nachladen stammt: keine Haltezeit ohne Vorgabe */
   refillCharge: ReadonlySet<string>;
+  /** Speicher, die wegen einer Grenze nicht aus dem Netz laden dürfen, mit dem Grund */
+  chargeBlocks: ReadonlyMap<string, Reason>;
   /** Zuletzt entschiedener Modus (dry-run: gilt als Zustand) */
   virtual: ReadonlyMap<string, BatteryMode>;
   /** Zeit der letzten Vorgabe je geführtem Speicher (`trackDirectives`) */
@@ -111,19 +115,27 @@ interface BaseDecision {
 /**
  * Basis aus Strategie bzw. Haltezeit; Halten macht aus `normal` (und kurz gehaltenem `hold`) `hold`.
  * Sonst macht laufendes Nachladen aus `normal` ein `charge`. Ist das Halten abgelaufen, bleibt
- * `normal`; ohne Vorgabe nennt der Grund den Verbraucher.
+ * `normal`; ohne Vorgabe nennt der Grund den Verbraucher. Eine Grenze macht vorher aus jedem `charge`
+ * ein `normal`.
  */
 function wantedMode(id: string, input: BatteryInput, current: BatteryMode): BaseDecision {
-  const base = baseDecision(id, input, current);
+  const block = input.chargeBlocks.get(id);
+  const base = withoutCharge(baseDecision(id, input, current), block);
   const hold = input.holds.get(id);
   if (base.mode === "charge" || (base.directed && base.mode === "hold")) return base;
   if (hold && !hold.expired)
     return { ...base, mode: "hold", reason: holdReason(hold, input.nodes) };
   if (base.mode !== "normal") return base;
   const refill = input.refills.get(id);
-  if (refill) return { ...base, mode: "charge", reason: refillReason(refill) };
-  if (!hold || base.directed) return base;
+  if (refill)
+    return withoutCharge({ ...base, mode: "charge", reason: refillReason(refill) }, block);
+  if (!hold || base.directed || base.reason === block) return base;
   return { ...base, reason: holdReason(hold, input.nodes) };
+}
+
+/** `charge` mit Sperre bzw. ohne Platz wird `normal` mit diesem Grund */
+function withoutCharge(base: BaseDecision, block: Reason | undefined): BaseDecision {
+  return block && base.mode === "charge" ? { ...base, mode: "normal", reason: block } : base;
 }
 
 /** „Reserve nachladen: 7 % von 10 %“; abgerundet, damit nie „10 % von 10 %“ dasteht */

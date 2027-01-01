@@ -11,6 +11,7 @@
     "maxPower": "Maximale Leistung",
     "soc": "Ladestand beim Start",
     "reserveSoc": "Reserve",
+    "phases": "Phasen",
     "maxCurrent": "Maximaler Strom",
     "demandKwh": "Bedarf des Autos (kWh)",
     "connected": "Auto angesteckt",
@@ -26,7 +27,12 @@
     "prices": "24 Werte in ct/kWh, ab 00:00 (eine Zeile pro Stunde)",
     "forecastKwp": "0 = Leistung aller simulierten PV-Anlagen",
     "forecastError": "Positiv = Prognose zu hoch, negativ = zu niedrig",
-    "reserveSoc": "Entladegrenze: Darunter entlädt der Speicher im Normalbetrieb nicht. Er meldet sie als Reserve an voltgate."
+    "reserveSoc": "Entladegrenze: Darunter entlädt der Speicher im Normalbetrieb nicht. Er meldet sie als Reserve an voltgate.",
+    "phases": "Phasen des Anschlusses, die der Speicher an voltgate meldet. Ohne Auswahl meldet er keine."
+  },
+  "phases": {
+    "1": "1 Phase",
+    "3": "3 Phasen"
   },
   "scenario": {
     "scenario": "Wie in den Einstellungen",

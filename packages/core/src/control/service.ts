@@ -135,6 +135,7 @@ export class ControlService {
     const timeoutMs = realFloor(clock, COMMAND_TIMEOUT_MS);
     try {
       await within(clock, this.writer.idle(), timeoutMs);
+      this.storages.finishGridCharges("shutdown");
       if (this.store.settings().dryRun) return;
       await this.storages.shutdown(this.opts.site.get().nodes, timeoutMs);
     } catch (err) {

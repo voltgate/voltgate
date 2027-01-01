@@ -3809,11 +3809,15 @@ export declare const PRIORITY_UNTIL_SOC_DEFAULT = 50;
 export declare const RESERVE_SOC_DEFAULT = 10;
 /** Ladeleistung aus dem Netz [W], bis eine Strategie sie gelernt hat */
 export declare const CHARGE_POWER_DEFAULT = 3000;
+/** Phasen eines Speichers ohne Feld und ohne `battery@1/phases`: vorsichtig auf einer (→ ADR-015) */
+export declare const DEFAULT_STORAGE_PHASES = 1;
+/** Auswahl im Feld „Phasen“ eines Speichers */
+export declare const STORAGE_PHASES: readonly ["1", "3"];
 /**
  * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
- * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015) und
- * Ladeleistung aus dem Netz (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und
- * das Formular der Karte „Regelung“.
+ * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015),
+ * Ladeleistung aus dem Netz und Phasen (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im
+ * Core und das Formular der Karte „Regelung“.
  */
 export declare const STORAGE_SETTINGS_SCHEMA: SettingsSchema;
 /** Nennspannung für die Umrechnung von Strom in Leistung */
@@ -7809,6 +7813,8 @@ export declare const StorageSettings: Type.TObject<{
     keepReserve: Type.TOptional<Type.TBoolean>;
     /** Ladeleistung aus dem Netz [W], Startwert bis zum gelernten Wert (Standard 3000) */
     chargePower: Type.TOptional<Type.TNumber>;
+    /** Phasen des Netzanschlusses; ohne Feld `battery@1/phases`, sonst 1 */
+    phases: Type.TOptional<Type.TUnion<[Type.TLiteral<"1">, Type.TLiteral<"3">]>>;
 }>;
 export type StorageSettings = Static<typeof StorageSettings>;
 export declare const SiteNode: Type.TObject<{
@@ -10025,7 +10031,9 @@ export interface ChangeOptions {
      */
     state?: unknown;
 }
-type ChangeMethod = (msg: string, fields?: LogFields, options?: ChangeOptions) => boolean;
+/** Felder der Zeile; als Funktion erst berechnet, wenn sie gebraucht werden (z. B. lange Reihen) */
+export type ChangeFields = LogFields | (() => LogFields);
+type ChangeMethod = (msg: string, fields?: ChangeFields, options?: ChangeOptions) => boolean;
 /** Liefert `true`, wenn die Zeile geschrieben wurde */
 export interface ChangeLog {
     debug: ChangeMethod;
@@ -10036,6 +10044,7 @@ export interface ChangeLog {
  * Logger, der eine Zeile nur schreibt, wenn sich die Felder (bzw. `options.state`) gegenüber der
  * letzten Zeile desselben Schlüssels geändert haben. Solange `debug` am Logger aus ist, merkt sich
  * `debug` nichts: Nach dem Umschalten auf Debug erscheint der aktuelle Zustand beim nächsten Aufruf.
+ * Felder als Funktion zusammen mit `state` kosten nur etwas, wenn die Zeile geschrieben wird.
  * Für Fehler, die beginnen und enden, gibt es `failureLog`.
  */
 export declare function changeLog(logger: Logger): ChangeLog;
@@ -10363,7 +10372,7 @@ export type { OutlookSlot, StrategyOutlook } from "./schema/outlook.js";
 export type { Location } from "./schema/system-settings.js";
 export type { ImageCharger, ImageConsumer, ImageNode, ImageReading, ImageSlot, StrategyImage, StrategyTargetInput, } from "./schema/strategy.js";
 export { polledDevice, startPolling, type PolledExtras, type Polling } from "./worker/polling.js";
-export { changeLog, type ChangeLog, type ChangeOptions } from "./worker/change-log.js";
+export { changeLog, type ChangeFields, type ChangeLog, type ChangeOptions, } from "./worker/change-log.js";
 export { failureLog, type FailureLog } from "./worker/failure-log.js";
 export { chargerMaxPower, chargerMinPower, consumerOf, nodeOf, readingOf, storageOf, valueOf, type StorageParams, } from "./worker/image.js";
 export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";

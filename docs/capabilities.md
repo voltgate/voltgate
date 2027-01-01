@@ -112,6 +112,7 @@ Befehl `setPhases {phases: 1 | 3}`, bestätigt durch `phases`. Der Core nimmt ih
 | `power` | number | W | + Entladen, − Laden |
 | `capacity`? | number | Wh | ≥ 0, nutzbare Kapazität |
 | `reserveSoc`? | number | % | 0 bis 100, Entladegrenze im Modus `normal`; „Netzladen nach Prognose“ rechnet ohne Feld am Speicher damit; Obergrenze für „Reserve aus dem Netz halten“ |
+| `phases`? | integer | – | `1` oder `3`, Phasen des Netzanschlusses; nur melden, wenn sie sicher bekannt sind. Damit verteilt die Regelung das Netzladen am Netzanschluss auf die Phasen, wenn der Zähler keine `currents` meldet. Das Feld „Phasen“ am Speicher geht vor; ohne beides gilt eine Phase |
 
 Ohne `power` und `soc` mit `good` nutzt die Regelung bis 60 s den letzten Wert (nur Entladung zählt), danach schaltet sie nichts mehr ein.
 
@@ -130,6 +131,7 @@ Regeln für Geräte-Addons und Verhalten der Regelung (→ ADR-015):
 - Die Regelung setzt jeden Speicher mit Modus ≠ `normal` (Qualität `good`) auf `normal`, den keine aktive Strategie führt und der weder hält noch seine Reserve nachlädt; nach einem Fehler frühestens nach 60 s erneut. Ein `setMode` von Hand über die API hält ohne führende Strategie deshalb nur bis zum nächsten Zyklus.
 - Halten am Speicher (→ ADR-039): Läuft ein Verbraucher aus „Halten, solange läuft“ (Settings `holdWhile` des Speichers, Karte „Regelung“), setzt die Regelung den Speicher auf `hold`, auch ohne Strategie; aus einer Vorgabe `normal` wird `hold`, `charge` und `hold` einer Strategie bleiben. „Läuft“ heißt: Eine Wallbox meldet `charger@1/status = charging` mit Qualität `good`, andere Verbraucher messen über 100 W (`good`), ohne Messwert gilt der Schaltzustand der Regelung, höchstens 12 h nach dem Einschalten. Nicht erreichbar heißt „läuft nicht“, das gilt auch für Verbraucher ohne „Schalten erlauben“. Nach dem Stopp des letzten Verbrauchers hält der Speicher noch 60 s.
 - Reserve nachladen (→ ADR-015): Ist „Reserve aus dem Netz halten“ an (Settings `keepReserve` des Speichers, Karte „Regelung“, Standard aus), setzt die Regelung den Speicher 2 Prozentpunkte unter der Reserve auf `charge`, auch ohne Strategie oder bei der Vorgabe `normal`, und bei erreichter Reserve wieder auf `normal`. Ziel ist das Kleinere aus der Reserve am Speicher und `battery@1/reserveSoc`; ohne `soc` oder `reserveSoc` mit Qualität `good` lädt sie nicht nach. Halten am Speicher sowie `charge` und `hold` einer Strategie gehen vor.
+- Netzladen und Grenzen (→ ADR-015): Die Regelung setzt einen Speicher nur auf `charge`, wenn seine Ladeleistung unter die Grenzen von Netzanschluss und Stromkreisen passt. Ist eine Grenze beim Netzladen überschritten oder hält sie einen Verbraucher im Modus „An“ zurück, geht zuerst der Speicher auf `normal`, frühestens nach 5 min lädt er wieder. Melde `mode` und `battery@1/power` deshalb zeitnah: Laufende Verbraucher schont die Regelung nach dem Ende des Netzladens höchstens 60 s.
 - Zwischen zwei verschiedenen Modi liegen mindestens 60 s. Sofort endet nur `charge`; die Rückkehr auf `normal` in den Fällen des nächsten Punkts (sicherer Zustand usw.) wartet ebenfalls nicht.
 - Ein geführter Speicher ohne Vorgabe bleibt 60 s in seinem Modus, danach geht er auf `normal`. `charge` aus dem Nachladen der Reserve endet ohne diese Wartezeit. Im sicheren Zustand, ohne Netzanschluss im Baum, beim Wechsel in den Schattenbetrieb und beim geordneten Beenden des Core gehen alle Speicher auf `normal`.
 
@@ -213,7 +215,7 @@ Strategie-Ziele. Die Beispiele stammen aus den Addons
 |---|---|---|---|
 | Netz | `lg-ess-grid` | `meter.power@1` | Netz, positiv = Bezug (aus `direction.is_grid_selling_`) |
 | Erzeuger „PV“ | `lg-ess` (Home 8/10 und Home 15, Modell erkennt der Test) | `meter.power@1` | PV-Leistung |
-| Speicher | dieselbe Verbindung | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`) |
+| Speicher | dieselbe Verbindung | `battery@1` | Ladestand, Leistung positiv = Entladen (aus `direction.is_battery_discharging_`), `phases` = 3 beim Home 8 und Home 10 (Wechselrichter `D008K…`/`D010K…` in der Systeminfo), sonst ohne |
 
 `battery.control@1` gehört zum Speicher derselben Verbindung, wenn der Verbindungstest die Steuerung erkannt hat (ab Firmware-Build 7430). Beim Einordnen schlägt das Formular für `lg-ess` Speicher und Erzeuger vor, für `lg-ess-grid` den Netzanschluss (`devices[].assets`).
 `lg-ess-grid` ist eine eigene Verbindung, weil der Erzeuger `meter.power@1` der ESS-Verbindung schon

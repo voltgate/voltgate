@@ -51,7 +51,7 @@ export interface SafetyInput {
   holdAfterStaleMs: number;
   /** Startphase vorbei */
   started: boolean;
-  /** Spielraum der Grenzen für den sicheren Zustand (`cycleHeadrooms`) */
+  /** Spielraum mit der wirklichen Last für den sicheren Zustand (`cycleHeadrooms`) */
   headrooms: Headrooms;
   now: number;
 }
@@ -63,6 +63,8 @@ export interface SafetyResult {
   violations: LimitViolation[];
   /** Knoten, deren Grenze gegriffen hat (nur wenn die Verteilung gilt) */
   limiting: string[];
+  /** Spielraum nach der Verteilung; fehlt, wenn sie nicht gilt */
+  headrooms?: Headrooms;
   /** Grund, warum die Regelung nicht verteilt (Banner), sonst `null` */
   pause: Reason | null;
   /** Sicherer Zustand der Verbraucher */

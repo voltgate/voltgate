@@ -60,6 +60,8 @@ export interface BatteryMember extends Base {
   soc: number;
   /** Entladegrenze [%]: darunter entlädt der Speicher nicht */
   reserveSoc: number;
+  /** Gemeldete Phasen des Anschlusses; ohne Auswahl meldet der Speicher keine */
+  phases?: 1 | 3;
   mode: BatteryMode;
 }
 

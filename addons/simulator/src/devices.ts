@@ -127,8 +127,9 @@ const PUBLISH: {
     meter(ctx, member);
   },
   battery: (ctx, member) => {
-    const { soc, power, capacity, reserveSoc } = member;
-    ctx.publish("battery@1", { soc: round(soc), power: round(power), capacity, reserveSoc });
+    const { soc, power, capacity, reserveSoc, phases } = member;
+    const values = { soc: round(soc), power: round(power), capacity, reserveSoc };
+    ctx.publish("battery@1", phases === undefined ? values : { ...values, phases });
     ctx.publish("battery.control@1", { mode: member.mode });
   },
 };
@@ -208,6 +209,9 @@ function batteryMember(id: string, config: SettingValues): BatteryMember {
     ...{ kind: "battery", capacity: num(config, "capacity", 10000), mode: "normal" },
     ...{ maxPower: num(config, "maxPower", 5000), soc: num(config, "soc", 50) },
     reserveSoc: num(config, "reserveSoc", 0),
+    ...(config.phases === "1" || config.phases === "3"
+      ? { phases: config.phases === "3" ? 3 : 1 }
+      : {}),
   };
 }
 

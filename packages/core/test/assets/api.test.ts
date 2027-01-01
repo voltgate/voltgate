@@ -227,6 +227,16 @@ describe("Geräte-API (Assets)", () => {
       code: "settings-invalid",
       details: { fields: { keepReserve: {} } },
     });
+    const phases = await put({ phases: "3" });
+    expect(phases.statusCode, phases.body).toBe(200);
+    expect(phases.json().settings).toEqual({ phases: "3" });
+    expect((await put({ phases: null })).json().settings).toEqual({});
+    const two = await put({ phases: "2" });
+    expect(two.statusCode).toBe(422);
+    expect(two.json()).toMatchObject({
+      code: "settings-invalid",
+      details: { fields: { phases: {} } },
+    });
   });
 
   it("Entfernen und Funktionswechsel eines Verbrauchers bereinigen die Listen der Speicher", async () => {

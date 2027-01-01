@@ -11,13 +11,14 @@ function watts(key: string, extra: Partial<Extract<SettingField, { type: "number
 function select(
   key: string,
   values: readonly string[],
-  group: string,
+  group?: string,
   fallback?: string,
 ): Extract<SettingField, { type: "select" }> {
   const options = values.map((value) => ({ value, label: `core.control.option.${key}.${value}` }));
-  const field = { type: "select", key, label: label(key), options, group } as const;
+  const field = { type: "select", key, label: label(key), options } as const;
   return {
     ...field,
+    ...(group === undefined ? {} : { group }),
     help: label(`${key}Help`),
     ...(fallback === undefined ? {} : { default: fallback }),
   };
@@ -139,12 +140,16 @@ export const PRIORITY_UNTIL_SOC_DEFAULT = 50;
 export const RESERVE_SOC_DEFAULT = 10;
 /** Ladeleistung aus dem Netz [W], bis eine Strategie sie gelernt hat */
 export const CHARGE_POWER_DEFAULT = 3000;
+/** Phasen eines Speichers ohne Feld und ohne `battery@1/phases`: vorsichtig auf einer (→ ADR-015) */
+export const DEFAULT_STORAGE_PHASES = 1;
+/** Auswahl im Feld „Phasen“ eines Speichers */
+export const STORAGE_PHASES = ["1", "3"] as const;
 
 /**
  * Settings eines Speichers (`StorageSettings`): Vorrang bis Ladestand und „Halten, solange läuft“
- * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015) und
- * Ladeleistung aus dem Netz (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im Core und
- * das Formular der Karte „Regelung“.
+ * (→ ADR-039), unter „Erweitert“ Kapazität, Reserve, „Reserve aus dem Netz halten“ (→ ADR-015),
+ * Ladeleistung aus dem Netz und Phasen (leer = Wert vom Gerät bzw. Default). Quelle für die Prüfung im
+ * Core und das Formular der Karte „Regelung“.
  */
 export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
   fields: [
@@ -174,6 +179,7 @@ export const STORAGE_SETTINGS_SCHEMA: SettingsSchema = {
       ...{ default: CHARGE_POWER_DEFAULT, min: 100, max: 50_000, step: 100, advanced: true },
       help: label("chargePowerHelp"),
     },
+    { ...select("phases", STORAGE_PHASES), advanced: true },
   ],
 };
 

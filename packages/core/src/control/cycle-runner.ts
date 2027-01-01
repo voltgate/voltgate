@@ -17,8 +17,8 @@ import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
 import type { EventHub } from "../server/events.js";
 import type { SiteService } from "../site/service.js";
-import { allocate, needOf, type AllocConsumer, type AllocResult } from "./allocator.js";
-import { limitLoads, type Headrooms } from "./circuits.js";
+import { allocate, needOf, type AllocInput, type AllocResult } from "./allocator.js";
+import { limitLoads, limitReport } from "./circuits.js";
 import type { ConsumerState } from "./consumer-state.js";
 import type { ConsumerStates } from "./consumer-states.js";
 import { consumersOf, type ControlConsumer } from "./consumers.js";
@@ -34,7 +34,7 @@ import {
   type CycleState,
   type DirectiveSource,
 } from "./cycle.js";
-import { logCycle } from "./cycle-log.js";
+import { CycleLog } from "./cycle-log.js";
 import type { DecisionLog } from "./decision-log.js";
 import { LimitWatch } from "./limit-watch.js";
 import type { ManualSwitches } from "./manual-switches.js";
@@ -71,6 +71,7 @@ export class CycleRunner {
   private readonly gridWatch = new GridWatch();
   private readonly limitWatch = new LimitWatch();
   private readonly startup = new StartupGate();
+  private readonly cycleLog: CycleLog;
   private readonly last = new Map<string, Decision>();
   /** Wirksame Vorgaben des letzten Zyklus */
   private directives: AppliedDirective[] = [];
@@ -82,6 +83,7 @@ export class CycleRunner {
 
   constructor(private readonly opts: CycleRunnerOptions) {
     this.cycleListeners = listenersOf(opts.logger, "cycle");
+    this.cycleLog = new CycleLog(opts.logger);
   }
 
   /** Nach jedem Zyklus (z. B. Historie); Fehler eines Listeners stören die Regelung nicht */
@@ -149,6 +151,7 @@ export class CycleRunner {
     const runs = this.opts.states.runs(cycle);
     const storages = this.opts.storages.decide({ cycle, directives, result, runs });
     this.apply(cycle, result, storages);
+    this.opts.storages.logGridCharges(cycle, storages, result.pause);
     this.record(cycle, result, { directives, batteries: storages.batteries });
     this.opts.states.persist(cycle.consumers);
     this.cycleListeners.notify();
@@ -183,7 +186,10 @@ export class CycleRunner {
     return { nodes, consumers: consumersOf(nodes, this.opts.store), settings, image, mismatched };
   }
 
-  /** Netzwert prüfen, verteilen, Sicherheit und Startphase anwenden */
+  /**
+   * Netzwert prüfen, verteilen, Sicherheit und Startphase anwenden. Der Spielraum ohne das Netzladen
+   * (`withoutCharge`) gilt nur mit gutem Netzwert nach der Startphase und nie im sicheren Zustand
+   */
   private decide(cycle: CycleState, directives: AppliedDirective[]): SafetyResult {
     const consumers = allocationConsumers(cycle, this.opts.states.all(), directives);
     const reading = gridReading(cycle);
@@ -191,23 +197,22 @@ export class CycleRunner {
     const started = this.startup.passed(grid.good, cycle.image.ts);
     const value = grid.good && typeof reading?.value === "number" ? reading.value : null;
     const headrooms = cycleHeadrooms(cycle, consumers, grid.good);
+    const charge = grid.good && started;
+    const withoutCharge = charge ? this.opts.storages.withoutCharge(cycle, headrooms) : undefined;
+    const input = (power: number) =>
+      allocationInput(cycle, consumers, power, headrooms, withoutCharge);
     return applySafety({
-      result: value === null ? null : this.allocate(cycle, consumers, value, headrooms),
+      result: value === null ? null : this.allocate(input(value)),
       ...{ consumers, grid, gridName: this.gridName(cycle), started },
       ...{ headrooms, now: cycle.image.ts },
       holdAfterStaleMs: cycle.settings.holdAfterStale * 1000,
     });
   }
 
-  private allocate(
-    cycle: CycleState,
-    consumers: AllocConsumer[],
-    grid: number,
-    headrooms: Headrooms,
-  ): AllocResult {
-    const result = allocate(allocationInput(cycle, consumers, grid, headrooms));
+  private allocate(input: AllocInput): AllocResult {
+    const result = allocate(input);
     const isOn = (id: string) => this.opts.states.isOn(id);
-    const reachable = (id: string) => consumers.some((c) => c.id === id && c.reachable);
+    const reachable = (id: string) => input.consumers.some((c) => c.id === id && c.reachable);
     return { ...result, decisions: this.opts.manual.revert(result.decisions, isOn, reachable) };
   }
 
@@ -227,7 +232,7 @@ export class CycleRunner {
     this.last.clear();
     this.opts.storages.forget(cycle.nodes);
     for (const decision of result.decisions) this.applyOne(cycle, decision, result);
-    if (result.active || result.safe) this.logLimits(result.violations);
+    if (result.active || result.safe) this.logLimits(cycle, result.violations);
     this.opts.storages.apply(storages.batteries, cycle.settings.dryRun);
     this.logPause(result.pause);
     if (this.opts.store.settings().dryRun) {
@@ -283,11 +288,27 @@ export class CycleRunner {
   }
 
   /** Verletzte Grenzen der Stromkreise beim Beginn und beim Ende loggen, nicht je Zyklus */
-  private logLimits(violations: SafetyResult["violations"]): void {
+  private logLimits(cycle: CycleState, violations: SafetyResult["violations"]): void {
     const { started, ended } = this.limitWatch.update(violations);
-    for (const violation of started)
-      this.opts.logger.warn("circuit limit exceeded", { ...violation });
-    for (const violation of ended) this.opts.logger.info("circuit limit ok", { ...violation });
+    for (const { consumer, node, mode } of started) {
+      const report = this.limitReport(cycle, node);
+      const fields = {
+        ...{ consumer, node, mode },
+        ...report?.limit,
+        ...report?.load,
+        ...report?.detail,
+      };
+      this.opts.logger.warn("circuit limit exceeded", fields);
+    }
+    for (const { consumer, node, mode } of ended) {
+      const load = this.limitReport(cycle, node)?.load;
+      const fields = { ...{ consumer, node, mode }, ...load };
+      this.opts.logger.info("circuit limit ok", fields);
+    }
+  }
+
+  private limitReport(cycle: CycleState, node: string) {
+    return limitReport(node, cycle.nodes, cycle.image, this.estimates(cycle));
   }
 
   /** Pause der Regelung (fehlender Netzwert) einmal beim Beginn und beim Ende loggen */
@@ -311,7 +332,8 @@ export class CycleRunner {
     const inputs = cycleInputs(cycle, result.available);
     const entry = { ...base, inputs, ...strategies, decisions };
     this.opts.log.add(entry);
-    if (this.opts.logger.isDebug) logCycle(this.opts.logger, entry, pause);
+    if (this.opts.logger.isDebug) this.cycleLog.write(entry, pause, cycle.image, cycle.nodes);
+    else this.cycleLog.reset();
     const limits = result.active ? this.limitLoads(cycle, result.limiting) : [];
     this.lastSummary = { ...base, inputs, decisions, ...strategies, pause, limits };
     this.opts.events.publish(CONTROL_TOPIC, this.lastSummary);
@@ -320,7 +342,10 @@ export class CycleRunner {
 
   /** Auslastung der Grenzen mit denselben Schätzungen wie in der Verteilung */
   private limitLoads(cycle: CycleState, limiting: readonly string[]): LimitLoad[] {
-    const estimates = loadEstimates(allocationConsumers(cycle, this.opts.states.all()));
-    return limitLoads(cycle.nodes, cycle.image, limiting, estimates);
+    return limitLoads(cycle.nodes, cycle.image, limiting, this.estimates(cycle));
+  }
+
+  private estimates(cycle: CycleState) {
+    return loadEstimates(allocationConsumers(cycle, this.opts.states.all()));
   }
 }

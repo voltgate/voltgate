@@ -4,7 +4,8 @@
 // Ohne Laden gibt sie ausdrücklich `normal` vor (sofortiges Ende statt 60 s Haltezeit im Core); fehlt
 // eine Eingabe, nie Netzladen (→ ADR-015). Das Verbrauchsprofil lädt im Hintergrund. Halten, solange
 // ein Verbraucher läuft, macht der Core am Speicher (→ ADR-039); hier hält nur der Plan. Zwischen
-// `hold` und `normal` wechselt sie nur zur Viertelstunde (`QuarterMode`).
+// `hold` und `normal` wechselt sie nur zur Viertelstunde (`QuarterMode`). Netzladen endet erst, wenn
+// das Ziel erreicht ist und der Plan für die Viertelstunde nichts mehr vorsieht (`nextHysteresis`).
 import {
   LoadProfile,
   QUARTER_MS,
@@ -24,8 +25,15 @@ import { ChargePowerStore } from "./charge-power.js";
 import { DIRECTIVE_TTL_MS } from "./directive.js";
 import { forecastConfigOf, profileKeys, type ForecastConfig } from "./forecast-config.js";
 import { forecastOutlook } from "./forecast-outlook.js";
-import { planForecast, servedGaps, type ForecastPlan } from "./forecast-plan.js";
+import {
+  chargePeak,
+  planForecast,
+  servedGaps,
+  type ForecastInput,
+  type ForecastPlan,
+} from "./forecast-plan.js";
 import { dayText } from "./forecast-time.js";
+import { PlanLog } from "./plan-log.js";
 
 const NS = "strategy-battery.forecast.reason";
 /** Weniger Tage mit Verlauf: keine Planung */
@@ -34,8 +42,13 @@ export const MIN_HISTORY_DAYS = 3;
 const HALF_LIFE_DAYS = 7;
 /** Höchstzahl gehaltener Profile (je Schlüsselsatz und Tage) */
 const MAX_PROFILES = 4;
-/** Netzladen beginnt erst, wenn so viel der Kapazität bis zum Ziel fehlt */
+/** Netzladen beginnt erst, wenn der Plan jetzt so viel der Kapazität aus dem Netz einlagert */
 const START_SHARE = 0.01;
+/**
+ * Für so kurze Reste der Viertelstunde plant die Rechnung nichts mehr (`MIN_STEP_WH`), und nach einem
+ * `normal` sperrt der Core `charge` genauso lange: Lädt die nächste, lädt der Speicher durch
+ */
+const BRIDGE_MS = 60_000;
 
 /** Fehlende Eingabe; `key` unter `reason.*` bzw. `outlook.*` */
 export interface Missing {
@@ -47,6 +60,8 @@ export interface Missing {
 export interface Ready {
   ok: true;
   config: ForecastConfig;
+  /** Eingaben der Rechnung (fürs Log) */
+  input: ForecastInput;
   plan: ForecastPlan;
   capacityWh: number;
   /** Energie im Speicher jetzt [Wh] */
@@ -60,8 +75,10 @@ export type Prepared = Ready | { ok: false; config: ForecastConfig; missing: Mis
 /** Hysterese des Netzladens je Speicher, gilt bis zum Ende der Viertelstunde */
 interface Hysteresis {
   quarter: number;
+  /** Energie, bis zu der geladen wird, PV eingerechnet [Wh]; rückt nach, solange der Plan lädt */
   targetWh: number;
   charging: boolean;
+  /** Netzladen in dieser Viertelstunde beendet, kein neuer Start */
   done: boolean;
 }
 
@@ -82,6 +99,7 @@ export class ForecastStrategy implements Strategy {
   private readonly shares = new Map<string, number>();
   private readonly hysteresis = new Map<string, Hysteresis>();
   private readonly quarterModes = new Map<string, QuarterMode>();
+  private readonly planLog = new PlanLog();
 
   async evaluate(
     image: StrategyImage,
@@ -129,13 +147,14 @@ export class ForecastStrategy implements Strategy {
     const capacityWh = storage.capacityWh ?? 0;
     const soc = valueOf(image, node, "battery@1", "soc") ?? 0;
     const learned = this.chargePower.learned(node);
-    const plan = planForecast({
+    const input: ForecastInput = {
       ...{ now, tariff: image.tariff?.slots ?? [], forecast: image.forecast?.slots ?? [] },
       ...{ demandAt: (ts: number) => profile.powerAt(ts), share: this.shares.get(node) ?? 1 },
       ...{ capacityWh, soc, reserveSoc: storage.reserveSoc, maxSoc: config.maxSoc },
       ...{ chargePowerW: learned ?? storage.chargePower, saveForLater: config.saveForLater },
-    });
-    return { ok: true, config, plan, capacityWh, energyWh: (soc / 100) * capacityWh, learned };
+    };
+    const energyWh = (soc / 100) * capacityWh;
+    return { ok: true, config, input, plan: planForecast(input), capacityWh, energyWh, learned };
   }
 
   private evaluateTarget(
@@ -148,16 +167,20 @@ export class ForecastStrategy implements Strategy {
     if (!readingOf(image, target.node, "battery.control@1", "mode")) return null;
     this.chargePower.observe(image, target.node, ctx.logger);
     const prepared = this.prepare(image, target, now, ctx);
+    this.planLog.write(target.node, prepared, now, ctx.logger);
     const until = now + DIRECTIVE_TTL_MS;
-    if (!prepared.ok) {
-      this.hysteresis.delete(target.node);
-      this.quarterModes.delete(target.node);
-      return normal(target.node, until, missingReason(prepared.missing));
-    }
-    if (this.charging(target.node, prepared, now)) {
+    if (!prepared.ok) return this.withoutPlan(target.node, prepared.missing, until);
+    if (this.charging(target.node, prepared, now, ctx)) {
       return this.chargeDirective(target, prepared, image, until);
     }
     return this.holdOrNormal(target, prepared, now, image.timezone);
+  }
+
+  /** Eine Eingabe fehlt: `normal`, danach entscheidet der Plan neu */
+  private withoutPlan(node: string, missing: Missing, until: number): Directive {
+    this.hysteresis.delete(node);
+    this.quarterModes.delete(node);
+    return normal(node, until, missingReason(missing));
   }
 
   /**
@@ -190,26 +213,14 @@ export class ForecastStrategy implements Strategy {
     return next;
   }
 
-  /**
-   * Hysterese: Ziel = Energie zu Beginn + eingeplante Energie der Viertelstunde, gemerkt bis zu
-   * deren Ende. Start erst ab 1 % fehlender Kapazität, dann bis zum Ziel; danach nicht erneut.
-   */
-  private charging(node: string, prepared: Ready, now: number): boolean {
-    const quarter = quarterOf(now);
-    const planned = prepared.plan.quarters[0]?.chargeWh ?? 0;
-    let state = this.hysteresis.get(node);
-    if (state?.quarter !== quarter) state = undefined;
-    if (!state && planned <= 0) {
-      this.hysteresis.delete(node);
-      return false;
-    }
-    state ??= { quarter, targetWh: prepared.energyWh + planned, charging: false, done: false };
-    this.hysteresis.set(node, state);
-    const missingWh = state.targetWh - prepared.energyWh;
-    if (state.charging && missingWh <= 0) [state.charging, state.done] = [false, true];
-    if (!state.charging && !state.done && missingWh >= prepared.capacityWh * START_SHARE)
-      state.charging = true;
-    return state.charging;
+  /** Lädt der Speicher jetzt aus dem Netz? Merkt sich den Stand und loggt ein nachrückendes Ziel */
+  private charging(node: string, prepared: Ready, now: number, ctx: AddonContext): boolean {
+    const known = this.hysteresis.get(node);
+    const next = nextHysteresis(known, prepared, now);
+    this.hysteresis.set(node, next);
+    if (known?.charging && next.charging && next !== known)
+      this.planLog.retarget(node, prepared, known.targetWh, next.targetWh, ctx.logger);
+    return next.charging;
   }
 
   private chargeDirective(
@@ -277,6 +288,34 @@ function missingOf(
 /** Beginn der laufenden Viertelstunde */
 const quarterOf = (now: number) => Math.floor(now / QUARTER_MS) * QUARTER_MS;
 
+/**
+ * Hysterese des Netzladens: Start erst, wenn der Plan jetzt mindestens 1 % der Kapazität aus dem Netz
+ * einlagert, Ziel = Ladestand am Ende des Ladens samt PV. Bis zum Ziel lädt der Speicher weiter, auch
+ * wenn der Plan inzwischen weniger vorsieht. Am Ziel rückt es nach, solange der Plan lädt; sonst endet
+ * das Laden und beginnt in dieser Viertelstunde nicht erneut. Am Übergang in eine Viertelstunde mit
+ * Netzladen gibt es weder eine Schwelle noch eine Pause.
+ */
+function nextHysteresis(known: Hysteresis | undefined, ready: Ready, now: number): Hysteresis {
+  const quarter = quarterOf(now);
+  const planned = ready.plan.quarters[0]?.chargeWh ?? 0;
+  const same = known?.quarter === quarter;
+  const start = { quarter, targetWh: chargePeak(ready.plan), charging: true, done: false };
+  const idle = { quarter, targetWh: ready.energyWh, charging: false, done: false };
+  if (!known?.charging || known.quarter < quarter - QUARTER_MS) {
+    if (same && known.done) return known;
+    return planned > 0 && planned >= ready.capacityWh * START_SHARE ? start : idle;
+  }
+  if (same && ready.energyWh < known.targetWh) return known;
+  if (planned > 0) return start;
+  if (same && bridges(ready.plan, quarter + QUARTER_MS - now)) return known;
+  return { ...idle, done: same };
+}
+
+/** Kurzer Rest der Viertelstunde, und der Plan lädt in der nächsten */
+function bridges(plan: ForecastPlan, restMs: number): boolean {
+  return restMs < BRIDGE_MS && (plan.quarters[1]?.chargeWh ?? 0) > 0;
+}
+
 /** „Aufheben für 19:00 (34,0 ct statt 18,4 ct)“, wenn der Plan jetzt Halten vorsieht */
 function savedFor(plan: ForecastPlan, timezone: string): Reason | null {
   const served = plan.quarters[0]?.hold ? servedNow(plan, "hold", timezone) : null;
@@ -292,10 +331,10 @@ function normal(node: string, until: number, reason: Reason): Directive {
   return { target: node, kind: "battery-mode", value: "normal", until, reason };
 }
 
-/** Grund aus dem Plan; sieht er schon jetzt Halten vor, gilt `normal` noch bis `quarterEnd` */
+/** Grund aus dem Plan; sieht er schon jetzt Halten oder Laden vor, gilt `normal` bis `quarterEnd` */
 function normalReason(plan: ForecastPlan, timezone: string, quarterEnd: number): Reason {
   const [current] = plan.quarters;
-  if (current?.hold)
+  if (current && (current.hold || current.chargeWh > 0))
     return { key: `${NS}.heldNormal`, params: { time: timeOfDay(quarterEnd, timezone) } };
   if (plan.stats.reason) return { key: `${NS}.${plan.stats.reason}` };
   const first = plan.quarters.find((quarter) => quarter.chargeWh > 0 || quarter.hold);

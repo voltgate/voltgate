@@ -2,7 +2,8 @@
 // zum Ende von Tarif, Prognose bzw. 48 h (das früheste). Welche Viertelstunden aus dem Netz laden bzw.
 // halten, entscheidet die Kostenrechnung in forecast-optimizer.ts; hier stehen Eingaben, die
 // Vorausrechnung des Speichers mit Bedarf und PV (Lücken = Energie, die aus dem Netz käme) und die
-// Kennzahlen. Mit `saveForLater` darf der Speicher auch halten: Er entlädt dort nicht, der Bedarf
+// Kennzahlen. Beim Netzladen gilt die Ladeleistung für PV und Netz zusammen, das Netz liefert also nur
+// den Rest; lädt allein die PV, gilt keine Grenze. Mit `saveForLater` darf der Speicher auch halten: Er entlädt dort nicht, der Bedarf
 // kommt aus dem Netz (ohne Verlust), und die Energie bleibt für eine teurere Lücke.
 import { quarters, slotEnergy, type ImageSlot } from "@voltgate/sdk/worker";
 import { optimize } from "./forecast-optimizer.js";
@@ -49,7 +50,7 @@ export interface PlanQuarter {
   price: number | null;
   demandWh: number;
   pvWh: number;
-  /** Höchstens aus dem Netz einlagerbar [Wh] */
+  /** Höchstens aus dem Netz einlagerbar [Wh]: Ladeleistung ohne den PV-Überschuss */
   maxStoreWh: number;
   /** Eingeplant eingelagert [Wh]; aus dem Netz kommt `chargeWh / GRID_EFFICIENCY` */
   chargeWh: number;
@@ -151,15 +152,20 @@ export function horizonOf(input: Pick<ForecastInput, "now" | "tariff" | "forecas
 function quartersOf(input: ForecastInput): PlanQuarter[] {
   return quarters(input.now, horizonOf(input), input.tariff).map((slot) => {
     const hours = (slot.end - slot.start) / HOUR_MS;
+    const demandWh = Math.max(0, input.demandAt(slot.start)) * input.share * hours;
+    const pvWh = Math.max(0, slotEnergy(input.forecast, slot.start, slot.end)) * input.share;
     return {
-      ...slot,
-      demandWh: Math.max(0, input.demandAt(slot.start)) * input.share * hours,
-      pvWh: Math.max(0, slotEnergy(input.forecast, slot.start, slot.end)) * input.share,
-      maxStoreWh: input.chargePowerW * hours * GRID_EFFICIENCY,
+      ...{ ...slot, demandWh, pvWh },
+      maxStoreWh: maxStoreOf(input.chargePowerW, hours, pvWh - demandWh),
       chargeWh: 0,
       hold: false,
     };
   });
+}
+
+/** Höchstens aus dem Netz einlagerbar [Wh]: Die Ladeleistung gilt für PV und Netz zusammen */
+function maxStoreOf(chargePowerW: number, hours: number, surplusWh: number): number {
+  return Math.max(0, chargePowerW * hours - Math.max(0, surplusWh)) * GRID_EFFICIENCY;
 }
 
 function limitsOf(input: ForecastInput): Limits {
@@ -188,16 +194,23 @@ function simulate(list: readonly PlanQuarter[], limits: Limits): Simulation {
  * Speicher den Bedarf bis zur Reserve (liegt er darunter, entlädt er nicht), der Rest ist die Lücke;
  * PV-Überschuss lädt bis zur Kapazität. Netzladen läuft mit voller Leistung nur so lange wie nötig:
  * In diesem Anteil der Viertelstunde kommt der Bedarf über der PV aus dem Netz, danach entlädt der
- * Speicher wieder. Beim Halten lädt und entlädt er nicht.
+ * Speicher wieder. Beim Halten lädt und entlädt er nicht. `charged` ist die Energie am Ende des
+ * Netzladens samt PV.
  */
 export function stepOf(quarter: PlanQuarter, energy: number, limits: Limits) {
-  if (quarter.hold) return { next: energy, gap: 0 };
+  if (quarter.hold) return { next: energy, gap: 0, charged: energy };
   const share = chargeShare(quarter);
   const net = quarter.pvWh - quarter.demandWh;
   const charged = Math.min(energy + quarter.chargeWh + share * Math.max(0, net), limits.capacity);
   const raw = charged + (1 - share) * net;
   const floor = Math.min(charged, limits.reserve);
-  return { next: Math.min(Math.max(raw, floor), limits.capacity), gap: Math.max(0, floor - raw) };
+  const next = Math.min(Math.max(raw, floor), limits.capacity);
+  return { next, gap: Math.max(0, floor - raw), charged };
+}
+
+/** Energie im Speicher am Ende des Netzladens der laufenden Viertelstunde, PV eingerechnet [Wh] */
+export function chargePeak({ quarters: [current], energy: [start], limits }: ForecastPlan): number {
+  return current ? stepOf(current, start, limits).charged : start;
 }
 
 /** Anteil der Viertelstunde mit Netzladen (0–1) */

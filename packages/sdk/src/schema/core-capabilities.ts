@@ -58,6 +58,8 @@ export const CORE_CAPABILITIES: readonly CapabilityDef[] = [
     num("power", "W"),
     num("capacity", "Wh", { min: 0, optional: true }),
     num("reserveSoc", "%", { min: 0, max: 100, optional: true }),
+    // Phasen des Netzanschlusses; nur melden, wenn sie sicher bekannt sind
+    dp("phases", "integer", { values: [1, 3], optional: true }),
   ]),
   capability(
     "battery.control@1",

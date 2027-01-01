@@ -149,4 +149,30 @@ describe("voltgate-device-control-card: Speicher", () => {
     ]);
     expect(card.editing).toBe(false);
   });
+
+  /** Wählt im Formular unter „Erweitert“ die Phasen und speichert */
+  async function savePhases(settings: Asset["settings"], value: string) {
+    const card = await mountIn<ControlCard>("voltgate-device-control-card", {
+      asset: { ...STORAGE, settings },
+      readings: { phases: 3 },
+    });
+    await click(button(card, t("shell.devices.control.edit")));
+    const select = find<HTMLSelectElement>(card, "voltgate-form", '[data-key="phases"] select');
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await click(button(card, t("shell.devices.control.save")));
+    return (core.writes()[0]?.body as { settings: Record<string, unknown> }).settings;
+  }
+
+  it("„Phasen“: Wert vom Gerät in der Lesansicht, im Formular setzen und wieder leeren", async () => {
+    const card = await mountIn<ControlCard>("voltgate-device-control-card", {
+      ...{ asset: STORAGE, readings: { phases: 3 } },
+    });
+    expect(find(card, '[data-testid="phases"]').textContent.trim()).toBe("3 (vom Gerät)");
+    expect(await savePhases({}, "1")).toMatchObject({ phases: "1" });
+  });
+
+  it("„Phasen“ geleert: `null` entfernt das Feld im Core, es gilt wieder der Wert des Geräts", async () => {
+    expect(await savePhases({ phases: "1" }, "")).toMatchObject({ phases: null });
+  });
 });

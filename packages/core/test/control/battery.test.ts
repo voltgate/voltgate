@@ -55,6 +55,7 @@ function input(extra: Partial<BatteryInput>): BatteryInput {
     ...{ nodes: NODES, image: image({ speicher: ["charge", "good"] }), directives: [] },
     ...{ targeted: new Set(["speicher"]), virtual: new Map(), lastDirective: new Map() },
     ...{ holds: new Map(), refills: new Map(), refillCharge: new Set() },
+    ...{ chargeBlocks: new Map() },
     ...{ lastChange: new Map(), dryRun: false },
     ...extra,
   };
@@ -350,5 +351,43 @@ describe("normalizeCandidates", () => {
     expect(normalizeCandidates(NODES, img, undefined, locked).map((n) => n.id)).toEqual([
       "zweiter",
     ]);
+  });
+});
+
+describe("batteryDecisions mit Grenze beim Netzladen", () => {
+  const block = {
+    key: "core.reason.batteryChargeLimited",
+    params: { circuit: "Netz", seconds: 200 },
+  };
+  const running = { consumer: "wallbox", after: null, expired: false };
+  const blocked = (extra: Partial<BatteryInput>) =>
+    batteryDecisions(input({ chargeBlocks: new Map([["speicher", block]]), ...extra }))[0];
+  const stopped = { storage: "speicher", mode: "normal", changed: true, reason: block };
+
+  it("aus der Vorgabe charge wird sofort normal mit diesem Grund", () => {
+    const lastChange = new Map([["speicher", { mode: "charge" as const, at: NOW - 1000 }]]);
+    expect(blocked({ directives: [directive("charge")], lastChange })).toEqual(stopped);
+  });
+
+  it("gilt auch in der Haltezeit ohne Vorgabe und beim Nachladen der Reserve", () => {
+    expect(blocked({ lastDirective: new Map([["speicher", NOW - 10_000]]) })).toEqual(stopped);
+    const refills = new Map<string, Refill>([["speicher", { soc: 5, reserve: 10 }]]);
+    expect(blocked({ targeted: new Set(), refills })).toEqual(stopped);
+  });
+
+  it("läuft ein Verbraucher der Liste, hält der Speicher; abgelaufenes Halten verdeckt den Grund nicht", () => {
+    const directives = [directive("charge")];
+    expect(blocked({ directives, holds: new Map([["speicher", running]]) })).toMatchObject({
+      ...{ mode: "hold", reason: { key: "core.reason.batteryHoldWhile" } },
+    });
+    const holds = new Map([["speicher", { ...running, expired: true }]]);
+    const lastDirective = new Map([["speicher", NOW - 10_000]]);
+    expect(blocked({ holds, lastDirective })).toEqual(stopped);
+  });
+
+  it("Vorgaben hold und normal bleiben", () => {
+    const own = { key: "strategy-x.reason.go" };
+    for (const mode of ["hold", "normal"] as const)
+      expect(blocked({ directives: [directive(mode)] })).toMatchObject({ mode, reason: own });
   });
 });

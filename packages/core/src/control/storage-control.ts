@@ -1,9 +1,11 @@
 // Speicher im Zyklus: Modus aus Vorgabe, „Halten, solange läuft“ und „Reserve aus dem Netz halten“
 // entscheiden, Mindestabstand, Rückkehr nicht geführter Speicher auf `normal`, Vorschau im
 // Schattenbetrieb und `normal` beim Beenden (→ ADR-015, ADR-039). Die Regeln stehen in `battery.ts`,
-// `battery-hold.ts` und `battery-reserve.ts`, hier nur ihr Zustand.
+// `battery-hold.ts` und `battery-reserve.ts`, hier nur ihr Zustand. An einer Grenze endet das Netzladen
+// vor den Verbrauchern (`charge-limit.ts`, Zustand in `charge-locks.ts`); Beginn und Ende des Netzladens
+// loggt `grid-charge-log.ts`.
 import type { Clock } from "@voltgate/sdk";
-import { errorMessage } from "@voltgate/sdk/internal";
+import { errorMessage, resolveStorageSettings } from "@voltgate/sdk/internal";
 import type {
   AppliedDirective,
   BatteryDecision,
@@ -12,6 +14,7 @@ import type {
   SiteNode,
 } from "@voltgate/sdk/schema";
 import { within } from "../clock.js";
+import { reason } from "./allocator.js";
 import type { DeviceManager } from "../devices/device-manager.js";
 import type { CoreLogger } from "../logger.js";
 import {
@@ -21,6 +24,7 @@ import {
   normalizeCandidates,
   REFILL_REASON,
   trackDirectives,
+  type BatteryInput,
   type LastModeChange,
   type NormalLocked,
 } from "./battery.js";
@@ -33,7 +37,11 @@ import {
   type RunStates,
 } from "./battery-hold.js";
 import { trackRefills, type Refill } from "./battery-reserve.js";
+import { headroomsWithoutCharge, startsWithoutRoom, type ChargeStart } from "./charge-limit.js";
+import { ChargeLocks, type ChargeLockStart } from "./charge-locks.js";
+import { limitReport, type Headrooms } from "./circuits.js";
 import type { CycleState, DirectiveSource } from "./cycle.js";
+import { GridChargeLog } from "./grid-charge-log.js";
 import type { CommandPreview } from "./preview.js";
 import { buildImage, readerOf, type ProcessImage } from "./process-image.js";
 import type { SafetyResult } from "./safety.js";
@@ -58,7 +66,7 @@ export interface CycleStorages {
 export interface StorageInput {
   cycle: CycleState;
   directives: readonly AppliedDirective[];
-  result: Pick<SafetyResult, "active" | "normalizeAll">;
+  result: Pick<SafetyResult, "active" | "normalizeAll" | "violations" | "headrooms">;
   /** Laufzustand der Verbraucher (`ConsumerStates.runs`) */
   runs: RunStates;
 }
@@ -78,35 +86,112 @@ export class StorageControl {
   private readonly refillCharge = new Set<string>();
   /** Speicher, deren Haltezeit ohne Vorgabe schon geloggt ist */
   private readonly keptLogged = new Set<string>();
+  /** Sperren und Entlastungen zum Netzladen an einer Grenze (nur im Speicher) */
+  private readonly chargeLocks = new ChargeLocks();
+  private readonly gridCharges: GridChargeLog;
   /** Wechsel in den Schattenbetrieb: alle Speicher einmal auf `normal` */
   private pendingNormalize = false;
 
-  constructor(private readonly opts: StorageControlOptions) {}
+  constructor(private readonly opts: StorageControlOptions) {
+    this.gridCharges = new GridChargeLog(opts.logger);
+  }
+
+  /**
+   * Netzladen beobachten, an einer überschrittenen Grenze sperren und den Spielraum ohne das Netzladen
+   * liefern (`undefined`, wenn keines läuft); nur mit gutem Netzwert nach der Startphase
+   */
+  withoutCharge({ nodes, image }: CycleState, headrooms: Headrooms): Headrooms | undefined {
+    this.logLimited(this.chargeLocks.update(nodes, image), nodes, image);
+    const shifts = this.chargeLocks.shifts(image);
+    if (shifts.size === 0) return undefined;
+    return headroomsWithoutCharge(headrooms, shifts, nodes, image);
+  }
 
   /** Vorgaben, Halten und Nachladen zählen in jedem Zyklus, entschieden wird nur, wenn die Verteilung gilt */
   decide({ cycle, directives, result, runs }: StorageInput): CycleStorages {
-    const { nodes, image, settings } = cycle;
+    const { nodes, image } = cycle;
     const targeted = this.targetedStorages(cycle, directives);
     const holds = this.storageHolds(cycle, runs);
     const refills = trackRefills(this.refilling, nodes, image, holds);
     const managed = managedStorages(targeted, holds, refills);
     if (!result.active || result.normalizeAll)
       return { batteries: [], managed: this.withoutEndedRefills(managed, refills) };
-    const batteries = batteryDecisions({
-      ...{ nodes, image, directives, targeted, holds, dryRun: settings.dryRun },
-      ...{ refills, refillCharge: this.refillCharge },
-      ...{ virtual: this.batteryModes, lastDirective: this.lastDirective },
-      lastChange: this.lastModeChange,
-    });
-    return { batteries, managed };
+    this.logLimited(this.chargeLocks.yieldTo(result.violations, nodes, image), nodes, image);
+    const wishes = { ...{ directives, targeted, holds, refills }, ...this.batteryState(cycle) };
+    return { batteries: this.withinLimits(wishes, result.headrooms), managed };
   }
 
-  /** Mindestabstand und Nachladen entfernter Speicher vergessen */
+  /** Abbild und Zustand für `batteryDecisions` */
+  private batteryState({ nodes, image, settings }: CycleState) {
+    return {
+      ...{ nodes, image, dryRun: settings.dryRun, refillCharge: this.refillCharge },
+      ...{ virtual: this.batteryModes, lastDirective: this.lastDirective },
+      lastChange: this.lastModeChange,
+    };
+  }
+
+  /**
+   * Modi mit den geltenden Sperren; wer danach mit dem Netzladen beginnen will, braucht unter jeder
+   * Grenze Platz (Spielraum nach der Verteilung). Ohne Platz zählt sein `charge` ebenfalls wie `normal`
+   */
+  private withinLimits(
+    input: Omit<BatteryInput, "chargeBlocks">,
+    left: Headrooms = new Map(),
+  ): BatteryDecision[] {
+    const { nodes, image } = input;
+    const locked = this.chargeLocks.reasons(nodes, image.ts);
+    const decisions = batteryDecisions({ ...input, chargeBlocks: locked });
+    const full = startsWithoutRoom(this.chargeStarts(decisions, nodes), left, nodes, image);
+    if (full.size === 0) return decisions;
+    const noRoom = [...full].map(([id, node]): [string, Reason] => [id, noRoomReason(node, nodes)]);
+    return batteryDecisions({ ...input, chargeBlocks: new Map([...locked, ...noRoom]) });
+  }
+
+  /** Beginn des Netzladens mit der Ladeleistung aus dem Feld bzw. der höchsten gemessenen */
+  private chargeStarts(
+    decisions: readonly BatteryDecision[],
+    nodes: readonly SiteNode[],
+  ): ChargeStart[] {
+    const starting = decisions.filter(({ mode, changed }) => changed && mode === "charge");
+    return starting.map(({ storage: id }) => {
+      const settings = nodes.find((node) => node.id === id)?.settings ?? {};
+      const { chargePower } = resolveStorageSettings(settings);
+      return { id, powerW: Math.max(chargePower, this.chargeLocks.peakOf(id)) };
+    });
+  }
+
+  /** Beginn einer Sperre mit Grenze, Last und Annahme zu den Phasen loggen */
+  private logLimited(
+    starts: readonly ChargeLockStart[],
+    nodes: readonly SiteNode[],
+    image: ProcessImage,
+  ): void {
+    for (const start of starts) {
+      const report = limitReport(start.node, nodes, image);
+      const fields = { ...start, ...report?.limit, ...report?.load, ...report?.detail };
+      this.opts.logger.warn("grid charging limited", fields);
+    }
+  }
+
+  /** Beginn und Ende des Netzladens loggen, nach dem Senden der Modi */
+  logGridCharges(cycle: CycleState, storages: CycleStorages, pause: Reason | null): void {
+    const { nodes, image } = cycle;
+    const lastSent = this.lastModeChange;
+    this.gridCharges.update({ nodes, image, batteries: storages.batteries, pause, lastSent });
+  }
+
+  /** Beenden: offenes Netzladen mit Energie ins Log */
+  finishGridCharges(cause: string): void {
+    this.gridCharges.finish(cause);
+  }
+
+  /** Mindestabstand, Nachladen und Sperren entfernter Speicher vergessen */
   forget(nodes: readonly SiteNode[]): void {
     const known = new Set(nodes.map((node) => node.id));
     for (const id of [...this.lastModeChange.keys()])
       if (!known.has(id)) this.lastModeChange.delete(id);
     for (const id of [...this.refillCharge]) if (!known.has(id)) this.refillCharge.delete(id);
+    this.chargeLocks.forget(known);
   }
 
   /** Wechsel des Speichermodus loggen und merken; im dry-run beginnt damit der Mindestabstand */
@@ -269,6 +354,12 @@ export class StorageControl {
   private freshImage(nodes: readonly SiteNode[]): ProcessImage {
     return buildImage(nodes, readerOf(this.opts.devices), this.opts.clock.now());
   }
+}
+
+/** „Kein Netzladen: An … ist nicht genug Platz“ */
+function noRoomReason(node: string, nodes: readonly SiteNode[]): Reason {
+  const circuit = nodes.find((each) => each.id === node)?.name ?? node;
+  return reason("batteryChargeNoRoom", { circuit });
 }
 
 /** Speicher ohne aktive Strategie, ohne aktives Halten und ohne laufendes Nachladen */

@@ -6,6 +6,7 @@ import {
   headroomsOf,
   limitLoads,
   limitPath,
+  loadDetail,
   loadOf,
 } from "../../src/control/circuits.js";
 import type { NodeReadings, ProcessImage, Reading } from "../../src/control/process-image.js";
@@ -287,5 +288,104 @@ describe("Netzanschluss ohne Phasenströme", () => {
 
   it("mit Phasenströmen bleibt die höchste Phase maßgeblich", () => {
     expect(gridAmps(14_040, power(11_040), [20, 18, 22])).toBe(22);
+  });
+});
+
+describe("Netzanschluss mit ladendem Speicher, ohne Phasenströme", () => {
+  const storage = (id: string, phases?: string) => ({
+    ...node(id, "storage", "netz", phases ? { phases } : {}, id),
+    capability: "battery@1",
+  });
+  const grid = metered(node("netz", "grid", null, { maxCurrent: 25 }, "zaehler"));
+  const pvNode = metered(node("pv", "producer", "netz", {}, "wr"));
+  const box = node("wallbox", "consumer", "netz", {}, "wb");
+  const power = (w: number) => ({ "meter.power@1/power": good(w) });
+  const battery = (w: number) => ({ "battery@1/power": good(w) });
+  interface Scene {
+    w: number;
+    nodes?: SiteNode[];
+    values: Record<string, Record<string, Reading>>;
+  }
+  const scene = ({ w, nodes = [storage("akku", "3")], values }: Scene) => {
+    const tree = [grid, ...nodes];
+    const img = rawImage({ netz: power(w), ...values });
+    return { a: loadOf(grid, tree, img).a, detail: loadDetail(grid, tree, img) };
+  };
+
+  it("31.12.2026: 26,7 A und 14,6 A dreiphasig, 38,3 A und 26,2 A auf einer Phase", () => {
+    const values = { akku: battery(-4000) };
+    const single = [storage("akku")];
+    expect(scene({ w: 8818, values }).a).toBeCloseTo(26.7, 1);
+    expect(scene({ w: 6024, values }).a).toBeCloseTo(14.6, 1);
+    expect(scene({ w: 8818, nodes: single, values }).a).toBeCloseTo(38.3, 1);
+    expect(scene({ w: 6024, nodes: single, values }).a).toBeCloseTo(26.2, 1);
+    expect(scene({ w: 8818, values }).detail).toEqual({
+      ...{ basis: "assumed", threePhaseW: 4000, singlePhaseW: 4818 },
+    });
+  });
+
+  it("die gemeldeten Phasen zählen ohne Feld, aber nur mit Qualität `good`", () => {
+    const nodes = [storage("akku")];
+    const values = (phases: Reading) => ({
+      akku: { ...battery(-4000), "battery@1/phases": phases },
+    });
+    expect(scene({ w: 8818, nodes, values: values(good(3)) }).a).toBeCloseTo(26.7, 1);
+    expect(scene({ w: 8818, nodes, values: values(stale(3)) }).a).toBeCloseTo(38.3, 1);
+  });
+
+  it("was die PV deckt, zählt auf einer Phase; fehlt ihr Wert, alles", () => {
+    const nodes = [storage("akku", "3"), pvNode];
+    const at = (pv: Record<string, Reading>) =>
+      scene({ w: 3000, nodes, values: { akku: battery(-4000), pv } }).detail.threePhaseW;
+    expect(at(power(2500))).toBe(1500);
+    expect(at({})).toBe(0);
+    expect(at({ "meter.power@1/power": stale(2500) })).toBe(0);
+    // Wechselrichter nachts offline: gilt als 0 W; Eigenverbrauch zählt nicht als Erzeugung
+    expect(at({ "meter.power@1/power": stale(12) })).toBe(3000);
+    expect(at(power(-5))).toBe(3000);
+  });
+
+  it("zweiter Speicher entlädt auf einer Phase: 13 A statt 4,3 A", () => {
+    const nodes = [storage("akku", "3"), storage("zweiter")];
+    const at = (second: Record<string, Reading>) =>
+      scene({ w: 3000, nodes, values: { akku: battery(-3000), zweiter: second } }).a;
+    expect(at(battery(3000))).toBeCloseTo(13, 1);
+    expect(at(battery(0))).toBeCloseTo(4.3, 1);
+    expect(at({ "battery@1/power": stale(0) })).toBeCloseTo(13, 1);
+  });
+
+  it("entlädt der Speicher oder ist sein Wert alt, zählt alles auf einer Phase", () => {
+    expect(scene({ w: 2300, values: { akku: battery(1000) } }).a).toBeCloseTo(10);
+    const old = { "battery@1/power": stale(-4000) };
+    expect(scene({ w: 2300, values: { akku: old } }).a).toBeCloseTo(10);
+  });
+
+  it("zusammen mit einer dreiphasigen Wallbox, höchstens der Netzbezug", () => {
+    const wallbox = {
+      ...{ "charger@1/current": good(8), "charger@1/enabled": good(true) },
+      ...power(5520),
+    };
+    const nodes = [storage("akku", "3"), box];
+    const values = { akku: battery(-4000), wallbox };
+    expect(scene({ w: 10_000, nodes, values }).detail).toMatchObject({
+      ...{ threePhaseW: 9520, singlePhaseW: 480 },
+    });
+    expect(scene({ w: 6000, nodes, values }).detail).toMatchObject({ threePhaseW: 6000 });
+  });
+
+  it("Phasenströme gehen vor, ein Unterkreis bleibt auf einer Phase; Grundlage je Knoten", () => {
+    const uv = metered(node("uv", "circuit", "netz", { maxCurrent: 16 }, "uv"));
+    const offen = node("offen", "circuit", "netz", { maxCurrent: 16 });
+    const tree = [grid, uv, offen, { ...storage("akku", "3"), parent: "uv" }];
+    const img = rawImage({
+      netz: { ...power(8818), "meter.power@1/currents": good([20, 18, 22]) },
+      uv: power(4000),
+      akku: battery(-4000),
+    });
+    expect(loadOf(grid, tree, img).a).toBe(22);
+    expect(loadDetail(grid, tree, img)).toEqual({ basis: "currents" });
+    expect(loadOf(uv, tree, img).a).toBeCloseTo(17.4, 1);
+    expect(loadDetail(uv, tree, img)).toMatchObject({ basis: "assumed", threePhaseW: 0 });
+    expect(loadDetail(offen, tree, img)).toEqual({ basis: "devices" });
   });
 });

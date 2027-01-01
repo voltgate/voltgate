@@ -11,6 +11,7 @@
     "maxPower": "Maximum power",
     "soc": "State of charge at start",
     "reserveSoc": "Reserve",
+    "phases": "Phases",
     "maxCurrent": "Maximum current",
     "demandKwh": "Car demand (kWh)",
     "connected": "Car plugged in",
@@ -26,7 +27,12 @@
     "prices": "24 values in ct/kWh from 00:00 (one line per hour)",
     "forecastKwp": "0 = power of all simulated PV systems",
     "forecastError": "Positive = forecast too high, negative = too low",
-    "reserveSoc": "Discharge limit: in normal mode the battery does not discharge below it. It reports it to voltgate as reserve."
+    "reserveSoc": "Discharge limit: in normal mode the battery does not discharge below it. It reports it to voltgate as reserve.",
+    "phases": "Phases of the connection that the battery reports to voltgate. Without a selection it reports none."
+  },
+  "phases": {
+    "1": "1 phase",
+    "3": "3 phases"
   },
   "scenario": {
     "scenario": "As in the settings",

@@ -140,7 +140,7 @@ describe("strategy-battery/forecast: Netzladen", () => {
     ]);
   });
 
-  it("lädt in der geplanten Viertelstunde bis zum Ziel und hört dort auf", async () => {
+  it("lädt in der geplanten Viertelstunde, bis der Plan nichts mehr vorsieht", async () => {
     const { run, warm } = setup();
     await warm();
     const charge = await run({ now: at(5, 45) });
@@ -154,16 +154,30 @@ describe("strategy-battery/forecast: Netzladen", () => {
       }),
     ]);
     expect(modeOf(await run({ now: at(5, 50), soc: 14 }))).toEqual(["charge"]);
-    expect(modeOf(await run({ now: at(5, 55), soc: 17 }))).toEqual(["normal"]);
-    // Ziel erreicht: in dieser Viertelstunde kein neuer Start
-    expect(modeOf(await run({ now: at(5, 56), soc: 15 }))).toEqual(["normal"]);
+    // Ziel 16 % erreicht, der Plan will noch: weiter mit nachgerücktem Ziel (5 min × 3000 W × 0,85)
+    const further = await run({ now: at(5, 55), soc: 17 });
+    expect(modeOf(further)).toEqual(["charge"]);
+    expect(further[0]?.reason.params).toMatchObject({ soc: 19 });
+    // Ziel erreicht und der Plan will nichts mehr (maxSoc): Ende, in dieser Viertelstunde kein neuer Start
+    expect(modeOf(await run({ now: at(5, 57), soc: 20 }, { maxSoc: 20 }))).toEqual(["normal"]);
+    expect(modeOf(await run({ now: at(5, 57), soc: 15 }))).toEqual(["normal"]);
   });
 
-  it("Hysterese: kein Start unter 1 % der Kapazität", async () => {
+  it("Hysterese: kein Start unter 1 % der Kapazität, auch nicht mit PV-Überschuss darüber", async () => {
     const { run, warm } = setup();
     await warm();
     // Letzte Minute der günstigen Zeit: 3000 W × 1 min × 0,85 ≈ 43 Wh < 100 Wh
     expect(modeOf(await run({ now: at(5, 59) }))).toEqual(["normal"]);
+    // 2,6 kW PV bringen in 15 min 650 Wh, das Netz nur (750 − 650) × 0,85 = 85 Wh
+    const sunny = [
+      { start: at(5, 45), end: at(6), value: 2600 },
+      { start: at(6), end: at(48), value: 0 },
+    ];
+    const [directive] = await run({ now: at(5, 45), forecast: sunny });
+    expect(directive).toMatchObject({
+      value: "normal",
+      reason: { key: "strategy-battery.forecast.reason.heldNormal", params: { time: "06:00" } },
+    });
   });
 
   it("das gemerkte Ziel gilt bis zum Ende der Viertelstunde, auch wenn der Plan weniger vorsieht", async () => {
@@ -195,6 +209,92 @@ describe("strategy-battery/forecast: Netzladen", () => {
     expect((queries[0].to - queries[0].from) / (24 * H)).toBe(14);
     // Halten, solange die Wallbox lädt, macht der Core; die Strategie bleibt beim Plan
     expect(modeOf(await run({ wallbox: "charging" }))).toEqual(["normal"]);
+  });
+});
+
+describe("strategy-battery/forecast: Netzladen mit PV und am Übergang", () => {
+  const SEC = 1000;
+  /** Bis `until` 14,9 ct, abends 17–21 Uhr 30 ct, sonst 26 ct */
+  const cheapUntil = (until: number): ImageSlot[] =>
+    Array.from({ length: 96 }, (_, i) => {
+      const [start, hour] = [at(0, i * 15), i / 4];
+      const value = start < until ? 14.9 : hour >= 17 && hour < 21 ? 30 : 26;
+      return { start, end: start + QUARTER, value };
+    });
+  /** 3 kW PV von 9 bis 11 Uhr */
+  const sun = [
+    { start: at(9), end: at(11), value: 3000 },
+    { start: at(11), end: at(24), value: 0 },
+  ];
+  const plant = { capacity: 10_700, settings: { chargePower: 4000, reserveSoc: 10 } };
+
+  /** Gemessener Ladestand: lädt mit `watts`, das Gerät meldet ihn nur etwa alle 2 min (1,2–1,4 %) */
+  function meter(start: number, watts: number) {
+    return (elapsedMs: number) => {
+      const steps = Math.floor(elapsedMs / (2 * MIN));
+      return start + steps * ((watts * 2) / 60 / plant.capacity) * 100;
+    };
+  }
+
+  it("wie am 01.01.2027: lädt ohne Lücke und nennt nie die laufende Viertelstunde als Beginn", async () => {
+    const { run, warm } = setup(28, () => 500);
+    await warm();
+    const soc = meter(18.4, 4000);
+    const tariff = cheapUntil(at(10));
+    const modes: unknown[] = [];
+    for (let t = 0; t < QUARTER; t += 10 * SEC) {
+      const now = at(9, 45) + t;
+      const scene = { ...plant, now, soc: soc(t), tariff, forecast: sun };
+      const [directive] = await run(scene);
+      modes.push(directive?.value);
+      if (directive?.value === "normal") {
+        expect(directive.reason).not.toMatchObject({
+          key: "strategy-battery.forecast.reason.planned",
+        });
+      }
+    }
+    const end = modes.indexOf("normal");
+    // Ohne Lücke bis mindestens eine Minute vor dem Ende; einmal beendet bleibt es dabei
+    expect(end === -1 || end * 10 * SEC >= QUARTER - MIN).toBe(true);
+    if (end >= 0) expect(modes.slice(end).every((mode) => mode === "normal")).toBe(true);
+  });
+
+  /** Lädt ab 9:45, meldet `restMs` vor 10:00 mehr als das Ziel und läuft bis 10:01 weiter */
+  async function across(restMs: number, tariff: ImageSlot[], values: SettingValues = {}) {
+    const config = { saveForLater: false, ...values };
+    const { run, warm } = setup(28, () => 500);
+    await warm(config);
+    const scene = { ...plant, tariff };
+    const first = await run({ ...scene, now: at(9, 45), soc: 18 }, config);
+    const atEnd = await run({ ...scene, now: at(10) - restMs, soc: 27.5 }, config);
+    const later = await run({ ...scene, now: at(10) - restMs + 5 * SEC, soc: 27.5 }, config);
+    const next = await run({ ...scene, now: at(10), soc: 27.5 }, config);
+    return modeOf([...first, ...atEnd, ...later, ...next]);
+  }
+
+  it("zwei günstige Viertelstunden: kein normal am Übergang", async () => {
+    const all = ["charge", "charge", "charge", "charge"];
+    expect(await across(11 * SEC, cheapUntil(at(10, 15)))).toEqual(all);
+    expect(await across(40 * SEC, cheapUntil(at(10, 15)))).toEqual(all);
+    // Die zweite plant unter 1 % (bis maxSoc fehlen 0,5 %)
+    expect(await across(11 * SEC, cheapUntil(at(10, 15)), { maxSoc: 28 })).toEqual(all);
+  });
+
+  it("lädt die nächste Viertelstunde nicht, endet das Laden", async () => {
+    const modes = await across(8 * SEC, cheapUntil(at(10)));
+    expect(modes).toEqual(["charge", "normal", "normal", "normal"]);
+  });
+
+  it("nach dem Ende gilt normal bis zum Ende der Viertelstunde, auch wenn der Plan laden will", async () => {
+    const { run, warm } = setup();
+    await warm();
+    await run({ now: at(5, 45) });
+    await run({ now: at(5, 50), soc: 17 }, { maxSoc: 17 });
+    const [directive] = await run({ now: at(5, 51), soc: 15 });
+    expect(directive).toMatchObject({
+      value: "normal",
+      reason: { key: "strategy-battery.forecast.reason.heldNormal", params: { time: "06:00" } },
+    });
   });
 });
 

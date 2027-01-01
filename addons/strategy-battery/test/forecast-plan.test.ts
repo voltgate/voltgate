@@ -1,6 +1,7 @@
 import type { ImageSlot } from "@voltgate/sdk/worker";
 import { describe, expect, it } from "vitest";
 import {
+  chargePeak,
   GRID_EFFICIENCY,
   planForecast,
   servedGaps,
@@ -218,6 +219,66 @@ describe("planForecast", () => {
     const unpriced = result.quarters.filter((q) => q.price === null);
     expect(unpriced).toHaveLength(16);
     expect(unpriced.every((q) => q.chargeWh === 0 && !q.hold)).toBe(true);
+  });
+});
+
+describe("planForecast: Ladeleistung für PV und Netz zusammen", () => {
+  /** Günstig von 9 bis 11 Uhr, abends teuer; 4 kW Ladeleistung */
+  const tariff = hourly(
+    [
+      [9, 11, 15],
+      [17, 22, 40],
+    ],
+    30,
+  );
+  const sunny = (watts: number) => hourly([[9, 11, watts]]);
+  const evening = demand([
+    [9, 11, 500],
+    [17, 22, 2000],
+  ]);
+  const scene = { now: at(9), tariff, soc: 10, chargePowerW: 4000, demandAt: evening };
+  /** Zuwachs im Speicher je Viertelstunde mit Netzladen [Wh] */
+  const gains = (result: ForecastPlan) =>
+    result.quarters.flatMap((q, i) =>
+      q.chargeWh > 0 ? [result.energy[i + 1] - result.energy[i]] : [],
+    );
+
+  it("3 kW PV und 500 W Bedarf: höchstens 1000 Wh je Viertelstunde", () => {
+    const result = plan({ ...scene, forecast: sunny(3000) });
+    expect(gains(result).length).toBeGreaterThan(0);
+    expect(Math.max(...gains(result))).toBeLessThanOrEqual(1000);
+    // Netz liefert höchstens den Rest neben 2500 W Überschuss
+    expect(result.quarters[0].maxStoreWh).toBeCloseTo((1000 - 625) * 0.85, 6);
+  });
+
+  it("7 kW PV: kein Netzladen daneben, die PV lädt ungekürzt", () => {
+    const result = plan({ ...scene, capacityWh: 30_000, forecast: sunny(7000) });
+    expect(chargeHours(result).every((hour) => hour >= 11)).toBe(true);
+    expect(result.energy[1] - result.energy[0]).toBeCloseTo(6500 / 4, 6);
+  });
+
+  it("Bedarf über der PV: volle Ladeleistung aus dem Netz", () => {
+    const result = plan({ ...scene, forecast: sunny(300) });
+    expect(result.quarters[0].maxStoreWh).toBeCloseTo(850, 6);
+  });
+
+  it("angeschnittene erste Viertelstunde und Anteil 0,5: Überschuss anteilig", () => {
+    const late = plan({ ...scene, now: at(9, 10), forecast: sunny(3000) });
+    expect(late.quarters[0].maxStoreWh).toBeCloseTo(((4000 - 2500) / 12) * 0.85, 6);
+    const half = plan({ ...scene, share: 0.5, forecast: sunny(3000) });
+    expect(half.quarters[0].maxStoreWh).toBeCloseTo(((4000 - 1250) / 4) * 0.85, 6);
+  });
+
+  it("chargePeak: Ladestand am Ende des Ladens, mit PV und höchstens die Kapazität", () => {
+    const grid = plan({ ...scene, now: at(9), tariff: hourly([[9, 10, 5]], 60), forecast: [] });
+    expect(chargePeak(grid)).toBe(1000);
+    const night = plan({ ...scene, tariff: hourly([[9, 10, 5]], 60), demandAt: evening });
+    expect(chargePeak(night)).toBeCloseTo(1000 + 850, 0);
+    const cheapNow = hourly([[9, 10, 5]], 60);
+    const withPv = plan({ ...scene, tariff: cheapNow, forecast: sunny(3000) });
+    expect(chargePeak(withPv)).toBeCloseTo(1000 + 625 + 318.75, 0);
+    const full = plan({ ...scene, soc: 99, maxSoc: 100, forecast: sunny(7000) });
+    expect(chargePeak(full)).toBeLessThanOrEqual(10_000);
   });
 });
 

@@ -3,8 +3,18 @@
 // sie neu verteilt; jede Zuteilung belegt danach alle Grenzen auf dem Pfad. Ein laufender Verbraucher
 // ohne gültige Messung zählt dabei in der Last und als frei mit derselben Schätzung. Hat ein Zähler, aus dem
 // die Last entsteht, keinen Wert mit Qualität `good`, gilt die Grenze als „ohne Messung“ (→ ADR-015).
+// Ohne Ströme je Phase verteilt `phaseSplit` die Leistung am Netzanschluss: dreiphasige Wallboxen und
+// Speicher, die laden, auf drei Phasen, alles Übrige ungünstig auf einer. `shiftedLoad` rechnet die Last
+// mit anderer Speicherleistung (Netzladen endet bzw. beginnt, → `charge-limit.ts`).
+import { liveTotal, resolveStorageSettings } from "@voltgate/sdk/internal";
 import { NOMINAL_VOLTAGE, type LimitLoad, type SiteNode } from "@voltgate/sdk/schema";
-import { numberOf, readingOf, type ProcessImage } from "./process-image.js";
+import {
+  goodNumberOf,
+  liveNodeOf,
+  numberOf,
+  readingOf,
+  type ProcessImage,
+} from "./process-image.js";
 
 /** Leistung [W] und Strom pro Phase [A] */
 export interface Load {
@@ -62,6 +72,18 @@ function limitOf(node: SiteNode): Limit | null {
   };
   const limit = { maxPower: read("maxPower"), maxCurrent: read("maxCurrent") };
   return limit.maxPower === null && limit.maxCurrent === null ? null : limit;
+}
+
+/** Last mit gültiger Messung über der Grenze des Knotens */
+export function isOverloaded(
+  node: SiteNode,
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+): boolean {
+  const limit = limitOf(node);
+  const load = loadOf(node, nodes, image);
+  if (!limit || load.unmeasured) return false;
+  return load.w > (limit.maxPower ?? Infinity) || load.a > (limit.maxCurrent ?? Infinity);
 }
 
 /** Knoten mit Grenze vom Elternknoten des Verbrauchers bis zur Wurzel */
@@ -175,8 +197,8 @@ function addLoads(sum: Load, load: Load): Load {
 
 /**
  * Gemessene Last: Strom aus `currents` (höchste Phase), bei der Wallbox ihr Ladestrom, sonst aus der
- * Leistung geschätzt, ungünstig auf einer Phase. Am Netzanschluss zählt dabei eine dreiphasig ladende
- * Wallbox auf drei Phasen, der Rest auf einer.
+ * Leistung geschätzt, ungünstig auf einer Phase. Am Netzanschluss zählen dabei eine dreiphasig ladende
+ * Wallbox und ein dreiphasiger Speicher, der lädt, auf drei Phasen, der Rest auf einer (`phaseSplit`).
  * Ein Zähler ohne Wert mit Qualität `good` macht die Last „ohne Messung“.
  */
 function measuredLoad(
@@ -191,10 +213,14 @@ function measuredLoad(
   return reading?.quality === "good" ? load : { ...load, unmeasured: true };
 }
 
+/** Knoten mit eigenem Zähler */
+export function hasMeter(node: SiteNode): boolean {
+  return node.device !== undefined && node.capability === "meter.power@1";
+}
+
 /** Knoten mit Zähler, aber ohne Wert: „ohne Messung“; sonst die Wallbox bzw. `null` */
 function missingMeter(node: SiteNode, charger: Load | null): Load | null {
-  const meter = node.device !== undefined && node.capability === "meter.power@1";
-  return meter ? { ...(charger ?? { w: 0, a: 0 }), unmeasured: true } : charger;
+  return hasMeter(node) ? { ...(charger ?? { w: 0, a: 0 }), unmeasured: true } : charger;
 }
 
 function powerLoad(
@@ -203,17 +229,142 @@ function powerLoad(
   image: ProcessImage,
   w: number,
 ): Load {
-  const currents = readingOf(image, node.id, "meter.power@1", "currents")?.value;
-  if (Array.isArray(currents) && currents.length > 0) {
-    return { w, a: Math.max(...currents.map((value) => Number(value) || 0)) };
-  }
+  const currents = currentsOf(node, image);
+  if (currents) return { w, a: Math.max(...currents) };
   const charger = chargerLoad(node, image);
   if (charger) return { w, a: w > 0 ? charger.a : 0 };
-  // Wallbox auf drei Phasen, der Rest ungünstig auf einer; PV kann einen Teil der Wallbox decken
+  const { threePhaseW, singlePhaseW } = phaseSplit(node, nodes, image, w);
+  return { w, a: threePhaseW / (3 * NOMINAL_VOLTAGE) + singlePhaseW / NOMINAL_VOLTAGE };
+}
+
+/** Andere Leistung eines Speichers: Änderung der Last am Zähler und `battery@1/power` danach [W] */
+export interface StorageShift {
+  delta: number;
+  power: number;
+}
+
+/**
+ * Last eines Knotens mit eigenem Zähler, als hätten diese Speicher schon ihre neue Leistung; `null`
+ * ohne gültige Messung. Sinkt die Last, nie unter 0 W bzw. die Einspeisung: PV-Überschuss lädt den
+ * Speicher auch ohne Netzladen weiter und ist kein Spielraum.
+ */
+export function shiftedLoad(
+  node: SiteNode,
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+  shifts: ReadonlyMap<string, StorageShift>,
+): Load | null {
+  const measured = goodNumberOf(image, node.id, "meter.power@1", "power");
+  if (measured === null) return null;
+  const delta = [...shifts.values()].reduce((sum, shift) => sum + shift.delta, 0);
+  const w = delta < 0 ? Math.max(measured + delta, Math.min(measured, 0)) : measured + delta;
+  const currents = currentsOf(node, image);
+  if (!currents) return powerLoad(node, nodes, withStoragePower(image, shifts), w);
+  return { w, a: Math.max(0, Math.max(...currents) + shiftedCurrent(nodes, image, shifts)) };
+}
+
+/** Änderung des Stroms je Phase [A] aus den Phasen der Speicher */
+function shiftedCurrent(
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+  shifts: ReadonlyMap<string, StorageShift>,
+): number {
+  return nodes.reduce((sum, node) => {
+    const delta = shifts.get(node.id)?.delta ?? 0;
+    return delta === 0 ? sum : sum + delta / (NOMINAL_VOLTAGE * storagePhases(node, image));
+  }, 0);
+}
+
+/** Abbild mit anderer `battery@1/power` dieser Speicher */
+function withStoragePower(
+  image: ProcessImage,
+  shifts: ReadonlyMap<string, StorageShift>,
+): ProcessImage {
+  const nodes = new Map(image.nodes);
+  for (const [id, { power }] of shifts) {
+    const reading = { value: power, quality: "good" as const, ts: image.ts };
+    nodes.set(id, new Map([...(nodes.get(id) ?? []), ["battery@1/power", reading]]));
+  }
+  return { ...image, nodes };
+}
+
+/** Bezug eines Knotens ohne Ströme je Phase [W]: Anteil auf drei Phasen, der Rest auf einer */
+interface PhaseSplit {
+  threePhaseW: number;
+  singlePhaseW: number;
+}
+
+/** PV kann einen Teil der Wallbox decken: zusammen höchstens der Netzbezug; Unterkreise auf einer Phase */
+function phaseSplit(
+  node: SiteNode,
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+  w: number,
+): PhaseSplit {
   const total = Math.max(w, 0);
-  const chargers = node.type === "grid" ? threePhaseChargerPower(nodes, image) : 0;
-  const threePhase = Math.min(chargers, total);
-  return { w, a: threePhase / (3 * NOMINAL_VOLTAGE) + (total - threePhase) / NOMINAL_VOLTAGE };
+  const shared =
+    node.type === "grid"
+      ? threePhaseChargerPower(nodes, image) + threePhaseStoragePower(nodes, image)
+      : 0;
+  const threePhaseW = Math.min(shared, total);
+  return { threePhaseW, singlePhaseW: total - threePhaseW };
+}
+
+/** Herkunft des Stroms an einem Knoten: gemessen, aus der Leistung geschätzt, Summe der Geräte */
+export interface LoadDetail extends Partial<PhaseSplit> {
+  basis: "currents" | "assumed" | "devices";
+}
+
+/** Womit `loadOf` den Strom eines Knotens rechnet, fürs Log; gleiche Aufteilung wie `powerLoad` */
+export function loadDetail(
+  node: SiteNode,
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+): LoadDetail {
+  if (currentsOf(node, image)) return { basis: "currents" };
+  const w = numberOf(image, node.id, "meter.power@1", "power");
+  if (w === null) return { basis: "devices" };
+  return { basis: "assumed", ...phaseSplit(node, nodes, image, w) };
+}
+
+/**
+ * Netzanteil dreiphasiger Speicher, die laden: Ladeleistung über PV und Entladung anderer Speicher.
+ * Fehlt einer dieser Werte, 0: dann zählt alles ungünstig auf einer Phase (→ ADR-015)
+ */
+function threePhaseStoragePower(nodes: readonly SiteNode[], image: ProcessImage): number {
+  const storages = nodes
+    .filter((node) => node.type === "storage")
+    .map((node) => ({
+      power: goodNumberOf(image, node.id, "battery@1", "power"),
+      phases: storagePhases(node, image),
+    }));
+  const pv = producedPower(nodes, image);
+  if (pv === null) return 0;
+  let charging = 0;
+  let covered = pv;
+  for (const { power, phases } of storages) {
+    if (power === null) return 0;
+    if (power > 0) covered += power;
+    else if (phases === 3) charging -= power;
+  }
+  return Math.max(0, charging - covered);
+}
+
+/** Phasen eines Speichers: Feld, sonst Gerät (`good`), sonst 1 */
+export function storagePhases(node: SiteNode, image: ProcessImage): 1 | 3 {
+  const phases = goodNumberOf(image, node.id, "battery@1", "phases");
+  return resolveStorageSettings(node.settings, { phases }).phases;
+}
+
+/** PV-Leistung [W], nachts ohne guten Wert 0 (`liveTotal`); `null`, wenn ein Wert fehlt */
+export function producedPower(nodes: readonly SiteNode[], image: ProcessImage): number | null {
+  const producers = nodes.filter((node) => node.type === "producer");
+  if (producers.length === 0) return 0;
+  const total = liveTotal(
+    producers.map((node) => liveNodeOf(image, node)),
+    "producer",
+  );
+  return total?.quality === "good" ? Math.max(0, total.value) : null;
 }
 
 /** Leistung der dreiphasig ladenden Wallboxen: gemessen, sonst aus ihrem Strom */
@@ -221,9 +372,8 @@ function threePhaseChargerPower(nodes: readonly SiteNode[], image: ProcessImage)
   return nodes
     .filter((node) => threePhaseCharger(node, image))
     .map((node) => {
-      const reading = readingOf(image, node.id, "meter.power@1", "power");
-      const measured = reading?.quality === "good" && typeof reading.value === "number";
-      return measured ? Number(reading.value) : (chargerLoad(node, image)?.w ?? 0);
+      const measured = goodNumberOf(image, node.id, "meter.power@1", "power");
+      return measured ?? chargerLoad(node, image)?.w ?? 0;
     })
     .reduce((sum, w) => sum + Math.max(w, 0), 0);
 }
@@ -253,6 +403,27 @@ function chargerLoad(node: SiteNode, image: ProcessImage): Load | null {
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;
+
+/** Grenze, Last und Annahme zu den Phasen eines Knotens für eine Logzeile */
+export function limitReport(
+  id: string,
+  nodes: readonly SiteNode[],
+  image: ProcessImage,
+  estimates: Estimates = NO_ESTIMATES,
+) {
+  const node = nodes.find((each) => each.id === id);
+  if (!node) return null;
+  const { maxCurrent, maxPower } = limitOf(node) ?? { maxCurrent: null, maxPower: null };
+  const { w, a } = loadOf(node, nodes, image, estimates);
+  const { basis, threePhaseW, singlePhaseW } = loadDetail(node, nodes, image);
+  const whole = (value: number | undefined) =>
+    value === undefined ? undefined : Math.round(value);
+  return {
+    limit: { maxCurrent: maxCurrent ?? undefined, maxPower: maxPower ?? undefined },
+    load: { w: Math.round(w), a: round(a) },
+    detail: { basis, threePhaseW: whole(threePhaseW), singlePhaseW: whole(singlePhaseW) },
+  };
+}
 
 /**
  * Auslastung jedes Knotens mit Grenze für die Anzeige: Last wie bei den Grenzen (`loadOf`), Ströme
@@ -358,6 +529,7 @@ export function consumerLoad(node: SiteNode, image: ProcessImage, estimate?: Loa
   return load && !load.unmeasured ? load : (estimate ?? { w: 0, a: 0 });
 }
 
-function negate(load: Load): Load {
+/** Dieselbe Last frei statt belegt */
+export function negate(load: Load): Load {
   return { w: -load.w, a: -load.a };
 }

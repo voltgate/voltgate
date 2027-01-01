@@ -304,7 +304,9 @@
     "batteryHoldAfter": "Speicher halten: {consumer} lief bis vor {seconds} s",
     "batteryModeHeld": "Speichermodus gerade erst gewechselt – nächster Wechsel frühestens in {seconds} s",
     "batteryHoldExpired": "Halten beendet: {consumer} ist seit über {hours} h an und hat keinen Messwert",
-    "batteryReserveRefill": "Reserve nachladen: {soc} % von {reserve} %"
+    "batteryReserveRefill": "Reserve nachladen: {soc} % von {reserve} %",
+    "batteryChargeLimited": "Netzladen pausiert: „{circuit}“ ist ausgelastet, nächster Versuch frühestens in {seconds} s",
+    "batteryChargeNoRoom": "Kein Netzladen: An „{circuit}“ ist nicht genug Platz für die Ladeleistung. Prüfe Grenze und Phasen des Speichers."
   },
   "control": {
     "field": {
@@ -336,6 +338,8 @@
       "keepReserveHelp": "Fällt der Ladestand 2 Prozentpunkte unter die Reserve, lädt voltgate aus dem Netz bis zur Reserve nach, unabhängig vom Strompreis. Das gleicht den Eigenverbrauch des Speichers aus, zum Beispiel im Winter mit wenig PV. Voraussetzung ist, dass der Speicher seine Entladegrenze meldet; darüber hinaus lädt voltgate nicht nach.",
       "chargePower": "Ladeleistung aus dem Netz",
       "chargePowerHelp": "Startwert, bis „Netzladen nach Prognose“ die Ladeleistung gelernt hat",
+      "phases": "Phasen",
+      "phasesHelp": "Auf wie vielen Phasen der Speicher angeschlossen ist. Damit rechnet voltgate die Last am Netzanschluss, wenn der Zähler keine Ströme je Phase meldet. Leer gilt der Wert des Geräts, sonst 1 Phase.",
       "cycleInterval": "Takt der Regelung",
       "dryRun": "Schattenbetrieb (nur lesend)",
       "dryRunHelp": "Die Regelung entscheidet und protokolliert, sendet aber keine Befehle an die Geräte",
@@ -383,6 +387,10 @@
       },
       "phaseSwitch": {
         "auto": "Automatisch",
+        "1": "1 Phase",
+        "3": "3 Phasen"
+      },
+      "phases": {
         "1": "1 Phase",
         "3": "3 Phasen"
       }

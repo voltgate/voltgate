@@ -186,6 +186,13 @@ describe("OutlookService", () => {
     expect(unsupported.switching).toBe("unsupported");
   });
 
+  it("Speicher an einer Grenze: die Begründung erscheint im Ausblick", async () => {
+    const key = "core.reason.batteryChargeLimited";
+    const reason = { key, params: { circuit: "Netz", seconds: 240 } };
+    const battery = { mode: "normal" as const, reason };
+    expect((await setup({ battery }).outlook("speicher")).battery).toEqual(battery);
+  });
+
   it("Strategien mit aktivem Ziel auf dem Gerät in ihrer Reihenfolge, Zustand none", async () => {
     const strategies = [
       strategy("strategy-plan/plan", ["trockner"]),

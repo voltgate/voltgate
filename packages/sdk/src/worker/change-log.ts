@@ -12,7 +12,10 @@ export interface ChangeOptions {
   state?: unknown;
 }
 
-type ChangeMethod = (msg: string, fields?: LogFields, options?: ChangeOptions) => boolean;
+/** Felder der Zeile; als Funktion erst berechnet, wenn sie gebraucht werden (z. B. lange Reihen) */
+export type ChangeFields = LogFields | (() => LogFields);
+
+type ChangeMethod = (msg: string, fields?: ChangeFields, options?: ChangeOptions) => boolean;
 
 /** Liefert `true`, wenn die Zeile geschrieben wurde */
 export interface ChangeLog {
@@ -27,6 +30,7 @@ type ChangeLevel = keyof ChangeLog;
  * Logger, der eine Zeile nur schreibt, wenn sich die Felder (bzw. `options.state`) gegenüber der
  * letzten Zeile desselben Schlüssels geändert haben. Solange `debug` am Logger aus ist, merkt sich
  * `debug` nichts: Nach dem Umschalten auf Debug erscheint der aktuelle Zustand beim nächsten Aufruf.
+ * Felder als Funktion zusammen mit `state` kosten nur etwas, wenn die Zeile geschrieben wird.
  * Für Fehler, die beginnen und enden, gibt es `failureLog`.
  */
 export function changeLog(logger: Logger): ChangeLog {
@@ -40,11 +44,15 @@ export function changeLog(logger: Logger): ChangeLog {
         return false;
       }
       // In einem Array, damit auch `undefined` einen Vergleichswert hat
-      const value = JSON.stringify(["state" in options ? options.state : fields]);
+      const value = JSON.stringify(["state" in options ? options.state : valueOf(fields)]);
       if (last.get(key) === value) return false;
       last.set(key, value);
-      logger[level](msg, fields);
+      logger[level](msg, valueOf(fields));
       return true;
     };
   return { debug: method("debug"), info: method("info"), warn: method("warn") };
+}
+
+function valueOf(fields: ChangeFields): LogFields {
+  return typeof fields === "function" ? fields() : fields;
 }

@@ -45,6 +45,18 @@ describe("changeLog", () => {
     expect(lines).toHaveLength(1);
   });
 
+  it("berechnet Felder als Funktion nur für eine geschriebene Zeile", () => {
+    const { logger, lines } = createTestLogger();
+    const changes = changeLog(logger);
+    let calls = 0;
+    const fields = () => ({ values: `v${++calls}` });
+    changes.debug("series", fields, { state: 1 });
+    changes.debug("series", fields, { state: 1 });
+    changes.debug("series", fields, { state: 2 });
+    expect(calls).toBe(2);
+    expect(lines).toEqual(["level=debug msg=series values=v1", "level=debug msg=series values=v2"]);
+  });
+
   it("schreibt info und warn nur beim Wechsel", () => {
     const { logger, lines } = createTestLogger();
     const changes = changeLog(logger);

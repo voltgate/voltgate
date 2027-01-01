@@ -135,6 +135,7 @@ export function allocationInput(
   consumers: readonly AllocConsumer[],
   grid: number,
   headrooms: Headrooms = cycleHeadrooms(cycle, consumers, true),
+  withoutCharge?: Headrooms,
 ): AllocInput {
   const batteries = batteriesOf(cycle);
   const measured = batteries.filter(
@@ -144,7 +145,7 @@ export function allocationInput(
     ...{ now: cycle.image.ts, grid, reserve: cycle.settings.reserve, consumers },
     batteries: measured,
     batteryUnmeasured: measured.length < batteries.length,
-    headrooms,
+    ...{ headrooms, withoutCharge },
   };
 }
 

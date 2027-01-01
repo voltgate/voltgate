@@ -8,7 +8,9 @@
 // `MIN_SWITCH_INTERVAL_MS`, auch bei kleineren Einstellungen. Modi An/Aus, Stromkreisgrenzen und
 // fest eingestellte Phasen gehen darüber hinweg, ebenso der sichere Zustand und Rückschaltungen bei
 // „ignorieren“ (beide nach `allocate`). Nach einer Abschaltung an einer Stromkreisgrenze bleibt ein
-// Verbraucher in jedem Modus mindestens `LIMIT_OFF_MS` aus.
+// Verbraucher in jedem Modus mindestens `LIMIT_OFF_MS` aus. Lädt ein Speicher aus dem Netz
+// (`withoutCharge`), zählen laufende Verbraucher gegen die Last ohne das Netzladen, alles Neue gegen die
+// wirkliche (`rooms.ts`).
 import {
   NOMINAL_VOLTAGE,
   type ConsumerMode,
@@ -21,16 +23,15 @@ import {
   type SafeState,
 } from "@voltgate/sdk/schema";
 import {
-  capOf,
   isRestingStatus,
   NO_CAP,
-  occupy,
   type Bound,
   type Cap,
   type Headrooms,
   type Load,
 } from "./circuits.js";
 import { choosePhases, type PhaseInput, type Phases, type PhaseTimers } from "./phases.js";
+import { Rooms } from "./rooms.js";
 
 /** Mindestabstand zwischen zwei Erhöhungen des Ladestroms (Smart und `min-power`) */
 export const CURRENT_RAISE_MS = 30_000;
@@ -144,6 +145,8 @@ export interface AllocInput {
   consumers: readonly AllocConsumer[];
   /** Spielraum der Grenzen (wird nicht verändert) */
   headrooms: Headrooms;
+  /** Spielraum ohne das laufende Netzladen; nur gesetzt, wenn ein Speicher aus dem Netz lädt */
+  withoutCharge?: Headrooms;
 }
 
 /** Über einer Grenze zurückgeregelt, mit Warnung: im Modus `on`, im sicheren Zustand in jedem Modus */
@@ -151,6 +154,8 @@ export interface LimitViolation {
   consumer: string;
   node: string;
   mode: ConsumerMode;
+  /** Ohne das laufende Netzladen hätte er Platz und ginge an: Der Speicher weicht */
+  yields?: boolean;
 }
 
 export interface AllocResult {
@@ -160,6 +165,8 @@ export interface AllocResult {
   violations: LimitViolation[];
   /** Knoten, deren Grenze in diesem Zyklus gekürzt oder ein Einschalten verhindert hat */
   limiting: string[];
+  /** Spielraum mit der wirklichen Last, der nach der Verteilung übrig ist */
+  headrooms: Headrooms;
 }
 
 /** Ergebnis für einen Verbraucher: Entscheidung, belegte Leistung, neue Zeiten */
@@ -169,6 +176,8 @@ export interface Step {
   timers: ConsumerTimers;
   /** Knoten, dessen Grenze ein Verbraucher im Modus `on` verletzt hätte */
   violation?: string;
+  /** → `LimitViolation.yields` */
+  yields?: boolean;
 }
 
 interface Context {
@@ -193,29 +202,62 @@ export function limitNodeNames(headrooms: Headrooms): Map<string, string> {
 }
 
 export function allocate(input: AllocInput): AllocResult {
-  const headrooms: Headrooms = new Map(input.headrooms);
-  const base = baseContext(input, headrooms);
+  const rooms = new Rooms(input.headrooms, input.withoutCharge);
+  const base = baseContext(input);
   let available = baseAvailable(input) + reclaimed(input.consumers);
   const start = available;
   const result: AllocResult = {
     ...{ available: 0, decisions: [], timers: new Map(), violations: [], limiting: [] },
+    headrooms: rooms.left(),
   };
+  for (const consumer of input.consumers) rooms.reserve(consumer.path, runningLoad(consumer));
   for (const consumer of input.consumers) {
-    const cap = capOf(consumer.path, headrooms);
-    const step = decide(consumer, { ...base, available, cap });
+    rooms.release(consumer.path, runningLoad(consumer));
+    const ctx = { ...base, available, cap: consumerCap(consumer, rooms) };
+    const step = decide(consumer, ctx);
     available -= step.occupied;
-    occupy(consumer.path, headrooms, decidedLoad(consumer, step.decision));
-    collect(result, consumer, step, cap);
+    collect(result, consumer, withYield(consumer, step, ctx, rooms), ctx.cap);
+    rooms.occupy(consumer.path, decidedLoad(consumer, step.decision));
   }
   return { ...result, available: Math.round(start) };
 }
 
+/** Last eines laufenden Verbrauchers, den sein Modus nicht ausschaltet, mit dem bisherigen Strom */
+function runningLoad(consumer: AllocConsumer): Load {
+  const stays = consumer.on && consumer.mode !== "off";
+  return decidedLoad(consumer, { action: stays ? "on" : "off" });
+}
+
+/** Wer an ist, zählt beim Netzladen gegen die Last ohne den Speicher, alle übrigen gegen die wirkliche */
+function consumerCap(consumer: AllocConsumer, rooms: Rooms): Cap {
+  const real = rooms.cap(consumer.path);
+  const without = consumer.on ? rooms.capWithoutCharge(consumer.path) : null;
+  if (!without) return real;
+  return consumer.charger ? keptCap(without, real, consumer.charger) : without;
+}
+
+/** Eine laufende Wallbox behält höchstens ihren Strom; mehr bekommt sie nur unter der wirklichen Last */
+function keptCap(without: Cap, real: Cap, charger: ChargerInput): Cap {
+  const a = Math.max(real.a, charger.current);
+  const w = Math.max(real.w, chargerPower(charger.current, charger));
+  const node = a < without.a || w < without.w ? real.node : without.node;
+  return { ...without, a: Math.min(without.a, a), w: Math.min(without.w, w), node };
+}
+
+/** Abgewiesen im Modus `on`: Ginge er ohne das Netzladen sofort an, soll der Speicher weichen */
+function withYield(consumer: AllocConsumer, step: Step, ctx: Context, rooms: Rooms): Step {
+  const without = rooms.capWithoutCharge(consumer.path);
+  if (!step.violation || consumer.on || !without || isRestingCharger(consumer)) return step;
+  const blocked = blockedReason(consumer) ?? limitHold(consumer, ctx);
+  return blocked || overLimit(consumer, without) ? step : { ...step, yields: true };
+}
+
 /** Teil des Kontexts, der für alle Verbraucher eines Zyklus gleich ist */
-function baseContext(input: AllocInput, headrooms: Headrooms): Omit<Context, "available" | "cap"> {
+function baseContext(input: AllocInput): Omit<Context, "available" | "cap"> {
   return {
     ...{ now: input.now, withheld: withheldCharge(input.batteries), batteries: input.batteries },
     batteryUnmeasured: input.batteryUnmeasured === true,
-    names: limitNodeNames(headrooms),
+    names: limitNodeNames(input.headrooms),
   };
 }
 
@@ -223,7 +265,10 @@ function collect(result: AllocResult, consumer: AllocConsumer, step: Step, cap: 
   result.decisions.push(step.decision);
   result.timers.set(consumer.id, step.timers);
   const { id, mode } = consumer;
-  if (step.violation) result.violations.push({ consumer: id, node: step.violation, mode });
+  if (step.violation) {
+    const violation = { consumer: id, node: step.violation, mode };
+    result.violations.push(step.yields ? { ...violation, yields: true } : violation);
+  }
   const node = limitingNode(consumer, step.decision, cap);
   if (node !== null && !result.limiting.includes(node)) result.limiting.push(node);
 }
@@ -257,7 +302,10 @@ export function isRestingCharger(consumer: AllocConsumer): boolean {
 }
 
 /** Last nach der Entscheidung: Wallbox mit ihrem Strom, Schaltgerät mit Last bzw. Bedarf */
-export function decidedLoad(consumer: AllocConsumer, decision: Decision): Load {
+export function decidedLoad(
+  consumer: AllocConsumer,
+  decision: Pick<Decision, "action" | "value" | "phases">,
+): Load {
   if (decision.action === "off" || isRestingCharger(consumer)) return { w: 0, a: 0 };
   const { charger } = consumer;
   if (charger) {

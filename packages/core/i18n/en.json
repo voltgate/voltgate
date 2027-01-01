@@ -304,7 +304,9 @@
     "batteryHoldAfter": "Holding battery: {consumer} stopped {seconds} s ago",
     "batteryModeHeld": "Battery mode changed just now – next change in {seconds} s at the earliest",
     "batteryHoldExpired": "Holding ended: {consumer} has been on for more than {hours} h and has no measurement",
-    "batteryReserveRefill": "Recharging reserve: {soc} % of {reserve} %"
+    "batteryReserveRefill": "Recharging reserve: {soc} % of {reserve} %",
+    "batteryChargeLimited": "Grid charging paused: “{circuit}” is at its limit, next attempt in {seconds} s at the earliest",
+    "batteryChargeNoRoom": "No grid charging: not enough room at “{circuit}” for the charge power. Check the limit and the battery's phases."
   },
   "control": {
     "field": {
@@ -336,6 +338,8 @@
       "keepReserveHelp": "If the state of charge drops 2 percentage points below the reserve, voltgate charges from the grid up to the reserve, regardless of the electricity price. This makes up for the battery's own consumption, for example in winter with little PV. The battery must report its discharge limit; voltgate does not charge beyond it.",
       "chargePower": "Grid charging power",
       "chargePowerHelp": "Starting value until “Grid charging by forecast” has learned the charging power",
+      "phases": "Phases",
+      "phasesHelp": "How many phases the battery is connected to. voltgate uses this for the load at the grid connection when the meter reports no current per phase. If empty, the device's value applies, otherwise 1 phase.",
       "cycleInterval": "Control interval",
       "dryRun": "Shadow mode (read-only)",
       "dryRunHelp": "Control decides and logs, but sends no commands to devices",
@@ -383,6 +387,10 @@
       },
       "phaseSwitch": {
         "auto": "Automatic",
+        "1": "1 phase",
+        "3": "3 phases"
+      },
+      "phases": {
         "1": "1 phase",
         "3": "3 phases"
       }

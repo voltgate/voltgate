@@ -41,6 +41,7 @@ const safeState = (state: ConsumerParams["safeState"]) => ({
 
 const RESULT: AllocResult = {
   ...{ available: 1200, decisions: [], timers: new Map(), violations: [], limiting: ["kreis"] },
+  headrooms: new Map(),
 };
 
 function input(overrides: Partial<SafetyInput> = {}): SafetyInput {

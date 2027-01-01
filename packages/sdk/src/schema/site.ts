@@ -45,6 +45,8 @@ export const StorageSettings = Type.Object(
     keepReserve: Type.Optional(Type.Boolean()),
     /** Ladeleistung aus dem Netz [W], Startwert bis zum gelernten Wert (Standard 3000) */
     chargePower: Type.Optional(Type.Number({ minimum: 100, maximum: 50_000 })),
+    /** Phasen des Netzanschlusses; ohne Feld `battery@1/phases`, sonst 1 */
+    phases: Type.Optional(Type.Union([Type.Literal("1"), Type.Literal("3")])),
   },
   { additionalProperties: false },
 );

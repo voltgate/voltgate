@@ -6,11 +6,13 @@ import { Simulation } from "../src/simulation.js";
 
 const NOON = Date.parse("2026-06-10T12:00:00+02:00");
 
-async function startEss(config: SettingValues) {
+const startEss = (config: SettingValues) => startDevice("sim-ess", config);
+
+async function startDevice(name: string, config: SettingValues) {
   const clock = new FakeClock(NOON);
   const simulation = new Simulation(clock);
-  const ctx = createTestDeviceContext({ clock, id: "ess", type: "sim-ess" });
-  const type = deviceTypes(() => simulation)["sim-ess"];
+  const ctx = createTestDeviceContext({ clock, id: "ess", type: name });
+  const type = deviceTypes(() => simulation)[name];
   const handle = await type.create(ctx, config);
   await handle.start?.();
   return { simulation, ctx, handle };
@@ -53,5 +55,15 @@ describe("sim-ess", () => {
       "simulator.error.timeout",
     );
     await handle.stop?.();
+  });
+});
+
+describe("sim-battery", () => {
+  it("meldet die Phasen des Anschlusses nur mit Auswahl", async () => {
+    const phasesOf = async (config: SettingValues) =>
+      (await startDevice("sim-battery", config)).ctx.latest("battery@1").phases;
+    expect(await phasesOf({})).toBeUndefined();
+    expect(await phasesOf({ phases: "1" })).toBe(1);
+    expect(await phasesOf({ phases: "3" })).toBe(3);
   });
 });
