@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.36.1 (02.01.2027)
+
 - Schaltest du ein Gerät direkt am Gerät oder in der App des Herstellers, zieht der Schalter in der Übersicht, in der Geräteliste und auf der Seite des Geräts jetzt nach. Bisher zeigte er weiter den in voltgate gewählten Modus
 
 ## 0.36.0 (01.01.2027)
