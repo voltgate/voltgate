@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.36.3 (02.01.2027)
+
 - „Netzladen nach Prognose“ plant wieder, wenn du viele Geräte und einige Wochen Verlauf hast, zum Beispiel nach dem Übernehmen der Historie aus evcc. Bisher blieb es bei „Verlauf wird geladen“, und der Speicher lud nicht aus dem Netz. Hast du deshalb „Verlauf“ verkürzt, kannst du wieder 28 Tage einstellen
 - Lässt sich der Verlauf nicht laden, steht das jetzt auch so an der Strategie, samt Hinweis auf den nächsten Versuch
 
