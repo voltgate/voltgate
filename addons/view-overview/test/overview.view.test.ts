@@ -291,7 +291,7 @@ describe("Übersicht", () => {
     expect(deep(view.root, '[data-testid="others"]')).toBeNull();
   });
 
-  it("Aktiv: Knöpfe ⏻ und ☀ wie bei evcc, der gefüllte schaltet aus", async () => {
+  it("Aktiv: Knöpfe ⏻ und ☀, der gewählte zeigt den Modus und schaltet aus", async () => {
     const view = await render();
     const buttons = await view.waitFor(() => deep<HTMLElement>(view.root, "voltgate-mode-buttons"));
     const button = (mode: string) =>
@@ -299,13 +299,14 @@ describe("Übersicht", () => {
     expect(button("on").getAttribute("aria-label")).toBe("core.control.mode.on");
     expect(button("on").getAttribute("aria-pressed")).toBe("false");
     expect(button("smart").getAttribute("aria-pressed")).toBe("true");
+    expect(text(button("smart").querySelector(".word"))).toBe("core.control.mode.smart");
     button("smart").click();
     await view.waitFor(() => view.ctx.calls.some((call) => call.init?.method === "PUT"));
     const put = view.ctx.calls.find((call) => call.init?.method === "PUT");
     expect(put?.init).toEqual({ method: "PUT", body: { mode: "off" } });
   });
 
-  it("Aktiv: am Gerät eingeschaltet ist ⏻ gefüllt und schaltet aus", async () => {
+  it("Aktiv: am Gerät eingeschaltet ist ⏻ gewählt und schaltet aus", async () => {
     const manual = { mode: "on" as const, since: 0, until: null };
     const view = await render({ wallbox: { mode: "off", manual } });
     const buttons = await view.waitFor(() => deep<HTMLElement>(view.root, "voltgate-mode-buttons"));
@@ -341,12 +342,12 @@ describe("Übersicht", () => {
     const view = await renderMany({ favorites: ["pv", "wb"] });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
-      return rowsOf(found).length === 4 ? found : null;
+      return rowsOf(found).length === 5 ? found : null;
     });
-    // Fünf Plätze: zwei Favoriten, die zwei größten laufenden, ein Platz für „Außerdem an“
-    expect(rowsOf(card)).toEqual(["pv", "wb", "haus", "trockner"]);
+    // Fünf Plätze: zwei Favoriten und die drei größten laufenden, darunter „Außerdem an“
+    expect(rowsOf(card)).toEqual(["pv", "wb", "haus", "trockner", "spueler"]);
     expect(text(card?.querySelector('[data-testid="others"]') ?? null)).toBe(
-      "Außerdem an: Spüler 400 W · Pumpe 300 W · Lampe 200 W",
+      "Außerdem an: Pumpe 300 W · Lampe 200 W",
     );
     expect(card?.querySelector('[data-testid="all-favorites"]')).toBeNull();
   });
@@ -497,7 +498,7 @@ function rowsOf(card: Element | null): string[] {
 }
 
 describe("Übersicht je Rolle", () => {
-  it("Admin: Favoriten in ihrer Reihenfolge, unter der Linie die laufenden, kein Hinweis", async () => {
+  it("Admin: Favoriten in ihrer Reihenfolge, darunter die laufenden, kein Hinweis", async () => {
     const view = await render({ favorites: ["pv", "wb"] });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
@@ -505,9 +506,6 @@ describe("Übersicht je Rolle", () => {
     });
     expect(card?.getAttribute("heading")).toBe("Favoriten & Aktiv");
     expect(rowsOf(card)).toEqual(["pv", "wb", "haus"]);
-    const divider = card?.querySelector('[data-testid="active-divider"]');
-    expect(divider?.previousElementSibling?.getAttribute("data-asset")).toBe("wb");
-    expect(divider?.nextElementSibling?.getAttribute("data-asset")).toBe("haus");
     expect(deep(view.root, "voltgate-mode-buttons")).not.toBeNull();
     expect(deep(view.root, '[data-testid="others"]')).toBeNull();
     expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
@@ -539,15 +537,15 @@ describe("Übersicht je Rolle", () => {
   });
 
   it("mobil vier Plätze; Favoriten ohne Platz über „Alle Favoriten“ zur Geräteliste", async () => {
-    const view = await renderMany({ favorites: ["netz", "pv", "wb", "haus"] });
+    const view = await renderMany({ favorites: ["netz", "pv", "wb", "haus", "trockner"] });
     (view.el as HTMLElement & { narrow: boolean }).narrow = true;
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
-      return rowsOf(found).length === 3 ? found : null;
+      return rowsOf(found).length === 4 ? found : null;
     });
-    expect(rowsOf(card)).toEqual(["netz", "pv", "wb"]);
+    expect(rowsOf(card)).toEqual(["netz", "pv", "wb", "haus"]);
     expect(text(card?.querySelector('[data-testid="others"]') ?? null)).toBe(
-      "Außerdem an: Trockner 500 W · Spüler 400 W · Pumpe 300 W · Lampe 200 W",
+      "Außerdem an: Spüler 400 W · Pumpe 300 W · Lampe 200 W",
     );
     const all = card?.querySelector<HTMLElement>('[data-testid="all-favorites"]');
     expect(text(all ?? null)).toBe("Alle Favoriten");
@@ -574,18 +572,15 @@ describe("Übersicht je Rolle", () => {
     expect(deep(view.root, '[data-testid="favorites-hint"]')).toBeNull();
   });
 
-  it("User: dieselbe Karte, oben eigene Favoriten, unter der Linie die laufenden Verbraucher", async () => {
+  it("User: dieselbe Karte, oben eigene Favoriten, darunter die laufenden Verbraucher", async () => {
     const view = await render({ session: JONAS, favorites: ["pv"] });
     const card = await view.waitFor(() => {
       const found = deep(view.root, '[data-testid="active"]');
       return rowsOf(found).length === 3 ? found : null;
     });
     expect(card?.getAttribute("heading")).toBe("Favoriten & Aktiv");
-    // Die freigegebene Wallbox steht nicht oben, sondern läuft und steht unter der Linie
+    // Die freigegebene Wallbox steht nicht oben, sondern läuft und steht unter den Favoriten
     expect(rowsOf(card)).toEqual(["pv", "wb", "haus"]);
-    const divider = card?.querySelector('[data-testid="active-divider"]');
-    expect(divider?.previousElementSibling?.getAttribute("data-asset")).toBe("pv");
-    expect(divider?.nextElementSibling?.getAttribute("data-asset")).toBe("wb");
     const rows = [...(card?.querySelectorAll("voltgate-device-row") ?? [])];
     expect(rows[0]?.getAttribute("data-sort-group")).toBe("devices");
     expect(rows[1]?.getAttribute("data-sort-group")).toBeNull();
@@ -610,7 +605,6 @@ describe("Übersicht je Rolle", () => {
     );
     expect(rowsOf(card)).toEqual(["wb", "haus"]);
     expect(card?.querySelector("voltgate-mode-buttons")).not.toBeNull();
-    expect(card?.querySelector('[data-testid="active-divider"]')).not.toBeNull();
     document.body.replaceChildren();
     const quiet: SiteLive = { ...LIVE, nodes: LIVE.nodes.map((node) => ({ ...node, power: 0 })) };
     const idle = await render({ session: JONAS, live: quiet });

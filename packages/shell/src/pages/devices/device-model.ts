@@ -35,7 +35,7 @@ function consumerPill(consumer: ConsumerStatus, t: Translate, locale: string): P
       text: t(`core.control.mode.${consumer.mode}`),
       variant: consumer.mode === "on" ? "success" : "neutral",
     };
-  return { text: t(consumer.on ? `${NS}.smartOn` : `${NS}.smartWaiting`), variant: "info" };
+  return { text: t(consumer.on ? `${NS}.smartOn` : `${NS}.smartWaiting`), variant: "smart" };
 }
 
 /**
@@ -52,7 +52,7 @@ export function pillOf(
   if (asset.function === "storage")
     return strategy === null
       ? { text: t(`${NS}.normal`), variant: "neutral" }
-      : { text: t(`${NS}.strategy`, { name: strategy }), variant: "success" };
+      : { text: t(`${NS}.strategy`, { name: strategy }), variant: "smart" };
   if (asset.function !== "consumer") return null;
   if (!asset.switchable || !consumer || consumer.kind === "meter")
     return { text: t(`${NS}.measure`), variant: "neutral" };

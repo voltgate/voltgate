@@ -107,7 +107,7 @@ test("Regelung: Modus-Umschalter im Gerätedetail und Entscheidungs-Log", async 
   await page.goto(`${core.url}/#/devices/pumpe`);
   const pump = page.getByTestId("now");
   await expect(pump.getByTestId("reason")).toContainText("Wartet auf Überschuss");
-  // Knöpfe wie in der Übersicht: ⏻ schaltet an, ein zweiter Klick auf den gefüllten aus
+  // Knöpfe wie in der Übersicht: ⏻ schaltet an, ein zweiter Klick auf denselben aus
   const power = pump.getByRole("button", { name: "An", exact: true });
   await power.click();
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 10_000 }).toBe(true);

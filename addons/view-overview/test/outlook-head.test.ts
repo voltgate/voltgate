@@ -114,7 +114,7 @@ describe("outlook-head: Verbraucher", () => {
   it("Modus und Leistung: Smart, An, Aus; ohne Raum bzw. Messwert fehlt der Teil", () => {
     expect(headOf(consumer(), env)).toEqual({
       sub: "Waschküche · 1,2 kW",
-      pill: { text: "Smart", variant: "consumer" },
+      pill: { text: "Smart", variant: "smart" },
     });
     expect(headOf(consumer({ mode: "on" }), env).pill?.text).toBe("An");
     expect(headOf(consumer({ mode: "off" }), env).pill).toEqual({

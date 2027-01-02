@@ -2,7 +2,7 @@
 // Aktiv“ über die Knöpfe ⏻ und ☀, „Alle Geräte“, Anordnen per Drag-and-Drop je Benutzer; nach dem Ein- und
 // Ausklappen der Seitenleiste passen die Karten wieder in ihre Zellen;
 // Favoriten mit dem Stern in Liste und Detail, anonym nur lesen, für Admin und User dieselbe Karte:
-// Favoriten bzw. geregelte Verbraucher oben, laufende unter der Linie, am Desktop so hoch wie der
+// Favoriten bzw. geregelte Verbraucher oben, laufende darunter, am Desktop so hoch wie der
 // Energiefluss; Wetter aus `sim-weather` in der Unterzeile; der Name eines Verbrauchers öffnet das
 // Popup „Verhalten im Modus Smart“ samt Zeitleiste der Strategie Strompreis
 import type { Page } from "@playwright/test";
@@ -107,7 +107,7 @@ test("Moduswechsel in „Favoriten & Aktiv“ ändert den Verbraucher", async ({
   await plant(page, core);
   const row = page.locator("voltgate-device-row[data-consumer=trockner]");
   await expect(row).toBeVisible();
-  // Knöpfe wie bei evcc: ⏻ schaltet an, ein zweiter Klick auf den gefüllten Knopf aus
+  // ⏻ schaltet an, ein zweiter Klick auf denselben Knopf aus
   const power = row.getByRole("button", { name: "An", exact: true });
   await power.click();
   await expect.poll(() => mode(page, core)).toBe("on");
@@ -128,14 +128,21 @@ test("„Favoriten & Aktiv“ ist am Desktop so hoch wie der Energiefluss", asyn
   expect(await height('[data-testid="active"]')).toBe(flow);
 });
 
-test("„Favoriten & Aktiv“ zeigt am Desktop vier Geräte und darunter „Außerdem an“", async ({
+test("„Favoriten & Aktiv“ zeigt am Desktop fünf Geräte und darunter „Außerdem an“", async ({
   page,
   core,
 }) => {
   test.skip(isMobile(), "mobil feste Zahl an Zeilen");
   await login(page, core, "/login");
   await plant(page, core);
-  for (const name of ["Kühlschrank", "Server", "Aquarium", "Router", "Gefriertruhe"]) {
+  for (const name of [
+    "Kühlschrank",
+    "Server",
+    "Aquarium",
+    "Router",
+    "Gefriertruhe",
+    "Teichpumpe",
+  ]) {
     const device = { type: "sim-house", name, config: {} };
     await createAsset(page, core, device, { function: "consumer", name });
   }
@@ -146,11 +153,16 @@ test("„Favoriten & Aktiv“ zeigt am Desktop vier Geräte und darunter „Auß
   expect(starred.status(), await starred.text()).toBe(200);
   const card = page.getByTestId("active");
   await expect(card.getByTestId("others")).toBeVisible();
-  await expect.poll(async () => (await rowsOf(page, "active")).length).toBe(4);
+  await expect.poll(async () => (await rowsOf(page, "active")).length).toBe(5);
   // Die letzte Zeile und „Außerdem an“ stehen ganz in der Karte
   const box = (el: Element) => el.getBoundingClientRect().bottom;
   const bottom = await card.evaluate(box);
   expect(await card.locator(".note").evaluate(box)).toBeLessThanOrEqual(bottom);
+  // Auch im schmalen Fenster: Der Status bleibt einzeilig und schiebt nichts aus der Karte
+  await page.setViewportSize({ width: 920, height: 800 });
+  await expect.poll(async () => (await rowsOf(page, "active")).length).toBe(5);
+  const narrow = await card.evaluate(box);
+  expect(await card.locator(".note").evaluate(box)).toBeLessThanOrEqual(narrow);
 });
 
 test("mobil so breit wie der Bildschirm, Karten in der Reihenfolge des Desktops", async ({
@@ -479,7 +491,6 @@ test("Favoriten: Stern in Liste und Detail, anonym nur lesen, Jonas mit eigenen 
   expect(starred.status(), await starred.text()).toBe(200);
   await expect(card.getByTestId("favorites-hint")).toHaveCount(0);
   await expect.poll(() => rowsOf(user.page, "active")).toEqual(["trockner", "hauslast"]);
-  await expect(card.getByTestId("active-divider")).toBeVisible();
   const granted = user.page.locator("voltgate-device-row[data-asset=trockner]");
   await expect(granted.getByTestId("locked")).toHaveCount(0);
   const heading = isMobile() ? "Hallo Jonas" : "Übersicht";

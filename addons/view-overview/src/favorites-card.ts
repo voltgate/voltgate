@@ -1,9 +1,10 @@
 // Karte „Favoriten & Aktiv“ (Entwurf D), für alle Rollen gleich: oben die Favoriten der Sitzung (ohne
 // Anmeldung die des ältesten Admins) in der gespeicherten Reihenfolge (`order`, beim Anordnen ziehbar
 // über `voltgate-reorder`), ohne Favoriten die geregelten Verbraucher und mit Anmeldung der Hinweis auf
-// den Stern; unter einer Linie die übrigen laufenden Verbraucher nach Leistung. Am Desktop ist die Karte
-// so hoch wie ihre Zeile (Energiefluss), mobil passen `NARROW_ROWS` Zeilen. Was keinen Platz hat, steht
-// ganz unten in „Außerdem an“; Favoriten ohne Platz erreicht „Alle Favoriten“.
+// den Stern; darunter die übrigen laufenden Verbraucher nach Leistung, ohne Linien und ohne Stern. Am
+// Desktop ist die Karte so hoch wie ihre Zeile (Energiefluss), mobil passen `NARROW_ROWS` Zeilen. Was
+// keinen Platz hat, steht ganz unten in der Textzeile „Außerdem an“; Favoriten ohne Platz erreicht „Alle
+// Favoriten“.
 import type { Asset, ConsumerStatus, HouseInfo, SiteLive } from "@voltgate/sdk/schema";
 import { applyOrder, DragSortController, type ReorderDetail } from "@voltgate/ui";
 import { css, html, nothing, type CSSResultGroup } from "lit";
@@ -17,7 +18,7 @@ import {
   type DeviceRowData,
   type RowAsset,
 } from "./favorites-model.js";
-import { CARD_MIN_HEIGHT, NARROW_ROWS, RowFitController, rowCapacity } from "./fit.js";
+import { CARD_MIN_HEIGHT, NARROW_ROWS, RowFitController, rowCapacity, rowHeight } from "./fit.js";
 
 const byAsset = (row: DeviceRowData) => row.asset.id;
 
@@ -54,22 +55,6 @@ export class FavoritesCard extends DeviceRowsCard {
       :host(:not([compact])) voltgate-card {
         height: 100%;
         overflow: hidden;
-      }
-      /* Kräftiger als die Linien zwischen den Zeilen, damit die Gruppen zu erkennen sind */
-      hr {
-        margin: var(--voltgate-space-2) 0;
-        border: 0;
-        border-top: 2px solid var(--voltgate-color-border);
-      }
-      hr + voltgate-device-row {
-        border-top: 0;
-      }
-      .list {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
     `,
   ];
@@ -136,7 +121,6 @@ export class FavoritesCard extends DeviceRowsCard {
 
   private renderRows({ top, active, pinned, hint }: CardRows) {
     const fitted = fitRows(top, active, this.capacity(hint));
-    const divider = fitted.top.length > 0 && fitted.active.length > 0;
     const row = (each: DeviceRowData, sortable: boolean) =>
       this.renderRow(each, {
         status: this.rowStatus(each),
@@ -145,15 +129,15 @@ export class FavoritesCard extends DeviceRowsCard {
       });
     return html`${hint ? this.renderHint() : nothing}
     ${top.length + active.length === 0 && !hint ? this.renderEmpty() : nothing}
-    ${fitted.top.map((each) => row(each, pinned))}
-    ${divider ? html`<hr data-testid="active-divider" />` : nothing}
-    ${fitted.active.map((each) => row(each, false))}
+    ${fitted.top.map((each) => row(each, pinned))} ${fitted.active.map((each) => row(each, false))}
     ${this.renderOverflow(fitted.others, pinned ? fitted.hiddenTop : 0)}`;
   }
 
   /** Telefon: feste Zahl; Desktop: was in die gemessene Höhe passt */
   private capacity(hint: boolean): number {
-    return this.compact ? NARROW_ROWS : rowCapacity(this.fit.available, hint);
+    if (this.compact) return NARROW_ROWS;
+    const texts = [hint, this.error !== ""].filter(Boolean).length;
+    return rowCapacity(this.fit.available, texts, rowHeight());
   }
 
   /** „Kein Fahrzeug angesteckt · Garage“: Begründung bzw. Ladestand und Raum */
@@ -175,16 +159,19 @@ export class FavoritesCard extends DeviceRowsCard {
     </p>`;
   }
 
-  /** „Außerdem an: Trockner 640 W · Handtuchheizung 120 W“, dahinter „Alle Favoriten“ */
+  /** Textzeile „Außerdem an: Trockner 640 W · Handtuchheizung 120 W“, dahinter „Alle Favoriten“ */
   private renderOverflow(others: readonly DeviceRowData[], hiddenTop: number) {
-    if (others.length === 0) return this.renderMore(hiddenTop);
+    if (others.length === 0 && hiddenTop <= 0) return nothing;
+    return html`<div class="note">${this.renderOthers(others)}${this.renderMore(hiddenTop)}</div>`;
+  }
+
+  private renderOthers(others: readonly DeviceRowData[]) {
+    if (others.length === 0) return nothing;
     const list = others.map((row) => `${row.asset.name} ${this.powerOf(row)}`).join(" · ");
-    return html`<div class="note">
-      <voltgate-icon name="bolt" size="15"></voltgate-icon>
+    return html`<voltgate-icon name="bolt" size="15"></voltgate-icon>
       <span class="list" data-testid="others"
         >${this.ctx.t("view-overview.active.others", { list })}</span
-      >${this.renderMore(hiddenTop)}
-    </div>`;
+      >`;
   }
 
   /** „Alle Favoriten“, wenn nicht alle Favoriten Platz haben */

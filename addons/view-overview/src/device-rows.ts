@@ -1,8 +1,8 @@
 // Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon und Status, davor rechts die Steuerung,
-// ganz rechts die Leistung. Geregelte Verbraucher mit den Modus-Knöpfen ⏻ (An) und ☀ (Smart) wie bei
-// evcc nach `ctx.canSwitch` (der gefüllte Knopf schaltet aus), sonst Modus mit Schloss; eine
-// Handschaltung am Gerät geht dem gesetzten Modus vor. Geräte ohne Modus ohne Steuerung. Favoriten tragen einen Stern am Icon. Fehler beim Schalten erscheinen über der
-// Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen. Der Name eines
+// ganz rechts die Leistung, ohne Linien dazwischen. Geregelte Verbraucher mit den Modus-Knöpfen ⏻ (An
+// bzw. Aus) und ☀ (Smart) nach `ctx.canSwitch` (der Knopf des gewählten Modus schaltet aus), sonst Modus
+// mit Schloss; eine Handschaltung am Gerät geht dem gesetzten Modus vor. Geräte ohne Modus ohne
+// Steuerung. Favoriten tragen einen Stern am Icon. Fehler beim Schalten erscheinen über der Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen. Der Name eines
 // Verbrauchers bzw. Speichers öffnet das Popup „Verhalten im Modus Smart“ (nicht beim Anordnen).
 import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
 import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
@@ -10,7 +10,7 @@ import { consumerModeButtons } from "@voltgate/ui";
 import { css, html, LitElement, nothing, type CSSResultGroup } from "lit";
 import { live as current } from "lit/directives/live.js";
 import type { DeviceRowData, RowAsset } from "./favorites-model.js";
-import { ROW_HEIGHT } from "./fit.js";
+import { OTHERS_HEIGHT, ROW_HEIGHT } from "./fit.js";
 import { percentText, powerText } from "./format.js";
 import "./outlook-dialog.js";
 
@@ -52,6 +52,11 @@ export const ROW_STYLES = css`
   voltgate-device-row {
     box-sizing: border-box;
     min-height: ${ROW_HEIGHT}px;
+    border-top: 0;
+  }
+  /* Desktop: Status in einer Zeile, sonst passen die gezählten Zeilen nicht in die Karte */
+  :host(:not([compact])) voltgate-device-row {
+    white-space: nowrap;
   }
   /* Schalter rechtsbündig untereinander, auch wenn eine Zeile keinen hat */
   .control {
@@ -69,16 +74,27 @@ export const ROW_STYLES = css`
     color: var(--voltgate-color-muted);
     font-size: var(--voltgate-font-size-hint);
   }
+  /* Spalten wie in voltgate-device-row: Icon 30 px, Abstand 11 px, Text auf Höhe der Namen */
   .note {
-    display: flex;
-    gap: var(--voltgate-space-2);
-    align-items: flex-start;
-    margin-top: var(--voltgate-space-2);
-    padding: var(--voltgate-space-2) var(--voltgate-space-3);
-    border-radius: var(--voltgate-radius-control);
-    background: var(--voltgate-color-note-bg);
+    display: grid;
+    grid-template-columns: [icon] 30px 11px [list] minmax(0, 1fr) [more] auto;
+    align-items: center;
+    min-height: ${OTHERS_HEIGHT}px;
     color: var(--voltgate-color-muted);
     font-size: var(--voltgate-font-size-label);
+  }
+  .note voltgate-icon {
+    grid-column: icon;
+    justify-self: center;
+  }
+  .note .list {
+    grid-column: list;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .note voltgate-button {
+    grid-column: more;
   }
   p {
     margin: 0;

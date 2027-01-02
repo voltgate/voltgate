@@ -110,6 +110,10 @@ export class VoltgateModeSwitch extends LitElement {
       background: var(--voltgate-color-consumer-subtle);
       color: var(--voltgate-color-consumer);
     }
+    .pill[data-tone="smart"] {
+      background: var(--voltgate-color-smart-subtle);
+      color: var(--voltgate-color-smart);
+    }
     .sheet [role="radiogroup"] {
       display: flex;
       flex-direction: column;

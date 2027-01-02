@@ -79,12 +79,12 @@ describe("fitRows", () => {
     expect(fitRows(top, active, 6)).toEqual({ top, active, others: [], hiddenTop: 0 });
   });
 
-  it("sonst belegt „Außerdem an“ einen Platz: Rest der aktiven, die Zeilen oben gehen vor", () => {
+  it("sonst steht der Rest der aktiven in „Außerdem an“, ohne einen Platz zu belegen", () => {
     expect(fitRows(top, active, 5)).toEqual({
-      ...{ top, active: ["trockner", "spueler"] },
-      ...{ others: ["pumpe", "lampe"], hiddenTop: 0 },
+      ...{ top, active: ["trockner", "spueler", "pumpe"] },
+      ...{ others: ["lampe"], hiddenTop: 0 },
     });
-    expect(fitRows(top, active, 3)).toEqual({
+    expect(fitRows(top, active, 2)).toEqual({
       ...{ top, active: [] },
       ...{ others: active, hiddenTop: 0 },
     });
@@ -93,22 +93,32 @@ describe("fitRows", () => {
   it("zu viele Favoriten: die übrigen fehlen und zählen als `hiddenTop`", () => {
     const many = ["a", "b", "c", "d", "e"];
     expect(fitRows(many, ["x"], 4)).toEqual({
-      ...{ top: ["a", "b", "c"], active: [] },
-      ...{ others: ["x"], hiddenTop: 2 },
+      ...{ top: ["a", "b", "c", "d"], active: [] },
+      ...{ others: ["x"], hiddenTop: 1 },
     });
-    expect(fitRows(many, [], 4).hiddenTop).toBe(2);
+    expect(fitRows(many, [], 4).hiddenTop).toBe(1);
   });
 });
 
 describe("rowCapacity", () => {
-  it("ohne Messung fünf Zeilen, sonst was nach Linie und Hinweis passt, mindestens drei", () => {
-    expect(rowCapacity(undefined, false)).toBe(5);
-    // 18 px Linie samt Abstand, je Zeile 54 px
-    expect(rowCapacity(18 + 5 * 54, false)).toBe(5);
-    expect(rowCapacity(18 + 5 * 54 - 1, false)).toBe(4);
-    // Der Hinweis auf den Stern braucht 24 px
-    expect(rowCapacity(18 + 5 * 54, true)).toBe(4);
-    expect(rowCapacity(80, false)).toBe(3);
+  // 28 px „Außerdem an“, je Zeile 52 px
+  const FIVE = 28 + 5 * 52;
+
+  it("ohne Messung fünf Zeilen, sonst was neben „Außerdem an“ passt, mindestens drei", () => {
+    expect(rowCapacity(undefined, 0)).toBe(5);
+    expect(rowCapacity(FIVE, 0)).toBe(5);
+    expect(rowCapacity(FIVE - 1, 0)).toBe(4);
+    expect(rowCapacity(80, 0)).toBe(3);
+  });
+
+  it("Hinweis und Fehler über der Liste brauchen je 24 px", () => {
+    expect(rowCapacity(FIVE, 1)).toBe(4);
+    expect(rowCapacity(FIVE + 24, 1)).toBe(5);
+    expect(rowCapacity(FIVE + 24, 2)).toBe(4);
+  });
+
+  it("Touch-Bedienung mit höheren Zeilen: vier in der Mindesthöhe der Karte", () => {
+    expect(rowCapacity(FIVE, 0, 60)).toBe(4);
   });
 });
 

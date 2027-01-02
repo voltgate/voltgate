@@ -61,7 +61,7 @@ describe("voltgate-mode-buttons", () => {
     return { el, changes, button };
   }
 
-  it("Gruppe mit Namen, Knöpfe mit Symbol und aria-pressed; ohne gefüllten Knopf aus", async () => {
+  it("Gruppe mit Namen, Knöpfe mit Symbol und aria-pressed; ohne gedrückten Knopf aus", async () => {
     const { el, button } = await buttons("off");
     expect(el.shadowRoot!.querySelector("[role=group]")!.getAttribute("aria-label")).toBe("Modus");
     expect(button("on").getAttribute("aria-label")).toBe("An");
@@ -71,7 +71,7 @@ describe("voltgate-mode-buttons", () => {
     expect(button("smart").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("Klick wählt den Modus, ein Klick auf den gefüllten schaltet aus", async () => {
+  it("Klick wählt den Modus, ein Klick auf den gewählten schaltet aus", async () => {
     const { el, changes, button } = await buttons("smart");
     button("on").click();
     await el.updateComplete;
@@ -83,11 +83,41 @@ describe("voltgate-mode-buttons", () => {
     expect(changes).toEqual(["on", "off"]);
   });
 
-  it("consumerModeButtons: ⏻ für An und ☀ für Smart, Aus ohne eigenen Knopf", () => {
+  it("consumerModeButtons: ⏻ für An bzw. Aus in Grün, ☀ für Smart in Gelb", () => {
     expect(consumerModeButtons((mode) => `mode.${mode}`)).toEqual([
-      { value: "on", icon: "power", label: "mode.on" },
-      { value: "smart", icon: "sun", label: "mode.smart" },
+      { value: "on", icon: "power", tone: "success", label: "mode.on", offLabel: "mode.off" },
+      { value: "smart", icon: "sun", tone: "smart", label: "mode.smart" },
     ]);
+  });
+
+  it("der gewählte Knopf zeigt den Modus als Wort in seiner Farbe, bei Aus ⏻ „Aus“ in Grau", async () => {
+    const { el, button } = await buttons("smart");
+    el.options = consumerModeButtons((mode) => ({ on: "An", smart: "Smart", off: "Aus" })[mode]);
+    await el.updateComplete;
+    const look = (v: string) => [
+      button(v).querySelector(".word")?.textContent ?? null,
+      button(v).getAttribute("style"),
+    ];
+    const tones = (tone: string, bg: string) =>
+      `--tone: var(--voltgate-color-${tone}); --tone-bg: var(--voltgate-color-${bg})`;
+    expect(look("smart")).toEqual(["Smart", tones("smart", "smart-subtle")]);
+    expect(look("on")).toEqual([null, null]);
+    button("smart").click();
+    await el.updateComplete;
+    expect(look("on")).toEqual(["Aus", tones("muted", "neutral-subtle")]);
+    expect(button("on").getAttribute("aria-pressed")).toBe("false");
+    expect(look("smart")).toEqual([null, null]);
+    button("on").click();
+    await el.updateComplete;
+    expect(look("on")).toEqual(["An", tones("success", "success-subtle")]);
+  });
+
+  it("ohne `tone` und `offLabel`: gewählter Knopf in Textfarbe, bei Aus kein Wort", async () => {
+    const { el, button } = await buttons("on");
+    expect(button("on").getAttribute("style")).toContain("--tone-bg: var(--voltgate-color-text)");
+    button("on").click();
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".word")).toBeNull();
   });
 
   it("disabled: Knöpfe gesperrt, kein Ereignis", async () => {

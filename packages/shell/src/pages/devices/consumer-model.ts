@@ -12,7 +12,7 @@ import type { Translate } from "../../i18n.js";
 
 const NS = "shell.devices.consumer";
 
-/** Knöpfe ⏻ (An) und ☀ (Smart) wie in der Übersicht; ohne gefüllten Knopf ist der Verbraucher aus */
+/** Knöpfe ⏻ (An bzw. Aus) und ☀ (Smart) wie in der Übersicht */
 export function modeOptions(t: Translate): IconModeOption[] {
   return consumerModeButtons((mode) => t(`core.control.mode.${mode}`));
 }

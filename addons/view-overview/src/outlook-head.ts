@@ -5,6 +5,7 @@
 import type {
   AssetOutlook,
   BatteryMode,
+  ConsumerMode,
   ConsumerStatus,
   LiveNode,
   Reason,
@@ -101,6 +102,12 @@ function pillOf(input: HeadInput, outlook: AssetOutlook, { t }: HeadEnv): Pill |
   return { text: t(`${NS}.${mode}`), variant: "success" };
 }
 
+const MODE_VARIANT: Record<ConsumerMode, BadgeVariant> = {
+  off: "neutral",
+  smart: "smart",
+  on: "consumer",
+};
+
 /** „An (Handschaltung)“ bzw. der gesetzte Modus */
 function consumerPill({ manual, mode }: AssetOutlook, t: HeadEnv["t"]): Pill | null {
   if (manual) {
@@ -108,6 +115,5 @@ function consumerPill({ manual, mode }: AssetOutlook, t: HeadEnv["t"]): Pill | n
     return { text: t(`${NS}.manual`, { state }), variant: "consumer" };
   }
   if (!mode) return null;
-  const variant = mode === "off" ? "neutral" : "consumer";
-  return { text: t(`core.control.mode.${mode}`), variant };
+  return { text: t(`core.control.mode.${mode}`), variant: MODE_VARIANT[mode] };
 }

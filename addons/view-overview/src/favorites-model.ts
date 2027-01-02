@@ -52,7 +52,7 @@ export function controlledRows(assets: readonly Asset[], sources: RowSources): D
   });
 }
 
-/** Unter der Linie: laufende Verbraucher (ab 1 W), die oben nicht stehen, absteigend nach Leistung */
+/** Unter den Zeilen oben: laufende Verbraucher (ab 1 W), die oben nicht stehen, absteigend nach Leistung */
 export function runningDevices(
   assets: readonly Asset[],
   pinned: readonly string[],
@@ -75,20 +75,16 @@ export interface FittedRows<T> {
 }
 
 /**
- * Passt die Zeilen in `capacity` Plätze: Passt alles, stehen alle als Zeile. Sonst belegt „Außerdem
- * an“ einen Platz; die übrigen gehen zuerst an die Zeilen oben, dann an die aktiven
+ * Passt die Zeilen in `capacity` Plätze: zuerst die Zeilen oben, dann die aktiven. „Außerdem an“ hat
+ * seinen eigenen Platz und belegt keinen davon
  */
 export function fitRows<T>(
   top: readonly T[],
   active: readonly T[],
   capacity: number,
 ): FittedRows<T> {
-  if (top.length + active.length <= capacity) {
-    return { top: [...top], active: [...active], others: [], hiddenTop: 0 };
-  }
-  const slots = Math.max(capacity - 1, 0);
-  const shownTop = top.slice(0, slots);
-  const shownActive = active.slice(0, slots - shownTop.length);
+  const shownTop = top.slice(0, capacity);
+  const shownActive = active.slice(0, capacity - shownTop.length);
   const others = active.slice(shownActive.length);
   return { top: shownTop, active: shownActive, others, hiddenTop: top.length - shownTop.length };
 }

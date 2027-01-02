@@ -41,8 +41,11 @@ describe("consumer-model", () => {
     expect(reasonText(status("a"), t)).toBe("–");
     // Knöpfe ⏻ und ☀ wie in der Übersicht; „Aus“ ist kein eigener Knopf
     expect(modeOptions(t)).toEqual([
-      { value: "on", icon: "power", label: "core.control.mode.on" },
-      { value: "smart", icon: "sun", label: "core.control.mode.smart" },
+      {
+        ...{ value: "on", icon: "power", tone: "success" },
+        ...{ label: "core.control.mode.on", offLabel: "core.control.mode.off" },
+      },
+      { value: "smart", icon: "sun", tone: "smart", label: "core.control.mode.smart" },
     ]);
   });
 

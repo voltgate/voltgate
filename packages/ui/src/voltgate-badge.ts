@@ -1,8 +1,10 @@
-// Kleines Etikett für Status und Stufen: getönte Fläche ohne Rand (neutral, info, success, warning, danger, consumer)
+// Kleines Etikett für Status und Stufen: getönte Fläche ohne Rand (neutral, info, success, warning, danger, consumer,
+// smart = Modus Smart in der Farbe der Modus-Knöpfe)
 import { css, html, LitElement } from "lit";
 import { defineElement } from "./define.js";
 
-export type BadgeVariant = "neutral" | "info" | "success" | "warning" | "danger" | "consumer";
+export type BadgeVariant =
+  "neutral" | "info" | "success" | "warning" | "danger" | "consumer" | "smart";
 
 export class VoltgateBadge extends LitElement {
   static override properties = { variant: { type: String, reflect: true } };
@@ -41,6 +43,10 @@ export class VoltgateBadge extends LitElement {
     :host([variant="consumer"]) {
       background: var(--voltgate-color-consumer-subtle);
       color: var(--voltgate-color-consumer);
+    }
+    :host([variant="smart"]) {
+      background: var(--voltgate-color-smart-subtle);
+      color: var(--voltgate-color-smart);
     }
   `;
 

@@ -378,7 +378,7 @@ export class DeviceGroups extends LitElement {
   }
 }
 
-/** Modus als Knöpfe ⏻ und ☀ wie in der Übersicht; ein Klick auf den gefüllten schaltet aus */
+/** Modus als Knöpfe ⏻ und ☀ wie in der Übersicht; ein Klick auf den gewählten schaltet aus */
 function renderModeButtons(mode: ConsumerMode, onMode: (mode: ConsumerMode) => void, name: string) {
   return html`<voltgate-mode-buttons
     label=${t("shell.devices.modeOf", { name })}

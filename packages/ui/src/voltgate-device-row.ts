@@ -2,7 +2,8 @@
 // die Steuerung im Slot `control` und ganz rechts die Leistung (tabellarisch). Zeilen untereinander
 // trennt eine Linie in `divider`. Favoriten (`favorite`) tragen oben rechts am Icon einen kleinen Stern.
 // Mit `name-action` ist der Name ein Knopf, der im Ruhezustand wie Text aussieht (nur der Mauszeiger
-// und der Fokusrahmen per Tastatur zeigen ihn) und `voltgate-name-click` meldet.
+// und der Fokusrahmen per Tastatur zeigen ihn) und `voltgate-name-click` meldet. Der Status bricht um; mit
+// `white-space: nowrap` am Element bleibt er einzeilig und endet mit „…“ (ganz im Tooltip).
 import { css, html, LitElement, nothing } from "lit";
 import { defineElement } from "./define.js";
 import { uiTexts } from "./texts.js";
@@ -117,6 +118,8 @@ export class VoltgateDeviceRow extends LitElement {
       outline-offset: 2px;
     }
     .status {
+      overflow: hidden;
+      text-overflow: ellipsis;
       color: var(--voltgate-color-muted);
       font-size: var(--voltgate-font-size-hint);
     }
@@ -148,7 +151,7 @@ export class VoltgateDeviceRow extends LitElement {
       >
       <span class="text">
         ${this.renderName()}
-        ${this.status ? html`<span class="status">${this.status}</span>` : nothing}
+        ${this.status ? html`<span class="status" title=${this.status}>${this.status}</span>` : nothing}
       </span>
       <slot name="control"></slot>
       ${this.power ? html`<span class="power">${this.power}</span>` : nothing}`;

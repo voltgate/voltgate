@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- Übersicht → „Favoriten & Aktiv“: Am Desktop passen jetzt fünf Geräte in die Karte, auf dem Handy bis zu vier. Dafür sind die Linien zwischen den Geräten und der Kasten um „Außerdem an“ weggefallen. Favoriten stehen weiter oben und tragen den Stern
+- Der Schalter für An und Smart zeigt den Modus jetzt als Wort und in Farbe: „An“ grün, „Smart“ gelb und „Aus“ grau. Bisher war „Aus“ nur daran zu erkennen, dass kein Knopf gefüllt war. Bedient wird er wie bisher. Das gilt in der Übersicht, in der Geräteliste und auf der Seite des Geräts; auf dem Handy und in schmalen Fenstern zeigt er nur Symbole und Farbe
+- Auch die Pille „Smart“ auf der Seite eines Geräts und im Popup der Übersicht ist jetzt gelb, passend zum Schalter
+
+### Für Addon-Autoren und API-Nutzer
+
+- `voltgate-mode-buttons`: Optionen nehmen zusätzlich `tone` (Farb-Token, dazu gehört `<tone>-subtle`) und `offLabel` (Wort auf dem Knopf, solange `off-value` gilt). Der gewählte Knopf zeigt sein `label` jetzt als Wort. `consumerModeButtons(label)` ruft `label` auch mit `off` auf
+- Neue Farb-Tokens `--voltgate-color-smart` und `--voltgate-color-smart-subtle`, dazu die Variante `smart` von `voltgate-badge`
+
 ## 0.36.1 (02.01.2027)
 
 - Schaltest du ein Gerät direkt am Gerät oder in der App des Herstellers, zieht der Schalter in der Übersicht, in der Geräteliste und auf der Seite des Geräts jetzt nach. Bisher zeigte er weiter den in voltgate gewählten Modus

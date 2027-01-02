@@ -41,7 +41,7 @@ describe("pillOf", () => {
   it("Smart wartet bzw. an, An, Aus", () => {
     expect(pillOf(heizstab, consumer(), null, t, "de")).toEqual({
       text: "shell.devices.pill.smartWaiting",
-      variant: "info",
+      variant: "smart",
     });
     expect(pillOf(heizstab, consumer({ on: true }), null, t, "de")?.text).toBe(
       "shell.devices.pill.smartOn",
@@ -73,7 +73,7 @@ describe("pillOf", () => {
       pillOf(asset("akku", "storage", true), undefined, "Netzladen nach Preis", t, "de"),
     ).toEqual({
       text: 'shell.devices.pill.strategy:{"name":"Netzladen nach Preis"}',
-      variant: "success",
+      variant: "smart",
     });
     expect(pillOf(asset("akku", "storage", true), undefined, null, t, "de")?.text).toBe(
       "shell.devices.pill.normal",
