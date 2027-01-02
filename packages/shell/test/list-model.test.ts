@@ -343,6 +343,15 @@ describe("controlOf", () => {
     });
   });
 
+  it("Handschaltung am Gerät geht dem gesetzten Modus vor", () => {
+    const manual = (mode: "on" | "off") => ({ mode, since: 0, until: null });
+    const on = consumer({ mode: "off", manual: manual("on") });
+    expect(controlOf(heizstab, on, admin, [])).toEqual({ kind: "switch", mode: "on" });
+    expect(controlOf(heizstab, on, reader, [])).toEqual({ kind: "mode", mode: "on" });
+    const off = consumer({ mode: "smart", manual: manual("off") });
+    expect(controlOf(heizstab, off, admin, [])).toEqual({ kind: "switch", mode: "off" });
+  });
+
   it("ohne Erlaubnis bzw. Art meter „Nur Messen“", () => {
     const trockner = ASSETS[2];
     expect(controlOf(trockner, consumer({ kind: "meter" }), admin, [])).toEqual({

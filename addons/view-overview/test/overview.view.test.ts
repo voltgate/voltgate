@@ -100,6 +100,7 @@ function render(
     favorites?: string[];
     datapoints?: DatapointEntry[];
     layout?: DashboardLayout;
+    wallbox?: Partial<ConsumerStatus>;
   } = {},
 ) {
   const { dryRun = true } = options;
@@ -128,7 +129,7 @@ function render(
         site: { nodes: [] },
         "site.live": options.live ?? LIVE,
         control: { dryRun, pause: null },
-        consumers: { dryRun, consumers: [WALLBOX, METER] },
+        consumers: { dryRun, consumers: [{ ...WALLBOX, ...options.wallbox }, METER] },
         ...(options.datapoints && { datapoints: { datapoints: options.datapoints } }),
       },
     },
@@ -299,6 +300,18 @@ describe("Übersicht", () => {
     expect(button("on").getAttribute("aria-pressed")).toBe("false");
     expect(button("smart").getAttribute("aria-pressed")).toBe("true");
     button("smart").click();
+    await view.waitFor(() => view.ctx.calls.some((call) => call.init?.method === "PUT"));
+    const put = view.ctx.calls.find((call) => call.init?.method === "PUT");
+    expect(put?.init).toEqual({ method: "PUT", body: { mode: "off" } });
+  });
+
+  it("Aktiv: am Gerät eingeschaltet ist ⏻ gefüllt und schaltet aus", async () => {
+    const manual = { mode: "on" as const, since: 0, until: null };
+    const view = await render({ wallbox: { mode: "off", manual } });
+    const buttons = await view.waitFor(() => deep<HTMLElement>(view.root, "voltgate-mode-buttons"));
+    const on = deep<HTMLButtonElement>(buttons.shadowRoot!, "button[data-value=on]")!;
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    on.click();
     await view.waitFor(() => view.ctx.calls.some((call) => call.init?.method === "PUT"));
     const put = view.ctx.calls.find((call) => call.init?.method === "PUT");
     expect(put?.init).toEqual({ method: "PUT", body: { mode: "off" } });

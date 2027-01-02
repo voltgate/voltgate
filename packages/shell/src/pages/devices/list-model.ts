@@ -263,7 +263,8 @@ export type Control =
 
 /**
  * Spalte „Steuerung“: Modus-Schalter, wenn die Sitzung das Gerät schalten darf (`canSwitch`), sonst
- * der Modus mit Schloss; ohne Erlaubnis „Nur Messen“; Speicher „Smart · <Strategie>“ bzw. „Normal“
+ * der Modus mit Schloss; eine Handschaltung am Gerät geht dem gesetzten Modus vor; ohne Erlaubnis
+ * „Nur Messen“; Speicher „Smart · <Strategie>“ bzw. „Normal“
  */
 export function controlOf(
   asset: Asset,
@@ -277,7 +278,8 @@ export function controlOf(
   }
   if (asset.function !== "consumer") return { kind: "none" };
   if (!asset.switchable || !consumer || consumer.kind === "meter") return { kind: "measure" };
-  return { kind: canSwitch(session, asset) ? "switch" : "mode", mode: consumer.mode };
+  const mode = consumer.manual?.mode ?? consumer.mode;
+  return { kind: canSwitch(session, asset) ? "switch" : "mode", mode };
 }
 
 /** „16 Geräte in 11 Räumen · 7 geregelt · 2 Dienste“; Räume und Dienste nur, wenn es sie gibt */

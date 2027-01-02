@@ -185,9 +185,12 @@ test("Regelung: Handschaltung am Gerät mit Ablauf und „Jetzt Smart“", async
   const manual = pump.getByTestId("manual");
   await expect(manual).toContainText("An (Handschaltung) · zurück zu Smart um 00:00");
   await expect(pump.getByTestId("reason")).toHaveText("Handschaltung am Gerät");
+  const on = pump.getByRole("button", { name: "An", exact: true });
+  await expect(on).toHaveAttribute("aria-pressed", "true");
 
   await manual.getByRole("button", { name: "Jetzt Smart" }).click();
   await expect(manual).toHaveCount(0);
+  await expect(on).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => switchOn(api, ids.pump), { timeout: 15_000 }).toBe(false);
 });
 

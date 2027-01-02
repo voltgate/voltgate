@@ -73,11 +73,19 @@ describe("voltgate-now-card", () => {
     expect(core.writes()).toEqual([{ method: "PUT", path: MODE, body: { mode: "smart" } }]);
   });
 
+  it("der Schalter folgt einer Handschaltung, der gefüllte Knopf schaltet aus", async () => {
+    core.answer(`PUT ${MODE}`, {});
+    const card = await open({ ...MANUAL, mode: "off" });
+    expect(find<VoltgateModeButtons>(card, "voltgate-mode-buttons").value).toBe("on");
+    await click(modeButton(card, "on"));
+    expect(core.writes()).toEqual([{ method: "PUT", path: MODE, body: { mode: "off" } }]);
+  });
+
   it("ohne Freigabe zeigt sie Modus und Handschaltung ohne Knöpfe", async () => {
     signIn({ scope: "read", switchable: ["heater"] });
     const card = await open(MANUAL);
     expect(find(card, "[data-testid=manual]").textContent.trim()).not.toBe("");
-    expect(find(card, ".mode").textContent.trim()).toBe(t("core.control.mode.smart"));
+    expect(find(card, ".mode").textContent.trim()).toBe(t("core.control.mode.on"));
     expect(findAll(card, "voltgate-mode-buttons, voltgate-button")).toEqual([]);
   });
 

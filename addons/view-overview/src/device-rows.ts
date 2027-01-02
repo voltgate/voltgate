@@ -1,7 +1,7 @@
 // Zeilen der Karte „Favoriten & Aktiv“: Gerät mit Icon und Status, davor rechts die Steuerung,
 // ganz rechts die Leistung. Geregelte Verbraucher mit den Modus-Knöpfen ⏻ (An) und ☀ (Smart) wie bei
-// evcc nach `ctx.canSwitch` (der gefüllte Knopf schaltet aus), sonst Modus mit Schloss; Geräte ohne
-// Modus ohne Steuerung. Favoriten tragen einen Stern am Icon. Fehler beim Schalten erscheinen über der
+// evcc nach `ctx.canSwitch` (der gefüllte Knopf schaltet aus), sonst Modus mit Schloss; eine
+// Handschaltung am Gerät geht dem gesetzten Modus vor. Geräte ohne Modus ohne Steuerung. Favoriten tragen einen Stern am Icon. Fehler beim Schalten erscheinen über der
 // Liste. Beim Anordnen lassen sich die Zeilen oben (`sortable`) mit der Maus ziehen. Der Name eines
 // Verbrauchers bzw. Speichers öffnet das Popup „Verhalten im Modus Smart“ (nicht beim Anordnen).
 import type { Asset, ConsumerMode, ConsumerStatus } from "@voltgate/sdk/schema";
@@ -175,11 +175,12 @@ export class DeviceRowsCard extends LitElement {
   private renderControl(row: DeviceRowData) {
     if (!isControlled(row)) return nothing;
     const { consumer } = row;
-    if (!this.ctx.canSwitch(consumer.id)) return this.renderLock(consumer.mode);
+    const mode = consumer.manual?.mode ?? consumer.mode;
+    if (!this.ctx.canSwitch(consumer.id)) return this.renderLock(mode);
     return html`<voltgate-mode-buttons
       label=${this.ctx.t("view-overview.active.mode", { name: consumer.name })}
-      .options=${consumerModeButtons((mode) => this.ctx.t(`core.control.mode.${mode}`))}
-      .value=${current(consumer.mode)}
+      .options=${consumerModeButtons((each) => this.ctx.t(`core.control.mode.${each}`))}
+      .value=${current(mode)}
       @voltgate-change=${(e: CustomEvent<{ value: ConsumerMode }>) =>
         void this.setMode(consumer, e.detail.value)}
     ></voltgate-mode-buttons>`;
