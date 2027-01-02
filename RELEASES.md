@@ -4,7 +4,7 @@
 
 - Übersicht → „Favoriten & Aktiv“: Am Desktop passen jetzt fünf Geräte in die Karte, auf dem Handy bis zu vier. Dafür sind die Linien zwischen den Geräten und der Kasten um „Außerdem an“ weggefallen. Favoriten stehen weiter oben und tragen den Stern
 - Der Schalter für An und Smart zeigt den Modus jetzt als Wort und in Farbe: „An“ grün, „Smart“ gelb und „Aus“ grau. Bisher war „Aus“ nur daran zu erkennen, dass kein Knopf gefüllt war. Bedient wird er wie bisher. Das gilt in der Übersicht, in der Geräteliste und auf der Seite des Geräts; auf dem Handy und in schmalen Fenstern zeigt er nur Symbole und Farbe
-- Auch die Pille „Smart“ auf der Seite eines Geräts und im Popup der Übersicht ist jetzt gelb, passend zum Schalter
+- Auch die Pille mit dem Modus auf der Seite eines Geräts und im Popup der Übersicht hat jetzt die Farben des Schalters
 
 ### Für Addon-Autoren und API-Nutzer
 

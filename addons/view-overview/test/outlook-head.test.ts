@@ -116,7 +116,7 @@ describe("outlook-head: Verbraucher", () => {
       sub: "Waschküche · 1,2 kW",
       pill: { text: "Smart", variant: "smart" },
     });
-    expect(headOf(consumer({ mode: "on" }), env).pill?.text).toBe("An");
+    expect(headOf(consumer({ mode: "on" }), env).pill).toEqual({ text: "An", variant: "success" });
     expect(headOf(consumer({ mode: "off" }), env).pill).toEqual({
       ...{ text: "Aus", variant: "neutral" },
     });
@@ -135,7 +135,7 @@ describe("outlook-head: Verbraucher", () => {
   it("Handschaltung und fehlende Erlaubnis; eine Pause der Regelung ändert nichts", () => {
     const manual = { mode: "on" as const, since: 0, until: null };
     expect(headOf(consumer({ manual }), env).pill).toEqual({
-      ...{ text: "An (Handschaltung)", variant: "consumer" },
+      ...{ text: "An (Handschaltung)", variant: "success" },
     });
     expect(headOf(consumer({ switching: "not-allowed" }), env).pill?.text).toBe("Nur messen");
     const paused = { ...consumer(), pause: { key: "core.reason.gridStale" } };

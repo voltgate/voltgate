@@ -102,17 +102,18 @@ function pillOf(input: HeadInput, outlook: AssetOutlook, { t }: HeadEnv): Pill |
   return { text: t(`${NS}.${mode}`), variant: "success" };
 }
 
+/** Farben wie am Modus-Schalter: „An“ grün, „Smart“ gelb, „Aus“ grau */
 const MODE_VARIANT: Record<ConsumerMode, BadgeVariant> = {
   off: "neutral",
   smart: "smart",
-  on: "consumer",
+  on: "success",
 };
 
 /** „An (Handschaltung)“ bzw. der gesetzte Modus */
 function consumerPill({ manual, mode }: AssetOutlook, t: HeadEnv["t"]): Pill | null {
   if (manual) {
     const state = t(`view-overview.outlook.state.${manual.mode}`);
-    return { text: t(`${NS}.manual`, { state }), variant: "consumer" };
+    return { text: t(`${NS}.manual`, { state }), variant: MODE_VARIANT[manual.mode] };
   }
   if (!mode) return null;
   return { text: t(`core.control.mode.${mode}`), variant: MODE_VARIANT[mode] };
