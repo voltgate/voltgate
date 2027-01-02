@@ -52,7 +52,7 @@ const BRIDGE_MS = 60_000;
 
 /** Fehlende Eingabe; `key` unter `reason.*` bzw. `outlook.*` */
 export interface Missing {
-  key: "noTariff" | "noForecast" | "noSoc" | "noCapacity" | "loading" | "tooLittle";
+  key: "noTariff" | "noForecast" | "noSoc" | "noCapacity" | "loading" | "loadFailed" | "tooLittle";
   params?: Record<string, number>;
 }
 
@@ -279,7 +279,8 @@ function missingOf(
   if (!image.forecast?.slots.some((slot) => slot.end > now)) return { key: "noForecast" };
   if (valueOf(image, node, "battery@1", "soc") === null) return { key: "noSoc" };
   if (storageOf(image, node).capacityWh === null) return { key: "noCapacity" };
-  if (!ready) return { key: "loading" };
+  // Nach einem Fehler versucht es `LoadProfile` erst nach einer Stunde erneut
+  if (!ready) return { key: profile.failed && !profile.loading ? "loadFailed" : "loading" };
   const days = profile.daysWithData;
   if (days < MIN_HISTORY_DAYS) return { key: "tooLittle", params: { days, min: MIN_HISTORY_DAYS } };
   return null;

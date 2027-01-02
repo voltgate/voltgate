@@ -18,6 +18,13 @@ const QUARTERS_FOR_DAY = 48;
 const MIN_DAYS_PER_TYPE = 2;
 /** Längste Schlüsselliste einer Abfrage (`KeyList` in `schema/history.ts`) */
 const MAX_KEY_LIST = 2000;
+/**
+ * Höchstens so viele Viertelstunden über alle Schlüssel einer Abfrage. Ein Punkt braucht als JSON
+ * höchstens rund 110 Zeichen, die Antwort bleibt damit deutlich unter `RPC_MAX_MESSAGE_BYTES`; ein
+ * Schlüssel über 30 Tage hat höchstens 2884.
+ */
+const MAX_POINTS = 6000;
+const QUARTER_MS = 15 * MINUTE_MS;
 const DEFAULT_KEYS: readonly string[] = ["home.power"];
 
 export interface LoadProfileOptions {
@@ -172,6 +179,15 @@ export function keyGroups(keys: readonly string[], max = MAX_KEY_LIST): string[]
   return groups;
 }
 
+/** Schlüssel je Abfrage: Länge der Liste und Größe der Antwort bleiben in ihren Grenzen */
+function queryGroups(keys: readonly string[], { from, to }: { from: number; to: number }) {
+  const size = Math.max(1, Math.floor(MAX_POINTS / Math.ceil((to - from) / QUARTER_MS)));
+  const parts = Array.from({ length: Math.ceil(keys.length / size) }, (_, i) =>
+    keys.slice(i * size, (i + 1) * size),
+  );
+  return parts.flatMap((part) => keyGroups(part));
+}
+
 /** Alle Schlüssel in Abfragen nacheinander, die Reihen zusammengefügt */
 async function queryAll(
   ctx: AddonContext,
@@ -179,7 +195,7 @@ async function queryAll(
   keys: readonly string[],
 ): Promise<HistorySeries> {
   const series: HistorySeries["series"] = [];
-  for (const group of keyGroups(keys)) {
+  for (const group of queryGroups(keys, range)) {
     const query = { key: group.join(","), ...range, resolution: "15m" as const };
     series.push(...(await ctx.history.query(query)).series);
   }

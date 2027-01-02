@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- „Netzladen nach Prognose“ plant wieder, wenn du viele Geräte und einige Wochen Verlauf hast, zum Beispiel nach dem Übernehmen der Historie aus evcc. Bisher blieb es bei „Verlauf wird geladen“, und der Speicher lud nicht aus dem Netz. Hast du deshalb „Verlauf“ verkürzt, kannst du wieder 28 Tage einstellen
+- Lässt sich der Verlauf nicht laden, steht das jetzt auch so an der Strategie, samt Hinweis auf den nächsten Versuch
+
+### Für Addon-Autoren und API-Nutzer
+
+- `LoadProfile` teilt Abfragen mit vielen Reihen auf, damit jede Antwort unter der Grenze von 1 MiB je RPC-Nachricht bleibt. Bisher schlug das Laden dann mit `rpc-too-large` fehl
+
 ## 0.36.2 (02.01.2027)
 
 - Übersicht → „Favoriten & Aktiv“: Am Desktop passen jetzt fünf Geräte in die Karte, auf dem Handy bis zu vier. Dafür sind die Linien zwischen den Geräten und der Kasten um „Außerdem an“ weggefallen. Favoriten stehen weiter oben und tragen den Stern

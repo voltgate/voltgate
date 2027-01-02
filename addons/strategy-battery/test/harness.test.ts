@@ -35,7 +35,10 @@ function history(query: AddonHistoryQuery): HistorySeries {
   return { resolution: "15m", series: keys.map((key) => ({ key, points })) };
 }
 
-function image(mode = "normal", power = 0) {
+/** Viele Verbraucher mit vollem Verlauf: zusammen weit über der Grenze einer RPC-Nachricht */
+const MANY = Array.from({ length: 20 }, (_, i) => ({ id: `verbraucher-${i}` }));
+
+function image(mode = "normal", power = 0, more: { id: string }[] = []) {
   const hourly = (value: (hour: number) => number) =>
     Array.from({ length: 24 }, (_, i) => ({
       ...{ start: NOW + i * H, end: NOW + (i + 1) * H, value: value(i) },
@@ -54,6 +57,7 @@ function image(mode = "normal", power = 0) {
         },
       },
       { id: "pv", type: "producer", readings: { "meter.power@1/power": 0 } },
+      ...more,
     ],
   });
 }
@@ -79,6 +83,19 @@ describe("strategy-battery/forecast im Worker-Harness", () => {
     expect(outlook.note?.key).toBe("strategy-battery.forecast.outlook.charge");
     expect(outlook.storage?.soc[0]?.ts).toBe(NOW);
     expect(outlook.storage?.nextChargeAt).toBe(NOW + 2.75 * H);
+    expect(harness.problems).toEqual([]);
+  });
+
+  it("plant mit 30 vollen Tagen und 20 Verbrauchern über den Kanal mit der echten Grenze", async () => {
+    harness = await createWorkerHarness(ADDON, { clock: new FakeClock(NOW), history });
+    const forecast = harness.strategy("forecast");
+    const target = { node: "speicher", config: { historyDays: 30 } };
+    const plant = image("normal", 0, MANY);
+    const planned = await waitFor(async () => {
+      const [directive] = await forecast.evaluate(plant, [target], NOW);
+      return directive?.reason.key !== "strategy-battery.forecast.reason.loading" && directive;
+    });
+    expect(planned.reason.key).toBe("strategy-battery.forecast.reason.planned");
     expect(harness.problems).toEqual([]);
   });
 

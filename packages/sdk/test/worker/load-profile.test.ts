@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADDON_HISTORY_MAX_DAYS, type AddonHistoryQuery } from "../../src/schema/history.js";
+import { RPC_MAX_MESSAGE_BYTES } from "../../src/schema/rpc.js";
 import { createTestAddonContext, FakeClock, flushPromises } from "../../src/testing/index.js";
 import { keyGroups } from "../../src/worker/load-profile.js";
 import {
@@ -129,6 +130,15 @@ describe("buildLoadProfile", () => {
   });
 });
 
+/** Jede Viertelstunde mit Wert, alle Zahlen so lang wie in JSON möglich */
+function longestAnswer({ key, from, to }: AddonHistoryQuery): HistorySeries {
+  const value = -1e-7 / 3;
+  const points = Array.from({ length: (to - from) / (15 * MIN) }, (_, i) => ({
+    ...{ ts: from + i * 15 * MIN, avg: value, min: null, max: null, energy: value },
+  }));
+  return series(Object.fromEntries(key.split(",").map((name) => [name, points])));
+}
+
 describe("LoadProfile", () => {
   function setup(history?: (query: AddonHistoryQuery) => HistorySeries) {
     const queries: AddonHistoryQuery[] = [];
@@ -238,6 +248,23 @@ describe("LoadProfile", () => {
     expect(queries.flatMap((q) => q.key.split(","))).toEqual(keys);
     expect(profile.powerAt(at(0, 12))).toBe(410);
   });
+
+  it.each([1, 7, 28, 30])(
+    "%i volle Tage mit 41 Reihen: jede Antwort bleibt unter der RPC-Grenze",
+    async (days) => {
+      const keys = ["home.power", ...Array.from({ length: 40 }, (_, i) => `consumer:v${i}.power`)];
+      const sizes: number[] = [];
+      const { ctx, profile } = setup((query) => {
+        const answer = longestAnswer(query);
+        sizes.push(JSON.stringify(answer).length);
+        return answer;
+      });
+      // 10.11.: Die 30 Tage enthalten den Tag mit 25 Stunden
+      await profile.refresh(ctx, Date.parse("2026-11-10T08:00:00+01:00"), TZ, { days, keys });
+      expect(profile.daysWithData).toBe(days);
+      expect(Math.max(...sizes)).toBeLessThan(RPC_MAX_MESSAGE_BYTES * 0.9);
+    },
+  );
 });
 
 describe("keyGroups", () => {

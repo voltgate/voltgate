@@ -341,6 +341,29 @@ describe("strategy-battery/forecast: fehlende Eingaben", () => {
     expect(await run()).toHaveLength(1);
     expect(calls).toBe(1);
   });
+
+  it("Verlauf nicht geladen: sagt das auch im Ausblick, nach einer Stunde klappt es wieder", async () => {
+    const { ctx, strategy, run, warm } = setup();
+    const { history: working } = ctx;
+    ctx.history = {
+      ...working,
+      query: () => Promise.reject(new Error("RPC message exceeds 1048576 bytes")),
+    };
+    await warm();
+    expect(await run()).toEqual([
+      expect.objectContaining({ value: "normal", reason: { key: key("loadFailed") } }),
+    ]);
+    const outlook = strategy.outlook(target(), image(), NOW, ctx);
+    expect(outlook).toEqual({
+      slots: [],
+      note: { key: "strategy-battery.forecast.outlook.loadFailed" },
+    });
+    ctx.history = working;
+    const later = { now: NOW + H };
+    expect((await run(later))[0]?.reason.key).toBe(key("loading"));
+    await flushPromises();
+    expect((await run(later))[0]?.reason.key).toBe(key("planned"));
+  });
 });
 
 describe("strategy-battery/forecast: Ladeleistung und mehrere Speicher", () => {
