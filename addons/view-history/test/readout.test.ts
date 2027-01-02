@@ -4,8 +4,8 @@ import de from "../i18n/de.json";
 import en from "../i18n/en.json";
 import { seriesDefs, type Scope } from "../src/model.js";
 import {
-  BUCKET_ROWS,
   bucketReadout,
+  bucketRowCount,
   pointReadout,
   rangeReadout,
   readoutRows,
@@ -333,7 +333,7 @@ describe("Karte an den Balken", () => {
   it("ein Tag: Energie, Autarkie und Kosten", () => {
     const readout = read("week", [bucket("2026-12-12")]);
     expect(readout.title).toBe("Sa., 12. Dezember");
-    expect(readout.rows).toHaveLength(BUCKET_ROWS);
+    expect(readout.rows).toHaveLength(6);
     expect(rowsOf(readout)).toEqual([
       ["PV", "2,2 kWh"],
       ["Eigenversorgung", "2,0 kWh"],
@@ -388,6 +388,35 @@ describe("Karte an den Balken", () => {
     };
     expect(costs(1, null, 0.5)).toEqual([["Kosten", "1,50 €"]]);
     expect(costs(null, null)).toEqual([]);
+  });
+
+  it("Erlös unter den Kosten: Summe der Balken, 0 zählt, ohne Vergütung fehlt die Zeile", () => {
+    const rows = (...values: (number | null | undefined)[]) => {
+      const days = values.map((earnings, i) => bucket(`2026-12-0${i + 1}`, { earnings }));
+      return rowsOf(read("week", days)).slice(5);
+    };
+    expect(rows(1.4)).toEqual([
+      ["Kosten", "1,25 €"],
+      ["Erlös", "1,40 €"],
+    ]);
+    expect(rows(1.4, 0, 0.25)[1]).toEqual(["Erlös", "1,65 €"]);
+    expect(rows(0)[1]).toEqual(["Erlös", "0,00 €"]);
+    expect(rows(null)).toEqual([["Kosten", "1,25 €"]]);
+    // Älterer Core ohne das Feld
+    expect(rows(undefined)).toEqual([["Kosten", "1,25 €"]]);
+  });
+
+  it("Erlös ohne Tarif in Euro, Kosten fehlen wie bisher", () => {
+    const day = bucket("2026-12-12", { cost: null, earnings: 1.4 });
+    const report = { period: "week", buckets: [day], currency: null } as unknown as EnergyReport;
+    const rows = rowsOf(bucketReadout({ from: 0, to: 0 }, report, env("de")));
+    expect(rows.slice(5)).toEqual([["Erlös", "1,40 €"]]);
+  });
+
+  it("Platz für sieben Zeilen nur mit Erlös", () => {
+    const count = (earnings?: number | null) =>
+      bucketRowCount({ totals: bucket("2026-12-12", { earnings }) });
+    expect([count(0), count(1.4), count(null), count()]).toEqual([7, 7, 6, 6]);
   });
 
   it("ohne Messwerte „Keine Werte“", () => {

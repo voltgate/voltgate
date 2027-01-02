@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "voltgate API",
-    "version": "1.0.0-beta.82"
+    "version": "1.0.0-beta.84"
   },
   "components": {
     "securitySchemes": {
@@ -28613,6 +28613,38 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    "feedIn": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "from",
+                          "price"
+                        ],
+                        "properties": {
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Gilt ab Beginn dieses Tages in der Zeitzone des Hauses; `null` = von Anfang an"
+                          },
+                          "price": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "[ct/kWh]"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "Vergütung für Einspeisung, aufsteigend nach `from`; leer = nicht eingetragen"
                     }
                   }
                 }
@@ -31520,6 +31552,282 @@
                       "type": "number",
                       "exclusiveMinimum": 0,
                       "maximum": 1000000
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Stabiler Fehlercode, z. B. `unauthorized`"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/house/feed-in": {
+      "put": {
+        "tags": [
+          "house"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rates"
+                ],
+                "properties": {
+                  "rates": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "price"
+                      ],
+                      "properties": {
+                        "from": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Gilt ab Beginn dieses Tages in der Zeitzone des Hauses; `null` = von Anfang an"
+                        },
+                        "price": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "description": "[ct/kWh]"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voltgate-scope": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "rates"
+                  ],
+                  "properties": {
+                    "rates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "from",
+                          "price"
+                        ],
+                        "properties": {
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Gilt ab Beginn dieses Tages in der Zeitzone des Hauses; `null` = von Anfang an"
+                          },
+                          "price": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "[ct/kWh]"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 50
                     }
                   },
                   "additionalProperties": false
@@ -44752,6 +45060,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "earnings": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Erlös der Einspeisung in `currency`, ohne Tarif in Euro; `null` ohne Vergütung und in Stunden"
                           }
                         }
                       }
@@ -44803,6 +45122,17 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "earnings": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Erlös der Einspeisung in `currency`, ohne Tarif in Euro; `null` ohne Vergütung und in Stunden"
                         }
                       }
                     },
@@ -45889,6 +46219,38 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "feedIn": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "from",
+                              "price"
+                            ],
+                            "properties": {
+                              "from": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Gilt ab Beginn dieses Tages in der Zeitzone des Hauses; `null` = von Anfang an"
+                              },
+                              "price": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "description": "[ct/kWh]"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 50
                         }
                       }
                     },
@@ -46956,6 +47318,38 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "feedIn": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "from",
+                            "price"
+                          ],
+                          "properties": {
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Gilt ab Beginn dieses Tages in der Zeitzone des Hauses; `null` = von Anfang an"
+                            },
+                            "price": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "[ct/kWh]"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "maxItems": 50
                       }
                     }
                   },

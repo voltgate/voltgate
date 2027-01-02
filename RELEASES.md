@@ -3,6 +3,15 @@
 ## Unveröffentlicht
 
 - Übersicht: Läuft ein Gerät mit weniger als 10 W, etwa eine Lichterkette, sagt das Popup jetzt, dass du die Nennleistung eintragen musst, damit Smart es schalten kann. Bisher stand dort, voltgate lerne die Leistung beim ersten Lauf, was bei so kleinen Verbrauchern nicht passiert
+- Neu: Unter **Haus → Elektrik** trägst du am Netzanschluss die Vergütung für Einspeisung ein, die dein Netzbetreiber zahlt. Ändert sie sich später, kommt ein weiterer Satz „ab Datum“ dazu
+- Übersicht: Die Kachel „Netz“ zeigt beim Einspeisen jetzt diese Vergütung, ohne Eintrag nur „Einspeisung“. Bisher stand dort der Preis deines Stromtarifs, der nur für den Bezug gilt
+- Verlauf: Neben „Kosten“ steht jetzt der Erlös deiner Einspeisung, bei Tag, Woche, Monat und Jahr und in der Karte zu den Balken. Er zählt jeden Tag mit der Vergütung, die an ihm galt, auch für vergangene und importierte Tage. Ohne Vergütung bleibt der Verlauf wie bisher. Zeiten mit negativen Börsenpreisen zieht voltgate nicht ab, maßgeblich ist die Abrechnung deines Netzbetreibers
+
+### Für Addon-Autoren und API-Nutzer
+
+- `GET /api/v1/house` liefert die Vergütung als `feedIn` (`[{from, price}]` in ct/kWh, `from: null` = von Anfang an, bei älteren Cores fehlt das Feld). `PUT /api/v1/house/feed-in` ersetzt sie (Admin)
+- `@voltgate/sdk/view` enthält `feedInPriceAt(rates, day)` für den Satz an einem Tag. `tariff.prices@1` ist der Preis für den Bezug und gilt nicht für Einspeisung
+- `GET /api/v1/history/energy`: `totals` und `buckets` enthalten `earnings`, den Erlös in `currency`, ohne Tarif in Euro. Ohne Vergütung und in den Stunden eines Tages ist er `null`, bei älteren Cores fehlt das Feld
 
 ## 0.36.3 (02.01.2027)
 

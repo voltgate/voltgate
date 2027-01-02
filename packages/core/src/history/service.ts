@@ -6,6 +6,7 @@ import type {
   ConsumerStatus,
   EnergyQuery,
   EnergyReport,
+  FeedInRate,
   HistoryLive,
   HistoryLiveQuery,
   HistorySeries,
@@ -46,6 +47,8 @@ export interface HistoryServiceOptions {
   control: ControlService;
   devices: DeviceManager;
   system: SystemSettingsService;
+  /** Vergütung für Einspeisung am Netzanschluss, für den Erlös im Bericht */
+  feedIn: () => FeedInRate[];
   clock: Clock;
   logger: CoreLogger;
   /** Beginn und Ende von Sitzungen (für Ereignisse) */
@@ -145,7 +148,8 @@ export class HistoryService {
     const timezone = this.opts.system.timezone();
     const date = query.date ?? dayOf(this.opts.clock.now(), timezone);
     const { currency } = this.tariff(this.opts.clock.now());
-    return energyReport({ period: query.period, date, timezone, currency }, this.source);
+    const request = { period: query.period, date, timezone, currency, feedIn: this.opts.feedIn() };
+    return energyReport(request, this.source);
   }
 
   /** Gespeicherte und laufende Sitzungen, neueste zuerst */

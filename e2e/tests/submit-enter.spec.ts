@@ -56,6 +56,11 @@ test("Haus: Enter speichert Netzanschluss, Stromkreis und Raum, gehalten nur ein
   await grid.locator("input[name=maxCurrent]").press("Enter");
   await expect(grid.locator("form")).toHaveCount(0);
   expect((await house()).grid).toMatchObject({ maxCurrent: 35 });
+  await page.locator('[data-circuit="grid"]').click();
+  await grid.locator("input[name=feedInStart]").fill("7.7");
+  await grid.locator("input[name=feedInStart]").press("Enter");
+  await expect(grid.locator("form")).toHaveCount(0);
+  expect((await house()).feedIn).toEqual([{ from: null, price: 7.7 }]);
 
   await page.getByRole("button", { name: "Stromkreis anlegen" }).click();
   const circuit = page.locator("voltgate-circuit-dialog");

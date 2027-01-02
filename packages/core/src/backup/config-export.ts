@@ -27,6 +27,7 @@ import { transaction, type Database } from "../db/database.js";
 import type { SettingsRepo } from "../db/settings-repo.js";
 import type { DeviceRecord, DeviceStore } from "../devices/device-store.js";
 import type { NotificationRuleRepo } from "../notifications/rule-repo.js";
+import { checkedFeedIn } from "../house/feed-in.js";
 import type { HouseRepo } from "../house/house-repo.js";
 import { SecretBox } from "../secrets/secret-box.js";
 import { writeSiteV1 } from "./site-v1.js";
@@ -89,6 +90,7 @@ function houseOf(repo: HouseRepo): NonNullable<ConfigBackup["house"]> {
     rooms: repo.rooms(),
     circuits: repo.circuits(),
     grid: repo.grid(),
+    feedIn: repo.feedIn(),
   };
 }
 
@@ -200,7 +202,7 @@ export function importConfig(target: ImportTarget, backup: ConfigBackup): Import
   return { ...preview, applied: true, restartRequired: true, notes };
 }
 
-/** Erst Zähler-Verweise lösen, dann Geräte, Kreise, Räume, Etagen und Netzgrenzen löschen */
+/** Erst Zähler-Verweise lösen, dann Geräte, Kreise, Räume, Etagen, Netzgrenzen und Vergütung löschen */
 function clearHouse(repos: ConfigRepos): void {
   repos.house.clearMeters();
   repos.assets.deleteAll();
@@ -222,7 +224,7 @@ function writeHouse(target: ImportTarget, backup: ConfigBackup, installed: Set<s
 
 function writeHouseV2(repos: ConfigRepos, backup: ConfigBackup, devices: Set<string>): void {
   const { house, assets: repo } = repos;
-  const { floors = [], rooms = [], circuits = [], grid = {} } = backup.house ?? {};
+  const { floors = [], rooms = [], circuits = [], grid = {}, feedIn = [] } = backup.house ?? {};
   for (const floor of floors) house.insertFloor(floor);
   for (const room of rooms) house.insertRoom(room);
   for (const circuit of circuits) house.insertCircuit({ ...circuit, meter: null });
@@ -237,6 +239,8 @@ function writeHouseV2(repos: ConfigRepos, backup: ConfigBackup, devices: Set<str
   for (const circuit of circuits.filter((c) => c.meter !== null && imported.has(c.meter)))
     house.updateCircuit(circuit);
   house.setGrid(grid);
+  // Ungültige Sätze brechen den Import ab, die Transaktion nimmt alles zurück
+  house.setFeedIn(checkedFeedIn(feedIn));
   removeFromHoldLists(repo, missingHoldTargets(assets));
 }
 

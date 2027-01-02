@@ -65,7 +65,8 @@
     "gridExport": "Einspeisung",
     "self": "Eigenversorgung",
     "autarky": "Autarkie",
-    "cost": "Kosten"
+    "cost": "Kosten",
+    "earnings": "Erlös"
   },
   "rooms": {
     "title": "Verbrauch nach Raum",

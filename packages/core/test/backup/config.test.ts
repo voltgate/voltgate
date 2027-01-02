@@ -1,4 +1,10 @@
-import type { ConfigBackup, DeviceInfo, SiteNode } from "@voltgate/sdk/schema";
+import type {
+  ConfigBackup,
+  DeviceInfo,
+  FeedInRate,
+  HouseInfo,
+  SiteNode,
+} from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BUNDLED_DIR,
@@ -51,7 +57,12 @@ async function adminCore(dataDir?: string, password = "geheim123") {
 
 type Api = Awaited<ReturnType<typeof adminCore>>["api"];
 
-/** Netz, PV und ein Messpunkt als Zähler des Kreises „Keller“, Raum im Keller, Netzgrenzen */
+const FEED_IN = [
+  { from: null, price: 7.7 },
+  { from: "2029-06-01", price: 7.31 },
+];
+
+/** Netz, PV und ein Messpunkt als Zähler des Kreises „Keller“, Raum im Keller, Netzgrenzen, Vergütung */
 async function configureHouse(api: Api) {
   await api("PUT", "/api/v1/house/floors", { count: 2, basement: true });
   const room = await api("POST", "/api/v1/house/rooms", {
@@ -80,6 +91,7 @@ async function configureHouse(api: Api) {
   const circuit = { name: "Keller", parent: null, maxCurrent: 25, maxPower: null, meter: "uv" };
   expect((await api("POST", "/api/v1/house/circuits", circuit)).statusCode).toBe(201);
   await api("PUT", "/api/v1/house/grid", { maxCurrent: 35 });
+  expect((await api("PUT", "/api/v1/house/feed-in", { rates: FEED_IN })).statusCode).toBe(200);
 }
 
 async function configure(api: Api) {
@@ -143,7 +155,7 @@ describe("Backup der Konfiguration", () => {
     expect(exported.statusCode, exported.body).toBe(200);
     const backup = exported.json<ConfigBackup>();
     expect(backup).toMatchObject({ format: "voltgate-config", version: 3 });
-    expect(backup.house).toMatchObject({ grid: { maxCurrent: 35 } });
+    expect(backup.house).toMatchObject({ grid: { maxCurrent: 35 }, feedIn: FEED_IN });
     expect(backup.house?.circuits).toMatchObject([{ id: "keller", meter: "uv", maxCurrent: 25 }]);
     expect(backup.assets?.map((asset) => [asset.id, asset.room])).toEqual([
       ["netz", "technik"],
@@ -188,6 +200,32 @@ describe("Backup der Konfiguration", () => {
       confirmed: true,
       mismatch: null,
     });
+  });
+
+  it("Vergütung: ohne Feld (älteres Backup) leer, ungültige Sätze ändern nichts", async () => {
+    const a = await adminCore();
+    await configureHouse(a.api);
+    const backup = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    const feedIn = async () => (await a.api("GET", "/api/v1/house")).json<HouseInfo>().feedIn;
+    // Ohne Sätze fehlt das Feld im JSON wie in älteren Backups
+    const withRates = (feedIn?: FeedInRate[]) => ({
+      ...backup,
+      house: { ...backup.house!, rooms: [], feedIn },
+    });
+
+    const invalid = withRates([FEED_IN[0], FEED_IN[1], FEED_IN[1]]);
+    const assets = invalid.assets!.map((asset) => ({ ...asset, room: null }));
+    const refused = await a.api("POST", "/api/v1/backup/config", { ...invalid, assets });
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.json().code).toBe("feed-in-date-duplicate");
+    const after = (await a.api("GET", "/api/v1/backup/config")).json<ConfigBackup>();
+    expect(withoutCreated(after)).toEqual(withoutCreated(backup));
+
+    const old = { ...withRates(), assets };
+    const imported = await a.api("POST", "/api/v1/backup/config", old);
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(await a.login("admin", "geheim123")).toBe(200);
+    expect(await feedIn()).toEqual([]);
   });
 
   it("Import ohne Kennung: Verbindung bleibt ohne Kennung", async () => {

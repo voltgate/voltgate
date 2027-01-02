@@ -8,6 +8,7 @@ const FORMAT = {
   power: (w: number) => `${w} W`,
   energy: (wh: number) => `${wh} Wh`,
   price: (ct: number) => `${ct} ct`,
+  feedIn: (ct: number) => `${ct} ct Vergütung`,
 };
 const H = 3_600_000;
 /** 2026-04-18 12:00 in Berlin (UTC+2) */
@@ -21,7 +22,7 @@ function input(nodes: LiveNode[], extra: Partial<KpiInput> = {}): KpiInput {
   const grid = { ...node("netz", "grid", 0), parent: null };
   const all = nodes.some((each) => each.type === "grid") ? nodes : [grid, ...nodes];
   const live: SiteLive = { ts: NOON, home: null, nodes: all };
-  return { live, forecasts: [], prices: null, timezone: "Europe/Berlin", ...extra };
+  return { live, forecasts: [], prices: null, feedIn: [], timezone: "Europe/Berlin", ...extra };
 }
 
 function byId(kpis: ReturnType<typeof kpisOf>) {
@@ -29,7 +30,7 @@ function byId(kpis: ReturnType<typeof kpisOf>) {
 }
 
 describe("kpisOf", () => {
-  it("Einspeisung mit Preis, PV aus mehreren Erzeugern, Batterie lädt", () => {
+  it("Einspeisung mit Vergütung statt Tarif, PV aus mehreren Erzeugern, Batterie lädt", () => {
     const kpis = byId(
       kpisOf(
         input(
@@ -39,7 +40,10 @@ describe("kpisOf", () => {
             node("carport", "producer", 2700),
             node("akku", "storage", -1200, { soc: 64 }),
           ],
-          { prices: [{ start: NOON - H, end: NOON + H, value: 24.8 }] },
+          {
+            prices: [{ start: NOON - H, end: NOON + H, value: 24.8 }],
+            feedIn: [{ from: null, price: 7.7 }],
+          },
         ),
         FORMAT,
       ),
@@ -47,7 +51,7 @@ describe("kpisOf", () => {
     expect(kpis.pv).toMatchObject({ value: 6700, note: null });
     expect(kpis.grid).toMatchObject({
       value: 400,
-      note: { key: "view-overview.kpi.note.exportPrice", params: { price: "24.8 ct" } },
+      note: { key: "view-overview.kpi.note.exportPrice", params: { price: "7.7 ct Vergütung" } },
     });
     expect(kpis.battery).toMatchObject({
       value: 64,
@@ -55,6 +59,36 @@ describe("kpisOf", () => {
       note: { key: "view-overview.kpi.note.charging", params: { power: "1200 W" } },
     });
     expect(kpis.consumption?.value).toBe(-400 + 6700 - 1200);
+  });
+
+  it("Einspeisung ohne Vergütung zeigt keinen Preis, Bezug immer den Tarif", () => {
+    const prices = [{ start: NOON - H, end: NOON + H, value: 24.8 }];
+    const feedIn = [{ from: null, price: 7.7 }];
+    const noteAt = (power: number, extra: Partial<KpiInput>) => {
+      const grid = { ...node("netz", "grid", power), parent: null };
+      return byId(kpisOf(input([grid], extra), FORMAT)).grid?.note;
+    };
+    expect(noteAt(-400, { prices })).toEqual({ key: "view-overview.kpi.note.export", params: {} });
+    expect(noteAt(400, { prices, feedIn })).toEqual({
+      ...{ key: "view-overview.kpi.note.importPrice", params: { price: "24.8 ct" } },
+    });
+    expect(noteAt(400, { feedIn })).toEqual({ key: "view-overview.kpi.note.import", params: {} });
+  });
+
+  it("Vergütung von heute in der Zeitzone der Anlage", () => {
+    // 18.04. 22:30 UTC ist in Berlin schon der 19.04.
+    const live: SiteLive = {
+      ...{ ts: Date.UTC(2026, 3, 18, 22, 30), home: null },
+      nodes: [{ ...node("netz", "grid", -400), parent: null }],
+    };
+    const feedIn = [
+      { from: null, price: 7.7 },
+      { from: "2026-04-19", price: 7.3 },
+    ];
+    const price = (timezone: string) =>
+      byId(kpisOf(input([], { live, feedIn, timezone }), FORMAT)).grid?.note?.params.price;
+    expect(price("Europe/Berlin")).toBe("7.3 ct Vergütung");
+    expect(price("UTC")).toBe("7.7 ct Vergütung");
   });
 
   it("Bezug ohne Tarif, Batterie entlädt bzw. ruht, ohne Batterie keine Kachel", () => {

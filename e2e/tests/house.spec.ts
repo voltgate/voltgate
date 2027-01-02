@@ -1,6 +1,6 @@
 // Haus: Standort mit Hausname und Sonnenzeiten, Adresssuche, Karte und „Wer nutzt den Standort?“
 // (über den Fake-Geocoder), Etagen und Räume (Desktop im Panel, mobil im Sheet), Elektrik mit
-// Stromkreis, Auslastung und Baum
+// Stromkreis, Auslastung und Baum, Vergütung für Einspeisung
 import type { Page } from "@playwright/test";
 import type { SystemSettings } from "@voltgate/sdk/schema";
 import { addonZip } from "../helpers/addon-zip.js";
@@ -305,6 +305,35 @@ test.describe("Elektrik", () => {
     await expect
       .poll(() => reasonOf(page, core), { timeout: 15_000 })
       .toBe("core.reason.circuitLimit");
+  });
+
+  test("Vergütung für Einspeisung eintragen: Karte und Übersicht zeigen den Satz", async ({
+    page,
+    core,
+  }) => {
+    await login(page, core, "/login");
+    // Ohne Verbraucher geht die PV ganz ins Netz
+    const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+    await createAsset(page, core, sim("sim-grid", "Netzzähler"), { function: "grid" });
+    await createAsset(page, core, sim("sim-pv", "PV", { kwp: 16 }), { function: "producer" });
+    await page.goto(`${core.url}/#/house/electric`);
+    const grid = page.getByTestId("grid");
+    await expect(grid.getByTestId("feed-in")).toHaveText("nicht eingetragen");
+
+    await grid.getByRole("button", { name: "Bearbeiten" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Ohne Abzug für Zeiten mit negativen Börsenpreisen.");
+    await dialog.getByLabel("Von Anfang an (ct/kWh)").fill("7.7");
+    await dialog.getByRole("button", { name: "Neuer Satz ab …" }).click();
+    await dialog.getByLabel("Ab", { exact: true }).fill("2029-06-01");
+    await dialog.getByLabel("ct/kWh", { exact: true }).fill("7.31");
+    await dialog.getByRole("button", { name: "Sichern" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(grid.getByTestId("feed-in")).toHaveText("7,70 ct/kWh");
+    await expect(grid).toContainText("Einspeisung");
+
+    await navLink(page, "Übersicht").click();
+    await expect(page.locator("[data-kpi=grid]")).toHaveAttribute("note", "Einspeisung · 7,70 ct");
   });
 
   test("mobil: Stromkreis im Sheet anlegen", async ({ page, core }) => {

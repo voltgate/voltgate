@@ -1,8 +1,10 @@
-// /api/v1/house: Etagen, Räume, Stromkreise und Netzgrenzen lesen (read) und ändern (admin)
+// /api/v1/house: Etagen, Räume, Stromkreise, Netzgrenzen und Vergütung für Einspeisung lesen (read)
+// und ändern (admin)
 import {
   Circuit,
   CircuitBody,
   ErrorResponse,
+  FeedInBody,
   Floor,
   FloorList,
   FloorNameBody,
@@ -41,10 +43,19 @@ export function houseRoutes(app: App, ctx: CoreContext): void {
   roomRoutes(app, ctx);
   circuitRoutes(app, ctx);
   locationRoutes(app, ctx);
+  gridRoutes(app, ctx);
+}
+
+/** Netzanschluss: Grenzen und Vergütung für Einspeisung */
+function gridRoutes(app: App, ctx: CoreContext): void {
   const gridSchema = { tags: TAGS, body: GridLimits, response: { 200: GridLimits, ...errors } };
   app.put("/api/v1/house/grid", { config: ADMIN, schema: gridSchema }, async (request) =>
     ctx.house.setGrid(request.body),
   );
+  const feedInSchema = { tags: TAGS, body: FeedInBody, response: { 200: FeedInBody, ...errors } };
+  app.put("/api/v1/house/feed-in", { config: ADMIN, schema: feedInSchema }, async (request) => ({
+    rates: ctx.house.setFeedIn(request.body.rates),
+  }));
 }
 
 function floorRoutes(app: App, ctx: CoreContext): void {

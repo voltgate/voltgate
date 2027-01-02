@@ -5,7 +5,7 @@ import { DashboardLayoutPatch } from "./api/dashboard.js";
 import { DetectedProvides, DeviceIdentityValue, DeviceModel } from "./api/devices.js";
 import { Asset } from "./asset.js";
 import { StoredNotifications } from "./notifications.js";
-import { Circuit, Floor, GridLimits, Room } from "./house.js";
+import { Circuit, FeedInRate, Floor, GridLimits, Room } from "./house.js";
 import { SiteNode } from "./site.js";
 
 export const CONFIG_BACKUP_FORMAT = "voltgate-config";
@@ -54,12 +54,14 @@ export const BackupStrategyTarget = Type.Object({
 });
 export type BackupStrategyTarget = Static<typeof BackupStrategyTarget>;
 
-/** Etagen, Räume, Stromkreise und Netzgrenzen */
+/** Etagen, Räume, Stromkreise, Netzgrenzen und Vergütung für Einspeisung */
 export const BackupHouse = Type.Object({
   floors: Type.Array(Floor, { maxItems: 50 }),
   rooms: Type.Array(Room, { maxItems: 500 }),
   circuits: Type.Array(Circuit, { maxItems: 500 }),
   grid: GridLimits,
+  /** Fehlt in älteren Backups = keine Vergütung eingetragen */
+  feedIn: Type.Optional(Type.Array(FeedInRate, { maxItems: 50 })),
 });
 export type BackupHouse = Static<typeof BackupHouse>;
 

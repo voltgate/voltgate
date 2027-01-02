@@ -96,6 +96,12 @@ export const EnergyTotals = Type.Object({
   consumption: Type.Number({ description: "Verbrauch gesamt (Haus und Verbraucher)" }),
   consumers: Type.Record(Type.String(), Type.Number()),
   cost: Nullable,
+  earnings: Type.Optional(
+    Type.Union([Type.Number(), Type.Null()], {
+      description:
+        "Erlös der Einspeisung in `currency`, ohne Tarif in Euro; `null` ohne Vergütung und in Stunden",
+    }),
+  ),
 });
 export type EnergyTotals = Static<typeof EnergyTotals>;
 

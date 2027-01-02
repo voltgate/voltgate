@@ -868,6 +868,9 @@
       "meter": "Zähler",
       "noMeter": "kein Zähler – Netzanschluss als Gerät anlegen",
       "limit": "Grenze",
+      "feedIn": "Vergütung",
+      "feedInPrice": "{price} ct/kWh",
+      "feedInNone": "nicht eingetragen",
       "now": "Jetzt",
       "import": "{value} Bezug",
       "export": "{value} Einspeisung",
@@ -905,7 +908,17 @@
       "save": "Sichern",
       "gridTitle": "Netzanschluss bearbeiten",
       "gridPhaseHint": "Meldet dein Netzzähler keine Ströme je Phase, rechnet voltgate vorsichtig: Wallbox auf drei Phasen, alles andere auf einer.",
-      "gridHint": "Leer lassen, wenn es keine Grenze gibt."
+      "gridHint": "Leer lassen, wenn es keine Grenze gibt.",
+      "feedIn": "Vergütung für Einspeisung",
+      "feedInStart": "Von Anfang an (ct/kWh)",
+      "feedInFrom": "Ab",
+      "feedInPrice": "ct/kWh",
+      "feedInAdd": "Neuer Satz ab …",
+      "feedInRemove": "Satz löschen",
+      "feedInHint": "Ohne Abzug für Zeiten mit negativen Börsenpreisen. Maßgeblich ist die Abrechnung deines Netzbetreibers.",
+      "feedInDateMissing": "Trag bei jedem weiteren Satz ein Datum ein.",
+      "feedInPriceMissing": "Trag bei jedem weiteren Satz einen Preis ein.",
+      "feedInPriceInvalid": "Die Vergütung muss eine Zahl zwischen 0 und 100 ct/kWh sein."
     }
   },
   "close": "Schließen",

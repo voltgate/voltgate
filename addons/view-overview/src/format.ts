@@ -18,9 +18,12 @@ export function percentText(value: number, locale: string): string {
 }
 
 export function kpiFormat(locale: string): KpiFormat {
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const twoDigits = new Intl.NumberFormat(locale, digits);
   return {
     power: (watts) => powerText(watts, locale),
     energy: (wh) => energyText(wh, locale),
     price: (ct) => `${formatValue(ct, "", locale, 1).number} ct`,
+    feedIn: (ct) => `${twoDigits.format(ct)} ct`,
   };
 }

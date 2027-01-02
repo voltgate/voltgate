@@ -1,4 +1,10 @@
-import type { ConsumerList, ConsumerStatus, LiveNode, SiteLive } from "@voltgate/sdk/schema";
+import type {
+  ConsumerList,
+  ConsumerStatus,
+  EnergyReport,
+  LiveNode,
+  SiteLive,
+} from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupAdmin, startTestCore, type TestCore } from "../helpers.js";
 
@@ -109,6 +115,27 @@ describe("Historie über die API", () => {
     expect(csv.headers["content-type"]).toContain("text/csv");
     expect(csv.body.split("\r\n")[0]).toMatch(/^consumer,name,start,end,duration_s,energy_kwh/);
     expect(csv.body).toContain("pump,Pumpe,");
+  });
+
+  it("Erlös der Einspeisung: erst mit Vergütung, auch für vergangene Tage, ohne Tarif", async () => {
+    const { core: c, api } = await adminCore();
+    simulateHour(c);
+    const url = "/api/v1/history/energy?period=month&date=2026-01-01";
+    const before = (await api("GET", url)).json<EnergyReport>();
+    expect(before.totals.gridExport).toBeGreaterThan(0);
+    expect(before.totals.earnings).toBeNull();
+    c.clock.advance(3 * 86_400_000);
+
+    const rates = [
+      { from: null, price: 10 },
+      { from: "2026-01-03", price: 5 },
+    ];
+    const saved = await api("PUT", "/api/v1/house/feed-in", { rates });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const after = (await api("GET", url)).json<EnergyReport>();
+    expect(after.totals.earnings).toBeCloseTo((before.totals.gridExport / 1000) * 0.1, 3);
+    expect(after.totals).toMatchObject({ cost: null, gridExport: before.totals.gridExport });
+    expect(after.currency).toBeNull();
   });
 
   it("liefert die Messreihen eines Tages als CSV", async () => {

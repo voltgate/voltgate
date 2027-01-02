@@ -3,11 +3,16 @@ import { describe, expect, it } from "vitest";
 import de from "../i18n/de.json" with { type: "json" };
 import {
   circuitRows,
+  feedInDraft,
+  type FeedInField,
+  feedInOf,
+  feedInText,
   floorLabel,
   floorsTopDown,
   limitText,
   locationUsers,
   roomTiles,
+  sameFeedIn,
   suggestedTimezone,
   timezoneLabel,
   treeRows,
@@ -189,5 +194,70 @@ describe("locationUsers", () => {
     expect(locationUsers([], [pv], [weather]).weatherOffer).toBe(true);
     expect(locationUsers([], [weather], [weather]).weatherOffer).toBe(false);
     expect(locationUsers([], [], [pv]).weatherOffer).toBe(false);
+  });
+});
+
+describe("Vergütung für Einspeisung", () => {
+  const RATES = [
+    { from: null, price: 7.7 },
+    { from: "2029-06-01", price: 7.315 },
+  ];
+  const field = (text: string, badInput = false): FeedInField => ({ text, badInput });
+  const row = (from: FeedInField, price: FeedInField, id = 1) => ({ id, from, price });
+  const key = (name: string) => ({ error: `shell.house.circuit.${name}` });
+
+  it("Text mit zwei Nachkommastellen, ohne Satz „nicht eingetragen“", () => {
+    expect(feedInText(RATES, "2027-01-02", t, "de")).toBe("7,70 ct/kWh");
+    expect(feedInText(RATES, "2029-06-01", t, "de")).toMatch(/^7,3[12] ct\/kWh$/);
+    expect(feedInText([{ from: null, price: 0 }], "2027-01-02", t, "de")).toBe("0,00 ct/kWh");
+    expect(feedInText([], "2027-01-02", t, "de")).toBe("nicht eingetragen");
+  });
+
+  it("Entwurf und zurück ergibt dieselben Sätze", () => {
+    const draft = feedInDraft(RATES);
+    expect(draft.start).toEqual(field("7.70"));
+    expect(draft.rows).toEqual([row(field("2029-06-01"), field("7.315"))]);
+    expect(feedInOf(draft)).toEqual({ rates: RATES });
+    expect(feedInDraft([])).toEqual({ start: field(""), rows: [] });
+  });
+
+  it("alles leer = keine Sätze, Komma erlaubt, 0 ist ein Satz", () => {
+    expect(feedInOf({ start: field(""), rows: [] })).toEqual({ rates: [] });
+    expect(feedInOf({ start: field(" "), rows: [row(field(""), field(""))] })).toEqual({
+      rates: [],
+    });
+    expect(feedInOf({ start: field("7,7"), rows: [] })).toEqual({
+      rates: [{ from: null, price: 7.7 }],
+    });
+    expect(feedInOf({ start: field("0"), rows: [] })).toEqual({
+      rates: [{ from: null, price: 0 }],
+    });
+  });
+
+  it("ein Tippfehler löscht nichts, sondern ist ein Fehler", () => {
+    expect(feedInOf({ start: field("", true), rows: [] })).toEqual(key("feedInPriceInvalid"));
+    const badDate = row(field("", true), field("7"));
+    expect(feedInOf({ start: field("7"), rows: [badDate] })).toEqual(key("feedInDateMissing"));
+    const badPrice = row(field("2029-06-01"), field("", true));
+    expect(feedInOf({ start: field("7"), rows: [badPrice] })).toEqual(key("feedInPriceInvalid"));
+  });
+
+  it.each(["-1", "100.1", "abc"])("Preis %s ist ungültig", (text) => {
+    expect(feedInOf({ start: field(text), rows: [] })).toEqual(key("feedInPriceInvalid"));
+  });
+
+  it("eine Zeile braucht Datum und Preis", () => {
+    const start = field("7.7");
+    const noDate = [row(field(""), field("7"))];
+    expect(feedInOf({ start, rows: noDate })).toEqual(key("feedInDateMissing"));
+    const noPrice = [row(field("2029-06-01"), field(""))];
+    expect(feedInOf({ start, rows: noPrice })).toEqual(key("feedInPriceMissing"));
+  });
+
+  it("sameFeedIn vergleicht Datum, Preis und Anzahl", () => {
+    expect(sameFeedIn(RATES, [...RATES])).toBe(true);
+    expect(sameFeedIn(RATES, RATES.slice(0, 1))).toBe(false);
+    expect(sameFeedIn(RATES.slice(0, 1), RATES)).toBe(false);
+    expect(sameFeedIn(RATES, [RATES[0], { ...RATES[1], price: 7 }])).toBe(false);
   });
 });

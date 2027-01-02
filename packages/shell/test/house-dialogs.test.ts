@@ -1,5 +1,5 @@
 // Dialoge unter „Haus“: Etage, Netzanschluss, Raum und Stromkreis (alle ohne Rückfrage)
-import type { Asset, Circuit, Room } from "@voltgate/sdk/schema";
+import type { Asset, Circuit, FeedInRate, Room } from "@voltgate/sdk/schema";
 import type { LitElement } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CircuitDialog } from "../src/pages/house/circuit-dialog.js";
@@ -118,6 +118,111 @@ describe("voltgate-grid-dialog", () => {
     await submit(dialog);
     expect(alertText(dialog)).toBe(coreError("validation"));
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  describe("Vergütung", () => {
+    const FEED_IN = "/api/v1/house/feed-in";
+    const START = { from: null, price: 7.7 };
+    const LATER = { from: "2029-06-01", price: 7.31 };
+    const limits = { maxCurrent: 35 };
+    const openWith = (feedIn: FeedInRate[]) =>
+      mount<GridDialog>("voltgate-grid-dialog", { open: true, limits, feedIn });
+    const gridCall = { method: "PUT", path: GRID, body: limits };
+    const feedInCall = (rates: FeedInRate[]) => ({ method: "PUT", path: FEED_IN, body: { rates } });
+
+    it("mit höchstens einem Satz nur das erste Feld; unveränderte Sätze gehen nicht raus", async () => {
+      core.answer(`PUT ${GRID}`, {});
+      const dialog = await openWith([START]);
+      expect(find<HTMLInputElement>(dialog, "[name=feedInStart]").value).toBe("7.70");
+      expect(findAll(dialog, ".rate")).toEqual([]);
+      await submit(dialog);
+      expect(core.writes()).toEqual([gridCall]);
+      expect(changed).toHaveBeenCalledExactlyOnceWith({ room: null, keepOpen: false });
+    });
+
+    it("fügt einen Satz ab einem Datum hinzu, zuerst die Vergütung, dann die Grenzen", async () => {
+      core.answer(`PUT ${FEED_IN}`, {});
+      core.answer(`PUT ${GRID}`, {});
+      const dialog = await openWith([]);
+      await type(dialog, "feedInStart", "7.7");
+      await click(button(dialog, t("shell.house.circuit.feedInAdd")));
+      await type(dialog, "feedInFrom", "2029-06-01");
+      await type(dialog, "feedInPrice", "7.31");
+      await submit(dialog);
+      expect(core.writes()).toEqual([feedInCall([START, LATER]), gridCall]);
+      expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it("löscht einen Satz, die übrigen Zeilen behalten ihre Werte", async () => {
+      core.answer(`PUT ${FEED_IN}`, {});
+      core.answer(`PUT ${GRID}`, {});
+      const last = { from: "2031-01-01", price: 6 };
+      const dialog = await openWith([START, LATER, last]);
+      await click(findAll(dialog, ".rate button")[0]);
+      expect(findAll<HTMLInputElement>(dialog, ".rate input").map((each) => each.value)).toEqual([
+        ...["2031-01-01", "6.00"],
+      ]);
+      await submit(dialog);
+      expect(core.writes()[0]).toEqual(feedInCall([START, last]));
+    });
+
+    it("ein ungültiger Preis sendet nichts", async () => {
+      const dialog = await openWith([START]);
+      await type(dialog, "feedInStart", "101");
+      await submit(dialog);
+      expect(alertText(dialog)).toBe(t("shell.house.circuit.feedInPriceInvalid"));
+      expect(core.writes()).toEqual([]);
+    });
+
+    it("ein Tippfehler im Zahlenfeld löscht den Satz nicht", async () => {
+      const dialog = await openWith([START]);
+      // Wie im Browser: Der Wert ist leer, das Feld meldet `badInput`
+      const input = find<HTMLInputElement>(dialog, "[name=feedInStart]");
+      Object.defineProperty(input, "validity", { value: { badInput: true } });
+      await type(dialog, "feedInStart", "");
+      await submit(dialog);
+      expect(alertText(dialog)).toBe(t("shell.house.circuit.feedInPriceInvalid"));
+      expect(core.writes()).toEqual([]);
+    });
+
+    it("abgelehnte Sätze: Grenzen bleiben unverändert", async () => {
+      core.answer(`PUT ${FEED_IN}`, new ApiFailure(422, "feed-in-start-missing"));
+      const dialog = await openWith([START, LATER]);
+      await type(dialog, "feedInStart", "");
+      await submit(dialog);
+      expect(core.writes()).toEqual([feedInCall([LATER])]);
+      expect(alertText(dialog)).toBe(coreError("feed-in-start-missing"));
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("abgelehnte Grenzen nach gespeicherten Sätzen: Dialog bleibt offen", async () => {
+      core.answer(`PUT ${FEED_IN}`, {});
+      core.answer(`PUT ${GRID}`, new ApiFailure(400, "validation"));
+      const dialog = await openWith([START]);
+      await type(dialog, "feedInStart", "8");
+      await submit(dialog);
+      expect(alertText(dialog)).toBe(coreError("validation"));
+      expect(changed).toHaveBeenCalledExactlyOnceWith({ room: null, keepOpen: true });
+      expect(find<HTMLInputElement>(dialog, "[name=feedInStart]").value).toBe("8");
+      // Die Seite hat neu geladen: Der zweite Versuch sendet nur noch die Grenzen
+      dialog.feedIn = [{ from: null, price: 8 }];
+      core.clear();
+      core.answer(`PUT ${GRID}`, {});
+      await submit(dialog);
+      expect(core.writes()).toEqual([gridCall]);
+    });
+
+    it("zweimal auslösen speichert einmal", async () => {
+      const release = hold(core, `PUT ${FEED_IN}`);
+      core.answer(`PUT ${GRID}`, {});
+      const dialog = await openWith([START]);
+      await type(dialog, "feedInStart", "8");
+      await twice(() => submit(dialog));
+      expect(core.writes()).toHaveLength(1);
+      await release();
+      expect(core.writes()).toHaveLength(2);
+      expect(changed).toHaveBeenCalledOnce();
+    });
   });
 });
 

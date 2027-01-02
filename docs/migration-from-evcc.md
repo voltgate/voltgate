@@ -50,6 +50,8 @@ Danach in voltgate:
 - Unter **Verwaltung → Haus → Standort** Name, Breite und Länge sowie die Zeitzone eintragen. Die
   Zeitzone bestimmt Tage, Tarife und Pläne wie in evcc; Breite und Länge brauchen die PV-Prognose und
   die Sonnenzeiten. Die Adresse ist optional und nur zur Anzeige.
+- Unter **Verwaltung → Haus → Elektrik** am Netzanschluss die Vergütung für Einspeisung eintragen
+  (in evcc der Tarif `feedin`). Die Übersicht zeigt sie beim Einspeisen; die Regelung nutzt sie nicht.
 - Geräte-Addons installieren. Das Paket bringt nur die Ansichten und Strategien mit; Treiber wie
   `goe`, `lg-ess`, `shelly`, `tapo` und `tibber` kommen aus dem Marketplace. Am einfachsten über
   **Geräte**: „Gerät hinzufügen“ zeigt die Gerätetypen aus dem Katalog in der Gruppe

@@ -242,6 +242,11 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
   const pv = page.getByTestId("total-pv").locator("dd");
   await expect(pv).toContainText("kWh");
   await expect(page.getByTestId("total-autarky").locator("dd")).toContainText("%");
+  // Erlös erst mit eingetragener Vergütung, auch für die schon aufgezeichnete Einspeisung
+  await expect(page.getByTestId("total-earnings")).toHaveCount(0);
+  await voltgateApi(page, core.url).setHouse({ feedIn: [{ from: null, price: 7.7 }] });
+  await page.reload();
+  await expect(page.getByTestId("total-earnings").locator("dd")).toHaveText(/^\d+,\d\d\s€$/);
 
   // Verbrauch nach Raum: beide Räume und „Übrige“ (das Haus steht in keinem Raum)
   const rooms = page.getByTestId("rooms").locator("li");
@@ -315,6 +320,7 @@ test("Historie: Kurve, Tagesenergie, Verbrauch nach Raum, Sitzungen, CSV", async
     await pointAt(page, bars.getByRole("slider"), 0.95);
     await expect(bars.locator("voltgate-readout")).toContainText("Eigenversorgung");
     await expect(bars.locator("voltgate-readout")).toContainText("Autarkie");
+    await expect(bars.locator("voltgate-readout")).toContainText("Erlös");
   } else await touchMonth(page);
 });
 

@@ -6,6 +6,7 @@ import { energyRatios } from "@voltgate/sdk/view";
 import { formatValue, type Readout, type ReadoutRow } from "@voltgate/ui";
 import {
   duration,
+  earningsText,
   MAX_ENTRIES,
   money,
   percent,
@@ -236,8 +237,10 @@ export interface BucketSpan {
   to: number;
 }
 
-/** Höchste Zahl an Zeilen zu Balken (mit Kosten) */
-export const BUCKET_ROWS = 6;
+/** Höchste Zahl an Zeilen zu Balken (mit Kosten und, bei eingetragener Vergütung, Erlös) */
+export function bucketRowCount({ totals }: Pick<EnergyReport, "totals">): number {
+  return typeof totals.earnings === "number" ? 7 : 6;
+}
 
 /** Tage und Monate sind Kalenderdaten, ohne Zeitzone */
 type CalendarEnv = Pick<TextEnv, "t" | "locale">;
@@ -279,20 +282,25 @@ const ENERGIES = [
   ...(["batteryDischarge", "consumption"] as const),
 ];
 
-/** Summe der Abschnitte; Kosten aus den bekannten Werten, `null` ohne jeden Wert */
+/** Summe der Abschnitte; Kosten und Erlös aus den bekannten Werten, `null` ohne jeden Wert */
 function addTotals(buckets: readonly EnergyBucket[]): EnergyTotals {
   const sum = (key: (typeof ENERGIES)[number]) =>
     buckets.reduce((total, bucket) => total + bucket[key], 0);
-  const costs = buckets.flatMap(({ cost }) => (cost === null ? [] : [cost]));
   return {
     ...{ gridImport: sum("gridImport"), gridExport: sum("gridExport"), pv: sum("pv") },
     ...{ batteryCharge: sum("batteryCharge"), batteryDischarge: sum("batteryDischarge") },
     ...{ consumption: sum("consumption"), consumers: {} },
-    cost: costs.length === 0 ? null : costs.reduce((total, cost) => total + cost, 0),
+    cost: sumKnown(buckets.map((bucket) => bucket.cost)),
+    earnings: sumKnown(buckets.map((bucket) => bucket.earnings ?? null)),
   };
 }
 
-/** Zeilen in den Farben der Balken, darunter Verbrauch, Autarkie und (mit Tarif) Kosten */
+function sumKnown(values: readonly (number | null)[]): number | null {
+  const known = values.filter((value) => value !== null);
+  return known.length === 0 ? null : known.reduce((total, value) => total + value, 0);
+}
+
+/** Zeilen in den Farben der Balken, darunter Verbrauch, Autarkie, Kosten (mit Tarif) und Erlös (mit Vergütung) */
 function bucketRows(totals: EnergyTotals, currency: string | null, env: CalendarEnv): ReadoutRow[] {
   const { pv, self, consumption } = sharesOf(totals);
   const wh = (value: number) => amount(value, "Wh", env.locale);
@@ -302,6 +310,7 @@ function bucketRows(totals: EnergyTotals, currency: string | null, env: Calendar
     ...{ label: label(key), value: wh(value), color, mark: "box" },
   });
   const cost = totals.cost === null ? [] : [money(totals.cost, currency, env.locale)];
+  const earnings = earningsText(totals, currency, env.locale);
   return [
     box("series.pv", pv, "pv"),
     box("energy.self", self, "home"),
@@ -309,5 +318,6 @@ function bucketRows(totals: EnergyTotals, currency: string | null, env: Calendar
     plain("consumption", wh(consumption)),
     plain("autarky", percent(energyRatios(totals).autarky, env.locale)),
     ...cost.map((value) => plain("cost", value)),
+    ...(earnings === null ? [] : [plain("earnings", earnings)]),
   ];
 }

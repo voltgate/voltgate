@@ -10,6 +10,7 @@ import type {
   ConsumerList,
   ControlSummary,
   FavoriteList,
+  FeedInRate,
   HouseInfo,
   ShadowStatus,
   SiteLive,
@@ -55,6 +56,7 @@ export class OverviewPage extends LitElement {
     assets: { state: true },
     favorites: { state: true },
     rooms: { state: true },
+    feedIn: { state: true },
     narrow: { state: true },
     error: { state: true },
   };
@@ -65,6 +67,8 @@ export class OverviewPage extends LitElement {
   declare favorites: string[];
   /** Räume für die Statuszeile in „Favoriten & Aktiv“ */
   declare rooms: HouseInfo["rooms"];
+  /** Vergütung für Einspeisung am Netzanschluss */
+  declare feedIn: FeedInRate[];
   /** Telefon: Kennzahlen-Leiste, „Aktiv“ kompakt, andere Reihenfolge */
   declare narrow: boolean;
   declare error: string;
@@ -148,6 +152,7 @@ export class OverviewPage extends LitElement {
     this.assets = [];
     this.favorites = [];
     this.rooms = [];
+    this.feedIn = [];
     this.narrow = false;
     this.error = "";
   }
@@ -383,6 +388,7 @@ export class OverviewPage extends LitElement {
       live,
       forecasts: forecastSeries(this.forecast.value),
       prices: priceSeries(this.prices.value),
+      feedIn: this.feedIn,
       timezone: this.ctx.timezone(),
     };
     return kpisOf(input, kpiFormat(this.ctx.locale()));
@@ -507,7 +513,7 @@ export class OverviewPage extends LitElement {
     ></view-overview-today>`;
   }
 
-  /** Geräte und Räume; Fehler erscheinen über der Seite */
+  /** Geräte, Räume und Vergütung; Fehler erscheinen über der Seite */
   private async loadDevices(): Promise<void> {
     await this.guard(async () => {
       const [assets, house] = await Promise.all([
@@ -516,6 +522,7 @@ export class OverviewPage extends LitElement {
       ]);
       this.assets = assets.assets;
       this.rooms = house.rooms ?? [];
+      this.feedIn = house.feedIn ?? [];
     });
   }
 

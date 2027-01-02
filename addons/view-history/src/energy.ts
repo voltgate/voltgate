@@ -1,12 +1,12 @@
 // Energie des Zeitraums: sechs Kennzahlen (PV, Verbrauch, Netzbezug, Einspeisung, Autarkie, Kosten),
-// bei Woche, Monat und Jahr darunter Balken pro Tag bzw. Monat (`view-history-bars`)
+// mit eingetragener Vergütung als siebte der Erlös, bei Woche, Monat und Jahr darunter Balken pro Tag bzw. Monat (`view-history-bars`)
 import type { EnergyReport } from "@voltgate/sdk/schema";
 import type { ViewContext } from "@voltgate/sdk/view";
 import { formatValue, toneColor } from "@voltgate/ui";
 import { html, LitElement, nothing } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import "./bars.js";
-import { money, percent } from "./model.js";
+import { earningsText, money, percent } from "./model.js";
 import { dragHint, historyStyles } from "./styles.js";
 
 /** Kennzahl, Wert und Farb-Token */
@@ -54,6 +54,7 @@ export class HistoryEnergy extends LitElement {
   private tiles(): Tile[] {
     const { totals, autarky, currency } = this.report;
     const locale = this.ctx.locale();
+    const earnings = earningsText(totals, currency, locale);
     return [
       ["pv", this.energy(totals.pv), "pv"],
       ["consumption", this.energy(totals.consumption), "home"],
@@ -61,12 +62,15 @@ export class HistoryEnergy extends LitElement {
       ["gridExport", this.energy(totals.gridExport), "grid"],
       ["autarky", percent(autarky, locale), "battery"],
       ["cost", money(totals.cost, currency, locale), "text"],
+      ...(earnings === null ? [] : [["earnings", earnings, "text"] satisfies Tile]),
     ];
   }
 
   private renderTiles() {
-    return html`<dl class="tiles" data-testid="energy-totals">
-      ${this.tiles().map(
+    const tiles = this.tiles();
+    const layout = tiles.some(([key]) => key === "earnings") ? "with-earnings" : "";
+    return html`<dl class="tiles ${layout}" data-testid="energy-totals">
+      ${tiles.map(
         ([key, value, color]) =>
           html`<div data-testid=${`total-${key}`}>
             <dt>${this.ctx.t(`view-history.energy.${key}`)}</dt>

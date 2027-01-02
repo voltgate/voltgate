@@ -34,3 +34,4 @@ export * from "../time.js";
 export * from "../slots.js";
 export * from "../live-totals.js";
 export * from "../energy-ratios.js";
+export * from "../feed-in.js";

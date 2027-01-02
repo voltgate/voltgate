@@ -1,5 +1,7 @@
-// Haus: Etagen, Räume, Stromkreise und Grenzen des Netzanschlusses (REST /api/v1/house)
+// Haus: Etagen, Räume, Stromkreise, Grenzen des Netzanschlusses und Vergütung für Einspeisung
+// (REST /api/v1/house)
 import Type, { type Static } from "typebox";
+import { Day } from "./history.js";
 import { CircuitSettings, NodeId } from "./site.js";
 
 /** Symbole für Räume; feste Auswahl aus `VIEW_ICON_NAMES` (einzige Stelle, Shell und Core lesen sie) */
@@ -67,11 +69,35 @@ export type Circuit = Static<typeof Circuit>;
 export const GridLimits = CircuitSettings;
 export type GridLimits = CircuitSettings;
 
+/** Vergütung des Netzbetreibers ab einem Tag; `from: null` = von Anfang an */
+export const FeedInRate = Type.Object(
+  {
+    from: Type.Union([Day, Type.Null()], {
+      description: "Gilt ab Beginn dieses Tages in der Zeitzone des Hauses; `null` = von Anfang an",
+    }),
+    price: Type.Number({ minimum: 0, maximum: 100, description: "[ct/kWh]" }),
+  },
+  { additionalProperties: false },
+);
+export type FeedInRate = Static<typeof FeedInRate>;
+
+/** Alle Sätze; eine leere Liste heißt: keine Vergütung eingetragen */
+export const FeedInBody = Type.Object(
+  { rates: Type.Array(FeedInRate, { maxItems: 50 }) },
+  { additionalProperties: false },
+);
+export type FeedInBody = Static<typeof FeedInBody>;
+
 export const HouseInfo = Type.Object({
   floors: Type.Array(Floor),
   rooms: Type.Array(Room),
   circuits: Type.Array(Circuit),
   grid: GridLimits,
+  feedIn: Type.Optional(
+    Type.Array(FeedInRate, {
+      description: "Vergütung für Einspeisung, aufsteigend nach `from`; leer = nicht eingetragen",
+    }),
+  ),
 });
 export type HouseInfo = Static<typeof HouseInfo>;
 

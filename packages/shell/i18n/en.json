@@ -868,6 +868,9 @@
       "meter": "Meter",
       "noMeter": "no meter – add the grid connection as a device",
       "limit": "Limit",
+      "feedIn": "Feed-in rate",
+      "feedInPrice": "{price} ct/kWh",
+      "feedInNone": "not entered",
       "now": "Now",
       "import": "{value} import",
       "export": "{value} export",
@@ -905,7 +908,17 @@
       "save": "Save",
       "gridTitle": "Edit grid connection",
       "gridPhaseHint": "If your grid meter does not report currents per phase, voltgate calculates cautiously: wallbox on three phases, everything else on one.",
-      "gridHint": "Leave empty if there is no limit."
+      "gridHint": "Leave empty if there is no limit.",
+      "feedIn": "Feed-in compensation",
+      "feedInStart": "From the beginning (ct/kWh)",
+      "feedInFrom": "From",
+      "feedInPrice": "ct/kWh",
+      "feedInAdd": "New rate from …",
+      "feedInRemove": "Delete rate",
+      "feedInHint": "Periods with negative exchange prices are not deducted. Your grid operator's statement is what counts.",
+      "feedInDateMissing": "Enter a date for every further rate.",
+      "feedInPriceMissing": "Enter a price for every further rate.",
+      "feedInPriceInvalid": "The feed-in rate must be a number between 0 and 100 ct/kWh."
     }
   },
   "close": "Close",

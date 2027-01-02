@@ -1,18 +1,20 @@
 // Reine Hilfen der Seite „Haus“: Namen der Etagen, Etagen von oben nach unten, Raumkacheln mit
 // Gerätezahl und Leistung, Beschriftung der Zeitzonen, Stromkreise verschachtelt, der Baum der
-// Regelung in Zeilen und der Text einer Grenze
+// Regelung in Zeilen, der Text einer Grenze und die Vergütung für Einspeisung (Text und Eingabe)
 import type {
   AddonCategory,
   AddonInfo,
   Asset,
   Circuit,
   DeviceTypeInfo,
+  FeedInRate,
   Floor,
   LiveNode,
   MarketplaceDeviceType,
   Room,
   SiteNode,
 } from "@voltgate/sdk/schema";
+import { feedInPriceAt } from "@voltgate/sdk/view";
 import { formatValue } from "@voltgate/ui";
 import { ZONES } from "./zones.js";
 
@@ -273,4 +275,94 @@ export function limitText(
     parts.push(`${power.number} ${power.unit}`);
   }
   return parts.length > 0 ? parts.join(" · ") : t("shell.house.electric.noLimit");
+}
+
+/** Vergütung am Tag `day`: „7,70 ct/kWh“, ohne Satz „nicht eingetragen“ */
+export function feedInText(
+  rates: readonly FeedInRate[],
+  day: string,
+  t: Translate,
+  locale: string,
+): string {
+  const price = feedInPriceAt(rates, day);
+  if (price === null) return t("shell.house.electric.feedInNone");
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const text = new Intl.NumberFormat(locale, digits).format(price);
+  return t("shell.house.electric.feedInPrice", { price: text });
+}
+
+/** Höchstzahl an Sätzen (`FeedInBody`) */
+export const MAX_FEED_IN = 50;
+/** Höchster Satz in ct/kWh (`FeedInRate`) */
+export const MAX_FEED_IN_PRICE = 100;
+
+/**
+ * Inhalt eines Zahlen- oder Datumsfelds. `badInput`: Im Feld steht etwas, das der Browser nicht lesen
+ * kann; `text` ist dann leer, das Feld aber nicht
+ */
+export interface FeedInField {
+  text: string;
+  badInput: boolean;
+}
+
+/** Satz ab einem Datum; `id` hält die Zeile beim Löschen anderer an ihren Feldern */
+export interface FeedInRow {
+  id: number;
+  from: FeedInField;
+  price: FeedInField;
+}
+
+/** Eingaben im Dialog: Satz von Anfang an und weitere ab einem Datum */
+export interface FeedInDraft {
+  start: FeedInField;
+  rows: FeedInRow[];
+}
+
+const fieldOf = (text: string): FeedInField => ({ text, badInput: false });
+const isEmpty = (field: FeedInField) => field.text.trim() === "" && !field.badInput;
+
+/** Preis für die Eingabe: mindestens zwei Nachkommastellen, weitere bleiben erhalten */
+function priceField(price: number): FeedInField {
+  const fixed = price.toFixed(2);
+  return fieldOf(Number(fixed) === price ? fixed : String(price));
+}
+
+export function feedInDraft(rates: readonly FeedInRate[]): FeedInDraft {
+  const start = rates.find((rate) => rate.from === null);
+  const rows = rates.flatMap(({ from, price }, id) =>
+    from === null ? [] : [{ id, from: fieldOf(from), price: priceField(price) }],
+  );
+  return { start: start ? priceField(start.price) : fieldOf(""), rows };
+}
+
+/** Sätze für die API oder der i18n-Schlüssel des ersten Fehlers; alles leer = keine Sätze */
+export function feedInOf(draft: FeedInDraft): { rates: FeedInRate[] } | { error: string } {
+  const fields = [draft.start, ...draft.rows.flatMap((row) => [row.from, row.price])];
+  if (fields.every(isEmpty)) return { rates: [] };
+  // Ohne Satz von Anfang an lehnt der Core ab
+  const start = isEmpty(draft.start) ? [] : [{ from: null, price: draft.start }];
+  const rates: FeedInRate[] = [];
+  for (const row of [...start, ...draft.rows]) {
+    const from = row.from && row.from.text;
+    if (from === "") return { error: "shell.house.circuit.feedInDateMissing" };
+    if (isEmpty(row.price)) return { error: "shell.house.circuit.feedInPriceMissing" };
+    const price = priceOf(row.price);
+    if (price === null) return { error: "shell.house.circuit.feedInPriceInvalid" };
+    rates.push({ from, price });
+  }
+  return { rates };
+}
+
+/** Preis aus einem Feld; keine Zahl oder außerhalb von 0–100 ct = `null` */
+function priceOf({ text, badInput }: FeedInField): number | null {
+  const price = Number(text.replace(",", "."));
+  const valid = !badInput && text.trim() !== "" && price >= 0 && price <= MAX_FEED_IN_PRICE;
+  return valid ? price : null;
+}
+
+/** Gleiche Sätze in gleicher Reihenfolge */
+export function sameFeedIn(a: readonly FeedInRate[], b: readonly FeedInRate[]): boolean {
+  const same = (rate: FeedInRate, other: FeedInRate | undefined) =>
+    rate.from === other?.from && rate.price === other.price;
+  return a.length === b.length && a.every((rate, index) => same(rate, b[index]));
 }

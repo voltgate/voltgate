@@ -1,7 +1,15 @@
 // Energie pro Tag (Stunden), Woche und Monat (Tage) sowie Jahr (Monate) mit Autarkie und
 // Eigenverbrauch. Tage kommen aus `energy_day`, die Stunden eines Tages aus den 15-Minuten-Werten.
-import { energyRatios } from "@voltgate/sdk/internal";
-import type { EnergyBucket, EnergyReport, EnergyTotals, Period } from "@voltgate/sdk/schema";
+// Der Erlös der Einspeisung entsteht hier beim Abruf: je Tag Einspeisung × Vergütung dieses Tages
+// (→ ADR-042); gespeichert sind nur die Kosten des Bezugs.
+import { energyRatios, feedInPriceAt } from "@voltgate/sdk/internal";
+import type {
+  EnergyBucket,
+  EnergyReport,
+  EnergyTotals,
+  FeedInRate,
+  Period,
+} from "@voltgate/sdk/schema";
 import type { DayRow, QuarterRow } from "./aggregate.js";
 import { GRID_KEY } from "./sample.js";
 import { addDays, hourOf, startOfDay, weekday } from "./time.js";
@@ -21,12 +29,15 @@ export interface EnergyRequest {
   date: string;
   timezone: string;
   currency: string | null;
+  /** Vergütung für Einspeisung, leer = nicht eingetragen (kein Erlös) */
+  feedIn: readonly FeedInRate[];
 }
 
-type EnergyRow = Pick<DayRow, "key" | "importWh" | "exportWh" | "cost">;
+/** Tageszeile oder Stunde; nur Tage haben `day` und damit einen Erlös */
+type EnergyRow = Pick<DayRow, "key" | "importWh" | "exportWh" | "cost"> & { day?: string };
 
 export function energyReport(request: EnergyRequest, source: EnergySource): EnergyReport {
-  const { period, date, timezone, currency } = request;
+  const { period, date, timezone, currency, feedIn } = request;
   const days = daysOf(period, date);
   const first = days[0] ?? date;
   const last = days[days.length - 1] ?? date;
@@ -35,9 +46,9 @@ export function energyReport(request: EnergyRequest, source: EnergySource): Ener
     period === "day"
       ? hourBuckets(date, timezone, source)
       : period === "year"
-        ? monthBuckets(rows, first, timezone)
-        : days.map((day) => bucketOf(startOfDay(day, timezone), day, rowsOfDay(rows, day)));
-  const totals = totalsOf(rows);
+        ? monthBuckets(rows, first, request)
+        : days.map((day) => bucketOf(startOfDay(day, timezone), day, rowsOfDay(rows, day), feedIn));
+  const totals = totalsOf(rows, feedIn);
   const from = startOfDay(first, timezone);
   const to = startOfDay(addDays(last, 1), timezone);
   return { period, date, from, to, timezone, currency, buckets, totals, ...energyRatios(totals) };
@@ -73,7 +84,7 @@ function hourBuckets(date: string, timezone: string, source: EnergySource): Ener
   const buckets: EnergyBucket[] = [];
   for (let start = from; start < to; start += HOUR_MS) {
     const rows = quarters.filter((q) => q.ts >= start && q.ts < start + HOUR_MS).map(quarterRow);
-    buckets.push(bucketOf(start, hourOf(start, timezone), rows));
+    buckets.push(bucketOf(start, hourOf(start, timezone), rows, []));
   }
   return buckets;
 }
@@ -88,11 +99,15 @@ function quarterRow(row: QuarterRow): EnergyRow {
   };
 }
 
-function monthBuckets(rows: readonly DayRow[], first: string, timezone: string): EnergyBucket[] {
+function monthBuckets(
+  rows: readonly DayRow[],
+  first: string,
+  { timezone, feedIn }: EnergyRequest,
+): EnergyBucket[] {
   return Array.from({ length: 12 }, (_, i) => {
     const month = addMonths(first, i).slice(0, 7);
     const ofMonth = rows.filter((row) => row.day.startsWith(month));
-    return bucketOf(startOfDay(`${month}-01`, timezone), month, ofMonth);
+    return bucketOf(startOfDay(`${month}-01`, timezone), month, ofMonth, feedIn);
   });
 }
 
@@ -100,16 +115,23 @@ function rowsOfDay(rows: readonly DayRow[], day: string): DayRow[] {
   return rows.filter((row) => row.day === day);
 }
 
-function bucketOf(start: number, label: string, rows: readonly EnergyRow[]): EnergyBucket {
-  return { start, label, ...totalsOf(rows) };
+function bucketOf(
+  start: number,
+  label: string,
+  rows: readonly EnergyRow[],
+  feedIn: readonly FeedInRate[],
+): EnergyBucket {
+  return { start, label, ...totalsOf(rows, feedIn) };
 }
 
-export function totalsOf(rows: readonly EnergyRow[]): EnergyTotals {
+/** Summen der Zeilen; `earnings` ist ohne Sätze `null`, sonst auch ohne Einspeisung eine Zahl */
+function totalsOf(rows: readonly EnergyRow[], feedIn: readonly FeedInRate[]): EnergyTotals {
   const totals: EnergyTotals = {
     ...{ gridImport: 0, gridExport: 0, pv: 0, batteryCharge: 0, batteryDischarge: 0 },
     ...{ consumption: 0, consumers: {}, cost: null },
   };
   for (const row of rows) addRow(totals, row);
+  totals.earnings = feedIn.length === 0 ? null : earningsOf(rows, feedIn);
   totals.consumption =
     totals.gridImport -
     totals.gridExport +
@@ -117,6 +139,16 @@ export function totalsOf(rows: readonly EnergyRow[]): EnergyTotals {
     totals.batteryDischarge -
     totals.batteryCharge;
   return roundTotals(totals);
+}
+
+/** Erlös der Einspeisung: je Tag die Energie in kWh × Satz dieses Tages in ct */
+function earningsOf(rows: readonly EnergyRow[], feedIn: readonly FeedInRate[]): number {
+  return rows
+    .filter((row) => row.key === GRID_KEY && row.day !== undefined)
+    .reduce((sum, { exportWh, day = "" }) => {
+      const price = feedInPriceAt(feedIn, day) ?? 0;
+      return sum + (exportWh / 1000) * (price / 100);
+    }, 0);
 }
 
 function addRow(totals: EnergyTotals, row: EnergyRow): void {
@@ -135,6 +167,7 @@ function addRow(totals: EnergyTotals, row: EnergyRow): void {
 }
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
+const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 
 function roundTotals(totals: EnergyTotals): EnergyTotals {
   const consumers = Object.fromEntries(
@@ -148,6 +181,7 @@ function roundTotals(totals: EnergyTotals): EnergyTotals {
       consumption: round1(totals.consumption),
     },
     consumers,
-    cost: totals.cost === null ? null : Math.round(totals.cost * 10_000) / 10_000,
+    cost: totals.cost === null ? null : round4(totals.cost),
+    earnings: typeof totals.earnings === "number" ? round4(totals.earnings) : null,
   };
 }

@@ -1,6 +1,6 @@
-// Reiter „Elektrik“: Karte „Netzanschluss“ (Zähler, Grenze, Jetzt), Karte „Stromkreise“ (oben der
-// Netzanschluss, darunter die Kreise) mit Auslastung je Grenze aus `ControlSummary.limits` und rechts
-// der abgeleitete Baum der Regelung mit Icon je Knotentyp.
+// Reiter „Elektrik“: Karte „Netzanschluss“ (Zähler, Grenze, Vergütung, Jetzt), Karte „Stromkreise“
+// (oben der Netzanschluss, darunter die Kreise) mit Auslastung je Grenze aus `ControlSummary.limits`
+// und rechts der abgeleitete Baum der Regelung mit Icon je Knotentyp.
 // Live über die WS-Themen `control`, `site` und `site.live`.
 import type {
   Asset,
@@ -13,6 +13,7 @@ import type {
   Site,
   SiteLive,
 } from "@voltgate/sdk/schema";
+import { dayOf } from "@voltgate/sdk/view";
 import { formatValue } from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import { api } from "../../api.js";
@@ -20,10 +21,18 @@ import { cardStyles } from "../../card-styles.js";
 import { guarded } from "../../errors.js";
 import { store, StoreController, t } from "../../store.js";
 import { pageStyles } from "../../styles.js";
+import { timezone } from "../../view-context.js";
 import { subscribe } from "../../ws.js";
 import "./circuit-dialog.js";
 import "./grid-dialog.js";
-import { circuitRows, limitText, treeRows, type CircuitRow, type TreeRow } from "./house-model.js";
+import {
+  circuitRows,
+  feedInText,
+  limitText,
+  treeRows,
+  type CircuitRow,
+  type TreeRow,
+} from "./house-model.js";
 
 /** Offener Dialog: Netzanschluss, neuer Kreis (`null`) bzw. ein Kreis */
 type Editing = { grid: true } | { circuit: Circuit | null } | null;
@@ -185,6 +194,7 @@ export class HouseElectric extends LitElement {
     limits: { state: true },
     nodes: { state: true },
     live: { state: true },
+    now: { state: true },
     editing: { state: true },
     error: { state: true },
   };
@@ -194,6 +204,8 @@ export class HouseElectric extends LitElement {
   declare limits: LimitLoad[];
   declare nodes: Site["nodes"];
   declare live: LiveNode[];
+  /** Zeit des Core aus `site.live`, `null` bis zum ersten Wert */
+  declare now: number | null;
   declare editing: Editing;
   declare error: string;
   private unsubscribe: (() => void)[] = [];
@@ -202,7 +214,7 @@ export class HouseElectric extends LitElement {
     super();
     new StoreController(this);
     Object.assign(this, { house: undefined, assets: [], limits: [], nodes: [], live: [] });
-    Object.assign(this, { editing: null, error: "" });
+    Object.assign(this, { now: null, editing: null, error: "" });
     this.addEventListener("voltgate-house-changed", (e) =>
       this.onChanged((e as CustomEvent<{ keepOpen?: boolean }>).detail.keepOpen === true),
     );
@@ -214,7 +226,10 @@ export class HouseElectric extends LitElement {
     this.unsubscribe = [
       subscribe("control", (p) => (this.limits = (p as ControlSummary).limits ?? [])),
       subscribe("site", (p) => (this.nodes = (p as Site).nodes)),
-      subscribe("site.live", (p) => (this.live = (p as SiteLive).nodes)),
+      subscribe("site.live", (p) => {
+        const { ts, nodes } = p as SiteLive;
+        Object.assign(this, { now: ts, live: nodes });
+      }),
     ];
   }
 
@@ -233,10 +248,14 @@ export class HouseElectric extends LitElement {
     });
   }
 
-  /** Nach dem Speichern neu laden; beim Zuordnen bleibt der Kreis offen (mit neuem Stand) */
+  /**
+   * Nach dem Speichern neu laden. Mit `keepOpen` bleibt der Dialog offen: der Kreis nach dem Zuordnen
+   * (mit neuem Stand) und der Netzanschluss, wenn erst die Vergütung gespeichert ist
+   */
   private onChanged(keepOpen: boolean): void {
     void this.load().then(() => {
       const editing = this.editing;
+      if (keepOpen && editing && "grid" in editing) return;
       if (!keepOpen || !editing || !("circuit" in editing) || !editing.circuit) {
         this.editing = null;
         return;
@@ -270,15 +289,21 @@ export class HouseElectric extends LitElement {
         @click=${() => (this.editing = { grid: true })}
         >${t("shell.house.electric.edit")}</voltgate-button
       >
-      <dl class="dl">
-        <dt>${t("shell.house.electric.meter")}</dt>
-        <dd>${this.renderMeter()}</dd>
-        <dt>${t("shell.house.electric.limit")}</dt>
-        <dd>${limitText(house.grid, t, store.i18n.locale)}</dd>
-        <dt>${t("shell.house.electric.now")}</dt>
-        <dd>${this.gridNow()}</dd>
-      </dl>
+      ${this.renderGridValues(house)}
     </voltgate-card>`;
+  }
+
+  private renderGridValues(house: HouseInfo) {
+    return html`<dl class="dl">
+      <dt>${t("shell.house.electric.meter")}</dt>
+      <dd>${this.renderMeter()}</dd>
+      <dt>${t("shell.house.electric.limit")}</dt>
+      <dd>${limitText(house.grid, t, store.i18n.locale)}</dd>
+      <dt>${t("shell.house.electric.feedIn")}</dt>
+      <dd data-testid="feed-in">${this.feedInNow(house)}</dd>
+      <dt>${t("shell.house.electric.now")}</dt>
+      <dd>${this.gridNow()}</dd>
+    </dl>`;
   }
 
   private renderMeter() {
@@ -286,6 +311,12 @@ export class HouseElectric extends LitElement {
     return meter
       ? html`<a href="#/devices/${meter.id}">${meter.name}</a>`
       : html`<a href="#/devices/new">${t("shell.house.electric.noMeter")}</a>`;
+  }
+
+  /** Vergütung von heute laut Core, nicht nach der Uhr des Browsers */
+  private feedInNow(house: HouseInfo): string {
+    if (this.now === null) return "–";
+    return feedInText(house.feedIn ?? [], dayOf(this.now, timezone()), t, store.i18n.locale);
   }
 
   /** Leistung am Netz: + = Bezug, − = Einspeisung (docs/capabilities.md) */
@@ -405,6 +436,7 @@ export class HouseElectric extends LitElement {
     const close = () => (this.editing = null);
     return html`<voltgate-grid-dialog
         .limits=${house.grid}
+        .feedIn=${house.feedIn ?? []}
         ?open=${editing !== null && "grid" in editing}
         @voltgate-close=${close}
       ></voltgate-grid-dialog>

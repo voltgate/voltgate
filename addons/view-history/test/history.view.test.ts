@@ -126,7 +126,7 @@ function context(api: ReturnType<typeof vi.fn>): ViewContext {
 }
 
 function fakeApi(house = HOUSE) {
-  return vi.fn((path: string) => {
+  return vi.fn((path: string): Promise<unknown> => {
     if (path === "/api/v1/assets") return Promise.resolve({ assets: house.assets });
     if (path === "/api/v1/house") return Promise.resolve({ rooms: house.rooms });
     if (path.startsWith("/api/v1/history/energy")) {
@@ -229,6 +229,48 @@ describe("Seite Historie", () => {
       `/api/v1/history/sessions.csv?from=${FROM}&to=${FROM + 86_400_000}`,
     );
     el.remove();
+  });
+
+  /** Kennzahlen der Energie als `[id, Wert]`; `extra` ergänzt Bericht und Summen */
+  async function tilesWith(extra: Partial<EnergyReport>, earnings?: number | null) {
+    const api = fakeApi();
+    const respond = api.getMockImplementation()!;
+    api.mockImplementation(async (path: string) => {
+      const answer = await respond(path);
+      if (!path.startsWith("/api/v1/history/energy")) return answer;
+      return { ...(answer as EnergyReport), totals: { ...totals, earnings }, ...extra };
+    });
+    const { el } = await mount(api);
+    const energy = inner(el, "view-history-energy")?.shadowRoot;
+    const tiles = [...(energy?.querySelectorAll(".tiles > div") ?? [])].map((tile) => [
+      tile.getAttribute("data-testid")?.replace("total-", ""),
+      tile.querySelector("dd")?.textContent?.replace(/\s/gu, " "),
+    ]);
+    const layout = energy?.querySelector(".tiles")?.classList.contains("with-earnings");
+    el.remove();
+    return { tiles, layout };
+  }
+
+  it("Erlös als siebte Kennzahl nur mit Vergütung, auch bei 0", async () => {
+    const shown = await tilesWith({ currency: "EUR" }, 1.4);
+    expect(shown.tiles).toHaveLength(7);
+    expect(shown.tiles[6]).toEqual(["earnings", "1,40 €"]);
+    expect(shown.layout).toBe(true);
+    expect((await tilesWith({ currency: "EUR" }, 0)).tiles[6]).toEqual(["earnings", "0,00 €"]);
+    for (const earnings of [null, undefined]) {
+      const hidden = await tilesWith({ currency: "EUR" }, earnings);
+      expect(hidden.tiles).toHaveLength(6);
+      expect(hidden.layout).toBe(false);
+    }
+  });
+
+  it("Erlös ohne Tarif in Euro, Kosten wie bisher ohne Währung", async () => {
+    const report = { totals: { ...totals, cost: 1.25, earnings: 1.4 }, currency: null };
+    const { tiles } = await tilesWith(report);
+    expect(tiles.slice(5)).toEqual([
+      ["cost", "1,25"],
+      ["earnings", "1,40 €"],
+    ]);
   });
 
   it("Karte am Zeiger: Inhalt aus der geladenen Antwort, Uhrzeit des Hauses", async () => {

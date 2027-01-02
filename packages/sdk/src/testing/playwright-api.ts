@@ -5,7 +5,14 @@ import type { APIResponse, Page } from "@playwright/test";
 import type { Asset, AssetFunction, AssetList } from "../schema/asset.js";
 import type { UserRole } from "../schema/api/auth.js";
 import type { UserCreated } from "../schema/api/users.js";
-import type { CircuitBody, FloorsBody, GridLimits, HouseInfo, RoomBody } from "../schema/house.js";
+import type {
+  CircuitBody,
+  FeedInRate,
+  FloorsBody,
+  GridLimits,
+  HouseInfo,
+  RoomBody,
+} from "../schema/house.js";
 
 export interface NewDevice {
   /** Standard `simulator` */
@@ -31,6 +38,8 @@ export interface NewAsset {
 /** Teile des Hauses; Räume und Stromkreise werden in dieser Reihenfolge angelegt */
 export interface NewHouse {
   grid?: GridLimits;
+  /** Vergütung für Einspeisung; der erste Satz mit `from: null` */
+  feedIn?: FeedInRate[];
   floors?: FloorsBody;
   rooms?: RoomBody[];
   /** `parent` und `meter` verweisen auf vorher angelegte Kreise bzw. Geräte */
@@ -52,7 +61,7 @@ export interface VoltgateApi {
   createDevice(device: NewDevice): Promise<string>;
   /** Legt ein Gerät an (mit neuer Verbindung, wenn `device` ein Objekt ist) */
   createAsset(asset: NewAsset): Promise<Asset>;
-  /** Setzt Netzgrenzen und Etagen, legt Räume und Stromkreise an */
+  /** Setzt Netzgrenzen, Vergütung und Etagen, legt Räume und Stromkreise an */
   setHouse(house: NewHouse): Promise<HouseInfo>;
   /**
    * Legt einen Benutzer an (nur Admin); liefert ID und Startpasswort. Nach der Anmeldung damit ist die
@@ -102,6 +111,7 @@ function assetBody(asset: NewAsset) {
 
 async function setHouse(api: VoltgateApi, house: NewHouse): Promise<HouseInfo> {
   if (house.grid) await api.put("/api/v1/house/grid", house.grid);
+  if (house.feedIn) await api.put("/api/v1/house/feed-in", { rates: house.feedIn });
   if (house.floors) await api.put("/api/v1/house/floors", house.floors);
   for (const room of house.rooms ?? []) await api.post("/api/v1/house/rooms", room);
   for (const circuit of house.circuits ?? []) await api.post("/api/v1/house/circuits", circuit);

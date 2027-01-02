@@ -1,11 +1,12 @@
 // Kennzahlen der Übersicht (rein, ohne DOM): PV, Verbrauch, Batterie und Netz aus `site.live`, dazu
-// Prognose und Preis aus den Datenpunkten. „Jetzt“ ist `live.ts`, nie die Uhr des Browsers.
+// Prognose und Preis aus den Datenpunkten und die Vergütung aus dem Haus. „Jetzt“ ist `live.ts`, nie die Uhr des Browsers.
 // Summen und ihre Qualität liefert das SDK (`liveTotal`), dieselbe Regel wie im Verlauf.
 // Vorzeichen laut docs/capabilities.md: Netz + = Bezug, Erzeuger + = Erzeugung, Speicher + = Entladen.
-import type { LiveNode, SiteLive } from "@voltgate/sdk/schema";
+import type { FeedInRate, LiveNode, SiteLive } from "@voltgate/sdk/schema";
 import {
   dayOf,
   endOfDay,
+  feedInPriceAt,
   liveConsumption,
   liveSoc,
   liveTotal,
@@ -37,14 +38,18 @@ export interface KpiFormat {
   power(watts: number): string;
   energy(wh: number): string;
   price(ct: number): string;
+  /** Vergütung für Einspeisung in ct/kWh, genauer als `price` */
+  feedIn(ct: number): string;
 }
 
 export interface KpiInput {
   live: SiteLive;
   /** PV-Prognose je Gerät (`value` in W) */
   forecasts: readonly (readonly ValueSlot[])[];
-  /** Preise des Tarifs (`value` in ct/kWh), ohne Tarif `null` */
+  /** Preise des Tarifs für den Bezug (`value` in ct/kWh), ohne Tarif `null` */
   prices: readonly ValueSlot[] | null;
+  /** Vergütung für Einspeisung am Netzanschluss, leer = nicht eingetragen */
+  feedIn: readonly FeedInRate[];
   timezone: string;
 }
 
@@ -150,15 +155,23 @@ function batteryNote(power: number | null, format: KpiFormat): KpiNote | null {
   return { key, params: { power: format.power(Math.abs(power)) } };
 }
 
-/** Netz als Betrag; Zusatz Einspeisung bzw. Bezug, mit Tarif und Preis des aktuellen Slots */
+/** Netz als Betrag; Zusatz Einspeisung mit der Vergütung bzw. Bezug mit dem Preis des Tarifs */
 function gridKpi(input: KpiInput, format: KpiFormat): Kpi {
   const { value: grid, stale } = reading(liveTotal(input.live.nodes, "grid"));
   if (grid === null) return { id: "grid", value: null, unit: "W", note: null, stale };
-  const direction = grid < 0 ? "export" : "import";
-  const price = slotAt(input.prices ?? [], input.live.ts)?.value ?? null;
-  const note: KpiNote =
-    price === null
-      ? { key: `${NOTE}.${direction}`, params: {} }
-      : { key: `${NOTE}.${direction}Price`, params: { price: format.price(price) } };
+  const note = grid < 0 ? exportNote(input, format) : importNote(input, format);
   return { id: "grid", value: Math.abs(grid), unit: "W", note, stale };
+}
+
+/** Der Netzbetreiber zahlt die Vergütung, der Preis des Stromtarifs gilt hier nie */
+function exportNote({ feedIn, live, timezone }: KpiInput, format: KpiFormat): KpiNote {
+  const price = feedInPriceAt(feedIn, dayOf(live.ts, timezone));
+  if (price === null) return { key: `${NOTE}.export`, params: {} };
+  return { key: `${NOTE}.exportPrice`, params: { price: format.feedIn(price) } };
+}
+
+function importNote({ prices, live }: KpiInput, format: KpiFormat): KpiNote {
+  const price = slotAt(prices ?? [], live.ts)?.value;
+  if (price === undefined) return { key: `${NOTE}.import`, params: {} };
+  return { key: `${NOTE}.importPrice`, params: { price: format.price(price) } };
 }

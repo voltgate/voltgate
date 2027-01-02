@@ -275,7 +275,7 @@ function createServices(base: ServiceBase) {
   const notifications = createNotifications(base, { assets, devices, strategies, events, addons });
   const decide = notifications.decide.bind(notifications);
   const bus = new EventBus({ clock, logger, decide });
-  const history = createHistory(base, { site, control, devices, system }, bus);
+  const history = createHistory(base, { site, control, devices, system, house }, bus);
   const discovery = createDiscovery({ ...base, addons, devices, events });
   const services = { auth, events, i18n, addons, devices, site, control, strategies, system };
   return { ...services, house, assets, history, discovery, bus, notifications };
@@ -361,13 +361,16 @@ function createHouse(
 /** Historie; Beginn und Ende von Sitzungen gehen als Ereignisse auf den Bus */
 function createHistory(
   base: ServiceBase,
-  deps: Pick<CoreContext, "site" | "control" | "devices" | "system">,
+  deps: Pick<CoreContext, "site" | "control" | "devices" | "system" | "house">,
   bus: EventBus,
 ): HistoryService {
   const onSession = (kind: "started" | "ended", record: SessionRecord) =>
     emitSession(bus, kind, record);
   const { clock, logger } = base;
-  return new HistoryService({ ...deps, db: base.historyDb, clock, logger, onSession });
+  const { house, ...services } = deps;
+  const feedIn = () => house.repo.feedIn();
+  const options = { ...services, feedIn, clock, logger, onSession };
+  return new HistoryService({ ...options, db: base.historyDb });
 }
 
 /** Strategien der aktiven Addons; Zeitzone aus den Systemeinstellungen, Tarif und Prognose anlagenweit */

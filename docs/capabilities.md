@@ -142,6 +142,10 @@ Regeln für Geräte-Addons und Verhalten der Regelung (→ ADR-015):
 | `slots` | slots | ct/kWh | `[{start, end, price}]`, `end > start`, höchstens 1000 |
 | `currency` | string | | z. B. `EUR` |
 
+Die Preise gelten für den **Bezug**, nie für die Einspeisung. Die Vergütung für eingespeisten Strom
+zahlt der Netzbetreiber; sie steht am Netzanschluss des Hauses (Haus › Elektrik, `feedIn` in
+`GET /api/v1/house`, → ADR-042).
+
 ### `forecast.pv@1` – PV-Prognose
 
 | Datenpunkt | Typ | Einheit | Hinweis |

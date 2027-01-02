@@ -73,6 +73,15 @@ export interface EnergyRatios {
 /** Autarkie: Verbrauch ohne Netzbezug; Eigenverbrauch: nicht eingespeister Teil der PV (alles in Wh) */
 export declare function energyRatios(totals: Pick<EnergyTotals, "consumption" | "gridImport" | "pv" | "gridExport">): EnergyRatios;
 
+// ── feed-in.d.ts ──
+import type { FeedInRate } from "./schema/house.js";
+/**
+ * Satz [ct/kWh] am Tag `day` (`YYYY-MM-DD` in der Zeitzone des Hauses): der mit dem spätesten `from`
+ * bis zu diesem Tag, `from: null` zählt als frühester. Ohne passenden Satz `null`. Die Reihenfolge
+ * der Sätze spielt keine Rolle.
+ */
+export declare function feedInPriceAt(rates: readonly FeedInRate[], day: string): number | null;
+
 // ── index.d.ts ──
 export type { Clock, TimerHandle } from "./clock.js";
 export type { LogFields, Logger, LogLevel, LogMethod } from "./logger.js";
@@ -3043,7 +3052,7 @@ export declare const BackupStrategyTarget: Type.TObject<{
     config: Type.TRecord<"^.*$", Type.TUnknown>;
 }>;
 export type BackupStrategyTarget = Static<typeof BackupStrategyTarget>;
-/** Etagen, Räume, Stromkreise und Netzgrenzen */
+/** Etagen, Räume, Stromkreise, Netzgrenzen und Vergütung für Einspeisung */
 export declare const BackupHouse: Type.TObject<{
     floors: Type.TArray<Type.TObject<{
         id: Type.TString;
@@ -3070,6 +3079,11 @@ export declare const BackupHouse: Type.TObject<{
         maxCurrent: Type.TOptional<Type.TNumber>;
         maxPower: Type.TOptional<Type.TNumber>;
     }>;
+    /** Fehlt in älteren Backups = keine Vergütung eingetragen */
+    feedIn: Type.TOptional<Type.TArray<Type.TObject<{
+        from: Type.TUnion<[Type.TString, Type.TNull]>;
+        price: Type.TNumber;
+    }>>>;
 }>;
 export type BackupHouse = Static<typeof BackupHouse>;
 /** Gerät wie in der API; `capability` wird beim Import nicht gelesen */
@@ -3170,6 +3184,11 @@ export declare const ConfigBackup: Type.TObject<{
             maxCurrent: Type.TOptional<Type.TNumber>;
             maxPower: Type.TOptional<Type.TNumber>;
         }>;
+        /** Fehlt in älteren Backups = keine Vergütung eingetragen */
+        feedIn: Type.TOptional<Type.TArray<Type.TObject<{
+            from: Type.TUnion<[Type.TString, Type.TNull]>;
+            price: Type.TNumber;
+        }>>>;
     }>>;
     /** Ab Version 2 */
     assets: Type.TOptional<Type.TArray<Type.TObject<{
@@ -4599,6 +4618,7 @@ export declare const EnergyTotals: Type.TObject<{
     consumption: Type.TNumber;
     consumers: Type.TRecord<"^.*$", Type.TNumber>;
     cost: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    earnings: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
 }>;
 export type EnergyTotals = Static<typeof EnergyTotals>;
 export declare const EnergyBucket: Type.TObject<{
@@ -4610,6 +4630,7 @@ export declare const EnergyBucket: Type.TObject<{
     consumption: Type.TNumber;
     consumers: Type.TRecord<"^.*$", Type.TNumber>;
     cost: Type.TUnion<[Type.TNumber, Type.TNull]>;
+    earnings: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
     start: Type.TNumber;
     label: Type.TString;
 }>;
@@ -4630,6 +4651,7 @@ export declare const EnergyReport: Type.TObject<{
         consumption: Type.TNumber;
         consumers: Type.TRecord<"^.*$", Type.TNumber>;
         cost: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        earnings: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
         start: Type.TNumber;
         label: Type.TString;
     }>>;
@@ -4642,6 +4664,7 @@ export declare const EnergyReport: Type.TObject<{
         consumption: Type.TNumber;
         consumers: Type.TRecord<"^.*$", Type.TNumber>;
         cost: Type.TUnion<[Type.TNumber, Type.TNull]>;
+        earnings: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TNull]>>;
     }>;
     autarky: Type.TUnion<[Type.TNumber, Type.TNull]>;
     selfConsumption: Type.TUnion<[Type.TNumber, Type.TNull]>;
@@ -4812,6 +4835,20 @@ export declare const GridLimits: Type.TObject<{
     maxPower: Type.TOptional<Type.TNumber>;
 }>;
 export type GridLimits = CircuitSettings;
+/** Vergütung des Netzbetreibers ab einem Tag; `from: null` = von Anfang an */
+export declare const FeedInRate: Type.TObject<{
+    from: Type.TUnion<[Type.TString, Type.TNull]>;
+    price: Type.TNumber;
+}>;
+export type FeedInRate = Static<typeof FeedInRate>;
+/** Alle Sätze; eine leere Liste heißt: keine Vergütung eingetragen */
+export declare const FeedInBody: Type.TObject<{
+    rates: Type.TArray<Type.TObject<{
+        from: Type.TUnion<[Type.TString, Type.TNull]>;
+        price: Type.TNumber;
+    }>>;
+}>;
+export type FeedInBody = Static<typeof FeedInBody>;
 export declare const HouseInfo: Type.TObject<{
     floors: Type.TArray<Type.TObject<{
         id: Type.TString;
@@ -4839,6 +4876,10 @@ export declare const HouseInfo: Type.TObject<{
         maxCurrent: Type.TOptional<Type.TNumber>;
         maxPower: Type.TOptional<Type.TNumber>;
     }>;
+    feedIn: Type.TOptional<Type.TArray<Type.TObject<{
+        from: Type.TUnion<[Type.TString, Type.TNull]>;
+        price: Type.TNumber;
+    }>>>;
 }>;
 export type HouseInfo = Static<typeof HouseInfo>;
 /** Anzahl der Etagen samt Keller; „unterste ist Keller“ = es gibt die Ebene −1 */
@@ -9614,7 +9655,7 @@ export declare function createTestLogger(base?: LogFields): TestLogger;
 import type { Page } from "@playwright/test";
 import type { Asset, AssetFunction } from "../schema/asset.js";
 import type { UserRole } from "../schema/api/auth.js";
-import type { CircuitBody, FloorsBody, GridLimits, HouseInfo, RoomBody } from "../schema/house.js";
+import type { CircuitBody, FeedInRate, FloorsBody, GridLimits, HouseInfo, RoomBody } from "../schema/house.js";
 export interface NewDevice {
     /** Standard `simulator` */
     addon?: string;
@@ -9637,6 +9678,8 @@ export interface NewAsset {
 /** Teile des Hauses; Räume und Stromkreise werden in dieser Reihenfolge angelegt */
 export interface NewHouse {
     grid?: GridLimits;
+    /** Vergütung für Einspeisung; der erste Satz mit `from: null` */
+    feedIn?: FeedInRate[];
     floors?: FloorsBody;
     rooms?: RoomBody[];
     /** `parent` und `meter` verweisen auf vorher angelegte Kreise bzw. Geräte */
@@ -9656,7 +9699,7 @@ export interface VoltgateApi {
     createDevice(device: NewDevice): Promise<string>;
     /** Legt ein Gerät an (mit neuer Verbindung, wenn `device` ein Objekt ist) */
     createAsset(asset: NewAsset): Promise<Asset>;
-    /** Setzt Netzgrenzen und Etagen, legt Räume und Stromkreise an */
+    /** Setzt Netzgrenzen, Vergütung und Etagen, legt Räume und Stromkreise an */
     setHouse(house: NewHouse): Promise<HouseInfo>;
     /**
      * Legt einen Benutzer an (nur Admin); liefert ID und Startpasswort. Nach der Anmeldung damit ist die
@@ -9981,6 +10024,7 @@ import type { SiteNode } from "./schema/site.js";
 export { liveConsumption, liveSoc, liveTotal, type LiveTotal } from "./live-totals.js";
 export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { energyRatios, type EnergyRatios } from "./energy-ratios.js";
+export { feedInPriceAt } from "./feed-in.js";
 export { mergeDatapoints } from "./datapoints.js";
 export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";

@@ -962,6 +962,34 @@ voltgate läuft im Heimnetz über HTTP; Passwort und Sitzung gehen unverschlüss
 
 ---
 
+## ADR-042: Einspeisevergütung am Netzanschluss
+
+**Status:** Vorgeschlagen
+**Datum:** 2027-01-02
+
+**Kontext:**
+Die Übersicht zeigte beim Einspeisen den Bezugspreis des Stromtarifs. Die Vergütung zahlt aber der Netzbetreiber, unabhängig vom Stromanbieter, und ihr Satz gilt meist viele Jahre.
+
+**Entscheidung:**
+
+- Die Vergütung gehört zum Netzanschluss des Hauses (`HouseInfo.feedIn`), als Liste von Sätzen in ct/kWh mit „gültig ab“. Der erste Satz gilt von Anfang an, weitere ab Beginn eines Tages in der Zeitzone des Hauses.
+- `tariff.prices@1` ist der Preis für den Bezug und gilt nie für die Einspeisung.
+- Den Erlös berechnet der Core beim Abruf aus der Einspeisung je Tag und dem Satz dieses Tages. Gespeichert wird er nicht.
+- Ohne Satz gibt es weder Preis noch Erlös, nie einen Ersatzwert.
+- Regelung und Strategien nutzen die Vergütung nicht.
+
+**Verworfen:**
+
+- _Addon mit eigener Capability:_ Für einen festen Satz wären Addon und Gerät nur eine Hülle um eine Zahl. Für laufend wechselnde Preise (Direktvermarktung) bleibt der Weg offen.
+- _Erlös täglich speichern wie die Kosten:_ Ein Tippfehler ließe sich nicht korrigieren, und vergangene Tage blieben ohne Erlös.
+
+**Konsequenzen:**
+
+- Eine Änderung an einem Satz ändert den angezeigten Erlös aller Tage, für die er gilt.
+- Zeiten mit negativen Börsenpreisen zieht voltgate nicht ab; die Oberfläche weist darauf hin.
+
+---
+
 ## Template für neue ADRs
 
 ```markdown

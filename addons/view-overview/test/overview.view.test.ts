@@ -255,6 +255,15 @@ describe("Übersicht", () => {
     expect(kpis[2]?.getAttribute("note")).toBe("Einspeisung");
   });
 
+  it("Einspeisung mit der Vergütung des Hauses", async () => {
+    const house = { ...HOUSE, feedIn: [{ from: null, price: 7.7 }] };
+    const view = await render({ api: { "/api/v1/house": house } });
+    await view.waitFor(() => {
+      const note = view.root.querySelector("[data-kpi=grid]")?.getAttribute("note");
+      return note === "Einspeisung · 7,70 ct" ? 1 : null;
+    });
+  });
+
   it("PV ohne neue Werte: Hinweis „veraltet“ an PV und Verbrauch", async () => {
     const nodes = LIVE.nodes.map((node) =>
       node.id === "pv" ? { ...node, quality: "error" as const } : node,

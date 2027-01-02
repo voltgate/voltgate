@@ -132,6 +132,9 @@ export const historyStyles = css`
     gap: var(--voltgate-space-2-5);
     margin: 0;
   }
+  .tiles.with-earnings {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
   .tiles div {
     display: grid;
   }
@@ -158,6 +161,17 @@ export const historyStyles = css`
   @media (max-width: 899px) {
     .tiles {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    /* Mit Erlös: PV, Verbrauch und Autarkie, darunter Bezug und Einspeisung, Kosten und Erlös */
+    .tiles.with-earnings {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .with-earnings > div {
+      grid-column: span 3;
+    }
+    .with-earnings > div:is(:nth-child(1), :nth-child(2), :nth-child(5)) {
+      grid-column: span 2;
+      order: -1;
     }
   }
   .bars-plot,

@@ -199,6 +199,59 @@ describe("Haus-API", () => {
     unsubscribe();
   });
 
+  describe("Vergütung für Einspeisung", () => {
+    const URL = "/api/v1/house/feed-in";
+    const START = { from: null, price: 7.7 };
+    const LATER = { from: "2029-06-01", price: 7.31 };
+
+    it("speichert sortiert, leert und lässt den Anlagenbaum unverändert", async () => {
+      const { api } = await adminCore();
+      await api("PUT", "/api/v1/house/grid", { maxCurrent: 35 });
+      const tree = (await api("GET", "/api/v1/site")).json<Site>();
+      expect((await house(api)).feedIn).toEqual([]);
+      const last = { from: "2031-01-01", price: 0 };
+      const saved = await api("PUT", URL, { rates: [last, LATER, START] });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(saved.json()).toEqual({ rates: [START, LATER, last] });
+      expect(await house(api)).toMatchObject({
+        feedIn: [START, LATER, last],
+        grid: { maxCurrent: 35 },
+      });
+      expect((await api("GET", "/api/v1/site")).json()).toEqual(tree);
+      expect((await api("PUT", URL, { rates: [] })).json()).toEqual({ rates: [] });
+      expect((await house(api)).feedIn).toEqual([]);
+    });
+
+    it.each([
+      ["feed-in-start-missing", [LATER], {}],
+      ["feed-in-date-duplicate", [START, LATER, { ...LATER, price: 6 }], { from: LATER.from }],
+      ["feed-in-date-duplicate", [START, START], { from: null }],
+      ["feed-in-date-invalid", [START, { from: "2029-02-31", price: 7 }], { from: "2029-02-31" }],
+    ])("422 %s, die alten Sätze bleiben", async (code, rates, details) => {
+      const { api } = await adminCore();
+      await api("PUT", URL, { rates: [START] });
+      const refused = await api("PUT", URL, { rates });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json()).toMatchObject({ code, details });
+      expect((await house(api)).feedIn).toEqual([START]);
+    });
+
+    it.each([-1, 101])("400 bei %d ct", async (price) => {
+      const { api } = await adminCore();
+      expect((await api("PUT", URL, { rates: [{ from: null, price }] })).statusCode).toBe(400);
+    });
+
+    it("lesen mit read, ändern nicht mit control", async () => {
+      const { api, control } = await adminCore();
+      await api("PUT", URL, { rates: [START] });
+      const created = await api("POST", "/api/v1/auth/tokens", { name: "r", scope: "read" });
+      const headers = { authorization: `Bearer ${created.json().token}` };
+      const read = await core!.app.inject({ method: "GET", url: "/api/v1/house", headers });
+      expect(read.json<HouseInfo>().feedIn).toEqual([START]);
+      expect((await control("PUT", URL, { rates: [] })).statusCode).toBe(403);
+    });
+  });
+
   it("read darf lesen, control nicht ändern", async () => {
     const { control } = await adminCore();
     expect((await control("GET", "/api/v1/house")).statusCode).toBe(200);

@@ -273,6 +273,15 @@ export function money(value: number | null, currency: string | null, locale: str
   return new Intl.NumberFormat(locale, options).format(value);
 }
 
+/** Erlös der Einspeisung, ohne Tarif in Euro; `null` ohne Vergütung (auch von einem älteren Core) */
+export function earningsText(
+  { earnings = null }: Pick<EnergyTotals, "earnings">,
+  currency: string | null,
+  locale: string,
+): string | null {
+  return earnings === null ? null : money(earnings, currency ?? "EUR", locale);
+}
+
 /** Dauer als „4 h 15 min“ bzw. „25 min“ */
 export function duration(seconds: number, t: Translate): string {
   const minutes = Math.floor(seconds / 60);

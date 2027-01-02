@@ -11,6 +11,7 @@ import type { SiteNode } from "./schema/site.js";
 export { liveConsumption, liveSoc, liveTotal, type LiveTotal } from "./live-totals.js";
 export { slotAt, slotEnergy, sumSlots, type ValueSlot } from "./slots.js";
 export { energyRatios, type EnergyRatios } from "./energy-ratios.js";
+export { feedInPriceAt } from "./feed-in.js";
 export { mergeDatapoints } from "./datapoints.js";
 export { controlledConsumers } from "./consumers.js";
 export { addDays, dayOf, endOfDay, startOfDay, timeOfDay } from "./time.js";

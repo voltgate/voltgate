@@ -65,7 +65,8 @@
     "gridExport": "Feed-in",
     "self": "Self-supply",
     "autarky": "Autarky",
-    "cost": "Cost"
+    "cost": "Cost",
+    "earnings": "Earnings"
   },
   "rooms": {
     "title": "Consumption by room",

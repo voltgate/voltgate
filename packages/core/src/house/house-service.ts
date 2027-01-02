@@ -1,9 +1,10 @@
-// Haus: Etagen, Räume, Stromkreise und Netzgrenzen ändern; jede Änderung meldet `onChanged`
+// Haus: Etagen, Räume, Stromkreise, Netzgrenzen und Vergütung ändern; jede Änderung meldet `onChanged`
 // (der Anlagenbaum wird neu abgeleitet)
 import { HttpError, type Listeners } from "@voltgate/sdk/internal";
 import type {
   Circuit,
   CircuitBody,
+  FeedInRate,
   Floor,
   FloorsBody,
   GridLimits,
@@ -17,6 +18,7 @@ import { transaction, type Database } from "../db/database.js";
 import { uniqueSlug } from "../devices/device-store.js";
 import { listenersOf } from "../listeners.js";
 import type { CoreLogger } from "../logger.js";
+import { checkedFeedIn } from "./feed-in.js";
 import { HouseRepo } from "./house-repo.js";
 
 export interface HouseServiceOptions {
@@ -58,6 +60,7 @@ export class HouseService {
       rooms: repo.rooms(),
       circuits: repo.circuits(),
       grid: repo.grid(),
+      feedIn: repo.feedIn(),
     };
   }
 
@@ -145,6 +148,13 @@ export class HouseService {
     this.repo.setGrid(limits);
     this.changed("grid limits changed", { ...limits });
     return this.repo.grid();
+  }
+
+  /** Vergütung für Einspeisung ersetzen; Regelung und Anlagenbaum kennen sie nicht */
+  setFeedIn(rates: readonly FeedInRate[]): FeedInRate[] {
+    this.repo.setFeedIn(checkedFeedIn(rates));
+    this.changed("feed-in rates changed", { rates: rates.length });
+    return this.repo.feedIn();
   }
 
   floor(id: string): Floor {

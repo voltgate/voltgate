@@ -14,7 +14,7 @@ import {
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { barsOf, selectableBuckets, type Bar } from "./model.js";
-import { BUCKET_ROWS, bucketReadout, type BucketSpan } from "./readout.js";
+import { bucketReadout, bucketRowCount, type BucketSpan } from "./readout.js";
 import { historyStyles } from "./styles.js";
 
 /** Tage, die beim Monat auch auf schmalen Fenstern unter den Balken stehen */
@@ -91,7 +91,7 @@ export class HistoryBars extends LitElement {
       .x=${edge((span?.to ?? 0) + 1)}
       .width=${width}
       .hint=${this.ctx.t("view-history.readout.touchHint")}
-      .reserve=${BUCKET_ROWS}
+      .reserve=${bucketRowCount(this.report)}
     ></voltgate-readout>`;
   }
 

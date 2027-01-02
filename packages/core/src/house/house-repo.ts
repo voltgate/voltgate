@@ -1,10 +1,13 @@
-// Etagen, Räume und Stromkreise in voltgate.db, Grenzen des Netzanschlusses in `settings`
-import type { Circuit, Floor, GridLimits, Room } from "@voltgate/sdk/schema";
+// Etagen, Räume und Stromkreise in voltgate.db, Grenzen des Netzanschlusses und Vergütung für
+// Einspeisung in `settings`
+import type { Circuit, FeedInRate, Floor, GridLimits, Room } from "@voltgate/sdk/schema";
 import type { SQLInputValue } from "node:sqlite";
 import type { Database } from "../db/database.js";
 import { SettingsRepo } from "../db/settings-repo.js";
 
 export const GRID_KEY = "house.grid";
+/** Getrennt von `house.grid`: Die Netzgrenzen gehen als `settings` an den Wurzelknoten der Regelung */
+export const FEED_IN_KEY = "house.feedIn";
 
 type Row = Record<string, unknown>;
 
@@ -94,11 +97,12 @@ export class HouseRepo {
     this.db.prepare("UPDATE circuits SET meter = NULL").run();
   }
 
-  /** Kreise, Räume, Etagen und Netzgrenzen löschen (Backup-Import; Geräte vorher) */
+  /** Kreise, Räume, Etagen, Netzgrenzen und Vergütung löschen (Backup-Import; Geräte vorher) */
   deleteAll(): void {
     for (const table of ["circuits", "rooms", "floors"])
       this.db.prepare(`DELETE FROM ${table}`).run();
     this.setGrid({});
+    this.setFeedIn([]);
   }
 
   /** Zähler-Verweise auf ein Gerät lösen (vor dem Entfernen des Geräts) */
@@ -113,6 +117,15 @@ export class HouseRepo {
   setGrid(limits: GridLimits): void {
     if (Object.keys(limits).length === 0) this.settings.delete(GRID_KEY);
     else this.settings.set(GRID_KEY, limits);
+  }
+
+  feedIn(): FeedInRate[] {
+    return this.settings.get<FeedInRate[]>(FEED_IN_KEY, []);
+  }
+
+  setFeedIn(rates: readonly FeedInRate[]): void {
+    if (rates.length === 0) this.settings.delete(FEED_IN_KEY);
+    else this.settings.set(FEED_IN_KEY, rates);
   }
 }
 
