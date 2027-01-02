@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 0.37.0 (02.01.2027)
+
 - Übersicht: Läuft ein Gerät mit weniger als 10 W, etwa eine Lichterkette, sagt das Popup jetzt, dass du die Nennleistung eintragen musst, damit Smart es schalten kann. Bisher stand dort, voltgate lerne die Leistung beim ersten Lauf, was bei so kleinen Verbrauchern nicht passiert
 - Neu: Unter **Haus → Elektrik** trägst du am Netzanschluss die Vergütung für Einspeisung ein, die dein Netzbetreiber zahlt. Ändert sie sich später, kommt ein weiterer Satz „ab Datum“ dazu
 - Übersicht: Die Kachel „Netz“ zeigt beim Einspeisen jetzt diese Vergütung, ohne Eintrag nur „Einspeisung“. Bisher stand dort der Preis deines Stromtarifs, der nur für den Bezug gilt
