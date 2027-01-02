@@ -4,12 +4,14 @@
 // „Nächster Lauf“. Rein, ohne DOM.
 import type {
   AssetOutlook,
+  ConsumerStatus,
   OutlookSlot,
   OutlookStrategy,
   OutlookThreshold,
 } from "@voltgate/sdk/schema";
 import { dayOf, timeOfDay } from "@voltgate/sdk/view";
 import { powerText } from "./format.js";
+import { IDLE_POWER } from "./kpis.js";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -21,6 +23,12 @@ export interface TextEnv {
 }
 
 const NS = "view-overview.outlook";
+
+/**
+ * Darunter lernt die Regelung keine Leistung [W]: gleicher Wert wie `LEARN_MIN_POWER` im Core
+ * (geprüft in `scripts/test/learn-min-power.test.mjs`)
+ */
+export const LEARN_MIN_POWER = 10;
 
 /** Linktext unten: Admin „Einstellungen ändern“, sonst „Zum Gerät“ */
 export function linkKey(admin: boolean): string {
@@ -57,13 +65,36 @@ export function modeHint(outlook: AssetOutlook, env: TextEnv): string | null {
   return null;
 }
 
+/** Live-Zustand des Verbrauchers und Recht des Betrachters für den Hinweis ohne bekannte Leistung */
+export interface ThresholdViewer {
+  consumer: Pick<ConsumerStatus, "on" | "power" | "quality"> | undefined;
+  admin: boolean;
+}
+
+/** Läuft, braucht aber zu wenig, als dass die Regelung die Leistung lernt (ohne Verbrauch: offen) */
+function isTooLowToLearn({ consumer }: ThresholdViewer): boolean {
+  if (consumer?.on !== true || consumer.quality !== "good" || consumer.power === null) return false;
+  return consumer.power >= IDLE_POWER && consumer.power < LEARN_MIN_POWER;
+}
+
+/** Ohne bekannte Leistung: Hinweis aufs Lernen bzw. auf die Nennleistung, die nur ein Admin einträgt */
+function unknownPowerText(viewer: ThresholdViewer, env: Omit<TextEnv, "timezone">): string {
+  if (!isTooLowToLearn(viewer)) return env.t(`${NS}.threshold.unknown`);
+  const min = powerText(LEARN_MIN_POWER, env.locale);
+  return env.t(`${NS}.threshold.${viewer.admin ? "tooLowAdmin" : "tooLowUser"}`, { min });
+}
+
 /**
  * „Schaltet ein ab 1,2 kW Überschuss (Nennleistung 1,5 kW × Sonnenanteil 80 %)“, je nach Herkunft
- * des Bedarfs; ohne bekannte Leistung der Hinweis aufs Lernen
+ * des Bedarfs; ohne bekannte Leistung der Hinweis aus `unknownPowerText`
  */
-export function thresholdText(threshold: OutlookThreshold, env: Omit<TextEnv, "timezone">): string {
+export function thresholdText(
+  threshold: OutlookThreshold,
+  viewer: ThresholdViewer,
+  env: Omit<TextEnv, "timezone">,
+): string {
   const { watts, need, sunShare, basis } = threshold;
-  if (watts === null || need === null || basis === null) return env.t(`${NS}.threshold.unknown`);
+  if (watts === null || need === null || basis === null) return unknownPowerText(viewer, env);
   return env.t(`${NS}.threshold.${basis}`, {
     watts: powerText(watts, env.locale),
     need: powerText(need, env.locale),

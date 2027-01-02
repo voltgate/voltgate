@@ -3,6 +3,7 @@ import { loadViewMessages } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
   axisMarks,
+  LEARN_MIN_POWER,
   linkKey,
   modeHint,
   nextRun,
@@ -41,6 +42,9 @@ const OUTLOOK: AssetOutlook = {
   threshold: { watts: 1200, need: 1500, sunShare: 80, basis: "nominal" },
   ...{ battery: null, strategies: [] },
 };
+
+/** Verbraucher ist aus, Betrachter ist Admin */
+const VIEWER = { consumer: { on: false, power: 0, quality: "good" as const }, admin: true };
 
 const strategy = (extra: Partial<OutlookStrategy> = {}): OutlookStrategy => ({
   ...{ key: "strategy-tariff/tariff", addon: "strategy-tariff", id: "tariff" },
@@ -87,19 +91,48 @@ describe("outlook-model", () => {
 
   it("Schwelle je Herkunft des Bedarfs, ohne Leistung der Hinweis aufs Lernen", () => {
     const base = { watts: 1200, need: 1500, sunShare: 80 };
-    expect(thresholdText({ ...base, basis: "nominal" }, env)).toBe(
+    expect(thresholdText({ ...base, basis: "nominal" }, VIEWER, env)).toBe(
       "Schaltet ein ab 1,2 kW Überschuss (Nennleistung 1,5 kW × Sonnenanteil 80 %)",
     );
-    expect(thresholdText({ ...base, watts: 320, need: 640, basis: "learned" }, env)).toBe(
+    expect(thresholdText({ ...base, watts: 320, need: 640, basis: "learned" }, VIEWER, env)).toBe(
       "Schaltet ein ab 320 W Überschuss (gelernte Leistung 640 W × Sonnenanteil 80 %)",
     );
     const charger = { watts: 4140, need: 4140, sunShare: 100, basis: "charger" as const };
-    expect(thresholdText(charger, env)).toBe(
+    expect(thresholdText(charger, VIEWER, env)).toBe(
       "Schaltet ein ab 4,1 kW Überschuss (Mindestleistung der Wallbox 4,1 kW × Sonnenanteil 100 %)",
     );
-    expect(thresholdText({ watts: null, need: null, sunShare: 100, basis: null }, env)).toBe(
+    expect(
+      thresholdText({ watts: null, need: null, sunShare: 100, basis: null }, VIEWER, env),
+    ).toBe(
       "Schaltet ein, sobald genug Überschuss da ist; die Leistung lernt voltgate beim ersten Lauf",
     );
+  });
+
+  it("läuft unter der Lerngrenze: Hinweis auf die Nennleistung, je nach Recht", () => {
+    const unknown = { watts: null, need: null, sunShare: 100, basis: null };
+    const text = (change: object, admin = true) =>
+      thresholdText(
+        unknown,
+        { consumer: { on: true, power: 7, quality: "good", ...change }, admin },
+        env,
+      );
+    expect(text({})).toBe(
+      "Braucht weniger als 10 W, das lernt voltgate nicht. Trag die Nennleistung ein, damit Smart schalten kann.",
+    );
+    expect(text({}, false)).toBe(
+      "Braucht weniger als 10 W, das lernt voltgate nicht. Damit Smart schalten kann, muss ein Admin die Nennleistung eintragen.",
+    );
+    const learning = /lernt voltgate beim ersten Lauf$/;
+    for (const change of [
+      { on: false },
+      { on: null },
+      { power: 0 },
+      { power: null },
+      { power: LEARN_MIN_POWER },
+      { quality: "stale" },
+    ])
+      expect(text(change), JSON.stringify(change)).toMatch(learning);
+    expect(thresholdText(unknown, { consumer: undefined, admin: true }, env)).toMatch(learning);
   });
 
   it("Zeile einer Strategie: Hinweis, nicht verfügbar, kein Zeitplan bzw. nur Zeitleiste", () => {

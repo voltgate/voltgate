@@ -119,6 +119,22 @@ describe("Popup: Zeitleisten der Strategien", () => {
   });
 });
 
+describe("Popup: PV-Überschuss ohne bekannte Leistung", () => {
+  const running = (power: number) => ({ on: true, power, quality: "good" });
+
+  it("folgt den Live-Werten: unter 10 W Nennleistung eintragen, sonst lernen", async () => {
+    const threshold = { watts: null, need: null, sunShare: 100, basis: null };
+    const api = { "/api/v1/assets/trockner/outlook": { ...outlookOf([]), threshold } };
+    const props = { asset: ASSET, consumer: running(7) };
+    const view = await renderView("view-overview-outlook", props, { api, messages });
+    await view.waitFor(() => view.query('[data-testid="outlook-threshold"]'));
+    expect(view.text("outlook-threshold")).toContain("Trag die Nennleistung ein");
+    Object.assign(view.el, { consumer: running(0) });
+    await view.update();
+    expect(view.text("outlook-threshold")).toContain("lernt voltgate beim ersten Lauf");
+  });
+});
+
 describe("Popup: Kopf", () => {
   const SPEICHER = { ...ASSET, id: "speicher", name: "Speicher", function: "storage" };
   const live = (power: number) => ({

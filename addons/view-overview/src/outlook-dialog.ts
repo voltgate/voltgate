@@ -338,8 +338,10 @@ export class OutlookDialog extends LitElement {
   /** „PV-Überschuss: Schaltet ein ab …“ */
   private renderThreshold(outlook: AssetOutlook) {
     if (!outlook.threshold) return nothing;
+    const viewer = { consumer: this.consumer, admin: this.admin() };
+    const text = thresholdText(outlook.threshold, viewer, this.env());
     return html`<h3>${this.ctx.t(`${NS}.surplus`)}</h3>
-      <p data-testid="outlook-threshold">${thresholdText(outlook.threshold, this.env())}</p>`;
+      <p data-testid="outlook-threshold">${text}</p>`;
   }
 }
 

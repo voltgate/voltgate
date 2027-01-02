@@ -126,7 +126,9 @@
       "nominal": "Switches on from {watts} surplus (nominal power {need} × sun share {share} %)",
       "learned": "Switches on from {watts} surplus (learned power {need} × sun share {share} %)",
       "charger": "Switches on from {watts} surplus (minimum power of the charger {need} × sun share {share} %)",
-      "unknown": "Switches on as soon as there is enough surplus; voltgate learns the power on the first run"
+      "unknown": "Switches on as soon as there is enough surplus; voltgate learns the power on the first run",
+      "tooLowAdmin": "Needs less than {min}, which voltgate does not learn. Enter the rated power so that Smart can switch it.",
+      "tooLowUser": "Needs less than {min}, which voltgate does not learn. An admin has to enter the rated power so that Smart can switch it."
     },
     "noSchedule": "No schedule",
     "unavailable": "Outlook currently unavailable",

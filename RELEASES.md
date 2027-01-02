@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Übersicht: Läuft ein Gerät mit weniger als 10 W, etwa eine Lichterkette, sagt das Popup jetzt, dass du die Nennleistung eintragen musst, damit Smart es schalten kann. Bisher stand dort, voltgate lerne die Leistung beim ersten Lauf, was bei so kleinen Verbrauchern nicht passiert
+
 ## 0.36.3 (02.01.2027)
 
 - „Netzladen nach Prognose“ plant wieder, wenn du viele Geräte und einige Wochen Verlauf hast, zum Beispiel nach dem Übernehmen der Historie aus evcc. Bisher blieb es bei „Verlauf wird geladen“, und der Speicher lud nicht aus dem Netz. Hast du deshalb „Verlauf“ verkürzt, kannst du wieder 28 Tage einstellen

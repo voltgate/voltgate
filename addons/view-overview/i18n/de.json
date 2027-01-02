@@ -126,7 +126,9 @@
       "nominal": "Schaltet ein ab {watts} Überschuss (Nennleistung {need} × Sonnenanteil {share} %)",
       "learned": "Schaltet ein ab {watts} Überschuss (gelernte Leistung {need} × Sonnenanteil {share} %)",
       "charger": "Schaltet ein ab {watts} Überschuss (Mindestleistung der Wallbox {need} × Sonnenanteil {share} %)",
-      "unknown": "Schaltet ein, sobald genug Überschuss da ist; die Leistung lernt voltgate beim ersten Lauf"
+      "unknown": "Schaltet ein, sobald genug Überschuss da ist; die Leistung lernt voltgate beim ersten Lauf",
+      "tooLowAdmin": "Braucht weniger als {min}, das lernt voltgate nicht. Trag die Nennleistung ein, damit Smart schalten kann.",
+      "tooLowUser": "Braucht weniger als {min}, das lernt voltgate nicht. Damit Smart schalten kann, muss ein Admin die Nennleistung eintragen."
     },
     "noSchedule": "Kein Zeitplan",
     "unavailable": "Ausblick gerade nicht verfügbar",
